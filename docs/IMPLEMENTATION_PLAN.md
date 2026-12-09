@@ -388,11 +388,12 @@ Test file conventions (set up in Unit 0.2):
   - Integration: full audit on fixtures (postings, taxes, stats, date advanced).
   - **Crash-resume test:** throw mid step 2, retry, no duplicate postings.
   - Postings on a closed day are rejected.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 4.10)". Each step is its own `night_audit.step` job, run in a savepoint: a failure is recorded on the step and run, and retry resumes there. Postings are paused while the day is `auditing` (`SF002`), except the audit's own. `daily_stat` is created here, not in 4.11. Step 6 records that it ran until 4.11 adds the exports. The E2E runs the real worker and needs a Clerk test user and Redis.
 - **Done when:** the gate passes. **E2E:** book → check-in → audit → check-out with an invoice.
 
 ### Unit 4.11 — Scheduled audit & core reports/exports
 - **Depends on:** 4.10 · **Covers:** FR-14.3, FR-14.5, FR-12.3 (reports)
-- **Build:** Scheduler tick for `night_audit_time` (property-local, handles the +05:45 offset). Schema `daily_stat` (written by audit step 4). Report pages (daily revenue, occupancy/ADR/RevPAR, arrivals and departures, in-house, payments by method, tax summary, trial balance) with date pickers. Export job to CSV/XLSX in S3 with a download link.
+- **Build:** Scheduler tick for `night_audit_time` (property-local, handles the +05:45 offset). Schema `daily_stat` (written by audit step 4; *created in Unit 4.10*). Report pages (daily revenue, occupancy/ADR/RevPAR, arrivals and departures, in-house, payments by method, tax summary, trial balance) with date pickers. Export job to CSV/XLSX in S3 with a download link.
 - **Tests:** scheduler due-calculation unit tests across timezones, report queries, export job integration.
 - **Done when:** the gate passes.
 

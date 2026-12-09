@@ -112,7 +112,7 @@ export const reservationNight = pgTable(
     /** The quoted price before an override; equal to `amount_minor` without one. */
     quotedMinor: bigint('quoted_minor', { mode: 'bigint' }).notNull(),
     currency: text('currency').notNull(),
-    postedPostingId: uuid('posted_posting_id'), // FK to folio_posting arrives with Unit 4.2
+    postedPostingId: uuid('posted_posting_id'), // FK to folio_posting in migration 0054 (set once, Unit 4.10)
   },
   t => [
     primaryKey({ columns: [t.reservationId, t.stayDate] }),

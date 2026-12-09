@@ -966,6 +966,52 @@ sequenceDiagram
 
   The Start button and the run's progress come with Unit 4.10.
 
+*As built (Unit 4.10), night audit run:*
+- **Start** (`night_audit.start`, permission `night_audit.run`):
+  - It is refused while any pre-check item is neither resolved nor acknowledged (`CONFLICT`, `prechecks: [n]`).
+  - It moves the day `open → auditing` (`advanceBusinessDay`, so a second start loses), inserts the run (`pending`) and its six steps (`pending`), and emits `night_audit.step` for the first step.
+  - The page confirms inline first, because closing the day can't be undone.
+- **One job per step** (topic `night_audit.step` on the `night-audit` queue; `executeStep` in `service/run.ts`), rather than one job for the whole run, so each step commits on its own and the run resumes where it stopped.
+  - The job locks the run. It skips a run that isn't `pending`/`running`, and a step that already succeeded, so redelivery does nothing.
+  - It sets `stayflo.night_audit = 'on'` for its transaction (see the guard below). It marks the run `running` and the step `running` (with attempts + 1), then runs the step in a **savepoint**.
+  - **On success**, the step's output (counts and minor-unit strings) is recorded and the next step is emitted. After step 6 the run is `succeeded`.
+  - **On failure**, the savepoint rolls back the step's work. The step and run are recorded `failed` with the error, and the job itself succeeds, so BullMQ doesn't retry a business failure. Its attempts only cover a crashed worker.
+  - The error kept is the database's or service's own message, without Drizzle's SQL wrapper.
+- **Retry** (`night_audit.retry`) applies only to a `failed` run. It puts the failed step back to `pending` and the run to `pending`, and emits that step; the earlier steps stay done (FR-14.4). The day stays `auditing` throughout, so there is no second run for the date.
+- **Context and audit:** steps run as the user who started the run, with a property context built from the property row on the run's business date. Their audit rows name that user. A scheduled run (Unit 4.11) will use `startedBy = 'system'` and system audit rows.
+- **Steps** (`service/steps.ts`), each idempotent:
+  1. **No-shows:** every `confirmed` reservation with arrival on or before the date becomes a no-show through `markNoShow`. That releases inventory from the date on and records the policy fee. The step then posts the fee itself with `postCancellationFee` on the audited day; the `reservation.cancelled` job later finds it "already posted".
+  2. **Room charges:** each `checked_in` reservation's night on the date with `posted_posting_id` null is posted through the new `folio.postRoomNight`:
+     - the room charge code (`system_key = 'room'`), plus its tax lines;
+     - routing from window 1 applies;
+     - description `Room · <number>`, source `night_audit`, `source_ref = night:<reservation>:<date>`.
+     
+     The night is then tied to the posting. Due-outs that were acknowledged have no night on the date, so they are not charged.
+  3. **Journal:** `journalizeBusinessDate` for the date, now exported by `accounting`. All of a day's postings are on its date, so earlier days are already journaled.
+  4. **Statistics:** writes `daily_stat`, created here rather than in Unit 4.11. Upserted, so a rerun rewrites it.
+     - available = active rooms without an `out_of_order` block on the date;
+     - sold and room revenue = the nights posted on the date (net of tax);
+     - occupancy in bps, and ADR and RevPAR rounded half up;
+     - arrivals = checked in or out with arrival on the date; departures = checked out with departure on the date; no-shows = no-show with arrival on the date.
+  5. **Close the day, atomically:** the business day `auditing → closed`; `property.current_business_date` + 1; the next day inserted `open`; that day's housekeeping tasks via `generateTasks` (now exported by `housekeeping`).
+  6. **Exports:** records `{ exports: 0 }` until Unit 4.11 queues the reports here.
+- **Postings paused while auditing** (migration `0054`): `stayflo_posting_business_date()` also refuses an insert on an `auditing` day unless the transaction set `stayflo.night_audit`, with `SF002`. That maps to `CONFLICT`, "Night audit is running: postings are paused until it closes the day". A closed day's postings were already refused, because the date moved on (`23514`).
+  - A gateway payment or fee job that lands mid-audit fails and is retried by BullMQ with backoff.
+  - If an audit stays failed past those attempts, the job goes `dead` and support replays it.
+- **Posted nights:** `reservation_night.posted_posting_id` gains its FK to `folio_posting`. The posted-night guard now also refuses changing it once set (`SF001`).
+- **Page:**
+  - "Start night audit" opens the inline confirmation.
+  - The run panel lists the six steps with what each did, and refreshes every 2 s while the run is pending or running.
+  - A failed step says so in the user's language, with Retry. The raw error sits in a "Technical detail" disclosure, untranslated.
+  - After success, the page shows the next business date and a line saying when the last audit finished.
+- **Tests:**
+  - integration: the full audit on fixtures;
+  - a crash mid step 2 (a test trigger fails the second room charge): nothing posted, retried, each night and fee posted once;
+  - start rules;
+  - postings refused while auditing (`SF002`) and on the closed day;
+  - UI tests;
+  - E2E `NightAudit.e2e.ts` (book → check in → audit with the real worker → check out with the invoice; needs the Clerk test user and Redis).
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid

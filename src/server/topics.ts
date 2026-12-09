@@ -68,6 +68,16 @@ export const TOPICS = {
     payload: z.object({ propertyId: z.uuid(), invoiceId: z.uuid() }),
     attempts: 5,
   },
+  /**
+   * Runs one step of a night audit (Unit 4.10, tenant job). A step that succeeds queues the next; one that
+   * fails marks the run failed and waits for a retry from the page (FR-14.4), so BullMQ attempts only
+   * cover a crashed worker.
+   */
+  'night_audit.step': {
+    queue: 'night-audit',
+    payload: z.object({ propertyId: z.uuid(), runId: z.uuid(), step: z.enum(['no_shows', 'room_charges', 'journal', 'statistics', 'close_day', 'exports']) }),
+    attempts: 3,
+  },
 } as const satisfies Record<string, TopicDefinition>;
 
 export type Topic = keyof typeof TOPICS;

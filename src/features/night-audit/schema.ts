@@ -1,7 +1,7 @@
 // Night audit tables (ARCHITECTURE §6.3 "Finance", §7.3; Units 4.9–4.10). Imported by drizzle-kit through
 // src/models/Schema.ts, so only relative or package imports here.
 import { sql } from 'drizzle-orm';
-import { date, foreignKey, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, check, date, foreignKey, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { businessDay, property } from '../tenancy/schema';
 
 export const nightAuditTriggerEnum = pgEnum('night_audit_trigger', ['manual', 'scheduled']);
@@ -14,7 +14,7 @@ export const precheckEnum = pgEnum('night_audit_precheck', ['arrival', 'departur
 
 /**
  * One night audit of a business date (Unit 4.10 starts and runs it). At most one pending, running or
- * succeeded run per day; a failed run stays as history next to its retry.
+ * succeeded run per day. A failed run is retried in place: it goes back to running from its failed step.
  */
 export const nightAuditRun = pgTable(
   'night_audit_run',
@@ -79,5 +79,34 @@ export const nightAuditAck = pgTable(
     primaryKey({ columns: [t.propertyId, t.businessDate, t.check, t.itemId] }),
     foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
     foreignKey({ name: 'night_audit_ack_day_fk', columns: [t.propertyId, t.businessDate], foreignColumns: [businessDay.propertyId, businessDay.businessDate] }),
+  ],
+);
+
+/**
+ * A closed day's statistics (FR-14.2, ARCHITECTURE §6.3), written by the audit's statistics step.
+ * Rewritten if the step runs again; minor units in the property currency, occupancy in basis points.
+ */
+export const dailyStat = pgTable(
+  'daily_stat',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    businessDate: date('business_date').notNull(),
+    roomsAvailable: integer('rooms_available').notNull(),
+    roomsSold: integer('rooms_sold').notNull(),
+    roomRevenueMinor: bigint('room_revenue_minor', { mode: 'bigint' }).notNull(),
+    occupancyBps: integer('occupancy_bps').notNull(),
+    adrMinor: bigint('adr_minor', { mode: 'bigint' }).notNull(),
+    revparMinor: bigint('revpar_minor', { mode: 'bigint' }).notNull(),
+    arrivals: integer('arrivals').notNull(),
+    departures: integer('departures').notNull(),
+    noShows: integer('no_shows').notNull(),
+    computedAt: timestamp('computed_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    primaryKey({ columns: [t.propertyId, t.businessDate] }),
+    foreignKey({ name: 'daily_stat_day_fk', columns: [t.propertyId, t.businessDate], foreignColumns: [businessDay.propertyId, businessDay.businessDate] }),
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    check('daily_stat_counts', sql`${t.roomsAvailable} >= 0 and ${t.roomsSold} >= 0 and ${t.arrivals} >= 0 and ${t.departures} >= 0 and ${t.noShows} >= 0 and ${t.occupancyBps} >= 0`),
   ],
 );

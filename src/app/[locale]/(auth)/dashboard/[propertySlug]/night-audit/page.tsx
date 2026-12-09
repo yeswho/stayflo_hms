@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { TitleBar } from '@/features/dashboard/TitleBar';
-import { acknowledgePrechecks } from '@/features/night-audit/actions';
+import { acknowledgePrechecks, retryAudit, startAudit } from '@/features/night-audit/actions';
 import { NightAuditPrechecks } from '@/features/night-audit/components/NightAuditPrechecks';
 import { getNightAudit } from '@/features/night-audit/queries';
 import { can } from '@/server/rbac';
@@ -17,7 +17,7 @@ export async function generateMetadata(props: NightAuditPageProps): Promise<Meta
   return { title: t('title_bar') };
 }
 
-/** Night audit pre-checks (FR-14.1, Unit 4.9). Needs night_audit.run (PRD §3). */
+/** Night audit: pre-checks (FR-14.1, Unit 4.9), then start and follow the run (FR-14.2, FR-14.4, Unit 4.10). Needs night_audit.run (PRD §3). */
 export default async function NightAuditPage(props: NightAuditPageProps) {
   const { locale, propertySlug } = await props.params;
   setRequestLocale(locale);
@@ -37,6 +37,8 @@ export default async function NightAuditPage(props: NightAuditPageProps) {
         timezone={ctx.timezone}
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         acknowledge={acknowledgePrechecks}
+        start={startAudit}
+        retry={retryAudit}
       />
     </>
   );

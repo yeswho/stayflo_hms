@@ -1,7 +1,12 @@
+import type { AuditStep } from './model';
 import type { Prechecks } from './service/prechecks';
 import type { TenantContext } from '@/server/tenant';
+import { and, desc, eq } from 'drizzle-orm';
 import { businessDayStatus } from '@/features/tenancy';
+import { orgMember } from '@/models/Schema';
 import { withTenant } from '@/server/db';
+import { AUDIT_STEPS } from './model';
+import { nightAuditRun, nightAuditStep } from './schema';
 import { loadPrechecks, outstanding } from './service/prechecks';
 import 'server-only';
 
@@ -14,11 +19,67 @@ export type NightAuditView = {
   checks: Prechecks;
   /** Items neither resolved nor acknowledged. */
   outstanding: number;
+  /** The property's latest run (today's, or the one that closed yesterday), with its steps in order. */
+  run: AuditRunView | null;
+};
+
+export type AuditRunView = {
+  id: string;
+  businessDate: string;
+  status: 'pending' | 'running' | 'succeeded' | 'failed';
+  trigger: 'manual' | 'scheduled';
+  /** Display name of who started it; null for a scheduled run. */
+  startedBy: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  error: string | null;
+  steps: { step: AuditStep; status: 'pending' | 'running' | 'succeeded' | 'failed'; attempts: number; output: Record<string, unknown> | null; error: string | null }[];
 };
 
 export function getNightAudit(ctx: TenantContext): Promise<NightAuditView> {
   return withTenant(ctx, async (tx) => {
     const checks = await loadPrechecks(tx, ctx, ctx.businessDate);
-    return { businessDate: ctx.businessDate, dayStatus: await businessDayStatus(tx, ctx, ctx.businessDate), checks, outstanding: outstanding(checks) };
+    const [run] = await tx
+      .select({
+        id: nightAuditRun.id,
+        businessDate: nightAuditRun.businessDate,
+        status: nightAuditRun.status,
+        trigger: nightAuditRun.trigger,
+        startedBy: nightAuditRun.startedBy,
+        name: orgMember.displayName,
+        startedAt: nightAuditRun.startedAt,
+        finishedAt: nightAuditRun.finishedAt,
+        error: nightAuditRun.error,
+      })
+      .from(nightAuditRun)
+      .leftJoin(orgMember, and(eq(orgMember.orgId, nightAuditRun.orgId), eq(orgMember.userId, nightAuditRun.startedBy)))
+      .where(and(eq(nightAuditRun.orgId, ctx.orgId), eq(nightAuditRun.propertyId, ctx.propertyId)))
+      .orderBy(desc(nightAuditRun.startedAt))
+      .limit(1);
+    const steps = run
+      ? await tx
+          .select({ step: nightAuditStep.step, status: nightAuditStep.status, attempts: nightAuditStep.attempts, output: nightAuditStep.output, error: nightAuditStep.error })
+          .from(nightAuditStep)
+          .where(eq(nightAuditStep.runId, run.id))
+      : [];
+    return {
+      businessDate: ctx.businessDate,
+      dayStatus: await businessDayStatus(tx, ctx, ctx.businessDate),
+      checks,
+      outstanding: outstanding(checks),
+      run: run
+        ? {
+            id: run.id,
+            businessDate: run.businessDate,
+            status: run.status,
+            trigger: run.trigger,
+            startedBy: run.startedBy === 'system' ? null : (run.name ?? run.startedBy),
+            startedAt: run.startedAt.toISOString(),
+            finishedAt: run.finishedAt?.toISOString() ?? null,
+            error: run.error,
+            steps: steps.sort((a, b) => AUDIT_STEPS.indexOf(a.step) - AUDIT_STEPS.indexOf(b.step)).map(st => ({ ...st, output: st.output ?? null })),
+          }
+        : null,
+    };
   });
 }

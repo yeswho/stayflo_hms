@@ -1,4 +1,5 @@
 // Public API of the accounting feature. Other features, app routes and the worker import only from here.
+export { journalizeBusinessDate } from './service/journal';
 export { seedAccounting } from './service/seed';
 export { chargeTaxesIn } from './service/taxes';
 export type { ChargeTax, TaxLine } from './tax';

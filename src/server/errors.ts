@@ -70,6 +70,10 @@ export function translatePgError(error: unknown): DomainError | undefined {
   if (pg?.code === '23P01' && pg.constraint === 'room_assignment_no_overlap') {
     return new DomainError('ROOM_CONFLICT', 'This room is already taken for some of these nights.', { fieldErrors: { roomId: ['occupied'] }, cause: error });
   }
+  // A posting while the day's night audit runs (ADR-018): it waits until the audit closes the day
+  if (pg?.code === 'SF002') {
+    return new DomainError('CONFLICT', 'Night audit is running: postings are paused until it closes the day.', { fieldErrors: { businessDate: ['auditing'] }, cause: error });
+  }
   const mapped = pg && PG_ERROR_CODES[pg.code];
   if (!pg || !mapped) {
     return undefined;

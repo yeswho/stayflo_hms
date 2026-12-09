@@ -70,7 +70,7 @@ type ChargeToPost = {
   taxInclusive: boolean;
   description: string;
   persons: number;
-  source: 'manual' | 'cancellation';
+  source: 'manual' | 'cancellation' | 'night_audit';
   sourceRef: string | null;
   businessDate: string;
   currency: string;
@@ -320,6 +320,45 @@ export async function postCancellationFee(
     userId: 'system',
   });
   return { posted: true, id: posted.id, totalMinor: posted.totalMinor.toString() };
+}
+
+/**
+ * Posts one in-house night's room charge, with its taxes, to the reservation's window 1 or where routing
+ * sends it (night audit step 2, Unit 4.10). The caller ties the night to the returned posting
+ * (`reservation_night.posted_posting_id`), which is what makes the step idempotent.
+ */
+export async function postRoomNight(
+  tx: DbExecutor,
+  scope: Scope & { userId: string },
+  night: { reservationId: string; stayDate: string; amountMinor: bigint; taxInclusive: boolean; persons: number; roomNumber: string | null },
+) {
+  const [window] = await tx
+    .select({ id: folio.id, reservationId: folio.reservationId, windowNo: folio.windowNo })
+    .from(folio)
+    .where(and(eq(folio.orgId, scope.orgId), eq(folio.propertyId, scope.propertyId), eq(folio.reservationId, night.reservationId), eq(folio.windowNo, 1)));
+  const [code] = await tx
+    .select({ id: chargeCode.id, name: chargeCode.name })
+    .from(chargeCode)
+    .where(and(eq(chargeCode.orgId, scope.orgId), eq(chargeCode.propertyId, scope.propertyId), eq(chargeCode.systemKey, 'room')));
+  if (!window || !code) {
+    throw new DomainError('CONFLICT', !window ? `Reservation ${night.reservationId} has no folio.` : 'This property has no room charge code.', { fieldErrors: { [!window ? 'folio' : 'chargeCode']: ['missing'] } });
+  }
+  const [prop] = await tx.select({ currency: property.currency }).from(property).where(eq(property.id, scope.propertyId));
+  const route = await routeCharge(tx, scope, window, { chargeCodeId: code.id, businessDate: night.stayDate });
+  return insertCharge(tx, scope, {
+    folioId: route.folioId,
+    chargeCodeId: code.id,
+    quantity: 1,
+    unitAmountMinor: night.amountMinor,
+    taxInclusive: night.taxInclusive,
+    description: night.roomNumber ? `${code.name} · ${night.roomNumber}` : code.name,
+    persons: night.persons,
+    source: 'night_audit',
+    sourceRef: `night:${night.reservationId}:${night.stayDate}`,
+    businessDate: night.stayDate,
+    currency: prop!.currency,
+    userId: scope.userId,
+  });
 }
 
 /** The folio a transfer goes to: by id, or by confirmation number and window, at this property and open. */

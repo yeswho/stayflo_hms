@@ -1,8 +1,8 @@
 import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, auditLog, businessDay, chargeCode, confirmationSequence, folio, folioPosting, guest, hkTask, idempotencyKey, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, maintenanceTicket, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reservation, reservationNight, room, roomAssignment, roomStatusLog, roomType, roomTypeInventory, routingRule, taxCode, taxRule } from '@/models/Schema';
+import { account, auditLog, businessDay, chargeCode, confirmationSequence, dailyStat, folio, folioPosting, guest, hkTask, idempotencyKey, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, maintenanceTicket, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reservation, reservationNight, room, roomAssignment, roomStatusLog, roomType, roomTypeInventory, routingRule, taxCode, taxRule } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -119,6 +119,7 @@ describe('tenant isolation with RLS', () => {
         const [run] = await tx.insert(nightAuditRun).values({ orgId: type.orgId, propertyId: type.propertyId, businessDate: '2026-12-07', trigger: 'manual', startedBy: 'seed' }).returning({ id: nightAuditRun.id });
         await tx.insert(nightAuditStep).values({ orgId: type.orgId, propertyId: type.propertyId, runId: run!.id, step: 'no_shows' });
         await tx.insert(nightAuditAck).values({ orgId: type.orgId, propertyId: type.propertyId, businessDate: '2026-12-07', check: 'house_folio', itemId: window!.id, acknowledgedBy: 'seed' });
+        await tx.insert(dailyStat).values({ orgId: type.orgId, propertyId: type.propertyId, businessDate: '2026-12-07', roomsAvailable: 1, roomsSold: 0, roomRevenueMinor: 0n, occupancyBps: 0, adrMinor: 0n, revparMinor: 0n, arrivals: 0, departures: 0, noShows: 0 });
         await tx.insert(paymentGateway).values({ orgId: type.orgId, propertyId: type.propertyId, provider: 'khalti', enabled: true, testMode: true, updatedBy: 'seed' });
         await tx.insert(propertySecret).values({ orgId: type.orgId, propertyId: type.propertyId, name: 'khalti.credentials', ciphertext: 'sealed', keyVersion: 1, updatedBy: 'seed' });
         await tx.insert(paymentIntent).values({ orgId: type.orgId, propertyId: type.propertyId, folioId: window!.id, provider: 'khalti', amountMinor: 100n, currency: 'NPR', testMode: true, providerRef: `pidx-${type.orgId}`, createdBy: 'seed' });
@@ -181,6 +182,7 @@ describe('tenant isolation with RLS', () => {
       nightAuditRuns: await tx.select({ orgId: nightAuditRun.orgId }).from(nightAuditRun),
       nightAuditSteps: await tx.select({ orgId: nightAuditStep.orgId }).from(nightAuditStep),
       nightAuditAcks: await tx.select({ orgId: nightAuditAck.orgId }).from(nightAuditAck),
+      dailyStats: await tx.select({ orgId: dailyStat.orgId }).from(dailyStat),
     }));
 
     expect(seen).toEqual({
@@ -223,6 +225,7 @@ describe('tenant isolation with RLS', () => {
       nightAuditRuns: [{ orgId: ORG_A }],
       nightAuditSteps: [{ orgId: ORG_A }],
       nightAuditAcks: [{ orgId: ORG_A }],
+      dailyStats: [{ orgId: ORG_A }],
     });
   });
 
@@ -273,10 +276,13 @@ describe('tenant isolation with RLS', () => {
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(reservation)))).toBe('42501');
 
     // Unposted nights can be deleted (a modification redoes them, Unit 2.3); a posted night can't
-    await systemTransaction(t.db, tx => tx.update(reservationNight).set({ postedPostingId: crypto.randomUUID() }).where(eq(reservationNight.orgId, ORG_A)));
+    const [roomPosting] = await systemTransaction(t.db, tx => tx.select({ id: folioPosting.id }).from(folioPosting).where(and(eq(folioPosting.orgId, ORG_A), eq(folioPosting.kind, 'charge'))));
+    await systemTransaction(t.db, tx => tx.update(reservationNight).set({ postedPostingId: roomPosting!.id }).where(eq(reservationNight.orgId, ORG_A)));
 
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(reservationNight)))).toBe('SF001');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(reservationNight).set({ amountMinor: 1n })))).toBe('SF001');
+    // ...and its posting is set once (Unit 4.10)
+    expect(await pgCode(asTenant(ORG_A, tx => tx.update(reservationNight).set({ postedPostingId: null })))).toBe('SF001');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(folio)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(confirmationSequence)))).toBe('42501');
     // Room holds are released, never deleted
@@ -302,6 +308,7 @@ describe('tenant isolation with RLS', () => {
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(invoiceSequence)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(nightAuditRun)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(nightAuditAck)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(dailyStat)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(journalLine).set({ debitMinor: 0n })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(folioPosting).set({ amountMinor: 0n })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.insert(roomType).values({ orgId: ORG_B, propertyId: propertyB, code: 'STD', name: 'x', baseOccupancy: 1, maxOccupancy: 1, maxAdults: 1 })))).toBe('42501');

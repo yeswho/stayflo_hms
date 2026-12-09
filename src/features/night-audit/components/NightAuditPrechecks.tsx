@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Link, useRouter } from '@/libs/I18nNavigation';
 import { formatMoney } from '@/utils/money';
 import { formatAd, toDevanagariDigits } from '@/utils/nepali-date';
+import { NightAuditRun } from './NightAuditRun';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type Props = {
@@ -18,8 +19,10 @@ type Props = {
   calendar: 'nepal' | 'gregorian';
   timezone: string;
   property: { propertySlug: string; propertyId: string };
-  /** null without night_audit.run: the checks are shown read-only. */
+  /** null without night_audit.run: the checks are shown read-only, with no start or retry. */
   acknowledge: PropertyAction | null;
+  start: PropertyAction | null;
+  retry: PropertyAction | null;
 };
 /** One row of a check, as shown: where to resolve it, what it is, and the figures. */
 type Row = { id: string; href: string; title: string; detail: string; figure: string | null; acknowledged: NightAuditView['checks']['arrival'][number]['acknowledged'] };
@@ -38,6 +41,7 @@ export function NightAuditPrechecks(props: Props) {
   const [busy, startBusy] = useTransition();
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const { checks, dayStatus, outstanding } = props.data;
   const base = `/dashboard/${props.property.propertySlug}`;
   const money = (minor: string) => formatMoney(BigInt(minor), props.currency, locale);
@@ -80,6 +84,27 @@ export function NightAuditPrechecks(props: Props) {
     })),
   };
 
+  const start = () => {
+    if (!props.start) {
+      return;
+    }
+    const send = props.start;
+    setNotice(null);
+    setError(null);
+    startBusy(async () => {
+      const result = await send({ ...props.property, input: {}, idempotencyKey: crypto.randomUUID() });
+      setConfirming(false);
+      if (!result.ok) {
+        setError(result.error.fieldErrors?.prechecks
+          ? t('error_prechecks')
+          : result.error.fieldErrors?.businessDate ? t('error_started') : result.error.code === 'FORBIDDEN' ? t('error_forbidden_run') : t('error_generic'));
+      }
+      router.refresh();
+    });
+  };
+  const run = props.data.run;
+  const lastRun = run && run.businessDate < props.data.businessDate && run.status === 'succeeded' ? run : null;
+
   const acknowledge = (check: PrecheckName, itemIds: string[]) => {
     if (!props.acknowledge || itemIds.length === 0) {
       return;
@@ -112,17 +137,44 @@ export function NightAuditPrechecks(props: Props) {
           <span className="ml-2 font-medium"><DualDate date={props.data.businessDate} calendar={props.calendar} /></span>
           {dayStatus !== 'open' && <span className="ml-3 text-muted-foreground">{dayStatus === 'auditing' ? t('status_auditing') : t('status_closed')}</span>}
         </p>
-        <p
-          role="status"
-          className={outstanding > 0
-            ? 'text-sm font-medium'
-            : `text-sm text-muted-foreground`}
-        >
-          {outstanding > 0 ? t('outstanding', { count: outstanding }) : t('all_clear')}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p
+            role="status"
+            className={outstanding > 0
+              ? 'text-sm font-medium'
+              : `text-sm text-muted-foreground`}
+          >
+            {outstanding > 0 ? t('outstanding', { count: outstanding }) : t('all_clear')}
+          </p>
+          {props.start && dayStatus === 'open' && (
+            <Button type="button" disabled={busy || outstanding > 0 || confirming} onClick={() => setConfirming(true)}>{t('start')}</Button>
+          )}
+        </div>
       </div>
+      {lastRun?.finishedAt && (
+        <p className="text-sm text-muted-foreground">
+          {t('last_run', { date: formatAd(lastRun.businessDate, locale), time: time(lastRun.finishedAt) })}
+        </p>
+      )}
+      {confirming && props.start && dayStatus === 'open' && (
+        // Closing the day can't be undone: one deliberate second step, inline rather than a modal
+        <div className="
+          flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border bg-card
+          px-4 py-3 text-sm
+        "
+        >
+          <p className="max-w-prose flex-1">{t('start_confirm', { date: formatAd(props.data.businessDate, locale) })}</p>
+          <div className="flex gap-2">
+            <Button type="button" autoFocus disabled={busy} onClick={start}>{t('start_confirm_button')}</Button>
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>{t('cancel')}</Button>
+          </div>
+        </div>
+      )}
       <p aria-live="polite" className={notice ? 'text-sm' : 'sr-only'}>{notice}</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {run && run.businessDate === props.data.businessDate && (
+        <NightAuditRun run={run} currency={props.currency} timezone={props.timezone} property={props.property} retry={props.retry} />
+      )}
 
       {CHECKS.map((check) => {
         const open = rows[check].filter(row => !row.acknowledged);

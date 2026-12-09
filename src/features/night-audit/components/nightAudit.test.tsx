@@ -1,10 +1,11 @@
-import type { NightAuditView } from '../queries';
+import type { AuditRunView, NightAuditView } from '../queries';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import messages from '@/locales/en.json';
 import { NightAuditPrechecks } from './NightAuditPrechecks';
+import { NightAuditRun } from './NightAuditRun';
 import '@/styles/global.css';
 
 const refresh = vi.fn();
@@ -21,6 +22,7 @@ const data = (extra: Partial<NightAuditView> = {}): NightAuditView => ({
   businessDate: '2026-12-07',
   dayStatus: 'open',
   outstanding: 3,
+  run: null,
   checks: {
     arrival: [
       { id: R1, confirmationNo: 'PKR-1001', guest: 'Asha Gurung', arrival: '2026-12-06', roomType: 'DLX', guarantee: 'none', acknowledged: null },
@@ -32,11 +34,32 @@ const data = (extra: Partial<NightAuditView> = {}): NightAuditView => ({
   },
   ...extra,
 });
+const clear = { arrival: [], departure: [], house_folio: [], payment_intent: [] };
+const RUN = '00000000-0000-4000-8000-0000000000c1';
+const run = (extra: Partial<AuditRunView> = {}): AuditRunView => ({
+  id: RUN,
+  businessDate: '2026-12-07',
+  status: 'failed',
+  trigger: 'manual',
+  startedBy: 'Sita Rai',
+  startedAt: '2026-12-07T17:15:00Z',
+  finishedAt: null,
+  error: 'worker lost the database',
+  steps: [
+    { step: 'no_shows', status: 'succeeded', attempts: 1, output: { noShows: 1, feesMinor: '904000' }, error: null },
+    { step: 'room_charges', status: 'failed', attempts: 2, output: null, error: 'worker lost the database' },
+    { step: 'journal', status: 'pending', attempts: 0, output: null, error: null },
+    { step: 'statistics', status: 'pending', attempts: 0, output: null, error: null },
+    { step: 'close_day', status: 'pending', attempts: 0, output: null, error: null },
+    { step: 'exports', status: 'pending', attempts: 0, output: null, error: null },
+  ],
+  ...extra,
+});
 const wrap = (node: React.ReactNode) => <NextIntlClientProvider locale="en" messages={messages}>{node}</NextIntlClientProvider>;
 
 describe('NightAuditPrechecks (Unit 4.9)', () => {
   it('lists each check with links to resolve, and who acknowledged what', async () => {
-    await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} />));
+    await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={null} retry={null} />));
 
     await expect.element(page.getByRole('status')).toHaveTextContent('3 items need resolving or acknowledging before the audit.');
     await expect.element(page.getByRole('heading', { name: /^Arrivals not checked in\s*2$/ })).toBeVisible();
@@ -54,7 +77,7 @@ describe('NightAuditPrechecks (Unit 4.9)', () => {
     const acknowledge = vi.fn()
       .mockResolvedValueOnce({ ok: true, data: { acknowledged: 2 } })
       .mockResolvedValueOnce({ ok: false, error: { code: 'CONFLICT', message: 'x', fieldErrors: { itemIds: ['stale'] } } });
-    await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={acknowledge} />));
+    await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={acknowledge} start={null} retry={null} />));
 
     await page.getByRole('button', { name: 'Acknowledge all 2' }).click();
 
@@ -69,16 +92,86 @@ describe('NightAuditPrechecks (Unit 4.9)', () => {
   });
 
   it('is read-only once the audit has started, or without the permission', async () => {
-    await render(wrap(<NightAuditPrechecks data={data({ dayStatus: 'auditing' })} currency="NPR" calendar="gregorian" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} />));
+    await render(wrap(<NightAuditPrechecks data={data({ dayStatus: 'auditing' })} currency="NPR" calendar="gregorian" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={null} retry={null} />));
 
     await expect.element(page.getByText('Audit in progress')).toBeVisible();
     await expect.element(page.getByRole('button', { name: /Acknowledge/ })).not.toBeInTheDocument();
   });
 
   it('says when everything is clear', async () => {
-    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: { arrival: [], departure: [], house_folio: [], payment_intent: [] } })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={null} />));
+    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: { arrival: [], departure: [], house_folio: [], payment_intent: [] } })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={null} start={null} retry={null} />));
 
     await expect.element(page.getByRole('status')).toHaveTextContent('All pre-checks are resolved or acknowledged.');
     await expect.element(page.getByText('No gateway payment is waiting.')).toBeVisible();
+  });
+
+  it('starts the audit once every pre-check is clear', async () => {
+    const start = vi.fn().mockResolvedValue({ ok: true, data: { runId: RUN } });
+    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: clear })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={start} retry={null} />));
+
+    await page.getByRole('button', { name: 'Start night audit' }).click();
+
+    // Closing the day can't be undone: a second, deliberate step
+    expect(start).not.toHaveBeenCalled();
+    await expect.element(page.getByText('This posts tonight\'s room charges, marks acknowledged arrivals as no-shows and closes 7 Dec 2026. It can\'t be undone.')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Start the audit' })).toHaveFocus();
+
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Start night audit' }).click();
+    await page.getByRole('button', { name: 'Start the audit' }).click();
+
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ ...property, input: {} }));
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('keeps start disabled while items are open', async () => {
+    await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={null} />));
+
+    await expect.element(page.getByRole('button', { name: 'Start night audit' })).toBeDisabled();
+  });
+
+  it('shows a failed run step by step, and retries from the failed step', async () => {
+    const retry = vi.fn().mockResolvedValue({ ok: true, data: { runId: RUN, step: 'room_charges' } });
+    await render(wrap(<NightAuditPrechecks data={data({ dayStatus: 'auditing', outstanding: 0, checks: clear, run: run() })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={retry} />));
+
+    await expect.element(page.getByRole('heading', { name: 'Audit of 7 Dec 2026' })).toBeVisible();
+    await expect.element(page.getByText('Started by Sita Rai at 11:00 PM')).toBeVisible();
+    await expect.element(page.getByText('Stopped at Room charges. Fix the cause, then retry from that step. Postings stay paused.')).toBeVisible();
+    await expect.element(page.getByText('1 no-show, NPR 9,040.00 in fees')).toBeVisible();
+    await expect.element(page.getByText('Stopped with an error.')).toBeVisible();
+    await expect.element(page.getByText('worker lost the database')).not.toBeVisible();
+
+    await page.getByText('Technical detail').click();
+
+    await expect.element(page.getByText('worker lost the database')).toBeVisible();
+    await expect.element(page.getByText('· 2 tries')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Start night audit' })).not.toBeInTheDocument();
+
+    await page.getByRole('button', { name: 'Retry' }).click();
+
+    expect(retry).toHaveBeenCalledWith(expect.objectContaining({ ...property, input: { runId: RUN } }));
+  });
+
+  it('refreshes while the run goes, and says what each finished step did', async () => {
+    refresh.mockClear();
+    const steps = run().steps.map((st, i) => i < 5
+      ? { ...st, status: 'succeeded' as const, attempts: 1, error: null, output: [{ noShows: 0 }, { posted: 2, totalMinor: '994400' }, { entryId: 'e', postings: 8 }, { occupancyBps: 6667, adrMinor: '400000', revparMinor: '266667' }, { businessDate: '2026-12-08', hkTasks: 2 }][i]! }
+      : { ...st, status: 'running' as const });
+    await render(wrap(<NightAuditRun run={run({ status: 'running', error: null, steps })} currency="NPR" timezone="Asia/Kathmandu" property={property} retry={vi.fn()} pollMs={50} />));
+
+    await expect.element(page.getByRole('status')).toHaveTextContent('Step 6 of 6. Postings are paused until the day closes.');
+    await expect.element(page.getByText('No one left to arrive')).toBeVisible();
+    await expect.element(page.getByText('2 nights charged, NPR 9,944.00 with taxes')).toBeVisible();
+    await expect.element(page.getByText('8 postings in one journal entry')).toBeVisible();
+    await expect.element(page.getByText('Occupancy 66.67% · ADR NPR 4,000.00 · RevPAR NPR 2,666.67')).toBeVisible();
+    await expect.element(page.getByText('Business date now 8 Dec 2026; 2 housekeeping tasks')).toBeVisible();
+    await expect.poll(() => refresh.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('notes the last audit once the next day is open', async () => {
+    await render(wrap(<NightAuditPrechecks data={data({ businessDate: '2026-12-08', run: run({ status: 'succeeded', error: null, finishedAt: '2026-12-07T17:40:00Z' }) })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={null} />));
+
+    await expect.element(page.getByText('The audit of 7 Dec 2026 finished at 11:25 PM.')).toBeVisible();
+    await expect.element(page.getByRole('heading', { name: /^Audit of/ })).not.toBeInTheDocument();
   });
 });
