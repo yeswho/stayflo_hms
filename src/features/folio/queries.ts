@@ -1,8 +1,8 @@
 import type { TenantContext } from '@/server/tenant';
 import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
-import { chargeCode, taxCode, taxRule } from '@/models/Schema';
+import { chargeCode, reservation, taxCode, taxRule } from '@/models/Schema';
 import { withTenant } from '@/server/db';
-import { folio, folioPosting } from './schema';
+import { folio, folioPosting, routingRule } from './schema';
 import 'server-only';
 
 // Folio reads (Unit 4.2). Money crosses to the page as minor units in strings (bigint isn't JSON).
@@ -24,6 +24,12 @@ export type PostingView = {
   reason: string | null;
   source: string;
   createdAt: string;
+  /** A line moving a charge off this folio (Unit 4.3). */
+  movesPostingId: string | null;
+  /** This charge was moved off this folio: the line that moved it. */
+  movedBy: string | null;
+  /** For a move in or out: the window on the other side. */
+  counterpart: { windowNo: number; payeeName: string; confirmationNo: string | null } | null;
 };
 export type FolioWindow = {
   id: string;
@@ -67,6 +73,9 @@ export function getFolios(ctx: TenantContext, which: { reservationId: string } |
         reversesPostingId: folioPosting.reversesPostingId,
         reason: folioPosting.reason,
         source: folioPosting.source,
+        sourceRef: folioPosting.sourceRef,
+        transferId: folioPosting.transferId,
+        movesPostingId: folioPosting.movesPostingId,
         createdAt: folioPosting.createdAt,
       })
       .from(folioPosting)
@@ -76,6 +85,37 @@ export function getFolios(ctx: TenantContext, which: { reservationId: string } |
       // A charge and its taxes share a transaction (created_at); the charge first, then taxes in compound order
       .orderBy(asc(folioPosting.createdAt), sql`${folioPosting.parentPostingId} nulls first`, sql`${taxCode.compoundOrder} nulls first`, asc(taxCode.code), asc(folioPosting.id));
     const reversedBy = new Map(rows.filter(r => r.reversesPostingId).map(r => [r.reversesPostingId!, r.id]));
+    const movedBy = new Map(rows.filter(r => r.movesPostingId).map(r => [r.movesPostingId!, r.id]));
+    // The other side of each move: the moved line's folio for a move in, the copy's folio for a move out
+    const transferIds = [...new Set(rows.filter(r => r.transferId && !r.parentPostingId).map(r => r.transferId!))];
+    const sides = transferIds.length === 0
+      ? []
+      : await tx
+          .select({ id: folioPosting.id, transferId: folioPosting.transferId, sourceRef: folioPosting.sourceRef, movesPostingId: folioPosting.movesPostingId, windowNo: folio.windowNo, payeeName: folio.payeeName, confirmationNo: reservation.confirmationNo })
+          .from(folioPosting)
+          .innerJoin(folio, eq(folio.id, folioPosting.folioId))
+          .leftJoin(reservation, eq(reservation.id, folio.reservationId))
+          .where(and(eq(folioPosting.orgId, ctx.orgId), inArray(folioPosting.transferId, transferIds), isNull(folioPosting.parentPostingId)));
+    const origins = await (async () => {
+      const refs = [...new Set(rows.filter(r => r.transferId && !r.movesPostingId && !r.parentPostingId).map(r => r.sourceRef!))];
+      return refs.length === 0
+        ? []
+        : tx
+            .select({ id: folioPosting.id, windowNo: folio.windowNo, payeeName: folio.payeeName, confirmationNo: reservation.confirmationNo })
+            .from(folioPosting)
+            .innerJoin(folio, eq(folio.id, folioPosting.folioId))
+            .leftJoin(reservation, eq(reservation.id, folio.reservationId))
+            .where(and(eq(folioPosting.orgId, ctx.orgId), inArray(folioPosting.id, refs)));
+    })();
+    const counterpartOf = (r: (typeof rows)[number]) => {
+      if (!r.transferId || r.parentPostingId) {
+        return null;
+      }
+      const other = r.movesPostingId
+        ? sides.find(x => x.transferId === r.transferId && x.sourceRef === r.sourceRef && !x.movesPostingId)
+        : origins.find(x => x.id === r.sourceRef);
+      return other ? { windowNo: other.windowNo, payeeName: other.payeeName, confirmationNo: other.confirmationNo } : null;
+    };
 
     return windows.map((w) => {
       const own = rows.filter(r => r.folioId === w.id);
@@ -87,13 +127,18 @@ export function getFolios(ctx: TenantContext, which: { reservationId: string } |
         payeePan: w.payeePan,
         status: w.status,
         balanceMinor: own.reduce((sum, r) => sum + r.amountMinor, 0n).toString(),
-        postings: own.map(({ folioId: _folio, ...r }) => ({
-          ...r,
-          unitAmountMinor: r.unitAmountMinor.toString(),
-          amountMinor: r.amountMinor.toString(),
-          reversedBy: reversedBy.get(r.id) ?? null,
-          createdAt: r.createdAt.toISOString(),
-        })),
+        postings: own.map((row) => {
+          const { folioId: _folio, sourceRef: _ref, transferId: _transfer, ...r } = row;
+          return {
+            ...r,
+            unitAmountMinor: r.unitAmountMinor.toString(),
+            amountMinor: r.amountMinor.toString(),
+            reversedBy: reversedBy.get(r.id) ?? null,
+            movedBy: movedBy.get(r.id) ?? null,
+            counterpart: counterpartOf(row),
+            createdAt: r.createdAt.toISOString(),
+          };
+        }),
       };
     });
   });
@@ -143,5 +188,48 @@ export function getHouseAccounts(ctx: TenantContext): Promise<HouseAccountRow[]>
       .orderBy(desc(folio.createdAt))
       .limit(200);
     return rows.map(({ balance, createdAt, ...r }) => ({ ...r, balanceMinor: balance, createdAt: createdAt.toISOString() }));
+  });
+}
+
+export type RoutingRuleView = {
+  id: string;
+  match: { kind: 'all' } | { kind: 'category'; category: string } | { kind: 'code'; code: string; name: string };
+  targetFolioId: string;
+  targetWindowNo: number;
+  targetPayee: string;
+  validFrom: string | null;
+  validTo: string | null;
+};
+
+/** A reservation's routing rules (Unit 4.3), most specific first. */
+export function getRoutingRules(ctx: TenantContext, reservationId: string): Promise<RoutingRuleView[]> {
+  return withTenant(ctx, async (tx) => {
+    const rows = await tx
+      .select({
+        id: routingRule.id,
+        category: routingRule.matchCategory,
+        codeId: routingRule.matchChargeCodeId,
+        code: chargeCode.code,
+        codeName: chargeCode.name,
+        targetFolioId: routingRule.targetFolioId,
+        targetWindowNo: folio.windowNo,
+        targetPayee: folio.payeeName,
+        validFrom: routingRule.validFrom,
+        validTo: routingRule.validTo,
+      })
+      .from(routingRule)
+      .innerJoin(folio, eq(folio.id, routingRule.targetFolioId))
+      .leftJoin(chargeCode, eq(chargeCode.id, routingRule.matchChargeCodeId))
+      .where(and(eq(routingRule.orgId, ctx.orgId), eq(routingRule.propertyId, ctx.propertyId), eq(routingRule.reservationId, reservationId)))
+      .orderBy(sql`${routingRule.matchChargeCodeId} is null`, sql`${routingRule.matchCategory} is null`, sql`${routingRule.validFrom} nulls first`);
+    return rows.map(r => ({
+      id: r.id,
+      match: r.codeId ? { kind: 'code' as const, code: r.code ?? '', name: r.codeName ?? '' } : r.category ? { kind: 'category' as const, category: r.category } : { kind: 'all' as const },
+      targetFolioId: r.targetFolioId,
+      targetWindowNo: r.targetWindowNo,
+      targetPayee: r.targetPayee,
+      validFrom: r.validFrom,
+      validTo: r.validTo,
+    }));
   });
 }

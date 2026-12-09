@@ -1,11 +1,12 @@
 'use server';
 
 import { action } from '@/server/action';
-import { AddWindowInput, CreateHouseAccountInput, PostChargeInput, ReversePostingInput } from './model';
+import { AddRoutingRuleInput, AddWindowInput, CreateHouseAccountInput, PostChargeInput, RemoveRoutingRuleInput, ReversePostingInput, TransferInput } from './model';
 import * as ledger from './service/ledger';
+import * as routing from './service/routing';
 
-// Folios (Unit 4.2): on the reservation page and /house-accounts. Posting needs folio.post, reversing
-// folio.reverse (PRD §3).
+// Folios (Units 4.2–4.3): on the reservation page and /house-accounts. Posting needs folio.post, reversing
+// folio.reverse, moving charges folio.transfer, routing rules folio.routing (PRD §3).
 
 export const postCharge = action(
   { name: 'folio.post', scope: 'property', permission: 'folio.post', input: PostChargeInput, idempotent: true },
@@ -25,4 +26,19 @@ export const addWindow = action(
 export const createHouseAccount = action(
   { name: 'folio.create_house_account', scope: 'property', permission: 'folio.post', input: CreateHouseAccountInput, idempotent: true },
   ({ ctx, tx, input, audit }) => ledger.createHouseAccount(ctx, tx, input, audit),
+);
+
+export const transferPostings = action(
+  { name: 'folio.transfer', scope: 'property', permission: 'folio.transfer', input: TransferInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => ledger.transferPostings(ctx, tx, input, audit),
+);
+
+export const addRoutingRule = action(
+  { name: 'folio.routing_add', scope: 'property', permission: 'folio.routing', input: AddRoutingRuleInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => routing.addRoutingRule(ctx, tx, input, audit),
+);
+
+export const removeRoutingRule = action(
+  { name: 'folio.routing_remove', scope: 'property', permission: 'folio.routing', input: RemoveRoutingRuleInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => routing.removeRoutingRule(ctx, tx, input, audit),
 );

@@ -3,9 +3,9 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { TitleBar } from '@/features/dashboard/TitleBar';
-import { addWindow, postCharge, reversePosting } from '@/features/folio/actions';
+import { addRoutingRule, addWindow, postCharge, removeRoutingRule, reversePosting, transferPostings } from '@/features/folio/actions';
 import { FolioPanel } from '@/features/folio/components/FolioPanel';
-import { getFolios, getPostableCharges } from '@/features/folio/queries';
+import { getFolios, getPostableCharges, getRoutingRules } from '@/features/folio/queries';
 import { checkIn, checkOut, openIdScan, requestIdScanUpload } from '@/features/frontdesk/actions';
 import { FrontDeskActions } from '@/features/frontdesk/components/FrontDeskActions';
 import { RegistrationPanel } from '@/features/frontdesk/components/RegistrationPanel';
@@ -54,6 +54,7 @@ export default async function ReservationPage(props: ReservationPageProps) {
   const property = { propertySlug: ctx.propertySlug, propertyId: ctx.propertyId };
   const arrivingToday = reservation.status === 'confirmed' && reservation.arrival === ctx.businessDate && can(ctx, 'frontdesk.checkin');
   const canPost = can(ctx, 'folio.post');
+  const canRoute = can(ctx, 'folio.routing');
   const registration = reservation.status === 'checked_in' || reservation.status === 'checked_out' ? await getRegistration(ctx, reservation.id) : null;
 
   return (
@@ -106,12 +107,14 @@ export default async function ReservationPage(props: ReservationPageProps) {
       {can(ctx, 'folio.read') && (
         <FolioPanel
           windows={await getFolios(ctx, { reservationId: reservation.id })}
-          charges={canPost ? await getPostableCharges(ctx) : []}
+          charges={canPost || canRoute ? await getPostableCharges(ctx) : []}
           currency={ctx.currency}
           property={property}
           reservationId={reservation.id}
-          can={{ post: canPost, reverse: can(ctx, 'folio.reverse') }}
-          actions={{ post: postCharge, reverse: reversePosting, addWindow }}
+          confirmationNo={reservation.confirmationNo}
+          rules={await getRoutingRules(ctx, reservation.id)}
+          can={{ post: canPost, reverse: can(ctx, 'folio.reverse'), transfer: can(ctx, 'folio.transfer'), routing: canRoute }}
+          actions={{ post: postCharge, reverse: reversePosting, addWindow, transfer: transferPostings, addRule: addRoutingRule, removeRule: removeRoutingRule }}
         />
       )}
       {registration && <RegistrationPanel reservationId={reservation.id} registration={registration} property={property} timezone={ctx.timezone} openScan={openIdScan} />}

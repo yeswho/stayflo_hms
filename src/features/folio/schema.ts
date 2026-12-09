@@ -3,7 +3,7 @@
 // drizzle-kit through src/models/Schema.ts: relative or package imports only.
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { chargeCode, taxCode } from '../accounting/schema';
+import { chargeCategoryEnum, chargeCode, taxCode } from '../accounting/schema';
 import { property } from '../tenancy/schema';
 
 export const folioStatusEnum = pgEnum('folio_status', ['open', 'settled', 'closed']);
@@ -33,6 +33,8 @@ export const folio = pgTable(
     foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
     unique('folio_org_id_id_unique').on(t.orgId, t.id),
     unique('folio_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
+    // Target of routing_rule's FK: a rule only routes to a window of its own reservation
+    unique('folio_reservation_id_unique').on(t.orgId, t.propertyId, t.reservationId, t.id),
     unique('folio_reservation_window_unique').on(t.reservationId, t.windowNo),
     check('folio_window_no', sql`${t.windowNo} between 1 and 9`),
   ],
@@ -76,6 +78,10 @@ export const folioPosting = pgTable(
     source: postingSourceEnum('source').default('manual').notNull(),
     sourceRef: text('source_ref'),
     journalEntryId: uuid('journal_entry_id'),
+    /** Both sides of one transfer (Unit 4.3): the lines moved out of one folio and into another. */
+    transferId: uuid('transfer_id'),
+    /** On a line moved **out** of a folio: the line it moves off. Unique, so a line moves once. */
+    movesPostingId: uuid('moves_posting_id'),
     createdBy: text('created_by').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -85,6 +91,10 @@ export const folioPosting = pgTable(
     foreignKey({ name: 'folio_posting_tax_code_fk', columns: [t.orgId, t.propertyId, t.taxCodeId], foreignColumns: [taxCode.orgId, taxCode.propertyId, taxCode.id] }),
     foreignKey({ name: 'folio_posting_parent_fk', columns: [t.parentPostingId], foreignColumns: [t.id] }),
     foreignKey({ name: 'folio_posting_reverses_fk', columns: [t.reversesPostingId], foreignColumns: [t.id] }),
+    foreignKey({ name: 'folio_posting_moves_fk', columns: [t.movesPostingId], foreignColumns: [t.id] }),
+    unique('folio_posting_moves_unique').on(t.movesPostingId),
+    index('folio_posting_transfer_idx').on(t.transferId).where(sql`${t.transferId} is not null`),
+    check('folio_posting_transfer', sql`(${t.movesPostingId} is null or ${t.transferId} is not null) and (${t.transferId} is null) = (${t.source} <> 'transfer')`),
     // Reverse once
     unique('folio_posting_reverses_unique').on(t.reversesPostingId),
     // Postings made by the system once per event (a cancellation fee, a night's room charge, a payment)
@@ -96,5 +106,37 @@ export const folioPosting = pgTable(
     check('folio_posting_tax', sql`(${t.kind} = 'tax') = (${t.taxCodeId} is not null) and (${t.kind} <> 'tax' or ${t.parentPostingId} is not null)`),
     check('folio_posting_charge', sql`${t.kind} not in ('charge', 'tax') or ${t.chargeCodeId} is not null`),
     check('folio_posting_reason', sql`${t.reversesPostingId} is null or length(trim(${t.reason})) >= 3`),
+  ],
+);
+
+/**
+ * Routing (FR-10.3, ADR-011, Unit 4.3): sends a reservation's charges to another window by charge code,
+ * by category, or all of them, from `valid_from` (null: always) until `valid_to` (exclusive; null: open).
+ * The most specific rule wins: code, then category, then all. Rules of one kind can't overlap in time
+ * (EXCLUDE in the custom migration). Configuration, not ledger: rules are deleted, not reversed.
+ */
+export const routingRule = pgTable(
+  'routing_rule',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    reservationId: uuid('reservation_id').notNull(),
+    /** Text, not the enum, so the overlap constraint can use it in an expression. */
+    matchCategory: text('match_category', { enum: chargeCategoryEnum.enumValues }),
+    matchChargeCodeId: uuid('match_charge_code_id'),
+    targetFolioId: uuid('target_folio_id').notNull(),
+    validFrom: date('valid_from'),
+    validTo: date('valid_to'),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ name: 'routing_rule_target_fk', columns: [t.orgId, t.propertyId, t.reservationId, t.targetFolioId], foreignColumns: [folio.orgId, folio.propertyId, folio.reservationId, folio.id] }),
+    foreignKey({ name: 'routing_rule_charge_code_fk', columns: [t.orgId, t.propertyId, t.matchChargeCodeId], foreignColumns: [chargeCode.orgId, chargeCode.propertyId, chargeCode.id] }),
+    index('routing_rule_reservation_idx').on(t.reservationId),
+    check('routing_rule_match', sql`${t.matchCategory} is null or ${t.matchChargeCodeId} is null`),
+    check('routing_rule_category', sql`${t.matchCategory} is null or ${t.matchCategory} in ('room', 'fnb', 'misc', 'service_charge', 'tax', 'payment')`),
+    check('routing_rule_dates', sql`${t.validFrom} is null or ${t.validTo} is null or ${t.validFrom} < ${t.validTo}`),
   ],
 );

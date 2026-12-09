@@ -320,6 +320,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 4.2 · **Covers:** FR-10.1, FR-10.3, FR-10.4, ADR-011
 - **Build:** Schema `routing_rule`. Additional windows with payee and PAN. A routing evaluation at posting time. Transfers as paired postings (`kind transfer`) between windows or reservations. UI for windows, routing rules and the transfer dialog.
 - **Tests:** routing precedence, transfer zero-sum, cross-property transfer rejected.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 4.3)". Windows with payee and PAN already shipped in 4.2. Routing applies to charges aimed at window 1, most specific rule first; rules can't overlap (EXCLUDE). Transfers move a charge with its taxes as a negated copy plus a copy that keep the kind (charge/tax), `source = transfer`, instead of `kind transfer`, so revenue and per-window VAT invoices need no special case.
 - **Done when:** the gate passes.
 
 ### Unit 4.4 — Manual payments, refunds

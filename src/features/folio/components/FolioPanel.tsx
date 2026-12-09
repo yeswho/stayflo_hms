@@ -1,6 +1,6 @@
 'use client';
 
-import type { FolioWindow, PostableCharge, PostingView } from '../queries';
+import type { FolioWindow, PostableCharge, PostingView, RoutingRuleView } from '../queries';
 import type { ActionCall, ActionResult } from '@/server/action';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -14,20 +14,33 @@ import { useRouter } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
 import { formatMoney } from '@/utils/money';
 import { formatAd } from '@/utils/nepali-date';
-import { AddWindowInput, PostChargeInput, ReversePostingInput } from '../model';
+import { AddWindowInput, PostChargeInput, ReversePostingInput, TransferInput } from '../model';
+import { RoutingRules } from './RoutingRules';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type PropertyRef = { propertySlug: string; propertyId: string };
-type Sheetful = { mode: 'post' } | { mode: 'reverse'; posting: PostingView; totalMinor: bigint } | { mode: 'window' } | null;
+type Sheetful = { mode: 'post' } | { mode: 'reverse'; posting: PostingView; totalMinor: bigint } | { mode: 'window' } | { mode: 'move'; postings: PostingView[]; totalMinor: bigint } | null;
+type Counterpart = NonNullable<PostingView['counterpart']>;
 type Props = {
   windows: FolioWindow[];
   charges: PostableCharge[];
   currency: string;
   property: PropertyRef;
-  /** The reservation the windows belong to; null for a house account (no more windows). */
+  /** The reservation the windows belong to; null for a house account (no more windows, no routing). */
   reservationId: string | null;
-  can: { post: boolean; reverse: boolean };
-  actions: { post: PropertyAction; reverse: PropertyAction; addWindow: PropertyAction | null };
+  /** The reservation's confirmation number, to tell its windows from another reservation's. */
+  confirmationNo: string | null;
+  /** The reservation's routing rules (Unit 4.3). */
+  rules: RoutingRuleView[];
+  can: { post: boolean; reverse: boolean; transfer: boolean; routing: boolean };
+  actions: {
+    post: PropertyAction;
+    reverse: PropertyAction;
+    addWindow: PropertyAction | null;
+    transfer: PropertyAction | null;
+    addRule: PropertyAction | null;
+    removeRule: PropertyAction | null;
+  };
 };
 
 const check = `
@@ -39,6 +52,8 @@ const check = `
  * A reservation's folio windows, or one house account (FR-10.1, FR-10.2, FR-10.5, FR-10.6; Unit 4.2):
  * the lines in posting order, each charge followed by its tax lines, and the balance. Charges are
  * posted and reversed in side sheets; nothing is edited or deleted. Room nights post at night audit.
+ * Unit 4.3: ticked charges move to another window or reservation (with their taxes), and routing rules
+ * send charges aimed at window 1 to another window.
  */
 export function FolioPanel(props: Props) {
   const t = useTranslations('Folio');
@@ -48,7 +63,12 @@ export function FolioPanel(props: Props) {
   const [sheet, setSheet] = useState<Sheetful>(null);
   const [key, setKey] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
   const current = props.windows.find(w => w.id === selected) ?? props.windows[0];
+  const choose = (id: string) => {
+    setSelected(id);
+    setPicked([]);
+  };
   const money = (minor: bigint | string) => formatMoney(BigInt(minor), props.currency, locale);
   const open = (next: NonNullable<Sheetful>) => {
     setKey(crypto.randomUUID());
@@ -57,9 +77,16 @@ export function FolioPanel(props: Props) {
   };
   const done = (message: string) => {
     setSheet(null);
+    setPicked([]);
     setNotice(message);
     router.refresh();
   };
+  /** The other side of a move, in words: a window of this reservation, another reservation, or a house account. */
+  const where = (cp: Counterpart) => (cp.confirmationNo === null
+    ? t('place_house', { payee: cp.payeeName })
+    : cp.confirmationNo === props.confirmationNo
+      ? t('place_window', { number: cp.windowNo, payee: cp.payeeName })
+      : t('place_reservation', { confirmationNo: cp.confirmationNo, number: cp.windowNo }));
   const canAddWindow = props.can.post && props.actions.addWindow && props.reservationId && props.windows.length < 9;
 
   if (!current) {
@@ -69,6 +96,11 @@ export function FolioPanel(props: Props) {
   const totalOf = (posting: PostingView) =>
     current.postings.filter(p => p.parentPostingId === posting.id).reduce((sum, p) => sum + BigInt(p.amountMinor), BigInt(posting.amountMinor));
   const balance = BigInt(current.balanceMinor);
+  // A charge that can move: not a tax line, a reversal, a move-out line, or reversed or moved already
+  const movable = (p: PostingView) => (p.kind === 'charge' || p.kind === 'adjustment') && !p.parentPostingId && !p.reversesPostingId && !p.reversedBy && !p.movesPostingId && !p.movedBy;
+  const canMove = props.can.transfer && Boolean(props.actions.transfer) && writable;
+  const pickedPostings = current.postings.filter(p => picked.includes(p.id));
+  const pickedTotal = pickedPostings.reduce((sum, p) => sum + totalOf(p), 0n);
 
   return (
     <section aria-labelledby="folio-heading" className="mt-8 space-y-3">
@@ -96,7 +128,7 @@ export function FolioPanel(props: Props) {
               aria-selected={w.id === current.id}
               aria-controls="folio-window"
               tabIndex={w.id === current.id ? 0 : -1}
-              onClick={() => setSelected(w.id)}
+              onClick={() => choose(w.id)}
               onKeyDown={(event) => {
                 // Arrow keys move between windows (roving focus, the ARIA tabs pattern)
                 const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
@@ -104,7 +136,7 @@ export function FolioPanel(props: Props) {
                   event.preventDefault();
                   const at = props.windows.findIndex(x => x.id === w.id);
                   const next = props.windows[(at + step + props.windows.length) % props.windows.length]!;
-                  setSelected(next.id);
+                  choose(next.id);
                   document.getElementById(`folio-tab-${next.windowNo}`)?.focus();
                 }
               }}
@@ -152,6 +184,20 @@ export function FolioPanel(props: Props) {
           </p>
         </div>
 
+        {canMove && picked.length > 0 && (
+          <div className="
+            flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-accent px-4
+            py-2 text-sm
+          "
+          >
+            <span>
+              {t('picked', { count: picked.length })}
+              <span className="ml-2 num text-muted-foreground">{money(pickedTotal)}</span>
+            </span>
+            <Button type="button" size="sm" onClick={() => open({ mode: 'move', postings: pickedPostings, totalMinor: pickedTotal })}>{t('move')}</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setPicked([])}>{t('clear')}</Button>
+          </div>
+        )}
         {current.postings.length === 0
           ? <p className="px-4 py-6 text-sm text-muted-foreground">{t('empty')}</p>
           : (
@@ -160,6 +206,17 @@ export function FolioPanel(props: Props) {
                   <caption className="sr-only">{t('lines_caption', { number: current.windowNo })}</caption>
                   <thead className="text-left text-xs text-muted-foreground">
                     <tr className="border-b">
+                      {canMove && (
+                        <th
+                          scope="col"
+                          className="
+                            w-8 py-2 pl-3
+                            sm:w-10 sm:pl-4
+                          "
+                        >
+                          <span className="sr-only">{t('col_select')}</span>
+                        </th>
+                      )}
                       <th
                         scope="col"
                         className="
@@ -169,7 +226,15 @@ export function FolioPanel(props: Props) {
                       >
                         {t('col_date')}
                       </th>
-                      <th scope="col" className="px-4 py-2 font-medium">{t('col_description')}</th>
+                      <th
+                        scope="col"
+                        className="
+                          px-3 py-2 font-medium
+                          sm:px-4
+                        "
+                      >
+                        {t('col_description')}
+                      </th>
                       <th
                         scope="col"
                         className="
@@ -190,14 +255,20 @@ export function FolioPanel(props: Props) {
                       </th>
                       <th
                         scope="col"
-                        className="px-4 py-2 text-right font-medium"
+                        className="
+                          px-3 py-2 text-right font-medium
+                          sm:px-4
+                        "
                       >
                         {t('col_amount')}
                       </th>
                       {props.can.reverse && (
                         <th
                           scope="col"
-                          className="px-4 py-2"
+                          className="
+                            hidden px-4 py-2
+                            sm:table-cell
+                          "
                         >
                           <span className="sr-only">
                             {t('col_actions')}
@@ -209,7 +280,7 @@ export function FolioPanel(props: Props) {
                   <tbody>
                     {current.postings.map((p) => {
                       const isTax = p.kind === 'tax';
-                      const reversible = !isTax && !p.reversesPostingId && !p.reversedBy && (p.kind === 'charge' || p.kind === 'adjustment');
+                      const reversible = !isTax && !p.reversesPostingId && !p.reversedBy && !p.movesPostingId && !p.movedBy && (p.kind === 'charge' || p.kind === 'adjustment');
                       return (
                         <tr
                           key={p.id}
@@ -218,6 +289,23 @@ export function FolioPanel(props: Props) {
                             first:border-t-0
                           `, isTax && `text-muted-foreground`)}
                         >
+                          {canMove && (
+                            <td className="
+                              py-1.5 pl-3
+                              sm:pl-4
+                            "
+                            >
+                              {movable(p) && (
+                                <input
+                                  type="checkbox"
+                                  className={check}
+                                  aria-label={t('select_aria', { description: p.description })}
+                                  checked={picked.includes(p.id)}
+                                  onChange={event => setPicked(list => (event.target.checked ? [...list, p.id] : list.filter(id => id !== p.id)))}
+                                />
+                              )}
+                            </td>
+                          )}
                           <td className="
                             hidden px-4 py-1.5 whitespace-nowrap
                             sm:table-cell
@@ -232,23 +320,59 @@ export function FolioPanel(props: Props) {
                               </time>
                             )}
                           </td>
-                          <td className={cn('px-4 py-1.5', isTax && 'pl-8')}>
-                            {p.reversesPostingId && !isTax ? t('reversal_of', { description: p.description }) : p.description}
+                          <td className={cn(`
+                            px-3 py-1.5
+                            sm:px-4
+                          `, isTax && `
+                            pl-6
+                            sm:pl-8
+                          `)}
+                          >
+                            {p.reversesPostingId && !isTax
+                              ? t('reversal_of', { description: p.description })
+                              : p.movesPostingId && !isTax && p.counterpart
+                                ? t('moved_to', { description: p.description, place: where(p.counterpart) })
+                                : p.description}
                             {!isTax && p.chargeCode && (
+                              <>
+                                <wbr />
+                                <span className="
+                                  ml-2 num text-xs text-muted-foreground
+                                "
+                                >
+                                  {p.chargeCode}
+                                </span>
+                              </>
+                            )}
+                            {p.movedBy && (
+                              <>
+                                <wbr />
+                                <span className="
+                                  ml-2 text-xs text-muted-foreground
+                                "
+                                >
+                                  {t('moved')}
+                                </span>
+                              </>
+                            )}
+                            {!isTax && !p.movesPostingId && p.counterpart && (
                               <span className="
-                                ml-2 num text-xs text-muted-foreground
+                                block text-xs text-muted-foreground
                               "
                               >
-                                {p.chargeCode}
+                                {t('moved_from', { place: where(p.counterpart) })}
                               </span>
                             )}
                             {p.reversedBy && (
-                              <span className="
-                                ml-2 text-xs text-muted-foreground
-                              "
-                              >
-                                {t('reversed')}
-                              </span>
+                              <>
+                                <wbr />
+                                <span className="
+                                  ml-2 text-xs text-muted-foreground
+                                "
+                                >
+                                  {t('reversed')}
+                                </span>
+                              </>
                             )}
                             {p.reason && !isTax && (
                               <span className="
@@ -290,13 +414,18 @@ export function FolioPanel(props: Props) {
                             )}
                           </td>
                           <td className="
-                            px-4 py-1.5 text-right num whitespace-nowrap
+                            px-3 py-1.5 text-right num whitespace-nowrap
+                            sm:px-4
                           "
                           >
                             {money(p.amountMinor)}
                           </td>
                           {props.can.reverse && (
-                            <td className="px-4 py-1 text-right">
+                            <td className="
+                              hidden px-4 py-1 text-right
+                              sm:table-cell
+                            "
+                            >
                               {reversible && writable && (
                                 <Button
                                   type="button"
@@ -316,6 +445,7 @@ export function FolioPanel(props: Props) {
                   </tbody>
                   <tfoot>
                     <tr className="border-t">
+                      {canMove && <td />}
                       <td className="
                         hidden
                         sm:table-cell
@@ -323,7 +453,10 @@ export function FolioPanel(props: Props) {
                       />
                       <th
                         scope="row"
-                        className="px-4 py-2 text-left font-medium"
+                        className="
+                          px-3 py-2 text-left font-medium
+                          sm:px-4
+                        "
                       >
                         {balance < 0n ? t('credit') : t('balance')}
                       </th>
@@ -338,18 +471,38 @@ export function FolioPanel(props: Props) {
                       "
                       />
                       <td className="
-                        px-4 py-2 text-right num font-semibold whitespace-nowrap
+                        px-3 py-2 text-right num font-semibold whitespace-nowrap
+                        sm:px-4
                       "
                       >
                         {money(balance < 0n ? -balance : balance)}
                       </td>
-                      {props.can.reverse && <td />}
+                      {props.can.reverse && (
+                        <td className="
+                          hidden
+                          sm:table-cell
+                        "
+                        />
+                      )}
                     </tr>
                   </tfoot>
                 </table>
               </div>
             )}
       </div>
+
+      {props.reservationId && (
+        <RoutingRules
+          reservationId={props.reservationId}
+          rules={props.rules}
+          windows={props.windows}
+          charges={props.charges}
+          property={props.property}
+          can={props.can.routing && Boolean(props.actions.addRule && props.actions.removeRule)}
+          addRule={props.actions.addRule}
+          removeRule={props.actions.removeRule}
+        />
+      )}
 
       <Sheet open={sheet !== null} onOpenChange={value => !value && setSheet(null)}>
         <SheetContent className="
@@ -358,10 +511,26 @@ export function FolioPanel(props: Props) {
         "
         >
           {sheet?.mode === 'post' && (
-            <PostChargeForm {...props} window={current} submissionKey={key} onDone={total => done(t('posted', { total: money(total) }))} />
+            <PostChargeForm
+              {...props}
+              window={current}
+              submissionKey={key}
+              onDone={data => done(data.routed ? t('posted_routed', { total: money(data.totalMinor), number: data.windowNo }) : t('posted', { total: money(data.totalMinor) }))}
+            />
           )}
           {sheet?.mode === 'reverse' && (
             <ReverseForm {...props} posting={sheet.posting} total={money(sheet.totalMinor)} submissionKey={key} onDone={() => done(t('reversed_notice', { description: sheet.posting.description }))} />
+          )}
+          {sheet?.mode === 'move' && props.actions.transfer && (
+            <MoveForm
+              {...props}
+              from={current}
+              postings={sheet.postings}
+              total={money(sheet.totalMinor)}
+              transfer={props.actions.transfer}
+              submissionKey={key}
+              onDone={count => done(t('moved_notice', { count }))}
+            />
           )}
           {sheet?.mode === 'window' && props.reservationId && props.actions.addWindow && (
             <AddWindowForm
@@ -381,14 +550,16 @@ export function FolioPanel(props: Props) {
   );
 }
 
-function PostChargeForm(props: Props & { window: FolioWindow; submissionKey: string; onDone: (totalMinor: string) => void }) {
+type Posted = { totalMinor: string; windowNo: number; routed: boolean };
+
+function PostChargeForm(props: Props & { window: FolioWindow; submissionKey: string; onDone: (posted: Posted) => void }) {
   const t = useTranslations('Folio');
   const [values, setValues] = useState(() => ({ chargeCodeId: props.charges[0]?.id ?? '', quantity: '1', unitPrice: '', taxInclusive: false, description: '' }));
   const code = props.charges.find(c => c.id === values.chargeCodeId);
   const form = useActionForm(
     PostChargeInput,
     input => props.actions.post({ ...props.property, input, idempotencyKey: props.submissionKey }),
-    result => props.onDone((result.data as { totalMinor: string }).totalMinor),
+    result => props.onDone(result.data as Posted),
     {
       explain: (field, reason) => {
         if (field === 'chargeCodeId') {
@@ -609,6 +780,98 @@ function AddWindowForm(props: { property: PropertyRef; reservationId: string; ad
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
         <Button type="submit" disabled={form.pending}>{form.pending ? t('saving') : t('confirm_window')}</Button>
+      </SheetFooter>
+    </form>
+  );
+}
+
+function MoveForm(props: Props & { from: FolioWindow; postings: PostingView[]; total: string; transfer: PropertyAction; submissionKey: string; onDone: (count: number) => void }) {
+  const t = useTranslations('Folio');
+  const others = props.windows.filter(w => w.id !== props.from.id && w.status === 'open');
+  const [target, setTarget] = useState<string>(() => others[0]?.id ?? 'other');
+  const [other, setOther] = useState({ confirmationNo: '', windowNo: '1' });
+  const form = useActionForm(
+    TransferInput,
+    input => props.transfer({ ...props.property, input, idempotencyKey: props.submissionKey }),
+    () => props.onDone(props.postings.length),
+    {
+      explain: field => (field.startsWith('to') ? t('error_target') : undefined),
+      summary: errors => (errors.to ? t('error_target') : errors.postingIds?.[0] === 'same_folio' ? t('error_same_window') : errors.postingIds ? t('error_moved') : errors.folioId ? t('error_closed') : undefined),
+    },
+  );
+  const err = form.fieldErrors;
+
+  return (
+    <form
+      noValidate
+      className="flex min-h-full flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        form.submit({
+          postingIds: props.postings.map(p => p.id),
+          to: target === 'other' ? { confirmationNo: other.confirmationNo, windowNo: Number.parseInt(other.windowNo, 10) } : { folioId: target },
+        });
+      }}
+    >
+      <SheetHeader className="px-5 pt-5">
+        <SheetTitle>{t('move_title')}</SheetTitle>
+        <SheetDescription>{t('move_description')}</SheetDescription>
+      </SheetHeader>
+      <div className="flex-1 space-y-4 px-5 py-4 text-sm">
+        <div className="rounded-md border bg-card">
+          <ul className="divide-y">
+            {props.postings.map(p => (
+              <li key={p.id} className="flex justify-between gap-3 px-4 py-2">
+                <span>{p.description}</span>
+                <span className="num text-muted-foreground">{p.chargeCode}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="
+            flex justify-between gap-3 border-t px-4 py-2 font-medium
+          "
+          >
+            <span>{t('with_taxes')}</span>
+            <span className="num">{props.total}</span>
+          </p>
+        </div>
+        <fieldset className="space-y-2">
+          <legend className="font-medium">{t('move_to')}</legend>
+          {others.map(w => (
+            <label key={w.id} className="flex items-center gap-2">
+              <input type="radio" name="target" className={check} checked={target === w.id} onChange={() => setTarget(w.id)} />
+              <span>{t('window', { number: w.windowNo })}</span>
+              <span className="text-muted-foreground">{w.payeeName}</span>
+            </label>
+          ))}
+          <label className="flex items-center gap-2">
+            <input type="radio" name="target" className={check} checked={target === 'other'} onChange={() => setTarget('other')} />
+            {t('move_other')}
+          </label>
+          {target === 'other' && (
+            <div className="grid grid-cols-[1fr_6rem] gap-3 pl-6">
+              <Field id="m-confirmation" label={t('confirmation_no')} hint={t('confirmation_no_hint')} error={err['to.confirmationNo'] ?? err.to}>
+                <Input
+                  id="m-confirmation"
+                  className="num uppercase"
+                  autoComplete="off"
+                  value={other.confirmationNo}
+                  onChange={event => setOther(v => ({ ...v, confirmationNo: event.target.value }))}
+                  {...describedBy('m-confirmation', err['to.confirmationNo'] ?? err.to, true)}
+                />
+              </Field>
+              <Field id="m-window" label={t('window_no')}>
+                <select id="m-window" className={cn(selectClass, 'num')} value={other.windowNo} onChange={event => setOther(v => ({ ...v, windowNo: event.target.value }))}>
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </Field>
+            </div>
+          )}
+        </fieldset>
+      </div>
+      <SheetFooter className="border-t px-5 py-4">
+        {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
+        <Button type="submit" disabled={form.pending}>{form.pending ? t('moving') : t('confirm_move', { count: props.postings.length })}</Button>
       </SheetFooter>
     </form>
   );

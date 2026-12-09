@@ -1,6 +1,6 @@
-import type { FolioWindow, PostableCharge, PostingView } from '../queries';
+import type { FolioWindow, PostableCharge, PostingView, RoutingRuleView } from '../queries';
 import { NextIntlClientProvider } from 'next-intl';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import messages from '@/locales/en.json';
@@ -34,6 +34,9 @@ const line = (n: number, extra: Partial<PostingView>): PostingView => ({
   reason: null,
   source: 'manual',
   createdAt: '2026-12-07T10:00:00Z',
+  movesPostingId: null,
+  movedBy: null,
+  counterpart: null,
   ...extra,
 });
 const windows: FolioWindow[] = [
@@ -59,10 +62,22 @@ const charges: PostableCharge[] = [
   { id: ID(30), code: 'FOOD', name: 'Food', category: 'fnb', taxes: ['SC', 'VAT'] },
   { id: ID(31), code: 'TIP', name: 'Gratuity', category: 'misc', taxes: [] },
 ];
-const actions = () => ({ post: ok({ id: ID(40), totalMinor: '124300' }), reverse: ok({ id: ID(41), totalMinor: '-124300' }), addWindow: ok({ id: ID(2), windowNo: 3 }) });
-const panel = (extra: { can?: { post: boolean; reverse: boolean }; actions?: ReturnType<typeof actions> } = {}) => wrap(
-  <FolioPanel windows={windows} charges={charges} currency="NPR" property={property} reservationId={ID(50)} can={extra.can ?? { post: true, reverse: true }} actions={extra.actions ?? actions()} />,
+const actions = () => ({
+  post: ok({ id: ID(40), totalMinor: '124300', windowNo: 1, routed: false }),
+  reverse: ok({ id: ID(41), totalMinor: '-124300' }),
+  addWindow: ok({ id: ID(2), windowNo: 3 }),
+  transfer: ok({ transferId: ID(42), moved: 1, totalMinor: '124300' }),
+  addRule: ok({ id: ID(43) }),
+  removeRule: ok({ id: ID(44) }),
+});
+const panel = (extra: { can?: Partial<{ post: boolean; reverse: boolean; transfer: boolean; routing: boolean }>; actions?: ReturnType<typeof actions>; rules?: RoutingRuleView[] } = {}) => wrap(
+  <FolioPanel windows={windows} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={extra.rules ?? []} can={{ post: true, reverse: true, transfer: true, routing: true, ...extra.can }} actions={extra.actions ?? actions()} />,
 );
+
+// The reverse column shows from the sm breakpoint; these are desktop tests (front desk is ≥ 1024 px)
+beforeEach(async () => {
+  await page.viewport(1280, 900);
+});
 
 describe('FolioPanel', () => {
   it('lists a window\'s lines with taxes under their charge, reversals with reasons, and the balance', async () => {
@@ -136,7 +151,7 @@ describe('FolioPanel', () => {
   });
 
   it('shows no posting or reversing to a read-only user', async () => {
-    await render(panel({ can: { post: false, reverse: false } }));
+    await render(panel({ can: { post: false, reverse: false, transfer: false, routing: false } }));
 
     await expect.element(page.getByRole('table', { name: 'Lines on window 1' })).toBeVisible();
     expect(page.getByRole('button', { name: 'Post charge' }).elements()).toHaveLength(0);
@@ -161,6 +176,100 @@ describe('FolioPanel', () => {
 
     await expect.element(page.getByText('Window 3 added.')).toBeInTheDocument();
     expect(a.addWindow).toHaveBeenCalledWith(expect.objectContaining({ input: { reservationId: ID(50), payeeType: 'company', payeeName: 'Himalayan Adventures', payeePan: '987654321' } }));
+  });
+});
+
+describe('FolioPanel transfers and routing (Unit 4.3)', () => {
+  it('moves ticked charges to another window, or to another reservation', async () => {
+    const a = actions();
+    await render(panel({ actions: a }));
+
+    // Only live charges can be ticked: not taxes, a reversed charge or a reversal
+    const table = page.getByRole('table', { name: 'Lines on window 1' });
+
+    expect(table.getByRole('checkbox').elements()).toHaveLength(1);
+
+    await table.getByRole('checkbox', { name: 'Select Food' }).click();
+
+    await expect.element(page.getByText('1 charge selected')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Move…' }).click();
+    const sheet = page.getByRole('dialog');
+
+    await expect.element(sheet.getByText('NPR 1,243.00')).toBeVisible();
+    await expect.element(sheet.getByRole('radio', { name: /Window 2 Everest Treks/ })).toBeChecked();
+
+    // Another reservation by confirmation number
+    await sheet.getByRole('radio', { name: 'Another reservation at this hotel' }).click();
+    await sheet.getByLabelText('Confirmation number').fill('pok-100002');
+    await sheet.getByLabelText('Window', { exact: true }).selectOptions('2');
+    await sheet.getByRole('button', { name: 'Move 1 charge' }).click();
+
+    await expect.element(page.getByText('1 charge moved.')).toBeInTheDocument();
+    expect(a.transfer).toHaveBeenCalledWith(expect.objectContaining({ input: { postingIds: [ID(10)], to: { confirmationNo: 'POK-100002', windowNo: 2 } } }));
+  });
+
+  it('names where a moved charge went and came from, and offers no reversal on it', async () => {
+    const moved: FolioWindow = {
+      ...windows[0]!,
+      postings: [
+        line(10, { movedBy: ID(15) }),
+        line(15, { description: 'Food', amountMinor: '-100000', quantity: -1, movesPostingId: ID(10), source: 'transfer', counterpart: { windowNo: 2, payeeName: 'Everest Treks', confirmationNo: 'POK-100001' } }),
+        line(16, { description: 'Minibar', source: 'transfer', counterpart: { windowNo: 1, payeeName: 'Ram Thapa', confirmationNo: 'POK-100009' } }),
+      ],
+    };
+    await render(wrap(<FolioPanel windows={[moved]} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={[]} can={{ post: true, reverse: true, transfer: true, routing: true }} actions={actions()} />));
+
+    await expect.element(page.getByText('Food, moved to window 2 · Everest Treks')).toBeVisible();
+    await expect.element(page.getByText('Moved from POK-100009 window 1')).toBeVisible();
+    await expect.element(page.getByText('Moved', { exact: true })).toBeVisible();
+    // Only the charge moved in can be reversed or moved on
+    await expect.element(page.getByRole('button', { name: /^Reverse/ })).toHaveAccessibleName('Reverse Minibar');
+    await expect.element(page.getByRole('checkbox')).toHaveAccessibleName('Select Minibar');
+  });
+
+  it('lists routing rules most specific first, and adds and removes them', async () => {
+    const a = actions();
+    const rules: RoutingRuleView[] = [
+      { id: ID(70), match: { kind: 'code', code: 'MINIBAR', name: 'Minibar' }, targetFolioId: ID(2), targetWindowNo: 2, targetPayee: 'Everest Treks', validFrom: null, validTo: null },
+      { id: ID(71), match: { kind: 'category', category: 'room' }, targetFolioId: ID(2), targetWindowNo: 2, targetPayee: 'Everest Treks', validFrom: '2026-12-07', validTo: '2026-12-09' },
+    ];
+    await render(panel({ actions: a, rules }));
+
+    const list = page.getByRole('region', { name: 'Routing' });
+
+    await expect.element(list.getByText('MINIBAR · Minibar')).toBeVisible();
+    await expect.element(list.getByText('7 Dec 2026 to 9 Dec 2026')).toBeVisible();
+
+    await list.getByRole('button', { name: 'Remove the rule for Room' }).click();
+
+    await expect.element(page.getByText('Rule removed: Room.')).toBeInTheDocument();
+    expect(a.removeRule).toHaveBeenCalledWith(expect.objectContaining({ input: { id: ID(71) } }));
+
+    await page.getByRole('button', { name: 'Add rule' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByLabelText('Category', { exact: true }).selectOptions('fnb');
+    await sheet.getByLabelText('From').fill('2026-12-09');
+    await sheet.getByLabelText('Until').fill('2026-12-08');
+    await sheet.getByRole('button', { name: 'Add rule' }).click();
+
+    await expect.element(sheet.getByText('The end must be after the start.')).toBeVisible();
+
+    await sheet.getByLabelText('Until').fill('');
+    await sheet.getByRole('button', { name: 'Add rule' }).click();
+
+    await expect.element(page.getByText('Rule added: Food and beverage.')).toBeInTheDocument();
+    expect(a.addRule).toHaveBeenCalledWith(expect.objectContaining({ input: { reservationId: ID(50), match: { kind: 'category', category: 'fnb' }, targetFolioId: ID(2), validFrom: '2026-12-09', validTo: null } }));
+  });
+
+  it('says when a posted charge was routed', async () => {
+    const a = { ...actions(), post: ok({ id: ID(40), totalMinor: '124300', windowNo: 2, routed: true }) };
+    await render(panel({ actions: a }));
+    await page.getByRole('button', { name: 'Post charge' }).click();
+    await page.getByRole('dialog').getByLabelText('Unit price (NPR)').fill('1000');
+    await page.getByRole('dialog').getByRole('button', { name: 'Post charge' }).click();
+
+    await expect.element(page.getByText('Posted NPR 1,243.00 to window 2 by a routing rule.')).toBeInTheDocument();
   });
 });
 

@@ -822,6 +822,18 @@ sequenceDiagram
 - **Cancellation fee**: the `reservation.cancelled` job posts `feeMinor` to window 1 by the `cancellation_fee` charge code (source `cancellation`, ref `reservation:<id>`), as tax-inclusive when the rate plan is. It skips a zero fee, a property without the code, and an already-posted fee. Posted on the property's business date when the job runs.
 - **UI**: `FolioPanel` on the reservation page (below the reservation view) and the house-account page: window tabs, the ledger table, side sheets to post, reverse and add a window. The reservation view's placeholder folio section is gone.
 
+*As built (Unit 4.3), split folios, routing and transfers:*
+- **Schema** (migrations `0040`/`0041`):
+  - `routing_rule` as in §6.3, but with `valid_from`/`valid_to` date columns (null = open-ended, `valid_to` exclusive) instead of a stored `daterange`. `match_category` is text with a CHECK instead of the `charge_category` enum, because an enum-to-text cast isn't immutable and the overlap constraint needs one.
+  - `EXCLUDE USING gist (reservation_id =, coalesce(code, 'category:' || category, '*') =, daterange &&)`: two rules with the same match never cover the same day, so the most specific rule for a charge is always one rule. Rules are configuration: `SELECT, INSERT, DELETE`, no UPDATE.
+  - The target is a composite FK to `folio (org, prop, reservation_id, id)` (new unique), so a rule only routes to a window of its own reservation.
+  - `folio_posting` gained `transfer_id` (groups both sides of one transfer) and `moves_posting_id` (on a line moved **out**: the line it moves off; unique, so a line moves once). A CHECK ties `transfer_id` to `source = 'transfer'`.
+- **Routing** (`service/routing.ts`, `routeCharge`): applies only to charges aimed at a reservation's **window 1**; a charge posted to another window on purpose stays there. Precedence: charge code, then category, then all charges, among rules in force on the business date whose window is open. Applied by `postCharge` and the cancellation-fee job; night audit (4.10) will call it for room nights. `postCharge` returns where the charge landed.
+- **Transfers** (`transferPostings`, `folio.transfer`): moves charges, each with its tax lines, to another open folio of the **same property** (a window of this reservation, another reservation by confirmation number and window, or a house account by id). **Deviation from the plan's `kind transfer`:** each moved line is a negated copy on its folio (`moves_posting_id` set) and a copy on the target, both keeping the line's kind (`charge`/`tax`) with `source = 'transfer'` and `source_ref` = the moved line. Revenue and tax sums count each charge once (original − out + in), and the receiving window's invoice (4.5) has real tax lines. `posting_kind 'transfer'` stays unused, reserved for the city ledger.
+  - Refused: tax lines on their own, reversals, out-lines, charges already moved or reversed, the folio a charge is already on, a closed folio, any folio or posting of another property.
+  - Reversal after a move: the moved original and its out-line can't be reversed; the copy on the target can, like any charge.
+- **UI**: in `FolioPanel`, ticked charges move through a side sheet; moved lines name the other side; a routing section lists the reservation's rules (add in a sheet, remove in place) behind `folio.routing`. Below `sm` the reverse column hides too. Editing a window's payee stays out of scope.
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid
@@ -865,7 +877,7 @@ flowchart TD
 
 - A posting is a signed amount on a folio. Charges are `+`, payments and refunds are `−` and `+` respectively. **Balance = Σ amount_minor.** It is computed, never stored mutably.
 - **Tax calculation** is a pure function `computeTaxes(charge, chargeTaxes) → lines[]` (as built in Unit 4.1; the charge carries the amount, nights, persons, the inclusive flag and the business date), applied in `compound_order`. Nepal example: room NPR 10,000 → service charge 10% = 1,000 → VAT 13% on 11,000 = 1,430. Rounding is half-up per line in minor units. Inclusive rates are back-calculated so lines sum exactly to the inclusive amount.
-- **Routing:** at posting time, `routing_rule` decides which folio (window) a charge lands on, matching category or code within its date range.
+- **Routing:** at posting time, `routing_rule` decides which folio (window) a charge aimed at window 1 lands on: the most specific rule (charge code, then category, then all charges) in force on the business date.
 - **Correction = reversal:** `reverse(postingId, reason)` inserts a negated posting with `reverses_posting_id`. Reversing a posting from a **closed** day posts the reversal on the current business date. Reversals need `folio.reverse`.
 - **Journal:** each business day's postings are summarized into balanced entries:
   - Dr Guest Ledger / Cr Revenue / Cr VAT Payable / Cr Service Charge Payable.

@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { TitleBar } from '@/features/dashboard/TitleBar';
-import { postCharge, reversePosting } from '@/features/folio/actions';
+import { postCharge, reversePosting, transferPostings } from '@/features/folio/actions';
 import { FolioPanel } from '@/features/folio/components/FolioPanel';
 import { getFolios, getPostableCharges } from '@/features/folio/queries';
 import { Link } from '@/libs/I18nNavigation';
@@ -52,8 +52,10 @@ export default async function HouseAccountPage(props: HouseAccountPageProps) {
         currency={ctx.currency}
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         reservationId={null}
-        can={{ post: canPost, reverse: can(ctx, 'folio.reverse') }}
-        actions={{ post: postCharge, reverse: reversePosting, addWindow: null }}
+        confirmationNo={null}
+        rules={[]}
+        can={{ post: canPost, reverse: can(ctx, 'folio.reverse'), transfer: can(ctx, 'folio.transfer'), routing: false }}
+        actions={{ post: postCharge, reverse: reversePosting, addWindow: null, transfer: transferPostings, addRule: null, removeRule: null }}
       />
     </>
   );

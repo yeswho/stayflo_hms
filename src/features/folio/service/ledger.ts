@@ -1,13 +1,14 @@
-import type { AddWindowData, CreateHouseAccountData, PostChargeData, ReversePostingData } from '../model';
+import type { AddWindowData, CreateHouseAccountData, PostChargeData, ReversePostingData, TransferData } from '../model';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
-import { and, eq, inArray, isNull, max, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, max, or, sql } from 'drizzle-orm';
 import { chargeTaxesIn, computeTaxes } from '@/features/accounting';
 import { chargeCode, property, reservation } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { toMinor } from '@/utils/money';
 import { folio, folioPosting } from '../schema';
+import { routeCharge } from './routing';
 import 'server-only';
 
 // The folio ledger (Unit 4.2, ADR-008). Postings are only ever inserted, on the property's current
@@ -88,7 +89,7 @@ async function guestsOn(tx: DbExecutor, scope: Scope, reservationId: string | nu
 
 /** Posts a charge by charge code: quantity × unit price, with its taxes as separate lines (FR-10.2). */
 export async function postCharge(ctx: TenantContext, tx: DbExecutor, input: PostChargeData, audit: Audit) {
-  const target = await lockFolio(tx, ctx, input.folioId);
+  const aimed = await lockFolio(tx, ctx, input.folioId);
   const [code] = await tx
     .select({ id: chargeCode.id, name: chargeCode.name, isActive: chargeCode.isActive })
     .from(chargeCode)
@@ -99,6 +100,9 @@ export async function postCharge(ctx: TenantContext, tx: DbExecutor, input: Post
   if (!code.isActive) {
     throw new DomainError('VALIDATION_ERROR', 'That charge code is switched off.', { fieldErrors: { chargeCodeId: ['inactive'] } });
   }
+  // Routing rules may send a charge aimed at window 1 to another window (Unit 4.3)
+  const route = await routeCharge(tx, ctx, aimed, { chargeCodeId: code.id, businessDate: ctx.businessDate });
+  const target = route.routed ? await lockFolio(tx, ctx, route.folioId) : aimed;
   const posted = await insertCharge(tx, ctx, {
     folioId: target.id,
     chargeCodeId: code.id,
@@ -117,9 +121,9 @@ export async function postCharge(ctx: TenantContext, tx: DbExecutor, input: Post
     action: 'folio.post',
     entityType: 'folio',
     entityId: target.id,
-    after: { postingId: posted.id, chargeCodeId: code.id, quantity: input.quantity, unitPrice: input.unitPrice, taxInclusive: input.taxInclusive, total: posted.totalMinor.toString() },
+    after: { postingId: posted.id, chargeCodeId: code.id, quantity: input.quantity, unitPrice: input.unitPrice, taxInclusive: input.taxInclusive, total: posted.totalMinor.toString(), routedFrom: route.routed ? aimed.id : undefined },
   });
-  return { id: posted.id, totalMinor: posted.totalMinor.toString() };
+  return { id: posted.id, totalMinor: posted.totalMinor.toString(), folioId: target.id, windowNo: target.windowNo, routed: route.routed };
 }
 
 /**
@@ -143,7 +147,14 @@ export async function reversePosting(ctx: TenantContext, tx: DbExecutor, input: 
   if (original.kind !== 'charge' && original.kind !== 'adjustment') {
     throw new DomainError('CONFLICT', 'Only charges are reversed here.', { fieldErrors: { postingId: ['kind'] } });
   }
+  if (original.movesPostingId) {
+    throw new DomainError('CONFLICT', 'This line records a transfer. Reverse the charge where it was moved to.', { fieldErrors: { postingId: ['transfer_line'] } });
+  }
   await lockFolio(tx, ctx, original.folioId);
+  const [moved] = await tx.select({ id: folioPosting.id }).from(folioPosting).where(eq(folioPosting.movesPostingId, original.id));
+  if (moved) {
+    throw new DomainError('CONFLICT', 'This charge was moved to another window. Reverse it there.', { fieldErrors: { postingId: ['moved'] } });
+  }
   const [already] = await tx.select({ id: folioPosting.id }).from(folioPosting).where(eq(folioPosting.reversesPostingId, original.id));
   if (already) {
     throw new DomainError('CONFLICT', 'This charge has already been reversed.', { fieldErrors: { postingId: ['reversed'] } });
@@ -238,7 +249,7 @@ export async function postCancellationFee(
     return { posted: false, why: 'no fee' };
   }
   const [window] = await tx
-    .select({ id: folio.id })
+    .select({ id: folio.id, reservationId: folio.reservationId, windowNo: folio.windowNo })
     .from(folio)
     .where(and(eq(folio.orgId, scope.orgId), eq(folio.propertyId, scope.propertyId), eq(folio.reservationId, fee.reservationId), eq(folio.windowNo, 1)));
   const [code] = await tx
@@ -257,8 +268,9 @@ export async function postCancellationFee(
     return { posted: false, why: 'already posted' };
   }
   const [prop] = await tx.select({ businessDate: property.currentBusinessDate, currency: property.currency }).from(property).where(eq(property.id, scope.propertyId));
+  const route = await routeCharge(tx, scope, window, { chargeCodeId: code.id, businessDate: prop!.businessDate });
   const posted = await insertCharge(tx, scope, {
-    folioId: window.id,
+    folioId: route.folioId,
     chargeCodeId: code.id,
     quantity: 1,
     unitAmountMinor: fee.feeMinor,
@@ -272,4 +284,101 @@ export async function postCancellationFee(
     userId: 'system',
   });
   return { posted: true, id: posted.id, totalMinor: posted.totalMinor.toString() };
+}
+
+/** The folio a transfer goes to: by id, or by confirmation number and window, at this property and open. */
+async function transferTarget(tx: DbExecutor, ctx: TenantContext, to: TransferData['to']) {
+  const [row] = 'folioId' in to
+    ? await tx.select({ id: folio.id }).from(folio).where(and(eq(folio.orgId, ctx.orgId), eq(folio.propertyId, ctx.propertyId), eq(folio.id, to.folioId)))
+    : await tx
+        .select({ id: folio.id })
+        .from(folio)
+        .innerJoin(reservation, eq(reservation.id, folio.reservationId))
+        .where(and(eq(folio.orgId, ctx.orgId), eq(folio.propertyId, ctx.propertyId), eq(reservation.confirmationNo, to.confirmationNo), eq(folio.windowNo, to.windowNo)));
+  if (!row) {
+    throw new DomainError('VALIDATION_ERROR', 'There is no such folio window at this property.', { fieldErrors: { to: ['not_found'] } });
+  }
+  return row.id;
+}
+
+/**
+ * Moves charges, each with its tax lines, to another folio of the same property (FR-10.4, Unit 4.3):
+ * window to window, or to another reservation or a house account. Each line is moved by a negated copy on
+ * its folio (`moves_posting_id`, unique, so a line moves once) and a copy on the target, all on today's
+ * business date and sharing a `transfer_id`. The copies keep the line's kind, so revenue and taxes are
+ * counted once and the target window's invoice has its tax lines. The sum over both folios is unchanged.
+ */
+export async function transferPostings(ctx: TenantContext, tx: DbExecutor, input: TransferData, audit: Audit) {
+  const targetId = await transferTarget(tx, ctx, input.to);
+  const ids = [...new Set(input.postingIds)];
+  const roots = await tx
+    .select()
+    .from(folioPosting)
+    .where(and(eq(folioPosting.orgId, ctx.orgId), eq(folioPosting.propertyId, ctx.propertyId), inArray(folioPosting.id, ids)));
+  if (roots.length !== ids.length) {
+    throw new DomainError('VALIDATION_ERROR', 'Some of these charges are not on a folio of this property.', { fieldErrors: { postingIds: ['not_found'] } });
+  }
+  const refuse = (reason: string, message: string) => new DomainError('CONFLICT', message, { fieldErrors: { postingIds: [reason] } });
+  for (const root of roots) {
+    if (root.parentPostingId || (root.kind !== 'charge' && root.kind !== 'adjustment')) {
+      throw refuse('kind', 'Only charges are moved; their taxes go with them.');
+    }
+    if (root.reversesPostingId || root.movesPostingId) {
+      throw refuse('kind', 'Reversals and transfer lines can\'t be moved.');
+    }
+    if (root.folioId === targetId) {
+      throw refuse('same_folio', 'These charges are already on that window.');
+    }
+  }
+  const done = await tx
+    .select({ id: folioPosting.id })
+    .from(folioPosting)
+    .where(or(inArray(folioPosting.reversesPostingId, ids), inArray(folioPosting.movesPostingId, ids)));
+  if (done.length > 0) {
+    throw refuse('moved_or_reversed', 'Some of these charges were already reversed or moved.');
+  }
+  // Lock every folio involved, in one order, so two transfers can't deadlock
+  for (const id of [...new Set([...roots.map(r => r.folioId), targetId])].sort()) {
+    await lockFolio(tx, ctx, id);
+  }
+  const children = await tx.select().from(folioPosting).where(inArray(folioPosting.parentPostingId, ids)).orderBy(asc(folioPosting.createdAt), asc(folioPosting.id));
+  const transferId = crypto.randomUUID();
+  type Line = typeof roots[number];
+  const copy = (line: Line, folioId: string, sign: 1n | -1n, parentPostingId: string | null) => ({
+    orgId: line.orgId,
+    propertyId: line.propertyId,
+    folioId,
+    businessDate: ctx.businessDate,
+    kind: line.kind,
+    chargeCodeId: line.chargeCodeId,
+    taxCodeId: line.taxCodeId,
+    parentPostingId,
+    quantity: sign === -1n ? -line.quantity : line.quantity,
+    unitAmountMinor: line.unitAmountMinor,
+    amountMinor: sign * line.amountMinor,
+    taxInclusive: line.taxInclusive,
+    currency: line.currency,
+    description: line.description,
+    source: 'transfer' as const,
+    // The line being moved: names the other side of the move for both copies
+    sourceRef: line.id,
+    transferId,
+    movesPostingId: sign === -1n ? line.id : null,
+    createdBy: ctx.userId,
+  });
+  let total = 0n;
+  for (const root of roots) {
+    const taxes = children.filter(c => c.parentPostingId === root.id);
+    const [out] = await tx.insert(folioPosting).values(copy(root, root.folioId, -1n, null)).returning({ id: folioPosting.id });
+    const [into] = await tx.insert(folioPosting).values(copy(root, targetId, 1n, null)).returning({ id: folioPosting.id });
+    if (taxes.length > 0) {
+      await tx.insert(folioPosting).values([
+        ...taxes.map(t => copy(t, root.folioId, -1n, out!.id)),
+        ...taxes.map(t => copy(t, targetId, 1n, into!.id)),
+      ]);
+    }
+    total += root.amountMinor + taxes.reduce((sum, t) => sum + t.amountMinor, 0n);
+  }
+  await audit({ action: 'folio.transfer', entityType: 'folio', entityId: targetId, after: { transferId, postingIds: ids, from: [...new Set(roots.map(r => r.folioId))], total: total.toString() } });
+  return { transferId, moved: roots.length, totalMinor: total.toString() };
 }
