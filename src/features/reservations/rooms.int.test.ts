@@ -1,4 +1,6 @@
 import type { TestDb } from '@tests/support/db';
+import type { TapeBar } from './tape';
+import type { TenantContext } from '@/server/tenant';
 import type { DbExecutor, TenantScope } from '@/server/tx';
 import { createTestDb } from '@tests/support/db';
 import { and, asc, eq, isNull } from 'drizzle-orm';
@@ -8,6 +10,7 @@ import { translatePgError } from '@/server/errors';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
 import { assignRoom, autoAssignRooms, cancelReservation, createReservation, createRoomBlock, modifyReservation, removeRoomBlock, unassignRoom } from './actions';
+import { getTapeChart } from './queries';
 import { reservation, roomAssignment } from './schema';
 
 const h = vi.hoisted(() => ({
@@ -263,5 +266,46 @@ describe('room assignment and blocks (Unit 2.4)', () => {
     const moved = await systemTransaction(db(), tx => tx.update(roomAssignment).set({ endDate: day(5) }).where(eq(roomAssignment.reservationId, a))).catch((e: unknown) => e);
 
     expect(translatePgError(moved)).toMatchObject({ code: 'APPEND_ONLY' });
+  });
+
+  it('reads the tape chart: holds per room, clipped to the window, and unassigned nights packed in lanes (Unit 2.5)', async () => {
+    const a = await book(0, 3);
+    const b = await book(5, 9);
+    await book(1, 4);
+    const e = await book(1, 4);
+    const x = await book(2, 3, ids.ste);
+    await assign(a, '101');
+    await assign(b, '102');
+    await assign(e, '103');
+
+    expect((await call(unassignRoom, { reservationId: e, from: day(3) })).ok).toBe(true);
+    expect((await call(cancelReservation, { id: x, version: 1, reason: 'Plans changed', waiveFee: false })).ok).toBe(true);
+
+    as('user_hks');
+
+    expect((await call(createRoomBlock, { roomId: rooms['201'], type: 'out_of_order', from: day(0), to: day(2), reason: 'Leak' })).ok).toBe(true);
+    expect((await call(createRoomBlock, { roomId: rooms['101'], type: 'out_of_service', from: day(0), to: day(2), reason: 'TV remote' })).ok).toBe(true);
+
+    const ctx = { orgId: ORG, propertyId: ids.pokhara, businessDate: TODAY } as TenantContext;
+    const short = (bar: TapeBar) => `${bar.stay?.confirmationNo ?? bar.kind} ${bar.start}/${bar.end}${bar.continuesBefore ? ' <' : ''}${bar.continuesAfter ? ' >' : ''}`;
+
+    const chart = await getTapeChart(ctx, TODAY, 7);
+
+    expect(chart.days).toHaveLength(7);
+    expect(chart.end).toBe(day(7));
+    expect(chart.types.map(t => [t.code, t.rooms.map(r => `${r.number} ${r.hkStatus} ${r.bars.map(short).join(', ')}`)])).toEqual([
+      ['DLX', [`101 dirty POK-100001 ${day(0)}/${day(3)}`, `102 clean POK-100002 ${day(5)}/${day(7)} >`, `103 inspected POK-100004 ${day(1)}/${day(3)}`]],
+      ['STE', [`201 clean out_of_order ${day(0)}/${day(2)}`]],
+    ]);
+    expect(chart.types[0]!.rooms[0]!.outOfService).toEqual([{ start: day(0), end: day(2), reason: 'TV remote' }]);
+    expect(chart.types[0]!.rooms[0]!.bars[0]!.stay).toMatchObject({ reservationId: a, guestName: 'Asha', status: 'confirmed', arrival: day(0), departure: day(3), adults: 2 });
+    // c and the night e has no room for overlap, so they take two lanes; the cancelled stay has none
+    expect(chart.types[0]!.unassigned.map(lane => lane.map(short))).toEqual([[`POK-100003 ${day(1)}/${day(4)}`], [`POK-100004 ${day(3)}/${day(4)}`]]);
+    expect(chart.types[1]!.unassigned).toEqual([]);
+
+    const later = await getTapeChart(ctx, day(3), 7);
+
+    expect(later.types[0]!.rooms.map(r => r.bars.map(short))).toEqual([[], [`POK-100002 ${day(5)}/${day(9)}`], []]);
+    expect(later.types[0]!.unassigned.map(lane => lane.map(short))).toEqual([[`POK-100003 ${day(3)}/${day(4)} <`], [`POK-100004 ${day(3)}/${day(4)}`]]);
   });
 });

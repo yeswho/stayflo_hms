@@ -228,12 +228,14 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 2.4 · **Covers:** FR-7.1
 - **Build:** Query returning rooms × window with assignments, blocks, unassigned-per-type lanes and HK status in ≤ 3 queries (range-overlap via gist). UI: virtualized grid (7/14/31 days), legend, keyboard navigation, a list-view alternative (a11y). Reservation popover.
 - **Tests:** query integration test with fixture data, UI rendering test. A perf check script for 200 × 31 is documented.
+- *As built:* "Virtualized" means rows use `content-visibility: auto` (they stay in the DOM, so focus and the a11y tree are intact), not JS windowing. The perf check is the `pg` test `tape.pg.test.ts` (200 × 31, median under 300 ms; 14 ms measured locally). It is read-only: bars open a popover; dragging is 2.6. ARCHITECTURE §7.1 "As built (Unit 2.5)".
 - **Done when:** the gate passes.
 
 ### Unit 2.6 — Tape chart interactions
 - **Depends on:** 2.5 · **Covers:** FR-7.2, FR-7.3
 - **Build:** Drag-to-assign, move and resize using the 2.4 actions, with optimistic UI and rollback on error. Re-quote confirmation on length change. An auto-assign button for arrivals.
 - **Tests:** UI tests for drop rejection reverting the chart. E2E: assign by drag.
+- *As built:* Moves are axis-locked (room only). Date changes come from the bar's end handles or Alt+arrows, through the re-quote sheet. There's a keyboard equivalent for every drag. Auto-assign runs for the window's first day, or the business date if later. The E2E needs a Clerk test user and organization (env vars in the file) and skips without them; it is the first signed-in E2E, using `@clerk/testing`. ARCHITECTURE §7.1 "As built (Unit 2.6)".
 - **Done when:** the gate passes.
 
 ### Unit 2.7 — Check-in, walk-in, check-out (front desk core)

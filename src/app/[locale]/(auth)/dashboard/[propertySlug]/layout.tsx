@@ -36,6 +36,9 @@ export default async function PropertyLayout(props: PropertyLayoutProps) {
         <nav>
           <ul className="flex gap-4 text-sm font-medium">
             <li><Link href={`/dashboard/${ctx.propertySlug}`}>{t('overview')}</Link></li>
+            {can(ctx, 'reservation.read') && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/tape-chart`}>{t('tape_chart')}</Link></li>
+            )}
             {can(ctx, 'reservation.create') && (
               <li><Link href={`/dashboard/${ctx.propertySlug}/reservations/new`}>{t('new_booking')}</Link></li>
             )}

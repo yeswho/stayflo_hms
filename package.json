@@ -65,6 +65,7 @@
   "devDependencies": {
     "@antfu/eslint-config": "^9.0.0",
     "@chromatic-com/playwright": "^0.14.9",
+    "@clerk/testing": "^2.3.16",
     "@commitlint/cli": "^21.0.2",
     "@commitlint/config-conventional": "^21.0.2",
     "@commitlint/prompt-cli": "^21.0.2",

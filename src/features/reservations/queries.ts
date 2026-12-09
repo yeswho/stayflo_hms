@@ -1,12 +1,14 @@
+import type { NightRange, TapeBar, TapeChart, TapeRoom, TapeStay, TapeType } from './tape';
 import type { OrgContext, TenantContext } from '@/server/tenant';
-import { and, asc, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { folio, guest, property, ratePlan, room, roomType } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { canOnProperty } from '@/server/rbac';
-import { dateInTimeZone } from '@/utils/BusinessDate';
+import { addDays, dateInTimeZone } from '@/utils/BusinessDate';
 import { toDecimalString } from '@/utils/money';
 import { cancellationFee } from './fees';
 import { reservation, reservationNight, roomAssignment } from './schema';
+import { clip, packLanes, uncovered, windowDays } from './tape';
 import 'server-only';
 
 // Reservation reads. Money leaves as decimal strings in the property's currency.
@@ -251,4 +253,161 @@ export function getBlockableRooms(ctx: TenantContext) {
     .innerJoin(roomType, eq(roomType.id, room.roomTypeId))
     .where(and(eq(room.orgId, ctx.orgId), eq(room.propertyId, ctx.propertyId), eq(room.isActive, true)))
     .orderBy(sql`length(${room.number})`, asc(room.number)));
+}
+
+/**
+ * The tape chart for `days` nights from `start` (FR-7.1, Unit 2.5) in three queries, each a range overlap
+ * on a gist index: the rooms by type, the active holds in the window and a night either side (stays and
+ * blocks, with their guest),
+ * and the active stays in the window, whose nights without a hold become each type's unassigned lanes.
+ */
+export function getTapeChart(ctx: TenantContext, start: string, days: number): Promise<TapeChart> {
+  const window = { start, end: addDays(start, days) };
+  // Holds are read one night past each edge, so an unassigned stretch knows whether it carries on
+  const edges = { start: addDays(window.start, -1), end: addDays(window.end, 1) };
+  const overlaps = (column: unknown, range: NightRange) => sql`${column} && daterange(${range.start}::date, ${range.end}::date, '[)')`;
+  const guestName = sql<string>`btrim(${guest.firstName} || ' ' || ${guest.lastName})`;
+  return withTenant(ctx, async (tx) => {
+    // One after another: a transaction is one connection, and pg runs its queries in turn anyway
+    const rooms = await tx
+      .select({
+        typeId: roomType.id,
+        code: roomType.code,
+        name: roomType.name,
+        id: room.id,
+        number: room.number,
+        floor: room.floor,
+        hkStatus: room.hkStatus,
+      })
+      .from(roomType)
+      .leftJoin(room, and(eq(room.roomTypeId, roomType.id), eq(room.isActive, true)))
+      .where(and(eq(roomType.orgId, ctx.orgId), eq(roomType.propertyId, ctx.propertyId), eq(roomType.isActive, true)))
+      .orderBy(asc(roomType.sort), asc(roomType.code), sql`length(${room.number})`, asc(room.number));
+    const holds = await tx
+      .select({
+        id: roomAssignment.id,
+        roomId: roomAssignment.roomId,
+        reservationId: roomAssignment.reservationId,
+        blockType: roomAssignment.blockType,
+        reason: roomAssignment.blockReason,
+        start: roomAssignment.startDate,
+        end: roomAssignment.endDate,
+        confirmationNo: reservation.confirmationNo,
+        status: reservation.status,
+        arrival: reservation.arrival,
+        departure: reservation.departure,
+        adults: reservation.adults,
+        children: reservation.children,
+        version: reservation.version,
+        roomTypeId: reservation.roomTypeId,
+        ratePlanId: reservation.ratePlanId,
+        guarantee: reservation.guarantee,
+        specialRequests: reservation.specialRequests,
+        guestName,
+      })
+      .from(roomAssignment)
+      .leftJoin(reservation, eq(reservation.id, roomAssignment.reservationId))
+      .leftJoin(guest, eq(guest.id, reservation.guestId))
+      .where(and(
+        eq(roomAssignment.orgId, ctx.orgId),
+        eq(roomAssignment.propertyId, ctx.propertyId),
+        isNull(roomAssignment.releasedAt),
+        overlaps(roomAssignment.stay, edges),
+      ));
+    const stays = await tx
+      .select({
+        reservationId: reservation.id,
+        roomTypeId: reservation.roomTypeId,
+        confirmationNo: reservation.confirmationNo,
+        status: reservation.status,
+        arrival: reservation.arrival,
+        departure: reservation.departure,
+        adults: reservation.adults,
+        children: reservation.children,
+        version: reservation.version,
+        ratePlanId: reservation.ratePlanId,
+        guarantee: reservation.guarantee,
+        specialRequests: reservation.specialRequests,
+        guestName,
+      })
+      .from(reservation)
+      .innerJoin(guest, eq(guest.id, reservation.guestId))
+      .where(and(
+        eq(reservation.orgId, ctx.orgId),
+        eq(reservation.propertyId, ctx.propertyId),
+        inArray(reservation.status, ['confirmed', 'checked_in']),
+        overlaps(reservation.stay, window),
+      ))
+      .orderBy(asc(reservation.arrival), asc(reservation.confirmationNo));
+
+    const bar = (id: string, kind: TapeBar['kind'], range: NightRange, stay: TapeStay | null, reason: string | null): TapeBar => {
+      const shown = clip(range, window)!;
+      return { id, kind, ...shown, continuesBefore: range.start < window.start, continuesAfter: range.end > window.end, stay, reason };
+    };
+    const types = new Map<string, TapeType>();
+    const roomsById = new Map<string, TapeRoom>();
+    for (const r of rooms) {
+      const type = types.get(r.typeId) ?? { id: r.typeId, code: r.code, name: r.name, rooms: [], unassigned: [] };
+      types.set(r.typeId, type);
+      if (r.id) {
+        const tapeRoom: TapeRoom = { id: r.id, number: r.number!, floor: r.floor, hkStatus: r.hkStatus!, bars: [], outOfService: [] };
+        type.rooms.push(tapeRoom);
+        roomsById.set(r.id, tapeRoom);
+      }
+    }
+    const held = new Map<string, NightRange[]>();
+    for (const h of holds) {
+      if (h.reservationId) {
+        held.set(h.reservationId, [...(held.get(h.reservationId) ?? []), { start: h.start, end: h.end }]);
+      }
+      const tapeRoom = roomsById.get(h.roomId);
+      if (!tapeRoom || !clip(h, window)) {
+        continue;
+      }
+      if (h.blockType === 'out_of_service') {
+        tapeRoom.outOfService.push({ ...clip(h, window)!, reason: h.reason ?? '' });
+      } else if (h.blockType === 'out_of_order') {
+        tapeRoom.bars.push(bar(h.id, 'out_of_order', h, null, h.reason ?? ''));
+      } else {
+        tapeRoom.bars.push(bar(h.id, 'stay', h, {
+          reservationId: h.reservationId!,
+          confirmationNo: h.confirmationNo!,
+          guestName: h.guestName,
+          status: h.status!,
+          arrival: h.arrival!,
+          departure: h.departure!,
+          adults: h.adults!,
+          children: h.children!,
+          version: h.version!,
+          roomTypeId: h.roomTypeId!,
+          ratePlanId: h.ratePlanId!,
+          guarantee: h.guarantee!,
+          specialRequests: h.specialRequests,
+        }, null));
+      }
+    }
+    for (const tapeRoom of roomsById.values()) {
+      tapeRoom.bars.sort((a, b) => (a.start < b.start ? -1 : 1));
+      tapeRoom.outOfService.sort((a, b) => (a.start < b.start ? -1 : 1));
+    }
+    const unassigned = new Map<string, TapeBar[]>();
+    for (const s of stays) {
+      const { roomTypeId } = s;
+      const stay: TapeStay = s;
+      const nights = { start: s.arrival, end: s.departure };
+      // Gaps are found one night past each edge: one reaching past the window carries on beyond it
+      for (const gap of uncovered(clip(nights, edges)!, held.get(s.reservationId) ?? [])) {
+        if (clip(gap, window)) {
+          unassigned.set(roomTypeId, [...(unassigned.get(roomTypeId) ?? []), bar(`unassigned:${s.reservationId}:${gap.start}`, 'stay', gap, stay, null)]);
+        }
+      }
+    }
+    for (const [typeId, bars] of unassigned) {
+      const type = types.get(typeId);
+      if (type) {
+        type.unassigned = packLanes(bars);
+      }
+    }
+    return { ...window, days: windowDays(start, days), businessDate: ctx.businessDate, types: [...types.values()] };
+  });
 }

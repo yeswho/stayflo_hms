@@ -209,6 +209,22 @@ Exact and unhurried: flat controls, crisp focus, instant feedback.
 - **Meaning in colour:** only a night where nothing more can be sold turns Correction Red (The One Red Pen Rule). The business-date column is marked by weight and an underline, not colour.
 - **Detail:** the full counts (rooms, sold, out of order, allowance) are in each cell's screen-reader text and tooltip, not on the face of the grid.
 
+### Tape Chart (signature)
+- **Layout:** rooms by type down and nights across, in windows of 7, 14 or 31. Columns are at least 7, 4 and 2.75rem wide. The room column (number in figures, housekeeping status in words, Dirty in ink weight) and the night header stay pinned while scrolling. Each type starts with a Margin Tint band giving its room count and any stays without a room. A "No room" lane per type, split into as many lanes as overlaps need, sits above that type's rooms.
+- **Bars:** a stay runs from the middle of its arrival night to the middle of its departure day, so back-to-back stays meet on the changeover day. A stay that runs past the window is cut square at the edge. The guest's name comes first; the confirmation number follows only where the name still fits.
+- **Status in ink, not hue:**
+  - confirmed: Sheet White with a 70% ink edge;
+  - in house: Register Ink fill;
+  - checked out or ended: a Ruled Line edge with Pencil Grey text;
+  - no room yet: a dashed ink edge;
+  - out of order: hatched in Ruled Line grey;
+  - out of service: a dashed Pencil Grey line under the row, because it only flags the room.
+
+  None of these is an error, so none is coloured (The One Red Pen Rule).
+- **Business date:** marked by weight and an underline in the header, and a Margin Tint column down the rows.
+- **Moving and resizing:** a bar drags up and down only, because rooms change and nights don't. It keeps its ink focus ring with no lift or shadow. The row under it takes Margin Tint when the stay fits there; when it doesn't, it takes a Correction Red hairline and a 5% red wash, since a refused drop is an error. A dropped bar shows in its new place at once at 70% opacity until the server confirms, and a refusal puts it back with the reason in red above the chart. A confirmed stay's ends have 8px resize handles; the new dates are re-quoted in the side sheet before saving. Every drag has a keyboard equivalent (Alt+arrows).
+- **Keyboard and detail:** the chart has one tab stop; arrow keys move between bars like spreadsheet cells. Enter opens a ruled popover (no shadow, no motion) with dual dates and a link to the reservation, and Escape returns focus to the bar. A List view shows the same data as a ledger table.
+
 ### Editable Grid Cell
 - **At rest:** the Availability Grid's figure, right-aligned in `num`, as a full-cell button. A night without a value reads as a Pencil Grey dash. Restriction marks ("min 2 · CTA") sit under the figure in Label Pencil Grey; cells align to the top so a row's figures share one line.
 - **Editing:** click, Enter or F2 turns the cell into a small input with a ring in ink, with its text selected. Enter or leaving the cell saves; Escape cancels and puts focus back on the cell. Arrow keys move between cells, like a spreadsheet. No animation.

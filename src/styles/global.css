@@ -116,3 +116,21 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
 }
+
+/* Tape chart (Unit 2.5): each row ruled into night columns with the business night tinted (set
+   --tape-days and --tape-today on the chart), and out-of-order holds hatched. */
+@utility tape-track {
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px), linear-gradient(var(--accent), var(--accent));
+  background-size:
+    calc(100% / var(--tape-days)) 100%,
+    calc(100% / var(--tape-days)) 100%;
+  background-repeat: repeat-x, no-repeat;
+  background-position:
+    0 0,
+    var(--tape-today, -200%) 0;
+}
+
+@utility tape-hatch {
+  background-image: repeating-linear-gradient(135deg, var(--border) 0 3px, transparent 3px 7px);
+}

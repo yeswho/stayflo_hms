@@ -644,6 +644,41 @@ sequenceDiagram
 - Lock order is reservation → inventory → room for modifications, room → inventory for blocks. A rare deadlock between the two is retried by `action()`.
 - UI: a room sheet on the reservation page (assign, change from a night, remove) and `/dashboard/[slug]/room-blocks` (`room.block`). The tape chart (Units 2.5 and 2.6) will be the main place for both.
 
+*As built (Unit 2.5), tape chart (read):*
+- **Query:** `getTapeChart(ctx, start, days)` (`features/reservations/queries.ts`) runs three queries in one tenant transaction, each a range overlap (`&&`) on a gist index:
+  - rooms by active type (`sort`, then code, then room number);
+  - active holds overlapping the window plus one night either side, with reservation and guest;
+  - `confirmed`/`checked_in` reservations overlapping the window.
+
+  The pure layout in `features/reservations/tape.ts` (also used by the client) clips holds to the window and marks bars that continue past an edge. Each stay's nights with no hold become its type's unassigned bars, packed first-fit into as few lanes as needed. Reading holds one night past each edge tells an unassigned stretch whether it really continues. Out-of-service blocks come back as flags on the room, not bars, because they can sit under a stay.
+- **Performance:** `tape.pg.test.ts` is the perf check. It seeds 200 rooms in 10 types, fully booked for six weeks (about 2,400 stays with move history, 100 unassigned stays, plus blocks), then requires the median of five 31-night reads to stay under 300 ms. Run it with `TEST_PG_URL=… npx vitest run --project pg src/features/reservations/tape.pg.test.ts`; it prints the timings. It measured a median of 14 ms on local Postgres 16.
+- **UI:** `/dashboard/[slug]/tape-chart?start=&days=7|14|31&view=list`, for anyone with `reservation.read`. Window controls are links, so a view can be bookmarked.
+  - **Bars:** a bar runs from the middle of the arrival night to the middle of the departure day.
+  - **Rendering:** the grid "virtualizes" with `content-visibility: auto` on each row instead of windowing. Offscreen rows skip layout and paint, but stay in the DOM, so keyboard focus and find-in-page keep working. Each row is only a header and its bars; night columns are a CSS background (`tape-track`), not cells.
+  - **Keyboard:** the chart has one tab stop. Arrow keys move between bars; Home/End go to the first/last bar of a row, and with Ctrl of the whole chart. Enter opens a popover with details and a link to the reservation.
+  - **List view:** a `table` alternative for screen-reader users (PRD accessibility).
+  - Unit 2.6 adds drag interactions on the same bars.
+
+*As built (Unit 2.6), tape chart interactions:*
+- **No new server code.** The chart calls the existing actions: `assignRoom`/`unassignRoom` for moves, `modifyReservation` after `previewModification` for date changes, and `autoAssignRooms`. The server stays the judge of conflicts (room lock + `room_assignment_no_overlap`). The chart's own checks only refuse the obvious drops early: a room held on those nights in the window, or another room type.
+  - `TapeStay` now carries what a modify sends back unchanged: `version`, `roomTypeId`, `ratePlanId`, `guarantee` and `specialRequests`.
+- **Moves** (`room.assign`):
+  - **Drag:** a bar dragged up or down onto another room of its type moves the stay from its first night still to come. That is `moveStart()`: the piece's first night, never before the business date; past nights keep their room. Dropping it on the type's No room lane unassigns from that night.
+  - **Keyboard:** Alt+Up/Down does the same.
+  - **Feedback:** the change shows at once (`applyMove()`). It is kept as `{ base: chart, change }` until the refreshed `chart` prop arrives, so it doesn't flicker back. On an error it reverts, and the reason shows in a `role=alert` line.
+- **Date changes** (`reservation.modify`, confirmed stays only):
+  - **Drag:** the 8px end handles change departure or arrival, in whole nights. The bar previews the new length (`applyResize()`).
+  - **Keyboard:** Alt+Left/Right changes departure; add Shift for arrival.
+  - **Re-quote:** a side sheet prices the new dates through `previewModification` (nights before and after, via the shared `PriceChange` table), and saves with the chart's `version`. Cancelling restores the bar. Added nights keep the room only when free (`followStay`, Unit 2.4).
+- **Auto-assign:** a button runs `autoAssignRooms` for the window's first day, or the business date if that is later. The result, including the stays it couldn't place, goes in the status line.
+- **Pointer details:**
+  - A press becomes a drag after 5px, so a click still opens the details.
+  - Moves are axis-locked, since nights don't change. The bar's transform is written to the DOM directly; React re-renders only when the target row or the night count changes. The latest drag state is kept in a ref for the handlers.
+  - The chart auto-scrolls when a bar is held near its top or bottom edge. Escape cancels a drag.
+  - The source row turns off `content-visibility` while dragging, because paint containment would clip the bar.
+  - Movable bars are `touch-none`; on tablets, scroll from empty cells.
+- **E2E:** `tests/e2e/TapeChart.e2e.ts` uses `@clerk/testing` ticket sign-in and seeds its own property through `DATABASE_URL`. It drags an unassigned stay onto a room, reloads, and checks the hold. It runs only when `E2E_CLERK_USER_EMAIL`, `E2E_CLERK_USER_ID` and `E2E_CLERK_ORG_ID` name a test user and organization in the Clerk development instance; otherwise it skips.
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid
