@@ -140,6 +140,11 @@ describe('formatMoney', () => {
   ] as const)('%s %s in %s → %s', (minor, currency, locale, text) => {
     expect(formatMoney(minor, currency, locale)).toBe(text);
   });
+
+  it('leaves the symbol out for a column that names the currency', () => {
+    expect(formatMoney(12_34_567_89n, 'NPR', 'en', { symbol: false })).toBe('12,34,567.89');
+    expect(formatMoney(1_00_000_00n, 'NPR', 'ne', { symbol: false })).toBe('१,००,०००.००');
+  });
 });
 
 describe('convertAt (FX, Unit 4.4)', () => {

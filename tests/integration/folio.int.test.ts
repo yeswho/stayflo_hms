@@ -9,7 +9,7 @@ import { getFolios, getHouseAccounts } from '@/features/folio/queries';
 import { checkIn, checkOut } from '@/features/frontdesk/actions';
 import { cancelReservation, createReservation } from '@/features/reservations/actions';
 import { reservationCancelled } from '@/features/reservations/jobs';
-import { chargeCode, folio, folioPosting, guest, organization, orgMember, outbox, property, propertyMember, ratePlan, ratePrice, reservation, room, roomType, roomTypeInventory } from '@/models/Schema';
+import { account, chargeCode, folio, folioPosting, guest, journalEntry, journalLine, organization, orgMember, outbox, property, propertyMember, ratePlan, ratePrice, reservation, room, roomType, roomTypeInventory } from '@/models/Schema';
 import { requireTenant } from '@/server/tenant';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
@@ -193,11 +193,16 @@ describe('folios and postings (Unit 4.2)', () => {
     expect(await pgCode(db().update(folioPosting).set({ amountMinor: 1n }))).toBe('55000');
     expect(await pgCode(db().delete(folioPosting))).toBe('55000');
 
-    // journal_entry_id is set once, and nothing else changes with it
-    const journal = crypto.randomUUID();
+    // journal_entry_id is set once (to a real entry: Unit 4.7's foreign key), and nothing else changes with it
+    const [cash] = await db().select({ id: account.id }).from(account).where(eq(account.code, '1000'));
+    const [journal, other] = await systemTransaction(db(), async (tx) => {
+      const entries = await tx.insert(journalEntry).values([1, 2].map(() => ({ orgId: ORG, propertyId: ids.pokhara, businessDate: TODAY, source: 'folio_postings' as const, memo: 'Test', createdBy: 'test' }))).returning({ id: journalEntry.id });
+      await tx.insert(journalLine).values(entries.flatMap(e => [{ orgId: ORG, propertyId: ids.pokhara, entryId: e.id, accountId: cash!.id, debitMinor: 1n }, { orgId: ORG, propertyId: ids.pokhara, entryId: e.id, accountId: cash!.id, creditMinor: 1n }]));
+      return entries.map(e => e.id);
+    });
 
     expect(await pgCode(asApp(tx => tx.update(folioPosting).set({ journalEntryId: journal }).where(eq(folioPosting.id, posted.data.id))))).toBe('ok');
-    expect(await pgCode(asApp(tx => tx.update(folioPosting).set({ journalEntryId: crypto.randomUUID() }).where(eq(folioPosting.id, posted.data.id))))).toBe('55000');
+    expect(await pgCode(asApp(tx => tx.update(folioPosting).set({ journalEntryId: other }).where(eq(folioPosting.id, posted.data.id))))).toBe('55000');
     expect(await pgCode(db().update(folioPosting).set({ journalEntryId: journal, description: 'Changed' }).where(eq(folioPosting.parentPostingId, posted.data.id)))).toBe('55000');
 
     // A posting on another day than the business date is refused

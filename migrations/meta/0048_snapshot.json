@@ -1,0 +1,6385 @@
+{
+  "id": "5f9aee90-e885-4a00-8225-7a7638195aa8",
+  "prevId": "a5b53dd9-7124-436d-8808-c5cd4b1fd211",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.account": {
+      "name": "account",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "account_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "system_key": {
+          "name": "system_key",
+          "type": "account_system_key",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "account_org_id_property_id_property_org_id_id_fk": {
+          "name": "account_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "account",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "account_property_code_unique": {
+          "name": "account_property_code_unique",
+          "columns": [
+            "property_id",
+            "code"
+          ],
+          "nullsNotDistinct": false
+        },
+        "account_property_system_key_unique": {
+          "name": "account_property_system_key_unique",
+          "columns": [
+            "property_id",
+            "system_key"
+          ],
+          "nullsNotDistinct": false
+        },
+        "account_org_property_id_unique": {
+          "name": "account_org_property_id_unique",
+          "columns": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "account_code": {
+          "name": "account_code",
+          "value": "\"account\".\"code\" ~ '^[0-9A-Z][0-9A-Z.-]{0,15}$'"
+        },
+        "account_name": {
+          "name": "account_name",
+          "value": "length(trim(\"account\".\"name\")) between 2 and 80"
+        },
+        "account_system_active": {
+          "name": "account_system_active",
+          "value": "\"account\".\"system_key\" is null or \"account\".\"is_active\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.charge_code": {
+      "name": "charge_code",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "charge_category",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revenue_account_id": {
+          "name": "revenue_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "system_key": {
+          "name": "system_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "charge_code_org_id_property_id_property_org_id_id_fk": {
+          "name": "charge_code_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "charge_code",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "charge_code_account_fk": {
+          "name": "charge_code_account_fk",
+          "tableFrom": "charge_code",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "revenue_account_id"
+          ],
+          "tableTo": "account",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "charge_code_property_code_unique": {
+          "name": "charge_code_property_code_unique",
+          "columns": [
+            "property_id",
+            "code"
+          ],
+          "nullsNotDistinct": false
+        },
+        "charge_code_property_system_key_unique": {
+          "name": "charge_code_property_system_key_unique",
+          "columns": [
+            "property_id",
+            "system_key"
+          ],
+          "nullsNotDistinct": false
+        },
+        "charge_code_org_property_id_unique": {
+          "name": "charge_code_org_property_id_unique",
+          "columns": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "charge_code_code": {
+          "name": "charge_code_code",
+          "value": "\"charge_code\".\"code\" ~ '^[A-Z][A-Z0-9_]{0,11}$'"
+        },
+        "charge_code_name": {
+          "name": "charge_code_name",
+          "value": "length(trim(\"charge_code\".\"name\")) between 2 and 80"
+        },
+        "charge_code_system_active": {
+          "name": "charge_code_system_active",
+          "value": "\"charge_code\".\"system_key\" is null or \"charge_code\".\"is_active\""
+        },
+        "charge_code_system_key": {
+          "name": "charge_code_system_key",
+          "value": "\"charge_code\".\"system_key\" in ('room', 'cancellation_fee')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.journal_entry": {
+      "name": "journal_entry",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "journal_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "memo": {
+          "name": "memo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reverses_entry_id": {
+          "name": "reverses_entry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "journal_entry_property_date_idx": {
+          "name": "journal_entry_property_date_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "journal_entry_org_id_property_id_property_org_id_id_fk": {
+          "name": "journal_entry_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "journal_entry",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "journal_entry_reverses_fk": {
+          "name": "journal_entry_reverses_fk",
+          "tableFrom": "journal_entry",
+          "columnsFrom": [
+            "reverses_entry_id"
+          ],
+          "tableTo": "journal_entry",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "journal_entry_org_property_id_unique": {
+          "name": "journal_entry_org_property_id_unique",
+          "columns": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "journal_entry_reverses_unique": {
+          "name": "journal_entry_reverses_unique",
+          "columns": [
+            "reverses_entry_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "journal_entry_memo": {
+          "name": "journal_entry_memo",
+          "value": "length(trim(\"journal_entry\".\"memo\")) between 1 and 200"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.journal_line": {
+      "name": "journal_line",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "entry_id": {
+          "name": "entry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "debit_minor": {
+          "name": "debit_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "credit_minor": {
+          "name": "credit_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        }
+      },
+      "indexes": {
+        "journal_line_entry_idx": {
+          "name": "journal_line_entry_idx",
+          "columns": [
+            {
+              "expression": "entry_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "journal_line_account_idx": {
+          "name": "journal_line_account_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "journal_line_entry_fk": {
+          "name": "journal_line_entry_fk",
+          "tableFrom": "journal_line",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "entry_id"
+          ],
+          "tableTo": "journal_entry",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "journal_line_account_fk": {
+          "name": "journal_line_account_fk",
+          "tableFrom": "journal_line",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "account_id"
+          ],
+          "tableTo": "account",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "journal_line_side": {
+          "name": "journal_line_side",
+          "value": "\"journal_line\".\"debit_minor\" >= 0 and \"journal_line\".\"credit_minor\" >= 0 and (\"journal_line\".\"debit_minor\" = 0) <> (\"journal_line\".\"credit_minor\" = 0)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.tax_code": {
+      "name": "tax_code",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "tax_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rate_bps": {
+          "name": "rate_bps",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "inclusive": {
+          "name": "inclusive",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "compound_order": {
+          "name": "compound_order",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "tax_code_org_id_property_id_property_org_id_id_fk": {
+          "name": "tax_code_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "tax_code",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "tax_code_account_fk": {
+          "name": "tax_code_account_fk",
+          "tableFrom": "tax_code",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "account_id"
+          ],
+          "tableTo": "account",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "tax_code_org_property_id_unique": {
+          "name": "tax_code_org_property_id_unique",
+          "columns": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "tax_code_code": {
+          "name": "tax_code_code",
+          "value": "\"tax_code\".\"code\" ~ '^[A-Z][A-Z0-9_]{0,11}$'"
+        },
+        "tax_code_name": {
+          "name": "tax_code_name",
+          "value": "length(trim(\"tax_code\".\"name\")) between 2 and 80"
+        },
+        "tax_code_amount": {
+          "name": "tax_code_amount",
+          "value": "(\"tax_code\".\"kind\" = 'percent' and \"tax_code\".\"rate_bps\" between 1 and 10000 and \"tax_code\".\"amount_minor\" is null) or (\"tax_code\".\"kind\" <> 'percent' and \"tax_code\".\"amount_minor\" > 0 and \"tax_code\".\"rate_bps\" is null)"
+        },
+        "tax_code_order": {
+          "name": "tax_code_order",
+          "value": "\"tax_code\".\"compound_order\" between 1 and 9"
+        },
+        "tax_code_validity": {
+          "name": "tax_code_validity",
+          "value": "\"tax_code\".\"valid_from\" is null or \"tax_code\".\"valid_to\" is null or \"tax_code\".\"valid_to\" > \"tax_code\".\"valid_from\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.tax_rule": {
+      "name": "tax_rule",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "charge_code_id": {
+          "name": "charge_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tax_code_id": {
+          "name": "tax_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slab_min_minor": {
+          "name": "slab_min_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "slab_max_minor": {
+          "name": "slab_max_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "tax_rule_org_id_property_id_property_org_id_id_fk": {
+          "name": "tax_rule_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "tax_rule",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "tax_rule_charge_code_fk": {
+          "name": "tax_rule_charge_code_fk",
+          "tableFrom": "tax_rule",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "charge_code_id"
+          ],
+          "tableTo": "charge_code",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "tax_rule_tax_code_fk": {
+          "name": "tax_rule_tax_code_fk",
+          "tableFrom": "tax_rule",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "tax_code_id"
+          ],
+          "tableTo": "tax_code",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "tax_rule_slab": {
+          "name": "tax_rule_slab",
+          "value": "(\"tax_rule\".\"slab_min_minor\" is null or \"tax_rule\".\"slab_min_minor\" >= 0) and (\"tax_rule\".\"slab_min_minor\" is null or \"tax_rule\".\"slab_max_minor\" is null or \"tax_rule\".\"slab_max_minor\" > \"tax_rule\".\"slab_min_minor\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.folio": {
+      "name": "folio",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "window_no": {
+          "name": "window_no",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "payee_type": {
+          "name": "payee_type",
+          "type": "payee_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'guest'"
+        },
+        "payee_name": {
+          "name": "payee_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payee_pan": {
+          "name": "payee_pan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "folio_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "folio_org_id_property_id_property_org_id_id_fk": {
+          "name": "folio_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "folio",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "folio_org_id_id_unique": {
+          "name": "folio_org_id_id_unique",
+          "columns": [
+            "org_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "folio_org_property_id_unique": {
+          "name": "folio_org_property_id_unique",
+          "columns": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "folio_reservation_id_unique": {
+          "name": "folio_reservation_id_unique",
+          "columns": [
+            "org_id",
+            "property_id",
+            "reservation_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "folio_reservation_window_unique": {
+          "name": "folio_reservation_window_unique",
+          "columns": [
+            "reservation_id",
+            "window_no"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "folio_window_no": {
+          "name": "folio_window_no",
+          "value": "\"folio\".\"window_no\" between 1 and 9"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.folio_posting": {
+      "name": "folio_posting",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "folio_id": {
+          "name": "folio_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "posting_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "charge_code_id": {
+          "name": "charge_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tax_code_id": {
+          "name": "tax_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "parent_posting_id": {
+          "name": "parent_posting_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "unit_amount_minor": {
+          "name": "unit_amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tax_inclusive": {
+          "name": "tax_inclusive",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reverses_posting_id": {
+          "name": "reverses_posting_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "posting_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'manual'"
+        },
+        "source_ref": {
+          "name": "source_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "journal_entry_id": {
+          "name": "journal_entry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "transfer_id": {
+          "name": "transfer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "moves_posting_id": {
+          "name": "moves_posting_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "folio_posting_unjournaled_idx": {
+          "name": "folio_posting_unjournaled_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"folio_posting\".\"journal_entry_id\" is null",
+          "concurrently": false
+        },
+        "folio_posting_transfer_idx": {
+          "name": "folio_posting_transfer_idx",
+          "columns": [
+            {
+              "expression": "transfer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"folio_posting\".\"transfer_id\" is not null",
+          "concurrently": false
+        },
+        "folio_posting_source_unique": {
+          "name": "folio_posting_source_unique",
+          "columns": [
+            {
+              "expression": "source",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "source_ref",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"folio_posting\".\"source\" in ('night_audit', 'payment', 'cancellation') and \"folio_posting\".\"parent_posting_id\" is null and \"folio_posting\".\"reverses_posting_id\" is null",
+          "concurrently": false
+        },
+        "folio_posting_folio_idx": {
+          "name": "folio_posting_folio_idx",
+          "columns": [
+            {
+              "expression": "folio_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "folio_posting_property_date_idx": {
+          "name": "folio_posting_property_date_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "folio_posting_folio_fk": {
+          "name": "folio_posting_folio_fk",
+          "tableFrom": "folio_posting",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "folio_id"
+          ],
+          "tableTo": "folio",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "folio_posting_charge_code_fk": {
+          "name": "folio_posting_charge_code_fk",
+          "tableFrom": "folio_posting",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "charge_code_id"
+          ],
+          "tableTo": "charge_code",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "folio_posting_tax_code_fk": {
+          "name": "folio_posting_tax_code_fk",
+          "tableFrom": "folio_posting",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "tax_code_id"
+          ],
+          "tableTo": "tax_code",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "folio_posting_parent_fk": {
+          "name": "folio_posting_parent_fk",
+          "tableFrom": "folio_posting",
+          "columnsFrom": [
+            "parent_posting_id"
+          ],
+          "tableTo": "folio_posting",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "folio_posting_reverses_fk": {
+          "name": "folio_posting_reverses_fk",
+          "tableFrom": "folio_posting",
+          "columnsFrom": [
+            "reverses_posting_id"
+          ],
+          "tableTo": "folio_posting",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "folio_posting_moves_fk": {
+          "name": "folio_posting_moves_fk",
+          "tableFrom": "folio_posting",
+          "columnsFrom": [
+            "moves_posting_id"
+          ],
+          "tableTo": "folio_posting",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "folio_posting_journal_fk": {
+          "name": "folio_posting_journal_fk",
+          "tableFrom": "folio_posting",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "journal_entry_id"
+          ],
+          "tableTo": "journal_entry",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "folio_posting_moves_unique": {
+          "name": "folio_posting_moves_unique",
+          "columns": [
+            "moves_posting_id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "folio_posting_reverses_unique": {
+          "name": "folio_posting_reverses_unique",
+          "columns": [
+            "reverses_posting_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "folio_posting_transfer": {
+          "name": "folio_posting_transfer",
+          "value": "(\"folio_posting\".\"moves_posting_id\" is null or \"folio_posting\".\"transfer_id\" is not null) and (\"folio_posting\".\"transfer_id\" is null) = (\"folio_posting\".\"source\" <> 'transfer')"
+        },
+        "folio_posting_quantity": {
+          "name": "folio_posting_quantity",
+          "value": "\"folio_posting\".\"quantity\" <> 0"
+        },
+        "folio_posting_description": {
+          "name": "folio_posting_description",
+          "value": "length(trim(\"folio_posting\".\"description\")) between 1 and 200"
+        },
+        "folio_posting_tax": {
+          "name": "folio_posting_tax",
+          "value": "(\"folio_posting\".\"kind\" = 'tax') = (\"folio_posting\".\"tax_code_id\" is not null) and (\"folio_posting\".\"kind\" <> 'tax' or \"folio_posting\".\"parent_posting_id\" is not null)"
+        },
+        "folio_posting_charge": {
+          "name": "folio_posting_charge",
+          "value": "\"folio_posting\".\"kind\" not in ('charge', 'tax') or \"folio_posting\".\"charge_code_id\" is not null"
+        },
+        "folio_posting_reason": {
+          "name": "folio_posting_reason",
+          "value": "\"folio_posting\".\"reverses_posting_id\" is null or length(trim(\"folio_posting\".\"reason\")) >= 3"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.payment": {
+      "name": "payment",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "folio_id": {
+          "name": "folio_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "payment_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "method": {
+          "name": "method",
+          "type": "payment_method",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "original_amount_minor": {
+          "name": "original_amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "original_currency": {
+          "name": "original_currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fx_rate": {
+          "name": "fx_rate",
+          "type": "numeric(18, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "card_last4": {
+          "name": "card_last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refunds_payment_id": {
+          "name": "refunds_payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_intent_id": {
+          "name": "payment_intent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "posting_id": {
+          "name": "posting_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "payment_intent_unique": {
+          "name": "payment_intent_unique",
+          "columns": [
+            {
+              "expression": "payment_intent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"payment\".\"payment_intent_id\" is not null",
+          "concurrently": false
+        },
+        "payment_folio_idx": {
+          "name": "payment_folio_idx",
+          "columns": [
+            {
+              "expression": "folio_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "payment_refunds_idx": {
+          "name": "payment_refunds_idx",
+          "columns": [
+            {
+              "expression": "refunds_payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"payment\".\"refunds_payment_id\" is not null",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "payment_folio_fk": {
+          "name": "payment_folio_fk",
+          "tableFrom": "payment",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "folio_id"
+          ],
+          "tableTo": "folio",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "payment_posting_fk": {
+          "name": "payment_posting_fk",
+          "tableFrom": "payment",
+          "columnsFrom": [
+            "posting_id"
+          ],
+          "tableTo": "folio_posting",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "payment_refunds_fk": {
+          "name": "payment_refunds_fk",
+          "tableFrom": "payment",
+          "columnsFrom": [
+            "refunds_payment_id"
+          ],
+          "tableTo": "payment",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "payment_posting_unique": {
+          "name": "payment_posting_unique",
+          "columns": [
+            "posting_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "payment_amount": {
+          "name": "payment_amount",
+          "value": "\"payment\".\"amount_minor\" > 0"
+        },
+        "payment_fx": {
+          "name": "payment_fx",
+          "value": "(\"payment\".\"original_amount_minor\" is null and \"payment\".\"original_currency\" is null and \"payment\".\"fx_rate\" is null) or (\"payment\".\"original_amount_minor\" > 0 and \"payment\".\"original_currency\" <> \"payment\".\"currency\" and \"payment\".\"fx_rate\" > 0)"
+        },
+        "payment_card_last4": {
+          "name": "payment_card_last4",
+          "value": "\"payment\".\"card_last4\" is null or \"payment\".\"card_last4\" ~ '^[0-9]{4}$'"
+        },
+        "payment_refund": {
+          "name": "payment_refund",
+          "value": "\"payment\".\"kind\" = 'refund' or (\"payment\".\"refunds_payment_id\" is null and \"payment\".\"reason\" is null)"
+        },
+        "payment_refund_reason": {
+          "name": "payment_refund_reason",
+          "value": "\"payment\".\"kind\" = 'payment' or length(trim(\"payment\".\"reason\")) >= 3"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.routing_rule": {
+      "name": "routing_rule",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "match_category": {
+          "name": "match_category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "match_charge_code_id": {
+          "name": "match_charge_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_folio_id": {
+          "name": "target_folio_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "routing_rule_reservation_idx": {
+          "name": "routing_rule_reservation_idx",
+          "columns": [
+            {
+              "expression": "reservation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "routing_rule_target_fk": {
+          "name": "routing_rule_target_fk",
+          "tableFrom": "routing_rule",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "reservation_id",
+            "target_folio_id"
+          ],
+          "tableTo": "folio",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "reservation_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "routing_rule_charge_code_fk": {
+          "name": "routing_rule_charge_code_fk",
+          "tableFrom": "routing_rule",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "match_charge_code_id"
+          ],
+          "tableTo": "charge_code",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "routing_rule_match": {
+          "name": "routing_rule_match",
+          "value": "\"routing_rule\".\"match_category\" is null or \"routing_rule\".\"match_charge_code_id\" is null"
+        },
+        "routing_rule_category": {
+          "name": "routing_rule_category",
+          "value": "\"routing_rule\".\"match_category\" is null or \"routing_rule\".\"match_category\" in ('room', 'fnb', 'misc', 'service_charge', 'tax', 'payment')"
+        },
+        "routing_rule_dates": {
+          "name": "routing_rule_dates",
+          "value": "\"routing_rule\".\"valid_from\" is null or \"routing_rule\".\"valid_to\" is null or \"routing_rule\".\"valid_from\" < \"routing_rule\".\"valid_to\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.registration": {
+      "name": "registration",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "guest_ids": {
+          "name": "guest_ids",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "purpose_of_visit": {
+          "name": "purpose_of_visit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "arrived_from": {
+          "name": "arrived_from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_destination": {
+          "name": "next_destination",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "signed_at": {
+          "name": "signed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "id_scan_keys": {
+          "name": "id_scan_keys",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "registration_reservation_fk": {
+          "name": "registration_reservation_fk",
+          "tableFrom": "registration",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "reservation_id"
+          ],
+          "tableTo": "reservation",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "registration_reservation_unique": {
+          "name": "registration_reservation_unique",
+          "columns": [
+            "reservation_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "registration_guests": {
+          "name": "registration_guests",
+          "value": "cardinality(\"registration\".\"guest_ids\") between 1 and 20"
+        },
+        "registration_scans": {
+          "name": "registration_scans",
+          "value": "cardinality(\"registration\".\"id_scan_keys\") <= 4"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.guest": {
+      "name": "guest",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "first_name": {
+          "name": "first_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_name": {
+          "name": "last_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nationality": {
+          "name": "nationality",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "id_doc_type": {
+          "name": "id_doc_type",
+          "type": "id_doc_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "id_doc_number": {
+          "name": "id_doc_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "passport_no": {
+          "name": "passport_no",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "visa_no": {
+          "name": "visa_no",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dob": {
+          "name": "dob",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "address": {
+          "name": "address",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "company": {
+          "name": "company",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vip": {
+          "name": "vip",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "marketing_consent": {
+          "name": "marketing_consent",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "import_batch_id": {
+          "name": "import_batch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "guest_org_created_idx": {
+          "name": "guest_org_created_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "guest_org_id_organization_id_fk": {
+          "name": "guest_org_id_organization_id_fk",
+          "tableFrom": "guest",
+          "columnsFrom": [
+            "org_id"
+          ],
+          "tableTo": "organization",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "guest_org_id_id_unique": {
+          "name": "guest_org_id_id_unique",
+          "columns": [
+            "org_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "guest_first_name": {
+          "name": "guest_first_name",
+          "value": "length(btrim(\"guest\".\"first_name\")) between 1 and 100"
+        },
+        "guest_email_format": {
+          "name": "guest_email_format",
+          "value": "\"guest\".\"email\" is null or (\"guest\".\"email\" = lower(\"guest\".\"email\") and \"guest\".\"email\" ~ '^[^@\\s]+@[^@\\s]+$')"
+        },
+        "guest_phone_format": {
+          "name": "guest_phone_format",
+          "value": "\"guest\".\"phone\" is null or \"guest\".\"phone\" ~ '^\\+?[0-9]{6,15}$'"
+        },
+        "guest_nationality_format": {
+          "name": "guest_nationality_format",
+          "value": "\"guest\".\"nationality\" is null or \"guest\".\"nationality\" ~ '^[A-Z]{2}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.hk_task": {
+      "name": "hk_task",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "hk_task_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "assigned_to": {
+          "name": "assigned_to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "hk_task_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issue": {
+          "name": "issue",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issue_at": {
+          "name": "issue_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "hk_task_property_date_assignee_idx": {
+          "name": "hk_task_property_date_assignee_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "assigned_to",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "hk_task_room_fk": {
+          "name": "hk_task_room_fk",
+          "tableFrom": "hk_task",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "room_id"
+          ],
+          "tableTo": "room",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "hk_task_room_date_type_unique": {
+          "name": "hk_task_room_date_type_unique",
+          "columns": [
+            "room_id",
+            "business_date",
+            "type"
+          ],
+          "nullsNotDistinct": false
+        },
+        "hk_task_org_property_id_unique": {
+          "name": "hk_task_org_property_id_unique",
+          "columns": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "hk_task_started": {
+          "name": "hk_task_started",
+          "value": "\"hk_task\".\"status\" = 'pending' or \"hk_task\".\"status\" = 'skipped' or \"hk_task\".\"started_at\" is not null"
+        },
+        "hk_task_finished": {
+          "name": "hk_task_finished",
+          "value": "(\"hk_task\".\"status\" in ('done', 'inspected')) = (\"hk_task\".\"finished_at\" is not null)"
+        },
+        "hk_task_issue": {
+          "name": "hk_task_issue",
+          "value": "(\"hk_task\".\"issue\" is null) = (\"hk_task\".\"issue_at\" is null) and (\"hk_task\".\"issue\" is null or length(\"hk_task\".\"issue\") between 3 and 500)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.room": {
+      "name": "room",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "room_type_id": {
+          "name": "room_type_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "floor": {
+          "name": "floor",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hk_status": {
+          "name": "hk_status",
+          "type": "hk_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'clean'"
+        },
+        "service_status": {
+          "name": "service_status",
+          "type": "room_service_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'in_service'"
+        },
+        "features": {
+          "name": "features",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "import_batch_id": {
+          "name": "import_batch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "room_room_type_id_idx": {
+          "name": "room_room_type_id_idx",
+          "columns": [
+            {
+              "expression": "room_type_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "room_org_id_property_id_property_org_id_id_fk": {
+          "name": "room_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "room",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "room_room_type_fk": {
+          "name": "room_room_type_fk",
+          "tableFrom": "room",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "room_type_id"
+          ],
+          "tableTo": "room_type",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "room_property_id_number_unique": {
+          "name": "room_property_id_number_unique",
+          "columns": [
+            "property_id",
+            "number"
+          ],
+          "nullsNotDistinct": false
+        },
+        "room_org_id_id_unique": {
+          "name": "room_org_id_id_unique",
+          "columns": [
+            "org_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "room_org_property_id_unique": {
+          "name": "room_org_property_id_unique",
+          "columns": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "room_number_format": {
+          "name": "room_number_format",
+          "value": "\"room\".\"number\" ~ '^[A-Z0-9][A-Z0-9-]{0,9}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.room_status_log": {
+      "name": "room_status_log",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "field": {
+          "name": "field",
+          "type": "room_status_field",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from": {
+          "name": "from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to": {
+          "name": "to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "by": {
+          "name": "by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "room_status_log_room_at_idx": {
+          "name": "room_status_log_room_at_idx",
+          "columns": [
+            {
+              "expression": "room_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "room_status_log_property_at_idx": {
+          "name": "room_status_log_property_at_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "room_status_log_room_fk": {
+          "name": "room_status_log_room_fk",
+          "tableFrom": "room_status_log",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "room_id"
+          ],
+          "tableTo": "room",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "room_status_log_changed": {
+          "name": "room_status_log_changed",
+          "value": "\"room_status_log\".\"from\" <> \"room_status_log\".\"to\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.room_type": {
+      "name": "room_type",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_occupancy": {
+          "name": "base_occupancy",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_occupancy": {
+          "name": "max_occupancy",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_adults": {
+          "name": "max_adults",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_children": {
+          "name": "max_children",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "sort": {
+          "name": "sort",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "import_batch_id": {
+          "name": "import_batch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "room_type_org_id_property_id_property_org_id_id_fk": {
+          "name": "room_type_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "room_type",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "room_type_property_id_code_unique": {
+          "name": "room_type_property_id_code_unique",
+          "columns": [
+            "property_id",
+            "code"
+          ],
+          "nullsNotDistinct": false
+        },
+        "room_type_org_id_id_unique": {
+          "name": "room_type_org_id_id_unique",
+          "columns": [
+            "org_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "room_type_org_property_id_unique": {
+          "name": "room_type_org_property_id_unique",
+          "columns": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "room_type_code_format": {
+          "name": "room_type_code_format",
+          "value": "\"room_type\".\"code\" ~ '^[A-Z0-9][A-Z0-9-]{0,9}$'"
+        },
+        "room_type_occupancy": {
+          "name": "room_type_occupancy",
+          "value": "\n      \"room_type\".\"max_occupancy\" between 1 and 20\n      and \"room_type\".\"base_occupancy\" between 1 and \"room_type\".\"max_occupancy\"\n      and \"room_type\".\"max_adults\" between 1 and \"room_type\".\"max_occupancy\"\n      and \"room_type\".\"max_children\" between 0 and \"room_type\".\"max_occupancy\" - 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.room_type_inventory": {
+      "name": "room_type_inventory",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_type_id": {
+          "name": "room_type_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stay_date": {
+          "name": "stay_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "physical": {
+          "name": "physical",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "out_of_order": {
+          "name": "out_of_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "sold": {
+          "name": "sold",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "overbook_allowance": {
+          "name": "overbook_allowance",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "stop_sell": {
+          "name": "stop_sell",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "room_type_inventory_property_date_idx": {
+          "name": "room_type_inventory_property_date_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "stay_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "room_type_inventory_room_type_fk": {
+          "name": "room_type_inventory_room_type_fk",
+          "tableFrom": "room_type_inventory",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "room_type_id"
+          ],
+          "tableTo": "room_type",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "room_type_inventory_room_type_id_stay_date_pk": {
+          "name": "room_type_inventory_room_type_id_stay_date_pk",
+          "columns": [
+            "room_type_id",
+            "stay_date"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "room_type_inventory_physical": {
+          "name": "room_type_inventory_physical",
+          "value": "\"room_type_inventory\".\"physical\" >= 0"
+        },
+        "room_type_inventory_allowance": {
+          "name": "room_type_inventory_allowance",
+          "value": "\"room_type_inventory\".\"overbook_allowance\" between 0 and 99"
+        },
+        "room_type_inventory_capacity": {
+          "name": "room_type_inventory_capacity",
+          "value": "\n      \"room_type_inventory\".\"sold\" >= 0\n      and \"room_type_inventory\".\"out_of_order\" >= 0\n      and \"room_type_inventory\".\"sold\" <= \"room_type_inventory\".\"physical\" - \"room_type_inventory\".\"out_of_order\" + \"room_type_inventory\".\"overbook_allowance\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.maintenance_ticket": {
+      "name": "maintenance_ticket",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "asset": {
+          "name": "asset",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "priority": {
+          "name": "priority",
+          "type": "maintenance_priority",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'normal'"
+        },
+        "status": {
+          "name": "status",
+          "type": "maintenance_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "assigned_to": {
+          "name": "assigned_to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "block_assignment_id": {
+          "name": "block_assignment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hk_task_id": {
+          "name": "hk_task_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "maintenance_ticket_property_status_idx": {
+          "name": "maintenance_ticket_property_status_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "maintenance_ticket_org_id_property_id_property_org_id_id_fk": {
+          "name": "maintenance_ticket_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "maintenance_ticket",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "maintenance_ticket_room_fk": {
+          "name": "maintenance_ticket_room_fk",
+          "tableFrom": "maintenance_ticket",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "room_id"
+          ],
+          "tableTo": "room",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "maintenance_ticket_block_fk": {
+          "name": "maintenance_ticket_block_fk",
+          "tableFrom": "maintenance_ticket",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "block_assignment_id"
+          ],
+          "tableTo": "room_assignment",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "maintenance_ticket_hk_task_fk": {
+          "name": "maintenance_ticket_hk_task_fk",
+          "tableFrom": "maintenance_ticket",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "hk_task_id"
+          ],
+          "tableTo": "hk_task",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "maintenance_ticket_hk_task_unique": {
+          "name": "maintenance_ticket_hk_task_unique",
+          "columns": [
+            "hk_task_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "maintenance_ticket_target": {
+          "name": "maintenance_ticket_target",
+          "value": "\"maintenance_ticket\".\"room_id\" is not null or \"maintenance_ticket\".\"asset\" is not null"
+        },
+        "maintenance_ticket_block_room": {
+          "name": "maintenance_ticket_block_room",
+          "value": "\"maintenance_ticket\".\"block_assignment_id\" is null or \"maintenance_ticket\".\"room_id\" is not null"
+        },
+        "maintenance_ticket_title": {
+          "name": "maintenance_ticket_title",
+          "value": "length(trim(\"maintenance_ticket\".\"title\")) between 3 and 120"
+        },
+        "maintenance_ticket_resolved": {
+          "name": "maintenance_ticket_resolved",
+          "value": "\"maintenance_ticket\".\"status\" <> 'resolved' or \"maintenance_ticket\".\"resolved_at\" is not null"
+        },
+        "maintenance_ticket_closed": {
+          "name": "maintenance_ticket_closed",
+          "value": "(\"maintenance_ticket\".\"status\" = 'closed') = (\"maintenance_ticket\".\"closed_at\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.payment_gateway": {
+      "name": "payment_gateway",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "provider": {
+          "name": "provider",
+          "type": "payment_provider",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "test_mode": {
+          "name": "test_mode",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "payment_gateway_org_id_property_id_property_org_id_id_fk": {
+          "name": "payment_gateway_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "payment_gateway",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "payment_gateway_property_unique": {
+          "name": "payment_gateway_property_unique",
+          "columns": [
+            "property_id",
+            "provider"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.payment_intent": {
+      "name": "payment_intent",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "folio_id": {
+          "name": "folio_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "payment_provider",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "payment_intent_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'created'"
+        },
+        "test_mode": {
+          "name": "test_mode",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_ref": {
+          "name": "provider_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_url": {
+          "name": "payment_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "qr_payload": {
+          "name": "qr_payload",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure": {
+          "name": "failure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "raw": {
+          "name": "raw",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "payment_intent_folio_idx": {
+          "name": "payment_intent_folio_idx",
+          "columns": [
+            {
+              "expression": "folio_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "payment_intent_open_idx": {
+          "name": "payment_intent_open_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"payment_intent\".\"status\" in ('created', 'pending')",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "payment_intent_folio_fk": {
+          "name": "payment_intent_folio_fk",
+          "tableFrom": "payment_intent",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "folio_id"
+          ],
+          "tableTo": "folio",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "payment_intent_payment_fk": {
+          "name": "payment_intent_payment_fk",
+          "tableFrom": "payment_intent",
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "tableTo": "payment",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "payment_intent_provider_ref_unique": {
+          "name": "payment_intent_provider_ref_unique",
+          "columns": [
+            "provider",
+            "provider_ref"
+          ],
+          "nullsNotDistinct": false
+        },
+        "payment_intent_payment_unique": {
+          "name": "payment_intent_payment_unique",
+          "columns": [
+            "payment_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "payment_intent_amount": {
+          "name": "payment_intent_amount",
+          "value": "\"payment_intent\".\"amount_minor\" > 0"
+        },
+        "payment_intent_succeeded": {
+          "name": "payment_intent_succeeded",
+          "value": "(\"payment_intent\".\"status\" = 'succeeded' or \"payment_intent\".\"status\" = 'refunded') = (\"payment_intent\".\"payment_id\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.property_secret": {
+      "name": "property_secret",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ciphertext": {
+          "name": "ciphertext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_version": {
+          "name": "key_version",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "property_secret_org_id_property_id_property_org_id_id_fk": {
+          "name": "property_secret_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "property_secret",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "property_secret_name_unique": {
+          "name": "property_secret_name_unique",
+          "columns": [
+            "property_id",
+            "name"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "property_secret_name": {
+          "name": "property_secret_name",
+          "value": "\"property_secret\".\"name\" ~ '^[a-z_]+\\.[a-z_]+$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.rate_plan": {
+      "name": "rate_plan",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "parent_id": {
+          "name": "parent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "derivation": {
+          "name": "derivation",
+          "type": "rate_derivation",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'none'"
+        },
+        "derivation_value": {
+          "name": "derivation_value",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "meal_plan": {
+          "name": "meal_plan",
+          "type": "meal_plan",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'EP'"
+        },
+        "cancellation_policy": {
+          "name": "cancellation_policy",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tax_inclusive": {
+          "name": "tax_inclusive",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "sort": {
+          "name": "sort",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "rate_plan_parent_id_idx": {
+          "name": "rate_plan_parent_id_idx",
+          "columns": [
+            {
+              "expression": "parent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "rate_plan_org_id_property_id_property_org_id_id_fk": {
+          "name": "rate_plan_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "rate_plan",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "rate_plan_parent_fk": {
+          "name": "rate_plan_parent_fk",
+          "tableFrom": "rate_plan",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "parent_id"
+          ],
+          "tableTo": "rate_plan",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "rate_plan_property_id_code_unique": {
+          "name": "rate_plan_property_id_code_unique",
+          "columns": [
+            "property_id",
+            "code"
+          ],
+          "nullsNotDistinct": false
+        },
+        "rate_plan_org_id_id_unique": {
+          "name": "rate_plan_org_id_id_unique",
+          "columns": [
+            "org_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "rate_plan_org_property_id_unique": {
+          "name": "rate_plan_org_property_id_unique",
+          "columns": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "rate_plan_code_format": {
+          "name": "rate_plan_code_format",
+          "value": "\"rate_plan\".\"code\" ~ '^[A-Z0-9][A-Z0-9-]{0,9}$'"
+        },
+        "rate_plan_not_own_parent": {
+          "name": "rate_plan_not_own_parent",
+          "value": "\"rate_plan\".\"parent_id\" is distinct from \"rate_plan\".\"id\""
+        },
+        "rate_plan_derivation": {
+          "name": "rate_plan_derivation",
+          "value": "\n      (\"rate_plan\".\"parent_id\" is null) = (\"rate_plan\".\"derivation\" = 'none')\n      and (\"rate_plan\".\"derivation\" <> 'none' or \"rate_plan\".\"derivation_value\" = 0)\n      and (\"rate_plan\".\"derivation\" <> 'percent' or \"rate_plan\".\"derivation_value\" between -9999 and 10000)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.rate_price": {
+      "name": "rate_price",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rate_plan_id": {
+          "name": "rate_plan_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_type_id": {
+          "name": "room_type_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stay_date": {
+          "name": "stay_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "extra_adult_minor": {
+          "name": "extra_adult_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "extra_child_minor": {
+          "name": "extra_child_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "rate_price_property_date_idx": {
+          "name": "rate_price_property_date_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "stay_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "rate_price_rate_plan_fk": {
+          "name": "rate_price_rate_plan_fk",
+          "tableFrom": "rate_price",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "rate_plan_id"
+          ],
+          "tableTo": "rate_plan",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "rate_price_room_type_fk": {
+          "name": "rate_price_room_type_fk",
+          "tableFrom": "rate_price",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "room_type_id"
+          ],
+          "tableTo": "room_type",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "rate_price_rate_plan_id_room_type_id_stay_date_pk": {
+          "name": "rate_price_rate_plan_id_room_type_id_stay_date_pk",
+          "columns": [
+            "rate_plan_id",
+            "room_type_id",
+            "stay_date"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "rate_price_amounts": {
+          "name": "rate_price_amounts",
+          "value": "\"rate_price\".\"amount_minor\" > 0 and \"rate_price\".\"extra_adult_minor\" >= 0 and \"rate_price\".\"extra_child_minor\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.rate_restriction": {
+      "name": "rate_restriction",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "rate_plan_id": {
+          "name": "rate_plan_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "room_type_id": {
+          "name": "room_type_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stay_date": {
+          "name": "stay_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_los": {
+          "name": "min_los",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_los": {
+          "name": "max_los",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cta": {
+          "name": "cta",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "ctd": {
+          "name": "ctd",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "stop_sell": {
+          "name": "stop_sell",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "rate_restriction_property_date_idx": {
+          "name": "rate_restriction_property_date_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "stay_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "rate_restriction_org_id_property_id_property_org_id_id_fk": {
+          "name": "rate_restriction_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "rate_restriction",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "rate_restriction_rate_plan_fk": {
+          "name": "rate_restriction_rate_plan_fk",
+          "tableFrom": "rate_restriction",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "rate_plan_id"
+          ],
+          "tableTo": "rate_plan",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "rate_restriction_room_type_fk": {
+          "name": "rate_restriction_room_type_fk",
+          "tableFrom": "rate_restriction",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "room_type_id"
+          ],
+          "tableTo": "room_type",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "rate_restriction_scope_night_unique": {
+          "name": "rate_restriction_scope_night_unique",
+          "columns": [
+            "property_id",
+            "rate_plan_id",
+            "room_type_id",
+            "stay_date"
+          ],
+          "nullsNotDistinct": true
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "rate_restriction_los": {
+          "name": "rate_restriction_los",
+          "value": "\n      (\"rate_restriction\".\"min_los\" is null or \"rate_restriction\".\"min_los\" between 1 and 365)\n      and (\"rate_restriction\".\"max_los\" is null or \"rate_restriction\".\"max_los\" between 1 and 365)\n      and (\"rate_restriction\".\"min_los\" is null or \"rate_restriction\".\"max_los\" is null or \"rate_restriction\".\"min_los\" <= \"rate_restriction\".\"max_los\")"
+        },
+        "rate_restriction_not_empty": {
+          "name": "rate_restriction_not_empty",
+          "value": "\"rate_restriction\".\"min_los\" is not null or \"rate_restriction\".\"max_los\" is not null or \"rate_restriction\".\"cta\" or \"rate_restriction\".\"ctd\" or \"rate_restriction\".\"stop_sell\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.confirmation_sequence": {
+      "name": "confirmation_sequence",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "next_value": {
+          "name": "next_value",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 100001
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "confirmation_sequence_org_id_property_id_property_org_id_id_fk": {
+          "name": "confirmation_sequence_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "confirmation_sequence",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "confirmation_sequence_prefix": {
+          "name": "confirmation_sequence_prefix",
+          "value": "\"confirmation_sequence\".\"prefix\" ~ '^[A-Z]{3}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.reservation": {
+      "name": "reservation",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "confirmation_no": {
+          "name": "confirmation_no",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "guest_id": {
+          "name": "guest_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_type_id": {
+          "name": "room_type_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rate_plan_id": {
+          "name": "rate_plan_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "arrival": {
+          "name": "arrival",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "departure": {
+          "name": "departure",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stay": {
+          "name": "stay",
+          "type": "daterange",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "type": "stored",
+            "as": "daterange(arrival, departure, '[)')"
+          }
+        },
+        "adults": {
+          "name": "adults",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "children": {
+          "name": "children",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "status": {
+          "name": "status",
+          "type": "reservation_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'confirmed'"
+        },
+        "source": {
+          "name": "source",
+          "type": "reservation_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel_ref": {
+          "name": "channel_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "group_code": {
+          "name": "group_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "guarantee": {
+          "name": "guarantee",
+          "type": "reservation_guarantee",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'none'"
+        },
+        "special_requests": {
+          "name": "special_requests",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rate_override_reason": {
+          "name": "rate_override_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_at": {
+          "name": "cancelled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancel_reason": {
+          "name": "cancel_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "no_show_at": {
+          "name": "no_show_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checked_in_at": {
+          "name": "checked_in_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checked_out_at": {
+          "name": "checked_out_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancellation_fee_minor": {
+          "name": "cancellation_fee_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "import_batch_id": {
+          "name": "import_batch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "reservation_property_arrival_idx": {
+          "name": "reservation_property_arrival_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "arrival",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "reservation_property_departure_idx": {
+          "name": "reservation_property_departure_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "departure",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "reservation_property_status_idx": {
+          "name": "reservation_property_status_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "reservation_org_guest_idx": {
+          "name": "reservation_org_guest_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "guest_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "reservation_org_id_property_id_property_org_id_id_fk": {
+          "name": "reservation_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "reservation",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "reservation_guest_fk": {
+          "name": "reservation_guest_fk",
+          "tableFrom": "reservation",
+          "columnsFrom": [
+            "org_id",
+            "guest_id"
+          ],
+          "tableTo": "guest",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "reservation_room_type_fk": {
+          "name": "reservation_room_type_fk",
+          "tableFrom": "reservation",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "room_type_id"
+          ],
+          "tableTo": "room_type",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "reservation_rate_plan_fk": {
+          "name": "reservation_rate_plan_fk",
+          "tableFrom": "reservation",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "rate_plan_id"
+          ],
+          "tableTo": "rate_plan",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "reservation_property_confirmation_unique": {
+          "name": "reservation_property_confirmation_unique",
+          "columns": [
+            "property_id",
+            "confirmation_no"
+          ],
+          "nullsNotDistinct": false
+        },
+        "reservation_org_id_id_unique": {
+          "name": "reservation_org_id_id_unique",
+          "columns": [
+            "org_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "reservation_org_property_id_unique": {
+          "name": "reservation_org_property_id_unique",
+          "columns": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "reservation_dates": {
+          "name": "reservation_dates",
+          "value": "\"reservation\".\"departure\" > \"reservation\".\"arrival\""
+        },
+        "reservation_occupancy": {
+          "name": "reservation_occupancy",
+          "value": "\"reservation\".\"adults\" between 1 and 20 and \"reservation\".\"children\" between 0 and 20"
+        },
+        "reservation_cancelled": {
+          "name": "reservation_cancelled",
+          "value": "(\"reservation\".\"status\" = 'cancelled') = (\"reservation\".\"cancelled_at\" is not null)"
+        },
+        "reservation_no_show": {
+          "name": "reservation_no_show",
+          "value": "(\"reservation\".\"status\" = 'no_show') = (\"reservation\".\"no_show_at\" is not null)"
+        },
+        "reservation_checked_in": {
+          "name": "reservation_checked_in",
+          "value": "(\"reservation\".\"status\" in ('checked_in', 'checked_out')) = (\"reservation\".\"checked_in_at\" is not null)"
+        },
+        "reservation_checked_out": {
+          "name": "reservation_checked_out",
+          "value": "(\"reservation\".\"status\" = 'checked_out') = (\"reservation\".\"checked_out_at\" is not null)"
+        },
+        "reservation_fee": {
+          "name": "reservation_fee",
+          "value": "\"reservation\".\"cancellation_fee_minor\" is null or (\"reservation\".\"cancellation_fee_minor\" >= 0 and \"reservation\".\"status\" in ('cancelled', 'no_show'))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.reservation_night": {
+      "name": "reservation_night",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stay_date": {
+          "name": "stay_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rate_plan_id": {
+          "name": "rate_plan_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quoted_minor": {
+          "name": "quoted_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "posted_posting_id": {
+          "name": "posted_posting_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "reservation_night_property_date_idx": {
+          "name": "reservation_night_property_date_idx",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "stay_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "reservation_night_reservation_fk": {
+          "name": "reservation_night_reservation_fk",
+          "tableFrom": "reservation_night",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "reservation_id"
+          ],
+          "tableTo": "reservation",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "reservation_night_rate_plan_fk": {
+          "name": "reservation_night_rate_plan_fk",
+          "tableFrom": "reservation_night",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "rate_plan_id"
+          ],
+          "tableTo": "rate_plan",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "reservation_night_reservation_id_stay_date_pk": {
+          "name": "reservation_night_reservation_id_stay_date_pk",
+          "columns": [
+            "reservation_id",
+            "stay_date"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "reservation_night_amount": {
+          "name": "reservation_night_amount",
+          "value": "\"reservation_night\".\"amount_minor\" >= 0 and \"reservation_night\".\"quoted_minor\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.room_assignment": {
+      "name": "room_assignment",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "room_assignment_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "block_type": {
+          "name": "block_type",
+          "type": "room_block_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "block_reason": {
+          "name": "block_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stay": {
+          "name": "stay",
+          "type": "daterange",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "type": "stored",
+            "as": "daterange(start_date, end_date, '[)')"
+          }
+        },
+        "released_at": {
+          "name": "released_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "room_assignment_reservation_idx": {
+          "name": "room_assignment_reservation_idx",
+          "columns": [
+            {
+              "expression": "reservation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "room_assignment_org_id_property_id_property_org_id_id_fk": {
+          "name": "room_assignment_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "room_assignment",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "room_assignment_room_fk": {
+          "name": "room_assignment_room_fk",
+          "tableFrom": "room_assignment",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "room_id"
+          ],
+          "tableTo": "room",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "room_assignment_reservation_fk": {
+          "name": "room_assignment_reservation_fk",
+          "tableFrom": "room_assignment",
+          "columnsFrom": [
+            "org_id",
+            "property_id",
+            "reservation_id"
+          ],
+          "tableTo": "reservation",
+          "columnsTo": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "room_assignment_org_property_id_unique": {
+          "name": "room_assignment_org_property_id_unique",
+          "columns": [
+            "org_id",
+            "property_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "room_assignment_dates": {
+          "name": "room_assignment_dates",
+          "value": "\"room_assignment\".\"end_date\" > \"room_assignment\".\"start_date\""
+        },
+        "room_assignment_kind": {
+          "name": "room_assignment_kind",
+          "value": "(\"room_assignment\".\"kind\" = 'reservation') = (\"room_assignment\".\"reservation_id\" is not null) and (\"room_assignment\".\"kind\" = 'block') = (\"room_assignment\".\"block_type\" is not null)"
+        },
+        "room_assignment_reason": {
+          "name": "room_assignment_reason",
+          "value": "\"room_assignment\".\"kind\" = 'reservation' or length(trim(\"room_assignment\".\"block_reason\")) >= 3"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.business_day": {
+      "name": "business_day",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "business_day_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_by": {
+          "name": "closed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "business_day_one_open_per_property": {
+          "name": "business_day_one_open_per_property",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"business_day\".\"status\" in ('open', 'auditing')",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "business_day_org_id_property_id_property_org_id_id_fk": {
+          "name": "business_day_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "business_day",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "business_day_property_id_business_date_pk": {
+          "name": "business_day_property_id_business_date_pk",
+          "columns": [
+            "property_id",
+            "business_date"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.org_member": {
+      "name": "org_member",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "clerk_membership_id": {
+          "name": "clerk_membership_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "clerk_role": {
+          "name": "clerk_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "org_member_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "clerk_created_at": {
+          "name": "clerk_created_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "clerk_updated_at": {
+          "name": "clerk_updated_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "org_member_user_id_idx": {
+          "name": "org_member_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "org_member_org_id_organization_id_fk": {
+          "name": "org_member_org_id_organization_id_fk",
+          "tableFrom": "org_member",
+          "columnsFrom": [
+            "org_id"
+          ],
+          "tableTo": "organization",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "org_member_org_id_user_id_pk": {
+          "name": "org_member_org_id_user_id_pk",
+          "columns": [
+            "org_id",
+            "user_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.organization": {
+      "name": "organization",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "organization_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "branding": {
+          "name": "branding",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "clerk_updated_at": {
+          "name": "clerk_updated_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "organization_slug_unique": {
+          "name": "organization_slug_unique",
+          "columns": [
+            "slug"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.property": {
+      "name": "property",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timezone": {
+          "name": "timezone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Asia/Kathmandu'"
+        },
+        "currency": {
+          "name": "currency",
+          "type": "char(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'NPR'"
+        },
+        "current_business_date": {
+          "name": "current_business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fiscal_calendar": {
+          "name": "fiscal_calendar",
+          "type": "fiscal_calendar",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'nepal'"
+        },
+        "night_audit_time": {
+          "name": "night_audit_time",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checkin_time": {
+          "name": "checkin_time",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'14:00'"
+        },
+        "checkout_time": {
+          "name": "checkout_time",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'12:00'"
+        },
+        "vat_pan": {
+          "name": "vat_pan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "address": {
+          "name": "address",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "settings": {
+          "name": "settings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "property_org_id_organization_id_fk": {
+          "name": "property_org_id_organization_id_fk",
+          "tableFrom": "property",
+          "columnsFrom": [
+            "org_id"
+          ],
+          "tableTo": "organization",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "property_org_id_id_unique": {
+          "name": "property_org_id_id_unique",
+          "columns": [
+            "org_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "property_org_id_slug_unique": {
+          "name": "property_org_id_slug_unique",
+          "columns": [
+            "org_id",
+            "slug"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "property_slug_format": {
+          "name": "property_slug_format",
+          "value": "\"property\".\"slug\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'"
+        },
+        "property_currency_format": {
+          "name": "property_currency_format",
+          "value": "\"property\".\"currency\" ~ '^[A-Z]{3}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.property_member": {
+      "name": "property_member",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "property_role",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "granted_by": {
+          "name": "granted_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "property_member_org_user_idx": {
+          "name": "property_member_org_user_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "property_member_org_id_property_id_property_org_id_id_fk": {
+          "name": "property_member_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "property_member",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "property_member_org_id_user_id_org_member_org_id_user_id_fk": {
+          "name": "property_member_org_id_user_id_org_member_org_id_user_id_fk",
+          "tableFrom": "property_member",
+          "columnsFrom": [
+            "org_id",
+            "user_id"
+          ],
+          "tableTo": "org_member",
+          "columnsTo": [
+            "org_id",
+            "user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "property_member_property_id_user_id_pk": {
+          "name": "property_member_property_id_user_id_pk",
+          "columns": [
+            "property_id",
+            "user_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.audit_log": {
+      "name": "audit_log",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actor_user_id": {
+          "name": "actor_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actor_type": {
+          "name": "actor_type",
+          "type": "audit_actor_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "impersonator_user_id": {
+          "name": "impersonator_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'succeeded'"
+        },
+        "entity_type": {
+          "name": "entity_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "entity_id": {
+          "name": "entity_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "before": {
+          "name": "before",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "after": {
+          "name": "after",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "audit_log_entity_idx": {
+          "name": "audit_log_entity_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entity_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "audit_log_at_idx": {
+          "name": "audit_log_at_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "audit_log_org_id_organization_id_fk": {
+          "name": "audit_log_org_id_organization_id_fk",
+          "tableFrom": "audit_log",
+          "columnsFrom": [
+            "org_id"
+          ],
+          "tableTo": "organization",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "audit_log_org_id_property_id_property_org_id_id_fk": {
+          "name": "audit_log_org_id_property_id_property_org_id_id_fk",
+          "tableFrom": "audit_log",
+          "columnsFrom": [
+            "org_id",
+            "property_id"
+          ],
+          "tableTo": "property",
+          "columnsTo": [
+            "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.idempotency_key": {
+      "name": "idempotency_key",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "response": {
+          "name": "response",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idempotency_key_created_at_idx": {
+          "name": "idempotency_key_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "idempotency_key_org_id_organization_id_fk": {
+          "name": "idempotency_key_org_id_organization_id_fk",
+          "tableFrom": "idempotency_key",
+          "columnsFrom": [
+            "org_id"
+          ],
+          "tableTo": "organization",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "idempotency_key_org_id_key_pk": {
+          "name": "idempotency_key_org_id_key_pk",
+          "columns": [
+            "org_id",
+            "key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.job_run": {
+      "name": "job_run",
+      "schema": "",
+      "columns": {
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "topic": {
+          "name": "topic",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "job_run_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'running'"
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result": {
+          "name": "result",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "job_run_dead_idx": {
+          "name": "job_run_dead_idx",
+          "columns": [
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"job_run\".\"status\" = 'dead'",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.outbox": {
+      "name": "outbox",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "nullif(current_setting('app.org_id', true), '')"
+        },
+        "topic": {
+          "name": "topic",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dedupe_key": {
+          "name": "dedupe_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "available_at": {
+          "name": "available_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "dispatched_at": {
+          "name": "dispatched_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "outbox_pending_idx": {
+          "name": "outbox_pending_idx",
+          "columns": [
+            {
+              "expression": "available_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"outbox\".\"dispatched_at\" is null",
+          "concurrently": false
+        },
+        "outbox_dedupe_unique": {
+          "name": "outbox_dedupe_unique",
+          "columns": [
+            {
+              "expression": "coalesce(\"org_id\", '')",
+              "isExpression": true,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "topic",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "dedupe_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"outbox\".\"dedupe_key\" is not null",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.account_system_key": {
+      "name": "account_system_key",
+      "schema": "public",
+      "values": [
+        "guest_ledger",
+        "city_ledger",
+        "advance_deposits",
+        "cash",
+        "bank",
+        "card_clearing",
+        "wallet_clearing",
+        "rounding"
+      ]
+    },
+    "public.account_type": {
+      "name": "account_type",
+      "schema": "public",
+      "values": [
+        "asset",
+        "liability",
+        "equity",
+        "revenue",
+        "expense"
+      ]
+    },
+    "public.charge_category": {
+      "name": "charge_category",
+      "schema": "public",
+      "values": [
+        "room",
+        "fnb",
+        "misc",
+        "service_charge",
+        "tax",
+        "payment"
+      ]
+    },
+    "public.journal_source": {
+      "name": "journal_source",
+      "schema": "public",
+      "values": [
+        "folio_postings"
+      ]
+    },
+    "public.tax_kind": {
+      "name": "tax_kind",
+      "schema": "public",
+      "values": [
+        "percent",
+        "fixed_per_night",
+        "fixed_per_person"
+      ]
+    },
+    "public.folio_status": {
+      "name": "folio_status",
+      "schema": "public",
+      "values": [
+        "open",
+        "settled",
+        "closed"
+      ]
+    },
+    "public.payee_type": {
+      "name": "payee_type",
+      "schema": "public",
+      "values": [
+        "guest",
+        "company"
+      ]
+    },
+    "public.payment_kind": {
+      "name": "payment_kind",
+      "schema": "public",
+      "values": [
+        "payment",
+        "refund"
+      ]
+    },
+    "public.payment_method": {
+      "name": "payment_method",
+      "schema": "public",
+      "values": [
+        "cash",
+        "card_terminal",
+        "bank",
+        "khalti",
+        "fonepay",
+        "other"
+      ]
+    },
+    "public.posting_kind": {
+      "name": "posting_kind",
+      "schema": "public",
+      "values": [
+        "charge",
+        "tax",
+        "payment",
+        "refund",
+        "adjustment",
+        "transfer"
+      ]
+    },
+    "public.posting_source": {
+      "name": "posting_source",
+      "schema": "public",
+      "values": [
+        "manual",
+        "night_audit",
+        "payment",
+        "transfer",
+        "import",
+        "cancellation"
+      ]
+    },
+    "public.id_doc_type": {
+      "name": "id_doc_type",
+      "schema": "public",
+      "values": [
+        "citizenship",
+        "passport",
+        "driving_licence",
+        "national_id",
+        "voter_id",
+        "other"
+      ]
+    },
+    "public.hk_task_status": {
+      "name": "hk_task_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "in_progress",
+        "done",
+        "inspected",
+        "skipped"
+      ]
+    },
+    "public.hk_task_type": {
+      "name": "hk_task_type",
+      "schema": "public",
+      "values": [
+        "departure",
+        "stayover",
+        "inspection",
+        "turndown"
+      ]
+    },
+    "public.hk_status": {
+      "name": "hk_status",
+      "schema": "public",
+      "values": [
+        "clean",
+        "dirty",
+        "inspected",
+        "pickup"
+      ]
+    },
+    "public.room_service_status": {
+      "name": "room_service_status",
+      "schema": "public",
+      "values": [
+        "in_service",
+        "out_of_order",
+        "out_of_service"
+      ]
+    },
+    "public.room_status_field": {
+      "name": "room_status_field",
+      "schema": "public",
+      "values": [
+        "hk_status"
+      ]
+    },
+    "public.maintenance_priority": {
+      "name": "maintenance_priority",
+      "schema": "public",
+      "values": [
+        "low",
+        "normal",
+        "high",
+        "urgent"
+      ]
+    },
+    "public.maintenance_status": {
+      "name": "maintenance_status",
+      "schema": "public",
+      "values": [
+        "open",
+        "in_progress",
+        "resolved",
+        "closed"
+      ]
+    },
+    "public.payment_intent_status": {
+      "name": "payment_intent_status",
+      "schema": "public",
+      "values": [
+        "created",
+        "pending",
+        "succeeded",
+        "failed",
+        "expired",
+        "refunded"
+      ]
+    },
+    "public.payment_provider": {
+      "name": "payment_provider",
+      "schema": "public",
+      "values": [
+        "khalti",
+        "fonepay"
+      ]
+    },
+    "public.rate_derivation": {
+      "name": "rate_derivation",
+      "schema": "public",
+      "values": [
+        "none",
+        "percent",
+        "amount"
+      ]
+    },
+    "public.meal_plan": {
+      "name": "meal_plan",
+      "schema": "public",
+      "values": [
+        "EP",
+        "CP",
+        "MAP",
+        "AP"
+      ]
+    },
+    "public.room_assignment_kind": {
+      "name": "room_assignment_kind",
+      "schema": "public",
+      "values": [
+        "reservation",
+        "block"
+      ]
+    },
+    "public.room_block_type": {
+      "name": "room_block_type",
+      "schema": "public",
+      "values": [
+        "out_of_order",
+        "out_of_service"
+      ]
+    },
+    "public.reservation_guarantee": {
+      "name": "reservation_guarantee",
+      "schema": "public",
+      "values": [
+        "none",
+        "card",
+        "deposit",
+        "company"
+      ]
+    },
+    "public.reservation_source": {
+      "name": "reservation_source",
+      "schema": "public",
+      "values": [
+        "walk_in",
+        "phone",
+        "email",
+        "ota",
+        "direct",
+        "import"
+      ]
+    },
+    "public.reservation_status": {
+      "name": "reservation_status",
+      "schema": "public",
+      "values": [
+        "confirmed",
+        "checked_in",
+        "checked_out",
+        "cancelled",
+        "no_show"
+      ]
+    },
+    "public.business_day_status": {
+      "name": "business_day_status",
+      "schema": "public",
+      "values": [
+        "open",
+        "auditing",
+        "closed"
+      ]
+    },
+    "public.fiscal_calendar": {
+      "name": "fiscal_calendar",
+      "schema": "public",
+      "values": [
+        "nepal",
+        "gregorian"
+      ]
+    },
+    "public.org_member_status": {
+      "name": "org_member_status",
+      "schema": "public",
+      "values": [
+        "active",
+        "removed"
+      ]
+    },
+    "public.organization_status": {
+      "name": "organization_status",
+      "schema": "public",
+      "values": [
+        "active",
+        "suspended",
+        "deleted"
+      ]
+    },
+    "public.property_role": {
+      "name": "property_role",
+      "schema": "public",
+      "values": [
+        "general_manager",
+        "front_office_manager",
+        "front_desk",
+        "hk_supervisor",
+        "hk_attendant",
+        "accountant",
+        "night_auditor",
+        "revenue_manager",
+        "read_only"
+      ]
+    },
+    "public.audit_actor_type": {
+      "name": "audit_actor_type",
+      "schema": "public",
+      "values": [
+        "user",
+        "system",
+        "support"
+      ]
+    },
+    "public.job_run_status": {
+      "name": "job_run_status",
+      "schema": "public",
+      "values": [
+        "running",
+        "succeeded",
+        "failed",
+        "dead"
+      ]
+    }
+  },
+  "schemas": {},
+  "views": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

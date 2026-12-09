@@ -1,7 +1,7 @@
 // Accounting setup tables (ARCHITECTURE §6.3 "Finance", ADR-010, Unit 4.1). Imported by drizzle-kit
 // through src/models/Schema.ts, so only relative or package imports here.
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, date, foreignKey, integer, pgEnum, pgTable, smallint, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, smallint, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { property } from '../tenancy/schema';
 
 export const accountTypeEnum = pgEnum('account_type', ['asset', 'liability', 'equity', 'revenue', 'expense']);
@@ -133,5 +133,56 @@ export const taxRule = pgTable(
     foreignKey({ name: 'tax_rule_charge_code_fk', columns: [t.orgId, t.propertyId, t.chargeCodeId], foreignColumns: [chargeCode.orgId, chargeCode.propertyId, chargeCode.id] }),
     foreignKey({ name: 'tax_rule_tax_code_fk', columns: [t.orgId, t.propertyId, t.taxCodeId], foreignColumns: [taxCode.orgId, taxCode.propertyId, taxCode.id] }),
     check('tax_rule_slab', sql`(${t.slabMinMinor} is null or ${t.slabMinMinor} >= 0) and (${t.slabMinMinor} is null or ${t.slabMaxMinor} is null or ${t.slabMaxMinor} > ${t.slabMinMinor})`),
+  ],
+);
+
+export const journalSourceEnum = pgEnum('journal_source', ['folio_postings']);
+
+/**
+ * A balanced journal entry (FR-12.3, ADR-008, Unit 4.7). **Append-only**. Its lines' debits equal their
+ * credits: a deferred constraint trigger checks it at COMMIT, so an unbalanced entry never commits. One
+ * entry per journal run and business date, summarizing that day's folio postings by account.
+ */
+export const journalEntry = pgTable(
+  'journal_entry',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    businessDate: date('business_date').notNull(),
+    source: journalSourceEnum('source').notNull(),
+    memo: text('memo').notNull(),
+    reversesEntryId: uuid('reverses_entry_id'),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    foreignKey({ name: 'journal_entry_reverses_fk', columns: [t.reversesEntryId], foreignColumns: [t.id] }),
+    unique('journal_entry_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
+    unique('journal_entry_reverses_unique').on(t.reversesEntryId),
+    index('journal_entry_property_date_idx').on(t.propertyId, t.businessDate),
+    check('journal_entry_memo', sql`length(trim(${t.memo})) between 1 and 200`),
+  ],
+);
+
+/** One side of an entry on one account: a debit or a credit, never both (ADR-009 minor units). */
+export const journalLine = pgTable(
+  'journal_line',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    entryId: uuid('entry_id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    debitMinor: bigint('debit_minor', { mode: 'bigint' }).default(sql`0`).notNull(),
+    creditMinor: bigint('credit_minor', { mode: 'bigint' }).default(sql`0`).notNull(),
+  },
+  t => [
+    foreignKey({ name: 'journal_line_entry_fk', columns: [t.orgId, t.propertyId, t.entryId], foreignColumns: [journalEntry.orgId, journalEntry.propertyId, journalEntry.id] }),
+    foreignKey({ name: 'journal_line_account_fk', columns: [t.orgId, t.propertyId, t.accountId], foreignColumns: [account.orgId, account.propertyId, account.id] }),
+    index('journal_line_entry_idx').on(t.entryId),
+    index('journal_line_account_idx').on(t.accountId),
+    check('journal_line_side', sql`${t.debitMinor} >= 0 and ${t.creditMinor} >= 0 and (${t.debitMinor} = 0) <> (${t.creditMinor} = 0)`),
   ],
 );

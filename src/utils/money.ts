@@ -136,9 +136,10 @@ function groupLakh(whole: string): string {
  * Deliberately not Intl: browsers without Nepali locale data fall back to Western grouping, and the
  * server, the browser and printed invoices must agree.
  */
-export function formatMoney(minor: bigint, currency: string, locale: 'en' | 'ne' = 'en'): string {
+export function formatMoney(minor: bigint, currency: string, locale: 'en' | 'ne' = 'en', options: { symbol?: boolean } = {}): string {
   const [whole, fraction] = toDecimalString(minor < 0n ? -minor : minor, currency).split('.');
-  const symbol = locale === 'ne' && currency === 'NPR' ? 'रु.' : currency;
-  const text = `${minor < 0n ? '-' : ''}${symbol} ${groupLakh(whole!)}${fraction === undefined ? '' : `.${fraction}`}`;
+  // Without the symbol for columns whose header names the currency (the trial balance)
+  const symbol = options.symbol === false ? '' : `${locale === 'ne' && currency === 'NPR' ? 'रु.' : currency} `;
+  const text = `${minor < 0n ? '-' : ''}${symbol}${groupLakh(whole!)}${fraction === undefined ? '' : `.${fraction}`}`;
   return locale === 'ne' ? toDevanagariDigits(text) : text;
 }

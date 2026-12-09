@@ -3,7 +3,7 @@
 // drizzle-kit through src/models/Schema.ts: relative or package imports only.
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, foreignKey, index, integer, numeric, pgEnum, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { chargeCategoryEnum, chargeCode, taxCode } from '../accounting/schema';
+import { chargeCategoryEnum, chargeCode, journalEntry, taxCode } from '../accounting/schema';
 import { property } from '../tenancy/schema';
 
 export const folioStatusEnum = pgEnum('folio_status', ['open', 'settled', 'closed']);
@@ -92,6 +92,8 @@ export const folioPosting = pgTable(
     foreignKey({ name: 'folio_posting_parent_fk', columns: [t.parentPostingId], foreignColumns: [t.id] }),
     foreignKey({ name: 'folio_posting_reverses_fk', columns: [t.reversesPostingId], foreignColumns: [t.id] }),
     foreignKey({ name: 'folio_posting_moves_fk', columns: [t.movesPostingId], foreignColumns: [t.id] }),
+    foreignKey({ name: 'folio_posting_journal_fk', columns: [t.orgId, t.propertyId, t.journalEntryId], foreignColumns: [journalEntry.orgId, journalEntry.propertyId, journalEntry.id] }),
+    index('folio_posting_unjournaled_idx').on(t.propertyId, t.businessDate).where(sql`${t.journalEntryId} is null`),
     unique('folio_posting_moves_unique').on(t.movesPostingId),
     index('folio_posting_transfer_idx').on(t.transferId).where(sql`${t.transferId} is not null`),
     check('folio_posting_transfer', sql`(${t.movesPostingId} is null or ${t.transferId} is not null) and (${t.transferId} is null) = (${t.source} <> 'transfer')`),

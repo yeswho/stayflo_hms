@@ -357,6 +357,7 @@ Test file conventions (set up in Unit 0.2):
   - Service `journalizeBusinessDate(property, date)`: idempotent, sets `folio_posting.journal_entry_id`. It is invoked by night audit in 4.10.
   - Trial balance query and page.
 - **Tests:** an unbalanced entry fails at commit, mapping unit tests (charges, taxes, payments, reversals, transfers), trial balance sums to zero.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 4.7)". One entry per run and business date, summed by account and side; the postings point at it (no `source_id`). Payment method "other" journals to bank. Until night audit (4.10), accountants post with "Post to journal" on the trial balance page. A real-Postgres test covers concurrent runs.
 - **Done when:** the gate passes.
 
 ### Unit 4.8 — Invoices, credit notes, PDF

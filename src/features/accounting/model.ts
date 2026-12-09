@@ -109,3 +109,6 @@ export const ChangeTaxRateInput = z.discriminatedUnion('end', [
 export type ChangeTaxRateData = z.output<typeof ChangeTaxRateInput>;
 
 export const SeedDefaultsInput = z.object({});
+
+/** Journalize every business day so far that has postings waiting (Unit 4.7). Nothing to fill in. */
+export const PostJournalInput = z.object({});

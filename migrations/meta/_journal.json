@@ -330,6 +330,20 @@
       "when": 1796823302855,
       "tag": "0046_payment-intent-qr",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796838292402,
+      "tag": "0047_journal",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796838309561,
+      "tag": "0048_journal-ledger",
+      "breakpoints": true
     }
   ]
 }

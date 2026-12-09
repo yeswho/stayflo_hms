@@ -170,7 +170,8 @@
     "maintenance": "Maintenance",
     "house_accounts": "House accounts",
     "accounting": "Accounting",
-    "payment_gateways": "Payment gateways"
+    "payment_gateways": "Payment gateways",
+    "trial_balance": "Trial balance"
   },
   "PropertyOverviewPage": {
     "description": "Today's arrivals, departures and guests in the house."
@@ -1814,5 +1815,33 @@
     "failed_body": "No money was taken by the hotel. Ask the front desk for a new link if you still want to pay.",
     "expired_title": "This payment link expired",
     "expired_body": "Ask the front desk for a new link."
+  },
+  "TrialBalance": {
+    "title_bar": "Trial balance",
+    "title_bar_description": "Every account’s balance from the journal. Debits and credits always total the same.",
+    "as_of": "As of business date",
+    "show": "Show",
+    "journaled_through": "Journal posted through <date></date>.",
+    "journal_empty": "Nothing has been posted to the journal yet.",
+    "waiting": "{count, plural, one {# posting isn’t} other {# postings aren’t}} in the journal yet, the earliest from <date></date>. Night audit posts them each day.",
+    "post": "Post to journal",
+    "posting": "Posting…",
+    "posted": "{days, plural, =0 {Nothing was waiting.} one {Posted # day to the journal.} other {Posted # days to the journal.}}",
+    "post_failed": "Couldn’t post to the journal. Try again.",
+    "post_unmapped": "A charge, tax or payment method has no account. Check the chart of accounts.",
+    "caption": "Trial balance as of {date}",
+    "code": "Code",
+    "account": "Account",
+    "type": "Type",
+    "debit": "Debit ({currency})",
+    "credit": "Credit ({currency})",
+    "total": "Total",
+    "empty": "No journal entries on or before this date.",
+    "unbalanced": "The totals differ. The journal should never allow this: report it to support.",
+    "type_asset": "Asset",
+    "type_liability": "Liability",
+    "type_equity": "Equity",
+    "type_revenue": "Revenue",
+    "type_expense": "Expense"
   }
 }

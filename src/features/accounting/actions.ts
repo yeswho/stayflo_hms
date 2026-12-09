@@ -1,7 +1,8 @@
 'use server';
 
 import { action } from '@/server/action';
-import { ChangeTaxRateInput, CreateAccountInput, CreateChargeCodeInput, CreateTaxCodeInput, SeedDefaultsInput, UpdateAccountInput, UpdateChargeCodeInput, UpdateTaxCodeInput } from './model';
+import { ChangeTaxRateInput, CreateAccountInput, CreateChargeCodeInput, CreateTaxCodeInput, PostJournalInput, SeedDefaultsInput, UpdateAccountInput, UpdateChargeCodeInput, UpdateTaxCodeInput } from './model';
+import * as journal from './service/journal';
 import * as settings from './service/settings';
 
 // Accounting settings (/dashboard/[propertySlug]/settings/accounting, Unit 4.1): accounting.manage (PRD §3).
@@ -46,4 +47,10 @@ export const updateTaxCode = action(
 export const changeTaxRate = action(
   { name: 'tax_code.change_rate', ...manage, input: ChangeTaxRateInput },
   ({ ctx, tx, input, audit }) => settings.changeTaxRate(ctx, tx, input, audit),
+);
+
+/** Posts every waiting day's folio postings to the journal, through today (Unit 4.7). */
+export const postJournal = action(
+  { name: 'journal.post', ...manage, input: PostJournalInput },
+  ({ ctx, tx, audit }) => journal.journalizeThrough(tx, ctx, ctx.businessDate, audit),
 );
