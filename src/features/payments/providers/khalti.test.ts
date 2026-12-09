@@ -24,7 +24,7 @@ describe('Khalti adapter', () => {
     expect(init.headers).toMatchObject({ Authorization: 'Key test_secret_key_x' });
     expect(String(init.body)).toContain('"amount":124300');
     expect(body).toEqual({ return_url: 'https://app/cb', website_url: 'https://app', amount: 124300, purchase_order_id: 'intent-1', purchase_order_name: 'POK-100001 window 1' });
-    expect(out).toEqual({ providerRef: 'bZQLD9wRVWo4CdESSfuSsB', paymentUrl: 'https://test-pay.khalti.com/?pidx=bZQLD9wRVWo4CdESSfuSsB', expiresAt: new Date('2026-12-09T07:15:00Z') });
+    expect(out).toEqual({ providerRef: 'bZQLD9wRVWo4CdESSfuSsB', paymentUrl: 'https://test-pay.khalti.com/?pidx=bZQLD9wRVWo4CdESSfuSsB', qrPayload: null, expiresAt: new Date('2026-12-09T07:15:00Z') });
   });
 
   it('uses the live host outside test mode', async () => {

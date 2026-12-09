@@ -4,27 +4,33 @@ import type { FolioWindow } from '../queries';
 import type { IntentView } from '@/features/payments';
 import type { ActionCall, ActionResult } from '@/server/action';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import * as z from 'zod';
 import { Field } from '@/components/form/Field';
 import { describedBy } from '@/components/form/fieldProps';
 import { useActionForm } from '@/components/form/useActionForm';
+import { QrCode } from '@/components/qr/QrCode';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { formatMoney, toDecimalString, toMinor } from '@/utils/money';
 
-// Asking a guest to pay through Khalti (FR-11.2, Unit 4.5): a link for their phone, and its status. The
-// server checks everything again; this schema only catches typos before the round trip.
+// Asking a guest to pay through a gateway: a Khalti link for their phone (FR-11.2, Unit 4.5) or a Fonepay
+// QR to scan off the screen (FR-11.3, Unit 4.6), and its status. The server checks everything again; this
+// schema only catches typos before the round trip.
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type PropertyRef = { propertySlug: string; propertyId: string };
-type Created = { id: string; paymentUrl: string; expiresAt: string; amountMinor: string };
+type Provider = 'khalti' | 'fonepay';
+type Created = { id: string; provider: Provider; paymentUrl: string | null; qrPayload: string | null; expiresAt: string; amountMinor: string };
 type Settled = { status: IntentView['status'] };
 
-const CollectInput = z.object({ folioId: z.uuid(), provider: z.literal('khalti'), amount: z.string().trim().regex(/^\d{1,12}(?:\.\d{1,3})?$/) });
+const CollectInput = z.object({ folioId: z.uuid(), provider: z.enum(['khalti', 'fonepay']), amount: z.string().trim().regex(/^\d{1,12}(?:\.\d{1,3})?$/) });
 
-/** Asks Khalti and shows the result in words, for the sheet and the waiting list. */
+/** While a Fonepay QR is on screen, how often the sheet asks whether it was paid. */
+const POLL_MS = 5000;
+
+/** Asks the gateway and shows the result in words, for the sheet and the waiting list. */
 function useIntentCheck(props: { property: PropertyRef; check: PropertyAction }) {
   const [pending, start] = useTransition();
   const [status, setStatus] = useState<IntentView['status'] | 'error' | null>(null);
@@ -56,12 +62,13 @@ function CopyLink(props: { url: string }) {
         setCopied(true);
       }}
     >
-      {copied ? t('khalti_copied') : t('khalti_copy')}
+      {copied ? t('gateway_copied') : t('gateway_copy')}
     </Button>
   );
 }
 
 export function GatewayCollectForm(props: {
+  provider: Provider;
   window: FolioWindow;
   currency: string;
   property: PropertyRef;
@@ -76,53 +83,106 @@ export function GatewayCollectForm(props: {
   const [amount, setAmount] = useState(() => (due > 0n ? toDecimalString(due, props.currency) : ''));
   const [created, setCreated] = useState<Created | null>(null);
   const check = useIntentCheck(props);
+  const provider = props.provider;
   const form = useActionForm(
     CollectInput,
     input => props.create({ ...props.property, input, idempotencyKey: props.submissionKey }),
     result => setCreated(result.data as Created),
     {
       explain: (field, reason, detail) => (field === 'amount'
-        ? reason === 'minimum' ? t('khalti_minimum', { amount: formatMoney(toMinor(detail.amount?.[1] ?? '10', props.currency), props.currency, locale) }) : t('error_amount')
+        ? reason === 'minimum' ? t(`${provider}_minimum`, { amount: formatMoney(toMinor(detail.amount?.[1] ?? '10', props.currency), props.currency, locale) }) : t('error_amount')
         : undefined),
       summary: (errors) => {
         const reason = errors.provider?.[0];
         return reason === 'unauthorized'
-          ? t('khalti_unauthorized')
+          ? t(`${provider}_unauthorized`)
           : reason === 'unavailable'
-            ? t('khalti_unavailable')
-            : reason === 'not_configured' || reason === 'no_encryption' ? t('khalti_not_configured') : errors.folioId ? t('error_closed') : undefined;
+            ? t(`${provider}_unavailable`)
+            : reason === 'not_configured' || reason === 'no_encryption' ? t(`${provider}_not_configured`) : errors.folioId ? t('error_closed') : undefined;
       },
     },
   );
 
+  // A QR on screen is watched: ask every few seconds until it's paid, refused or lapsed, or the sheet closes
+  const watching = created?.provider === 'fonepay' && (check.status === null || check.status === 'pending' || check.status === 'error');
+  const tickRef = useRef(() => {});
+  useEffect(() => {
+    tickRef.current = () => {
+      if (!created || check.pending) {
+        return;
+      }
+      check.run(created.id, status => status === 'succeeded' && props.onPaid(created.amountMinor));
+    };
+  });
+  useEffect(() => {
+    if (!watching || !created) {
+      return;
+    }
+    const stopAt = new Date(created.expiresAt).getTime() + 60_000;
+    const timer = setInterval(() => (Date.now() > stopAt ? clearInterval(timer) : tickRef.current()), POLL_MS);
+    return () => clearInterval(timer);
+  }, [watching, created]);
+
   if (created) {
     const expires = new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(created.expiresAt));
-    const said = check.status === 'pending'
-      ? t('khalti_not_yet')
-      : check.status === 'failed' ? t('khalti_failed') : check.status === 'expired' ? t('khalti_expired') : check.status === 'error' ? t('khalti_unavailable') : null;
+    const amount = formatMoney(BigInt(created.amountMinor), props.currency, locale);
+    const said = check.status === 'pending' || (watching && check.status === null)
+      ? t(watching ? 'fonepay_waiting' : 'gateway_not_yet')
+      : check.status === 'failed' ? t('gateway_failed') : check.status === 'expired' ? t(`${provider}_expired`) : check.status === 'error' ? t(`${provider}_unavailable`) : null;
     return (
       <div className="flex min-h-full flex-col">
         <SheetHeader className="px-5 pt-5">
-          <SheetTitle>{t('khalti_link_title')}</SheetTitle>
-          <SheetDescription>{t('khalti_link_description')}</SheetDescription>
+          <SheetTitle>{t(`${provider}_ready_title`)}</SheetTitle>
+          <SheetDescription>{t(`${provider}_ready_description`)}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-4 px-5 py-4 text-sm">
-          <p className="num text-2xl font-semibold">{formatMoney(BigInt(created.amountMinor), props.currency, locale)}</p>
-          <Field id="k-link" label={t('khalti_link')} hint={t('khalti_expires', { time: expires })}>
-            <Input id="k-link" readOnly className="num text-xs" value={created.paymentUrl} onFocus={event => event.target.select()} {...describedBy('k-link', undefined, true)} />
-          </Field>
-          <div className="flex gap-2">
-            <CopyLink url={created.paymentUrl} />
-            <Button asChild variant="outline" size="sm">
-              <a href={created.paymentUrl} target="_blank" rel="noopener noreferrer">{t('khalti_open')}</a>
-            </Button>
-          </div>
-          <p className="text-muted-foreground">{t('khalti_auto')}</p>
+          <p className="num text-2xl font-semibold">{amount}</p>
+          {created.qrPayload && (
+            <figure className="space-y-2">
+              <QrCode
+                value={created.qrPayload}
+                label={t('fonepay_qr_label', { amount })}
+                className="
+                  mx-auto aspect-square w-full max-w-72 rounded-md border
+                "
+              />
+              <figcaption className="text-center text-xs text-muted-foreground">{t('gateway_expires', { time: expires })}</figcaption>
+            </figure>
+          )}
+          {created.paymentUrl && (
+            <>
+              <Field id="k-link" label={t('khalti_link')} hint={t('gateway_expires', { time: expires })}>
+                <Input id="k-link" readOnly className="num text-xs" value={created.paymentUrl} onFocus={event => event.target.select()} {...describedBy('k-link', undefined, true)} />
+              </Field>
+              <div className="flex gap-2">
+                <CopyLink url={created.paymentUrl} />
+                <Button asChild variant="outline" size="sm">
+                  <a href={created.paymentUrl} target="_blank" rel="noopener noreferrer">{t('khalti_open')}</a>
+                </Button>
+              </div>
+              <details className="group">
+                <summary className="
+                  cursor-pointer text-muted-foreground select-none
+                "
+                >
+                  {t('khalti_show_qr')}
+                </summary>
+                <QrCode
+                  value={created.paymentUrl}
+                  label={t('khalti_qr_label', { amount })}
+                  className="
+                    mt-2 aspect-square w-full max-w-56 rounded-md border
+                  "
+                />
+              </details>
+            </>
+          )}
+          <p className="text-muted-foreground">{t(`${provider}_auto`)}</p>
           <p role="status" className={said ? '' : 'sr-only'}>{said}</p>
         </div>
         <SheetFooter className="border-t px-5 py-4">
-          <Button type="button" disabled={check.pending} onClick={() => check.run(created.id, status => status === 'succeeded' && props.onPaid(created.amountMinor))}>
-            {check.pending ? t('khalti_checking') : t('khalti_check')}
+          <Button type="button" variant={watching ? 'outline' : 'default'} disabled={check.pending} onClick={() => check.run(created.id, status => status === 'succeeded' && props.onPaid(created.amountMinor))}>
+            {check.pending ? t('gateway_checking') : t('gateway_check')}
           </Button>
         </SheetFooter>
       </div>
@@ -135,15 +195,15 @@ export function GatewayCollectForm(props: {
       className="flex min-h-full flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        form.submit({ folioId: props.window.id, provider: 'khalti', amount });
+        form.submit({ folioId: props.window.id, provider, amount });
       }}
     >
       <SheetHeader className="px-5 pt-5">
-        <SheetTitle>{t('khalti_title')}</SheetTitle>
+        <SheetTitle>{t(`collect_${provider}`)}</SheetTitle>
         <SheetDescription>{t('pay_description', { number: props.window.windowNo, payee: props.window.payeeName, balance: formatMoney(due, props.currency, locale) })}</SheetDescription>
       </SheetHeader>
       <div className="flex-1 space-y-4 px-5 py-4">
-        <Field id="k-amount" label={t('pay_amount')} hint={t('khalti_amount_hint')} error={form.fieldErrors.amount}>
+        <Field id="k-amount" label={t('pay_amount')} hint={t(`${provider}_amount_hint`)} error={form.fieldErrors.amount}>
           <Input
             id="k-amount"
             inputMode="decimal"
@@ -157,13 +217,13 @@ export function GatewayCollectForm(props: {
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" disabled={form.pending}>{form.pending ? t('khalti_creating') : t('khalti_create')}</Button>
+        <Button type="submit" disabled={form.pending}>{form.pending ? t('gateway_creating') : t(`${provider}_create`)}</Button>
       </SheetFooter>
     </form>
   );
 }
 
-/** A window's Khalti requests: waiting ones with their link and a check, and the day's settled ones. */
+/** A window's gateway requests: waiting ones with their link and a check, and the day's settled ones. */
 export function IntentList(props: {
   intents: IntentView[];
   currency: string;
@@ -211,7 +271,7 @@ export function IntentList(props: {
             "
           >
             <span>
-              {t('intent_line', { provider: 'Khalti', amount: formatMoney(BigInt(intent.amountMinor), props.currency, locale) })}
+              {t('intent_line', { provider: t(`method_${intent.provider}`), amount: formatMoney(BigInt(intent.amountMinor), props.currency, locale) })}
               <span className={intent.status === 'failed' && intent.failure === 'amount_mismatch'
                 ? `ml-2 text-xs text-destructive`
                 : `ml-2 text-xs text-muted-foreground`}
@@ -229,13 +289,13 @@ export function IntentList(props: {
                     variant="ghost"
                     size="sm"
                     disabled={check.pending}
-                    aria-label={t('khalti_check_aria', { amount: formatMoney(BigInt(intent.amountMinor), props.currency, locale) })}
+                    aria-label={t('gateway_check_aria', { provider: t(`method_${intent.provider}`), amount: formatMoney(BigInt(intent.amountMinor), props.currency, locale) })}
                     onClick={() => {
                       setChecking(intent.id);
                       check.run(intent.id, status => status !== 'pending' && props.onSettled());
                     }}
                   >
-                    {check.pending && checking === intent.id ? t('khalti_checking') : t('khalti_check')}
+                    {check.pending && checking === intent.id ? t('gateway_checking') : t('gateway_check')}
                   </Button>
                 )}
               </span>
@@ -243,7 +303,7 @@ export function IntentList(props: {
           </li>
         ))}
       </ul>
-      <p role="status" className="sr-only">{checking && check.status === 'pending' ? t('khalti_not_yet') : ''}</p>
+      <p role="status" className="sr-only">{checking && check.status === 'pending' ? t('gateway_not_yet') : ''}</p>
     </section>
   );
 }

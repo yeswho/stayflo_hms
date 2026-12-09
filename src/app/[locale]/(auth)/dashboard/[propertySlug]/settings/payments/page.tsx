@@ -5,6 +5,7 @@ import { TitleBar } from '@/features/dashboard/TitleBar';
 import { saveGateway } from '@/features/payments/actions';
 import { GatewaySettings } from '@/features/payments/components/GatewaySettings';
 import { getGatewaySettings } from '@/features/payments/queries';
+import { publicOrigin } from '@/server/origin';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
 
@@ -17,7 +18,7 @@ export async function generateMetadata(props: PaymentsPageProps): Promise<Metada
   return { title: t('title_bar') };
 }
 
-/** Online payment gateways for this property (FR-11.5, Unit 4.5): payment_provider.manage. */
+/** Online payment gateways for this property (FR-11.5, Units 4.5–4.6): payment_provider.manage. */
 export default async function PaymentsSettingsPage(props: PaymentsPageProps) {
   const { locale, propertySlug } = await props.params;
   setRequestLocale(locale);
@@ -27,11 +28,17 @@ export default async function PaymentsSettingsPage(props: PaymentsPageProps) {
     notFound();
   }
   const settings = await getGatewaySettings(ctx);
+  const property = { propertySlug: ctx.propertySlug, propertyId: ctx.propertyId };
+  // Fonepay notifies this property's own URL: each property has its own merchant credentials
+  const notifyUrl = `${await publicOrigin()}/api/webhooks/fonepay?o=${encodeURIComponent(ctx.orgId)}&p=${ctx.propertyId}`;
 
   return (
     <>
       <TitleBar title={t('title_bar')} description={t('title_bar_description')} />
-      <GatewaySettings khalti={settings.khalti} property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }} save={saveGateway} />
+      <div className="space-y-6">
+        <GatewaySettings provider="khalti" settings={settings.khalti} property={property} save={saveGateway} />
+        <GatewaySettings provider="fonepay" settings={settings.fonepay} property={property} save={saveGateway} notifyUrl={notifyUrl} />
+      </div>
     </>
   );
 }

@@ -339,13 +339,14 @@ Test file conventions (set up in Unit 0.2):
   - `payments` queue: poll pending intents, expire stale ones.
   - UI: "Collect via Khalti" (link and QR), and gateway settings (test mode).
 - **Tests:** adapter tests with a mocked HTTP layer, duplicate callback creates one posting, tampered amount is rejected.
-- *As built:* see ARCHITECTURE §7.1 "As built (Unit 4.5)". New `features/payments`; `payment_gateway` holds the switch and test mode, `property_secret` the key (AES-256-GCM, bound to property and name). Khalti ePayment's "webhook" is the browser return URL, so the poll job is what guarantees settlement; both verify through lookup and post only the exact requested amount. The QR code is not built yet (needs a new dependency); staff share the link.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 4.5)". New `features/payments`; `payment_gateway` holds the switch and test mode, `property_secret` the key (AES-256-GCM, bound to property and name). Khalti ePayment's "webhook" is the browser return URL, so the poll job is what guarantees settlement; both verify through lookup and post only the exact requested amount. The QR code came in 4.6.
 - **Done when:** the gate passes.
 
 ### Unit 4.6 — Fonepay dynamic QR
 - **Depends on:** 4.5 · **Covers:** FR-11.3
 - **Build:** Fonepay adapter (QR generation, HMAC-SHA512 `DV` verification, status check). On-screen QR modal with live status (polling an action). Webhook route.
 - **Tests:** signature verification vectors, status mapping, idempotent posting.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 4.6)". QR drawn with the new `uqr` dependency; the notification URL is per property (`?o=&p=`) and only triggers the status check; gateway credentials became one encrypted set per provider (a Khalti key saved during 4.5 must be re-entered). Fonepay has no refund API.
 - **Done when:** the gate passes.
 
 ### Unit 4.7 — Double-entry journal

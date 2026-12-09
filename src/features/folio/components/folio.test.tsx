@@ -73,7 +73,7 @@ const actions = () => ({
   removeRule: ok({ id: ID(44) }),
   pay: ok({ id: ID(45), amountMinor: '1332500' }),
   refund: ok({ id: ID(46), amountMinor: '40000' }),
-  createIntent: ok({ id: ID(47), paymentUrl: 'https://test-pay.khalti.com/?pidx=abc', expiresAt: '2026-12-07T12:00:00Z', amountMinor: '124300' }),
+  createIntent: ok({ id: ID(47), provider: 'khalti', qrPayload: null, paymentUrl: 'https://test-pay.khalti.com/?pidx=abc', expiresAt: '2026-12-07T12:00:00Z', amountMinor: '124300' }),
   checkIntent: ok({ status: 'pending' }),
   gatewayRefund: ok({ id: ID(48), amountMinor: '50000' }),
 });
@@ -510,5 +510,42 @@ describe('FolioPanel Khalti (Unit 4.5)', () => {
 
     expect(a.gatewayRefund).toHaveBeenCalledWith(expect.objectContaining({ input: { folioId: ID(1), paymentId: ID(21), amount: '200', reason: 'Late checkout waived' } }));
     expect(a.refund).not.toHaveBeenCalled();
+  });
+});
+
+describe('FolioPanel Fonepay (Unit 4.6)', () => {
+  const fonepayPanel = (a = actions()) => wrap(
+    <FolioPanel gateways={['khalti', 'fonepay']} intents={[]} windows={windows} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={[]} can={{ post: true, reverse: true, transfer: true, routing: true, collect: true, refund: true }} actions={a} />,
+  );
+
+  it('shows a QR for the guest to scan and posts on its own once Fonepay confirms', async () => {
+    const a = actions();
+    a.createIntent.mockResolvedValue({ ok: true, data: { id: ID(48), provider: 'fonepay', paymentUrl: null, qrPayload: '000201010212265000116np.fonepay0104NBQM5303524540712430.005802NP6304ABCD', expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(), amountMinor: '124300' } });
+    await render(fonepayPanel(a));
+    await page.getByRole('button', { name: 'Collect via Fonepay QR' }).click();
+    await page.getByRole('button', { name: 'Show QR code' }).click();
+
+    expect(a.createIntent).toHaveBeenCalledWith(expect.objectContaining({ input: { folioId: ID(1), provider: 'fonepay', amount: '1243.00' } }));
+    await expect.element(page.getByRole('heading', { name: 'Scan to pay' })).toBeVisible();
+    await expect.element(page.getByRole('img', { name: 'Fonepay QR code for NPR 1,243.00' })).toBeVisible();
+    await expect.element(page.getByText('Waiting for the guest to pay…')).toBeVisible();
+    // No link to copy: the QR is the payment
+    await expect.element(page.getByRole('button', { name: 'Copy link' })).not.toBeInTheDocument();
+
+    // The sheet asks by itself every few seconds
+    a.checkIntent.mockResolvedValue({ ok: true, data: { status: 'succeeded' } });
+
+    await expect.element(page.getByText('Fonepay payment of NPR 1,243.00 received.'), { timeout: 8000 }).toBeVisible();
+
+    expect(a.checkIntent).toHaveBeenCalledWith(expect.objectContaining({ input: { intentId: ID(48) } }));
+  });
+
+  it('offers the Khalti link as a QR too', async () => {
+    await render(fonepayPanel());
+    await page.getByRole('button', { name: 'Collect via Khalti' }).click();
+    await page.getByRole('button', { name: 'Create payment link' }).click();
+    await page.getByText('Show as QR code').click();
+
+    await expect.element(page.getByRole('img', { name: 'QR code of the Khalti link for NPR 1,243.00' })).toBeVisible();
   });
 });

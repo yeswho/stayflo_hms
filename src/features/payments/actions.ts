@@ -1,25 +1,13 @@
 'use server';
 
-import { headers } from 'next/headers';
-import { Env } from '@/libs/Env';
 import { action } from '@/server/action';
+import { publicOrigin } from '@/server/origin';
 import { CheckIntentInput, CreateIntentInput, GatewayRefundInput, SaveGatewayInput } from './model';
 import * as gateways from './service/gateways';
 import * as intents from './service/intents';
 
-// Payment gateways (Unit 4.5): settings need payment_provider.manage, asking a guest to pay and checking
+// Payment gateways (Units 4.5–4.6): settings need payment_provider.manage, asking a guest to pay and checking
 // on it payment.collect, refunding through the gateway payment.refund (blocked while impersonating).
-
-/** Where the provider sends the guest back to: NEXT_PUBLIC_APP_URL, else this request's own origin. */
-async function origin() {
-  if (Env.NEXT_PUBLIC_APP_URL) {
-    return Env.NEXT_PUBLIC_APP_URL;
-  }
-  const list = await headers();
-  const host = list.get('x-forwarded-host') ?? list.get('host') ?? 'localhost:3000';
-  const proto = list.get('x-forwarded-proto') ?? (host.startsWith('localhost') || host.startsWith('127.') ? 'http' : 'https');
-  return `${proto}://${host}`;
-}
 
 export const saveGateway = action(
   { name: 'payment_provider.save', scope: 'property', permission: 'payment_provider.manage', input: SaveGatewayInput, idempotent: true },
@@ -28,7 +16,7 @@ export const saveGateway = action(
 
 export const createPaymentIntent = action(
   { name: 'payment.intent_create', scope: 'property', permission: 'payment.collect', input: CreateIntentInput, idempotent: true },
-  async ({ ctx, tx, input, audit }) => intents.createIntent(ctx, tx, input, audit, { origin: await origin() }),
+  async ({ ctx, tx, input, audit }) => intents.createIntent(ctx, tx, input, audit, { origin: await publicOrigin() }),
 );
 
 export const checkPaymentIntent = action(

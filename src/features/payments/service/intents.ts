@@ -10,6 +10,7 @@ import { recordSystemAudit } from '@/server/audit';
 import { DomainError } from '@/server/errors';
 import { toDecimalString, toMinor } from '@/utils/money';
 import { providerFor } from '../providers';
+import { verifyNotification } from '../providers/fonepay';
 import { ProviderError } from '../providers/types';
 import { paymentIntent } from '../schema';
 import { gatewayConfig } from './gateways';
@@ -83,10 +84,10 @@ export async function createIntent(ctx: TenantContext, tx: DbExecutor, input: Cr
     .catch(providerFailure);
   await tx
     .update(paymentIntent)
-    .set({ status: 'pending', providerRef: initiated.providerRef, paymentUrl: initiated.paymentUrl, expiresAt: initiated.expiresAt, updatedAt: new Date() })
+    .set({ status: 'pending', providerRef: initiated.providerRef, paymentUrl: initiated.paymentUrl, qrPayload: initiated.qrPayload, expiresAt: initiated.expiresAt, updatedAt: new Date() })
     .where(eq(paymentIntent.id, id));
   await audit({ action: 'payment.intent_create', entityType: 'payment_intent', entityId: id, after: { folioId: window.id, provider: input.provider, amount: toDecimalString(amountMinor, ctx.currency), testMode: config.testMode } });
-  return { id, paymentUrl: initiated.paymentUrl, expiresAt: initiated.expiresAt.toISOString(), amountMinor: amountMinor.toString() };
+  return { id, provider: input.provider, paymentUrl: initiated.paymentUrl, qrPayload: initiated.qrPayload, expiresAt: initiated.expiresAt.toISOString(), amountMinor: amountMinor.toString() };
 }
 
 /**
@@ -134,7 +135,9 @@ export async function settleIntent(tx: DbExecutor, scope: Scope, intentId: strin
 
   switch (lookup.status) {
     case 'succeeded': {
-      if (lookup.amountMinor !== intent.amountMinor) {
+      // Providers that report the amount must report exactly ours; the others fix it in the QR we asked for
+      const provider = providerFor(intent.provider);
+      if (lookup.amountMinor === null ? provider.reportsAmount : lookup.amountMinor !== intent.amountMinor) {
         // Never post a different amount than we asked for: a tampered or mismatched payment needs a person
         return finish('failed', { failure: 'amount_mismatch' });
       }
@@ -142,7 +145,7 @@ export async function settleIntent(tx: DbExecutor, scope: Scope, intentId: strin
       const paid = await recordGatewayPayment(tx, { ...where, businessDate: prop!.businessDate, currency: prop!.currency, userId: 'system' }, {
         folioId: intent.folioId,
         method: intent.provider,
-        amountMinor: lookup.amountMinor,
+        amountMinor: intent.amountMinor,
         reference: lookup.transactionId,
         paymentIntentId: intent.id,
       });
@@ -212,4 +215,25 @@ export async function refundViaGateway(ctx: TenantContext, tx: DbExecutor, input
   }
   await audit({ action: 'payment.gateway_refund', entityType: 'payment_intent', entityId: intent!.id, after: { refundId: refunded.id, amount: refunded.amountMinor, whole } });
   return refunded;
+}
+
+/**
+ * A Fonepay payment notification (Unit 4.6), sent to the property's own notification URL. The `DV` must
+ * be Fonepay's signature under this property's secret key; then the intent its PRN names is settled
+ * through the status check like any other, so even a valid notification can't post money by itself.
+ */
+export async function handleFonepayNotification(tx: DbExecutor, scope: { orgId: string; propertyId: string }, params: Readonly<Record<string, string | undefined>>, deps: Deps = {}) {
+  const config = await gatewayConfig(tx, scope, 'fonepay', { requireEnabled: false }).catch(() => null);
+  if (!config || !verifyNotification(config.secretKey, params)) {
+    return { outcome: 'invalid_signature' as const };
+  }
+  const [intent] = await tx
+    .select({ id: paymentIntent.id })
+    .from(paymentIntent)
+    .where(and(eq(paymentIntent.orgId, scope.orgId), eq(paymentIntent.propertyId, scope.propertyId), eq(paymentIntent.provider, 'fonepay'), eq(paymentIntent.providerRef, params.PRN ?? '')));
+  if (!intent) {
+    return { outcome: 'unknown_reference' as const };
+  }
+  const settled = await settleIntent(tx, scope, intent.id, { ...deps, expectRef: params.PRN });
+  return { outcome: 'settled' as const, status: settled?.status ?? 'pending' };
 }

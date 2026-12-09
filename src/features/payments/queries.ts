@@ -7,15 +7,20 @@ import 'server-only';
 
 export type GatewaySettingsView = Awaited<ReturnType<typeof gatewaySettings>>;
 
-/** Khalti's settings for the settings page (Unit 4.5). Never the key. */
-export function getGatewaySettings(ctx: TenantContext): Promise<{ khalti: GatewaySettingsView }> {
-  return withTenant(ctx, async tx => ({ khalti: await gatewaySettings(tx, ctx, 'khalti') }));
+type Provider = 'khalti' | 'fonepay';
+
+/** Each gateway's settings for the settings page (Units 4.5–4.6). Never the credentials. */
+export function getGatewaySettings(ctx: TenantContext): Promise<Record<Provider, GatewaySettingsView>> {
+  return withTenant(ctx, async tx => ({
+    khalti: await gatewaySettings(tx, ctx, 'khalti'),
+    fonepay: await gatewaySettings(tx, ctx, 'fonepay'),
+  }));
 }
 
-/** Whether staff can ask for a Khalti payment here: switched on, with a key, and encryption configured. */
-export async function getCollectableGateways(ctx: TenantContext): Promise<Array<'khalti'>> {
-  const { khalti } = await getGatewaySettings(ctx);
-  return khalti.enabled && khalti.keySavedAt && khalti.encryptionReady ? ['khalti'] : [];
+/** The gateways staff can ask a payment through here: switched on, with credentials, and encryption configured. */
+export async function getCollectableGateways(ctx: TenantContext): Promise<Provider[]> {
+  const settings = await getGatewaySettings(ctx);
+  return (['khalti', 'fonepay'] as const).filter(provider => settings[provider].enabled && settings[provider].keySavedAt && settings[provider].encryptionReady);
 }
 
 export type IntentView = {

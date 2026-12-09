@@ -3,7 +3,8 @@
 
 export type Http = typeof fetch;
 
-export type ProviderConfig = { secretKey: string; testMode: boolean };
+/** Decrypted credentials and mode. Khalti uses the secret key; Fonepay all four. */
+export type ProviderConfig = { secretKey: string; testMode: boolean; merchantCode?: string; username?: string; password?: string };
 
 type InitiateRequest = {
   /** Minor units of `currency`. */
@@ -17,13 +18,23 @@ type InitiateRequest = {
   websiteUrl: string;
 };
 
-type Initiated = { providerRef: string; paymentUrl: string; expiresAt: Date };
+type Initiated = {
+  providerRef: string;
+  /** A page the guest opens (Khalti); null for a QR-only provider. */
+  paymentUrl: string | null;
+  /** Text to show as a QR code for the guest to scan (Fonepay's EMV payload); null when there is none. */
+  qrPayload: string | null;
+  expiresAt: Date;
+};
 
 export type LookupStatus = 'pending' | 'succeeded' | 'failed' | 'expired' | 'refunded';
 
 type LookupResult = {
   status: LookupStatus;
-  /** What the provider says was paid, in minor units (compare it with the intent: never trust a callback). */
+  /**
+   * What the provider says was paid, in minor units (compared with the intent: never trust a callback).
+   * Null when the provider's status check doesn't report it (Fonepay: the amount is fixed in the QR).
+   */
   amountMinor: bigint | null;
   transactionId: string | null;
   /** The provider's own word for the status, kept for support. */
@@ -37,6 +48,10 @@ export type PaymentProvider = {
   currencies: readonly string[];
   /** The smallest amount it accepts, in minor units. */
   minimumMinor: bigint;
+  /** Whether a successful lookup always reports the paid amount; if so, a missing amount is refused too. */
+  reportsAmount: boolean;
+  /** How long a request stays payable when the provider doesn't say (minutes). */
+  defaultExpiryMinutes: number;
   initiate: (config: ProviderConfig, request: InitiateRequest, http?: Http) => Promise<Initiated>;
   lookup: (config: ProviderConfig, providerRef: string, http?: Http) => Promise<LookupResult>;
   /** Pays money back through the provider; whole when `amountMinor` is omitted. Absent when unsupported. */

@@ -41,8 +41,8 @@ describe.skipIf(!TEST_PG_URL)('concurrent gateway callbacks (real Postgres)', ()
       const [f] = await tx.insert(schema.folio).values({ orgId, propertyId: ids.property, payeeType: 'company', payeeName: 'Walk-in' }).returning({ id: schema.folio.id });
       ids.folio = f!.id;
       await tx.insert(schema.paymentGateway).values({ orgId, propertyId: ids.property, provider: 'khalti', enabled: true, testMode: true, updatedBy: 'seed' });
-      const sealed = encryptSecret(loadKeyring()!, `${ids.property}/khalti.secret_key`, 'test_secret_key_0123456789');
-      await tx.insert(schema.propertySecret).values({ orgId, propertyId: ids.property, name: 'khalti.secret_key', ...sealed, updatedBy: 'seed' });
+      const sealed = encryptSecret(loadKeyring()!, `${ids.property}/khalti.credentials`, JSON.stringify({ secretKey: 'test_secret_key_0123456789' }));
+      await tx.insert(schema.propertySecret).values({ orgId, propertyId: ids.property, name: 'khalti.credentials', ...sealed, updatedBy: 'seed' });
       const [i] = await tx.insert(schema.paymentIntent).values({ orgId, propertyId: ids.property, folioId: ids.folio, provider: 'khalti', amountMinor: 124300n, currency: 'NPR', status: 'pending', testMode: true, providerRef: pidx, createdBy: 'seed' }).returning({ id: schema.paymentIntent.id });
       ids.intent = i!.id;
     });

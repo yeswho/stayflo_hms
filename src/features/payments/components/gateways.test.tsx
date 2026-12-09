@@ -12,10 +12,10 @@ const property = { propertySlug: 'pokhara', propertyId: '00000000-0000-4000-8000
 const settings = (extra = {}) => ({ enabled: false, testMode: true, keySavedAt: null, encryptionReady: true, ...extra });
 const wrap = (node: React.ReactNode) => <NextIntlClientProvider locale="en" messages={messages}>{node}</NextIntlClientProvider>;
 
-describe('GatewaySettings (Unit 4.5)', () => {
+describe('GatewaySettings (Units 4.5–4.6)', () => {
   it('saves Khalti with its key, and never shows the key again', async () => {
     const save = vi.fn().mockResolvedValue({ ok: true, data: { provider: 'khalti' } });
-    await render(wrap(<GatewaySettings khalti={settings()} property={property} save={save} />));
+    await render(wrap(<GatewaySettings provider="khalti" settings={settings()} property={property} save={save} />));
 
     await expect.element(page.getByText('From the Khalti merchant dashboard: Keys → Secret key.')).toBeVisible();
 
@@ -36,7 +36,7 @@ describe('GatewaySettings (Unit 4.5)', () => {
 
   it('keeps a saved key when the field is left blank, and says when the server can\'t encrypt', async () => {
     const save = vi.fn().mockResolvedValue({ ok: true, data: {} });
-    await render(wrap(<GatewaySettings khalti={settings({ enabled: true, keySavedAt: '2026-12-07T10:00:00Z', encryptionReady: false })} property={property} save={save} />));
+    await render(wrap(<GatewaySettings provider="khalti" settings={settings({ enabled: true, keySavedAt: '2026-12-07T10:00:00Z', encryptionReady: false })} property={property} save={save} />));
 
     await expect.element(page.getByRole('note')).toHaveTextContent('ENCRYPTION_KEY isn\'t set on the server');
     await expect.element(page.getByText(/A key is saved/)).toBeVisible();
@@ -45,5 +45,24 @@ describe('GatewaySettings (Unit 4.5)', () => {
     await page.getByRole('button', { name: 'Save' }).click();
 
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ input: { provider: 'khalti', enabled: true, testMode: false, secretKey: null } }));
+  });
+
+  it('saves Fonepay\'s four credentials together, asks for all of them, and shows the notification URL', async () => {
+    const save = vi.fn().mockResolvedValue({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Enter all the credentials.', fieldErrors: { password: ['required'], secretKey: ['required'] } } });
+    const url = 'https://hotel.test/api/webhooks/fonepay?o=org_1&p=00000000-0000-4000-8000-000000000099';
+    await render(wrap(<GatewaySettings provider="fonepay" settings={settings()} property={property} save={save} notifyUrl={url} />));
+
+    await expect.element(page.getByLabelText('Notification URL')).toHaveValue(url);
+    await expect.element(page.getByLabelText('API password')).toHaveAttribute('type', 'password');
+    await expect.element(page.getByLabelText('Merchant code')).toHaveAttribute('type', 'text');
+
+    await page.getByLabelText('Take payments through Fonepay').click();
+    await page.getByLabelText('Merchant code').fill('NBQM');
+    await page.getByLabelText('API username').fill('stayflo_api');
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ input: { provider: 'fonepay', enabled: true, testMode: true, merchantCode: 'NBQM', username: 'stayflo_api', password: null, secretKey: null } }));
+    await expect.element(page.getByLabelText('API password')).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(page.getByText('Enter all the Fonepay credentials to switch it on.').first()).toBeVisible();
   });
 });

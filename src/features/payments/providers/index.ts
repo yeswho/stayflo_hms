@@ -1,8 +1,9 @@
 import type { PaymentProvider } from './types';
+import { fonepay } from './fonepay';
 import { khalti } from './khalti';
 
-/** Gateway adapters by name (ADR-012). Fonepay joins in Unit 4.6. */
-const PROVIDERS: Partial<Record<PaymentProvider['name'], PaymentProvider>> = { khalti };
+/** Gateway adapters by name (ADR-012). */
+const PROVIDERS: Partial<Record<PaymentProvider['name'], PaymentProvider>> = { khalti, fonepay };
 
 /** The adapter for a provider, or an error when it isn't built yet. */
 export function providerFor(name: PaymentProvider['name']): PaymentProvider {

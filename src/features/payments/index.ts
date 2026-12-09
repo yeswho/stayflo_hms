@@ -2,4 +2,4 @@
 export { pollIntents, verifyIntent } from './jobs';
 export { ProviderError } from './providers/types';
 export type { IntentView } from './queries';
-export { settleIntent } from './service/intents';
+export { handleFonepayNotification, settleIntent } from './service/intents';

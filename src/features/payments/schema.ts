@@ -75,6 +75,8 @@ export const paymentIntent = pgTable(
     providerRef: text('provider_ref'),
     /** Where the guest pays (Khalti's payment page); shown as a link and a QR code. */
     paymentUrl: text('payment_url'),
+    /** What to show as a QR code for the guest to scan (Fonepay's EMV payload; Unit 4.6). */
+    qrPayload: text('qr_payload'),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     /** The provider's transaction id once paid (needed for a gateway refund). */
     transactionId: text('transaction_id'),

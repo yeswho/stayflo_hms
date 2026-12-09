@@ -1,25 +1,40 @@
 import * as z from 'zod';
 
-// Inputs of the payment gateway actions (Unit 4.5).
+// Inputs of the payment gateway actions (Units 4.5–4.6).
 
 const blankToNull = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? null : value);
 
+const credential = (pattern: RegExp, min: number, max: number) =>
+  z.preprocess(blankToNull, z.string().trim().min(min).max(max).regex(pattern).nullable());
+
 /**
  * Switch a gateway on or off for the property, choose sandbox or live, and (optionally) replace its
- * secret key. A blank key keeps the stored one; the key itself is never sent back to the browser.
+ * credentials: all of them together, or none to keep the stored ones. They are never sent back.
  */
-export const SaveGatewayInput = z.object({
-  provider: z.enum(['khalti']),
-  enabled: z.boolean(),
-  testMode: z.boolean(),
-  secretKey: z.preprocess(blankToNull, z.string().trim().min(16).max(200).regex(/^[\w-]+$/).nullable()),
-});
+export const SaveGatewayInput = z.discriminatedUnion('provider', [
+  z.object({
+    provider: z.literal('khalti'),
+    enabled: z.boolean(),
+    testMode: z.boolean(),
+    secretKey: credential(/^[\w-]+$/, 16, 200),
+  }),
+  // Unit 4.6: Fonepay issues a merchant code, an API user and password, and a secret key for the DV signature
+  z.object({
+    provider: z.literal('fonepay'),
+    enabled: z.boolean(),
+    testMode: z.boolean(),
+    merchantCode: credential(/^[\w-]+$/, 2, 40),
+    username: credential(/^\S+$/, 2, 100),
+    password: credential(/^.+$/, 4, 200),
+    secretKey: credential(/^\S+$/, 8, 200),
+  }),
+]);
 export type SaveGatewayData = z.output<typeof SaveGatewayInput>;
 
 /** Ask the guest to pay `amount` (property currency) on a folio window through a gateway (FR-11.2). */
 export const CreateIntentInput = z.object({
   folioId: z.uuid(),
-  provider: z.enum(['khalti']),
+  provider: z.enum(['khalti', 'fonepay']),
   amount: z.string().trim().regex(/^\d{1,12}(?:\.\d{1,3})?$/),
 });
 export type CreateIntentData = z.output<typeof CreateIntentInput>;

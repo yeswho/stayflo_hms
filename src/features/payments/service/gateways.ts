@@ -10,14 +10,21 @@ import { decryptSecret, encryptSecret } from '@/server/secrets';
 import { paymentGateway, propertySecret } from '../schema';
 import 'server-only';
 
-// Gateway settings and their credentials per property (FR-11.5, Unit 4.5). The secret key is encrypted
-// at rest, bound to its property and name, and only ever decrypted on the server to call the provider.
+// Gateway settings and their credentials per property (FR-11.5, Units 4.5–4.6). The credentials are one
+// JSON bundle per provider, encrypted at rest, bound to its property and name, and only ever decrypted on
+// the server to call the provider.
 
 type Scope = { orgId: string; propertyId: string };
 type Audit = (entry: AuditEntry) => Promise<void>;
 type Provider = 'khalti' | 'fonepay';
 
-const secretName = (provider: Provider) => `${provider}.secret_key`;
+const secretName = (provider: Provider) => `${provider}.credentials`;
+
+/** The fields each provider's credentials consist of, all required together. */
+const FIELDS = {
+  khalti: ['secretKey'],
+  fonepay: ['merchantCode', 'username', 'password', 'secretKey'],
+} as const satisfies Record<Provider, readonly (keyof Omit<ProviderConfig, 'testMode'>)[]>;
 const context = (scope: Scope, name: string) => `${scope.propertyId}/${name}`;
 
 /** A gateway's settings for the settings page: never the key, only whether one is stored. */
@@ -59,25 +66,31 @@ export async function gatewayConfig(tx: DbExecutor, scope: Scope, provider: Prov
   if (!keyring) {
     throw new DomainError('CONFLICT', 'ENCRYPTION_KEY isn\'t configured on the server.', { fieldErrors: { provider: ['no_encryption'] } });
   }
-  return { secretKey: decryptSecret(keyring, context(scope, secretName(provider)), secret), testMode: settings.testMode };
+  const credentials = JSON.parse(decryptSecret(keyring, context(scope, secretName(provider)), secret)) as Omit<ProviderConfig, 'testMode'>;
+  return { ...credentials, testMode: settings.testMode };
 }
 
-/** Saves a gateway's switch, mode and (when given) a new secret key. Never audits the key itself. */
+/** Saves a gateway's switch, mode and (when all given) new credentials. Never audits the credentials. */
 export async function saveGateway(ctx: TenantContext, tx: DbExecutor, input: SaveGatewayData, audit: Audit) {
   const name = secretName(input.provider);
   const [stored] = await tx
     .select({ id: propertySecret.id })
     .from(propertySecret)
     .where(and(eq(propertySecret.orgId, ctx.orgId), eq(propertySecret.propertyId, ctx.propertyId), eq(propertySecret.name, name)));
-  if (input.enabled && !stored && !input.secretKey) {
-    throw new DomainError('VALIDATION_ERROR', 'Enter the secret key to switch the gateway on.', { fieldErrors: { secretKey: ['required'] } });
+  const fields: readonly string[] = FIELDS[input.provider];
+  const given = Object.fromEntries(fields.map(field => [field, (input as Record<string, unknown>)[field] as string | null]));
+  const missing = fields.filter(field => !given[field]);
+  const replacing = missing.length < fields.length;
+  // All or nothing: new credentials replace the old as a set; none keeps them
+  if ((replacing || (input.enabled && !stored)) && missing.length > 0) {
+    throw new DomainError('VALIDATION_ERROR', 'Enter all the credentials.', { fieldErrors: Object.fromEntries(missing.map(field => [field, ['required']])) });
   }
-  if (input.secretKey) {
+  if (replacing) {
     const keyring = loadKeyring();
     if (!keyring) {
       throw new DomainError('CONFLICT', 'ENCRYPTION_KEY isn\'t configured on the server.', { fieldErrors: { secretKey: ['no_encryption'] } });
     }
-    const sealed = encryptSecret(keyring, context(ctx, name), input.secretKey);
+    const sealed = encryptSecret(keyring, context(ctx, name), JSON.stringify(given));
     await tx
       .insert(propertySecret)
       .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, name, ...sealed, updatedBy: ctx.userId })
@@ -91,7 +104,7 @@ export async function saveGateway(ctx: TenantContext, tx: DbExecutor, input: Sav
     action: 'payment_provider.save',
     entityType: 'payment_gateway',
     entityId: input.provider,
-    after: { enabled: input.enabled, testMode: input.testMode, keyReplaced: Boolean(input.secretKey) },
+    after: { enabled: input.enabled, testMode: input.testMode, keyReplaced: replacing },
   });
   return { provider: input.provider };
 }

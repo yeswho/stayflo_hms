@@ -64,6 +64,8 @@ export const khalti: PaymentProvider = {
   currencies: ['NPR'],
   // Khalti's minimum is Rs 10
   minimumMinor: 1000n,
+  reportsAmount: true,
+  defaultExpiryMinutes: 60,
 
   async initiate(config, request, http = fetch) {
     const { ok, status, data } = await call(http, config, '/api/v2/epayment/initiate/', {
@@ -80,6 +82,7 @@ export const khalti: PaymentProvider = {
     return {
       providerRef: data.pidx,
       paymentUrl: data.payment_url,
+      qrPayload: null,
       expiresAt: expires && !Number.isNaN(expires.getTime()) ? expires : new Date(Date.now() + 60 * 60_000),
     };
   },

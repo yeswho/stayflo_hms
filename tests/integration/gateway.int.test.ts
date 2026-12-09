@@ -6,11 +6,13 @@ import { createTestDb } from '@tests/support/db';
 import { and, eq } from 'drizzle-orm';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GET as fonepayGet, POST as fonepayPost } from '@/app/api/webhooks/fonepay/route';
 import { GET as khaltiCallback } from '@/app/api/webhooks/khalti/route';
 import { seedAccounting } from '@/features/accounting';
 import { postCharge, refundPayment } from '@/features/folio/actions';
 import { pollIntents, verifyIntent } from '@/features/payments';
 import { checkPaymentIntent, createPaymentIntent, refundViaGateway, saveGateway } from '@/features/payments/actions';
+import { fonepaySignature, NOTIFICATION_FIELDS } from '@/features/payments/providers/fonepay';
 import { getGatewaySettings, getIntents } from '@/features/payments/queries';
 import { createReservation } from '@/features/reservations/actions';
 import { auditLog, chargeCode, folio, folioPosting, guest, organization, orgMember, outbox, payment, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, room, roomType, roomTypeInventory } from '@/models/Schema';
@@ -18,9 +20,9 @@ import { requireTenant } from '@/server/tenant';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
 
-// Khalti end to end (Unit 4.5) against a fake Khalti behind fetch: encrypted settings, payment links,
-// the callback and the poll job settling an intent once, a tampered amount refused, refunds through the
-// gateway, against one in-process database.
+// Khalti (Unit 4.5) and Fonepay (Unit 4.6) end to end against fakes behind fetch: encrypted settings,
+// payment links and QRs, the callback, notifications and the poll job settling an intent once, tampered
+// amounts and forged signatures refused, refunds through the gateway, against one in-process database.
 
 const h = vi.hoisted(() => ({
   testDb: undefined as TestDb | undefined,
@@ -115,8 +117,28 @@ describe('Khalti gateway (Unit 4.5)', () => {
     refundStatus: 200,
     keys: [] as string[],
   };
+  /** A fake Fonepay: QRs it made by PRN, and what its status check answers. */
+  const FONEPAY_KEY = 'fonepay_secret_123';
+  const fonepay = { qrs: new Map<string, { amount: string; status: string; trace: number | null }>(), bodies: [] as any[] };
   const fakeFetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
     const path = new URL(String(url)).pathname;
+    if (path.startsWith('/api/merchant/merchantDetailsForThirdParty/')) {
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      fonepay.bodies.push(body);
+      const json = (status: number, data: unknown) => new Response(JSON.stringify(data), { status });
+      if (path.endsWith('/thirdPartyDynamicQrDownload')) {
+        if (body.dataValidation !== fonepaySignature(FONEPAY_KEY, [body.amount, body.prn, body.merchantCode, body.remarks1, body.remarks2])) {
+          return json(200, { success: false, message: 'Invalid data validation', statusCode: 400 });
+        }
+        fonepay.qrs.set(body.prn, { amount: body.amount, status: 'pending', trace: null });
+        return json(200, { success: true, qrMessage: `EMV${body.prn}`, status: 'CREATED', statusCode: 201 });
+      }
+      const qr = fonepay.qrs.get(body.prn);
+      if (body.dataValidation !== fonepaySignature(FONEPAY_KEY, [body.prn, body.merchantCode]) || !qr) {
+        return json(400, { message: 'Invalid' });
+      }
+      return json(200, { prn: body.prn, merchantCode: body.merchantCode, paymentStatus: qr.status, fonepayTraceId: qr.trace });
+    }
     khalti.keys.push(String((init?.headers as Record<string, string>).Authorization));
     const body = JSON.parse(String(init?.body ?? '{}'));
     const json = (status: number, data: unknown) => new Response(JSON.stringify(data), { status });
@@ -162,6 +184,8 @@ describe('Khalti gateway (Unit 4.5)', () => {
   });
 
   beforeEach(() => {
+    fonepay.qrs.clear();
+    fonepay.bodies = [];
     khalti.links.clear();
     khalti.refunds = [];
     khalti.keys = [];
@@ -179,7 +203,7 @@ describe('Khalti gateway (Unit 4.5)', () => {
 
     const [stored] = await db().select().from(propertySecret);
 
-    expect(stored).toMatchObject({ name: 'khalti.secret_key', keyVersion: 1 });
+    expect(stored).toMatchObject({ name: 'khalti.credentials', keyVersion: 1 });
     expect(stored!.ciphertext).not.toContain('test_secret');
     expect(Buffer.from(stored!.ciphertext, 'base64').toString('utf8')).not.toContain('test_secret');
 
@@ -350,5 +374,108 @@ describe('Khalti gateway (Unit 4.5)', () => {
     expect(await intentOf(made.data.id)).toMatchObject({ status: 'succeeded' });
     // A manual (cash) payment can't go back through Khalti, but a Khalti one can still be refunded by hand
     expect(await call(refundPayment, { folioId: w1, paymentId: paid!.id, method: 'cash', amount: '100', reference: null, reason: 'Cash back at desk' })).toMatchObject({ ok: true });
+  });
+
+  describe('Fonepay (Unit 4.6)', () => {
+    const setUpFonepay = async (extra: object = {}) => {
+      as('user_acc');
+      const saved = await call(saveGateway, { provider: 'fonepay', enabled: true, testMode: true, merchantCode: 'NBQM', username: 'stayflo_api', password: 'p4ssword', secretKey: FONEPAY_KEY, ...extra });
+      as('user_fd');
+      return saved;
+    };
+    const showQr = (folioId: string, amount = '1243') => call(createPaymentIntent, { folioId, provider: 'fonepay', amount });
+    /** A notification as Fonepay would send it for `prn`, signed with `key` unless `dv` is given. */
+    const notification = (prn: string, extra: Record<string, string> = {}, key = FONEPAY_KEY) => {
+      const fields: Record<string, string> = { PRN: prn, PID: '8213', PS: 'success', RC: 'successful', UID: 'UID77', BC: 'NIBL', INI: '9800000000', P_AMT: '1243.00', R_AMT: '1243.00', ...extra };
+      return { ...fields, DV: fields.DV ?? fonepaySignature(key, NOTIFICATION_FIELDS.map(field => fields[field] ?? '')) };
+    };
+    const notifyGet = (params: Record<string, string>, target = `o=${ORG}&p=${ids.pokhara}`) =>
+      fonepayGet(new NextRequest(`https://hotel.test/api/webhooks/fonepay?${target}&${new URLSearchParams(params)}`));
+    const notifyPost = (params: Record<string, string>) =>
+      fonepayPost(new NextRequest(`https://hotel.test/api/webhooks/fonepay?o=${ORG}&p=${ids.pokhara}`, { method: 'POST', body: new URLSearchParams(params), headers: { 'content-type': 'application/x-www-form-urlencoded' } }));
+
+    it('saves the four credentials as one encrypted set, all or none', async () => {
+      as('user_acc');
+
+      expect(await call(saveGateway, { provider: 'fonepay', enabled: true, testMode: true, merchantCode: 'NBQM', username: 'stayflo_api', password: '', secretKey: '' }))
+        .toMatchObject({ ok: false, error: { fieldErrors: { password: ['required'], secretKey: ['required'] } } });
+      expect((await setUpFonepay()).ok).toBe(true);
+
+      const [stored] = await db().select().from(propertySecret);
+
+      expect(stored).toMatchObject({ name: 'fonepay.credentials' });
+      expect(stored!.ciphertext).not.toContain('NBQM');
+
+      const settings = await getGatewaySettings(await ctx());
+
+      expect(settings.fonepay).toMatchObject({ enabled: true, encryptionReady: true });
+      expect(settings.khalti).toMatchObject({ enabled: false, keySavedAt: null });
+      expect(JSON.stringify(settings)).not.toContain('p4ssword');
+
+      // All blank keeps them; switching off keeps them too
+      expect((await setUpFonepay({ merchantCode: '', username: '', password: '', secretKey: '', enabled: false })).ok).toBe(true);
+      expect((await db().select().from(propertySecret))[0]!.ciphertext).toBe(stored!.ciphertext);
+    });
+
+    it('asks Fonepay for a signed dynamic QR and keeps its payload', async () => {
+      await setUpFonepay();
+      const w1 = await windowOf(await book());
+      const made = await showQr(w1);
+      const prn = made.data.id.replaceAll('-', '');
+
+      expect(made).toMatchObject({ ok: true, data: { provider: 'fonepay', paymentUrl: null, qrPayload: `EMV${prn}`, amountMinor: '124300' } });
+      expect(fonepay.bodies[0]).toMatchObject({ amount: '1243.00', prn, merchantCode: 'NBQM', username: 'stayflo_api', password: 'p4ssword' });
+      expect(await intentOf(made.data.id)).toMatchObject({ status: 'pending', provider: 'fonepay', providerRef: prn, qrPayload: `EMV${prn}` });
+      // Fonepay takes as little as Rs 1; Khalti's minimum doesn't apply
+      expect((await showQr(w1, '5')).ok).toBe(true);
+    });
+
+    it('settles on a signed notification only after the status check says paid, and posts once', async () => {
+      await setUpFonepay();
+      const w1 = await windowOf(await book());
+      await charge(w1, 'FOOD', '1000');
+      const made = await showQr(w1);
+      const prn = made.data.id.replaceAll('-', '');
+
+      // Forged: signed with another key, or a field changed after signing
+      expect((await notifyGet(notification(prn, {}, 'not_the_key'))).status).toBe(401);
+      expect((await notifyGet({ ...notification(prn), P_AMT: '1.00' })).status).toBe(401);
+      // Genuine, but Fonepay's status still says pending: nothing posts
+      expect(await (await notifyGet(notification(prn))).json()).toEqual({ outcome: 'settled', status: 'pending' });
+      expect(await db().select().from(payment)).toEqual([]);
+
+      Object.assign(fonepay.qrs.get(prn)!, { status: 'success', trace: 991 });
+      const answers = await Promise.all([notifyGet(notification(prn)), notifyPost(notification(prn))]);
+
+      expect(await Promise.all(answers.map(a => a.json()))).toEqual([{ outcome: 'settled', status: 'succeeded' }, { outcome: 'settled', status: 'succeeded' }]);
+
+      const payments = await db().select().from(payment);
+
+      expect(payments).toHaveLength(1);
+      expect(payments[0]).toMatchObject({ method: 'fonepay', amountMinor: 124300n, reference: '991', paymentIntentId: made.data.id, createdBy: 'system' });
+      expect(await balance(w1)).toBe(0n);
+      // The poll and staff see it settled; Fonepay can't refund, so the gateway refund says so
+      expect(await call(checkPaymentIntent, { intentId: made.data.id })).toMatchObject({ ok: true, data: { status: 'succeeded' } });
+
+      as('user_acc');
+
+      expect(await call(refundViaGateway, { folioId: w1, paymentId: payments[0]!.id, amount: '100', reason: 'Overcharged' })).toMatchObject({ ok: false, error: { fieldErrors: { provider: ['no_refund'] } } });
+    });
+
+    it('ignores notifications it can\'t place, and the poll settles a QR without one', async () => {
+      await setUpFonepay();
+      const w1 = await windowOf(await book());
+      const made = await showQr(w1);
+      const prn = made.data.id.replaceAll('-', '');
+
+      expect(await (await notifyGet(notification('ffffffffffffffffffffffffffffffff'))).json()).toEqual({ outcome: 'unknown_reference' });
+      expect((await notifyGet(notification(prn), `o=${ORG}`)).status).toBe(400);
+      expect((await notifyGet(notification(prn), `o=org_other&p=${ids.pokhara}`)).status).toBe(401);
+
+      Object.assign(fonepay.qrs.get(prn)!, { status: 'failed' });
+      await tenantTransaction(db(), { orgId: ORG }, tx => verifyIntent({ tx, orgId: ORG, payload: { propertyId: ids.pokhara, intentId: made.data.id }, jobId: 'j', attempt: 1 }));
+
+      expect(await intentOf(made.data.id)).toMatchObject({ status: 'failed', paymentId: null });
+    });
   });
 });
