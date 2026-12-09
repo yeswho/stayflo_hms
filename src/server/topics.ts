@@ -50,6 +50,18 @@ export const TOPICS = {
     payload: z.object({ propertyId: z.uuid(), reservationId: z.uuid(), kind: z.enum(['cancelled', 'no_show']), feeMinor: z.string().regex(/^\d+$/), currency: z.string() }),
     attempts: 5,
   },
+  /** Every 2 minutes (platform): fans out one `payments.verify` per waiting gateway intent (Unit 4.5). */
+  'payments.poll': {
+    queue: 'payments',
+    payload: z.object({}),
+    attempts: 3,
+  },
+  /** Asks the gateway whether one intent was paid; posts the payment when it was (tenant job). */
+  'payments.verify': {
+    queue: 'payments',
+    payload: z.object({ propertyId: z.uuid(), intentId: z.uuid() }),
+    attempts: 5,
+  },
 } as const satisfies Record<string, TopicDefinition>;
 
 export type Topic = keyof typeof TOPICS;

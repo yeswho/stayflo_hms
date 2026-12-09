@@ -20,8 +20,11 @@ type Scope = { orgId: string; propertyId: string };
 
 const notFound = (what: string) => new DomainError('NOT_FOUND', `This ${what} does not exist at this property.`);
 
-/** Locks an open folio of this property for a posting; refuses a missing or closed one. */
-export async function lockFolio(tx: DbExecutor, scope: Scope, folioId: string) {
+/**
+ * Locks a folio of this property for a posting; refuses a missing one, and a closed one unless
+ * `allowClosed` (money a gateway already took, Unit 4.5).
+ */
+export async function lockFolio(tx: DbExecutor, scope: Scope, folioId: string, options: { allowClosed?: boolean } = {}) {
   const [row] = await tx
     .select()
     .from(folio)
@@ -30,7 +33,7 @@ export async function lockFolio(tx: DbExecutor, scope: Scope, folioId: string) {
   if (!row) {
     throw notFound('folio');
   }
-  if (row.status !== 'open') {
+  if (row.status !== 'open' && !options.allowClosed) {
     throw new DomainError('CONFLICT', 'This folio is no longer open.', { fieldErrors: { folioId: [row.status] } });
   }
   return row;

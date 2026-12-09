@@ -216,6 +216,8 @@ export function RefundForm(props: {
   currency: string;
   property: PropertyRef;
   refund: PropertyAction;
+  /** Refund through the gateway the payment came from (Unit 4.5); null without payment.refund. */
+  gatewayRefund?: PropertyAction | null;
   submissionKey: string;
   onDone: (amountMinor: string) => void;
 }) {
@@ -224,6 +226,8 @@ export function RefundForm(props: {
   const methodLabel = useMethodLabel();
   const money = (minor: bigint) => formatMoney(minor, props.currency, locale);
   const paid = props.posting?.payment ?? null;
+  const viaGatewayPossible = paid?.method === 'khalti' && Boolean(props.gatewayRefund);
+  const [viaGateway, setViaGateway] = useState(viaGatewayPossible);
   const left = paid ? -BigInt(props.posting!.amountMinor) - BigInt(paid.refundedMinor) : -BigInt(props.window.balanceMinor);
   const [values, setValues] = useState(() => ({
     method: (paid && (MANUAL_METHODS as readonly string[]).includes(paid.method) ? paid.method : 'cash') as Method,
@@ -233,7 +237,9 @@ export function RefundForm(props: {
   }));
   const form = useActionForm(
     RefundInput,
-    input => props.refund({ ...props.property, input, idempotencyKey: props.submissionKey }),
+    input => (viaGateway
+      ? props.gatewayRefund!({ ...props.property, input: { folioId: input.folioId, paymentId: input.paymentId, amount: input.amount, reason: input.reason }, idempotencyKey: props.submissionKey })
+      : props.refund({ ...props.property, input, idempotencyKey: props.submissionKey })),
     result => props.onDone((result.data as { amountMinor: string }).amountMinor),
     {
       explain: (field, reason) => {
@@ -244,7 +250,11 @@ export function RefundForm(props: {
         }
         return field === 'reason' ? t('error_reason') : undefined;
       },
-      summary: errors => (errors.folioId ? t('error_closed') : errors.paymentId ? t('error_refund_payment') : undefined),
+      summary: errors => (errors.folioId
+        ? t('error_closed')
+        : errors.paymentId
+          ? t('error_refund_payment')
+          : errors.provider ? t('khalti_refund_refused') : undefined),
     },
   );
   const err = form.fieldErrors;
@@ -291,12 +301,31 @@ export function RefundForm(props: {
             {...describedBy('f-amount', err.amount)}
           />
         </Field>
-        <Field id="f-method" label={t('refund_method')}>
-          <select id="f-method" className={selectClass} value={values.method} onChange={event => set({ method: event.target.value as Method })}>
-            {MANUAL_METHODS.map(method => <option key={method} value={method}>{methodLabel(method)}</option>)}
-          </select>
-        </Field>
-        {values.method !== 'cash' && (
+        {viaGatewayPossible && (
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className={`
+                mt-0.5
+                ${radio}
+              `}
+              checked={viaGateway}
+              onChange={event => setViaGateway(event.target.checked)}
+            />
+            <span>
+              {t('refund_via_khalti')}
+              <span className="block text-xs text-muted-foreground">{t('refund_via_khalti_hint')}</span>
+            </span>
+          </label>
+        )}
+        {!viaGateway && (
+          <Field id="f-method" label={t('refund_method')}>
+            <select id="f-method" className={selectClass} value={values.method} onChange={event => set({ method: event.target.value as Method })}>
+              {MANUAL_METHODS.map(method => <option key={method} value={method}>{methodLabel(method)}</option>)}
+            </select>
+          </Field>
+        )}
+        {!viaGateway && values.method !== 'cash' && (
           <Field id="f-reference" label={t('reference_other')} error={err.reference}>
             <Input id="f-reference" autoComplete="off" maxLength={80} value={values.reference} onChange={event => set({ reference: event.target.value })} {...describedBy('f-reference', err.reference)} />
           </Field>

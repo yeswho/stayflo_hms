@@ -339,6 +339,7 @@ Test file conventions (set up in Unit 0.2):
   - `payments` queue: poll pending intents, expire stale ones.
   - UI: "Collect via Khalti" (link and QR), and gateway settings (test mode).
 - **Tests:** adapter tests with a mocked HTTP layer, duplicate callback creates one posting, tampered amount is rejected.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 4.5)". New `features/payments`; `payment_gateway` holds the switch and test mode, `property_secret` the key (AES-256-GCM, bound to property and name). Khalti ePayment's "webhook" is the browser return URL, so the poll job is what guarantees settlement; both verify through lookup and post only the exact requested amount. The QR code is not built yet (needs a new dependency); staff share the link.
 - **Done when:** the gate passes.
 
 ### Unit 4.6 — Fonepay dynamic QR

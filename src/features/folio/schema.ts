@@ -182,6 +182,8 @@ export const payment = pgTable(
     foreignKey({ name: 'payment_posting_fk', columns: [t.postingId], foreignColumns: [folioPosting.id] }),
     foreignKey({ name: 'payment_refunds_fk', columns: [t.refundsPaymentId], foreignColumns: [t.id] }),
     unique('payment_posting_unique').on(t.postingId),
+    // One ledger payment per gateway intent (Unit 4.5); the FK to payment_intent is in migration 0045
+    uniqueIndex('payment_intent_unique').on(t.paymentIntentId).where(sql`${t.paymentIntentId} is not null`),
     index('payment_folio_idx').on(t.folioId),
     index('payment_refunds_idx').on(t.refundsPaymentId).where(sql`${t.refundsPaymentId} is not null`),
     check('payment_amount', sql`${t.amountMinor} > 0`),

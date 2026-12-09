@@ -6,6 +6,8 @@ import { TitleBar } from '@/features/dashboard/TitleBar';
 import { postCharge, recordPayment, refundPayment, reversePosting, transferPostings } from '@/features/folio/actions';
 import { FolioPanel } from '@/features/folio/components/FolioPanel';
 import { getFolios, getPostableCharges } from '@/features/folio/queries';
+import { checkPaymentIntent, createPaymentIntent, refundViaGateway } from '@/features/payments/actions';
+import { getCollectableGateways, getIntents } from '@/features/payments/queries';
 import { Link } from '@/libs/I18nNavigation';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
@@ -48,6 +50,8 @@ export default async function HouseAccountPage(props: HouseAccountPageProps) {
       </Link>
       <FolioPanel
         windows={[account]}
+        gateways={can(ctx, 'payment.collect') ? await getCollectableGateways(ctx) : []}
+        intents={await getIntents(ctx, [account.id])}
         charges={canPost ? await getPostableCharges(ctx) : []}
         currency={ctx.currency}
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
@@ -55,7 +59,7 @@ export default async function HouseAccountPage(props: HouseAccountPageProps) {
         confirmationNo={null}
         rules={[]}
         can={{ post: canPost, reverse: can(ctx, 'folio.reverse'), transfer: can(ctx, 'folio.transfer'), routing: false, collect: can(ctx, 'payment.collect'), refund: can(ctx, 'payment.refund') }}
-        actions={{ post: postCharge, reverse: reversePosting, addWindow: null, transfer: transferPostings, addRule: null, removeRule: null, pay: recordPayment, refund: refundPayment }}
+        actions={{ post: postCharge, reverse: reversePosting, addWindow: null, transfer: transferPostings, addRule: null, removeRule: null, pay: recordPayment, refund: refundPayment, createIntent: createPaymentIntent, checkIntent: checkPaymentIntent, gatewayRefund: refundViaGateway }}
       />
     </>
   );

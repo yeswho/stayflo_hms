@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, auditLog, businessDay, chargeCode, confirmationSequence, folio, folioPosting, guest, hkTask, idempotencyKey, maintenanceTicket, organization, orgMember, payment, property, propertyMember, ratePlan, ratePrice, rateRestriction, registration, reservation, reservationNight, room, roomAssignment, roomStatusLog, roomType, roomTypeInventory, routingRule, taxCode, taxRule } from '@/models/Schema';
+import { account, auditLog, businessDay, chargeCode, confirmationSequence, folio, folioPosting, guest, hkTask, idempotencyKey, maintenanceTicket, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reservation, reservationNight, room, roomAssignment, roomStatusLog, roomType, roomTypeInventory, routingRule, taxCode, taxRule } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -108,6 +108,9 @@ describe('tenant isolation with RLS', () => {
         await tx.insert(folioPosting).values({ orgId: type.orgId, propertyId: type.propertyId, folioId: window!.id, businessDate: '2026-12-07', kind: 'charge', chargeCodeId: roomCharge.get(type.propertyId)!, unitAmountMinor: 5_000_00n, amountMinor: 5_000_00n, currency: 'NPR', description: 'Room', createdBy: 'seed' });
         const [paid] = await tx.insert(folioPosting).values({ orgId: type.orgId, propertyId: type.propertyId, folioId: window!.id, businessDate: '2026-12-07', kind: 'payment', unitAmountMinor: 100n, amountMinor: -100n, currency: 'NPR', description: 'Payment · cash', source: 'payment', sourceRef: `seed-${type.orgId}`, createdBy: 'seed' }).returning({ id: folioPosting.id });
         await tx.insert(payment).values({ orgId: type.orgId, propertyId: type.propertyId, folioId: window!.id, kind: 'payment', method: 'cash', amountMinor: 100n, currency: 'NPR', postingId: paid!.id, businessDate: '2026-12-07', createdBy: 'seed' });
+        await tx.insert(paymentGateway).values({ orgId: type.orgId, propertyId: type.propertyId, provider: 'khalti', enabled: true, testMode: true, updatedBy: 'seed' });
+        await tx.insert(propertySecret).values({ orgId: type.orgId, propertyId: type.propertyId, name: 'khalti.secret_key', ciphertext: 'sealed', keyVersion: 1, updatedBy: 'seed' });
+        await tx.insert(paymentIntent).values({ orgId: type.orgId, propertyId: type.propertyId, folioId: window!.id, provider: 'khalti', amountMinor: 100n, currency: 'NPR', testMode: true, providerRef: `pidx-${type.orgId}`, createdBy: 'seed' });
         await tx.insert(routingRule).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, targetFolioId: window!.id, matchCategory: 'room', createdBy: 'seed' });
         await tx.insert(registration).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, guestIds: [guests.find(g => g.orgId === type.orgId)!.id] });
         await tx.insert(confirmationSequence).values({ orgId: type.orgId, propertyId: type.propertyId, prefix: 'KAT', nextValue: 100002 });
@@ -156,6 +159,9 @@ describe('tenant isolation with RLS', () => {
       postings: await tx.select({ orgId: folioPosting.orgId }).from(folioPosting),
       routingRules: await tx.select({ orgId: routingRule.orgId }).from(routingRule),
       payments: await tx.select({ orgId: payment.orgId }).from(payment),
+      gateways: await tx.select({ orgId: paymentGateway.orgId }).from(paymentGateway),
+      secrets: await tx.select({ orgId: propertySecret.orgId }).from(propertySecret),
+      intents: await tx.select({ orgId: paymentIntent.orgId }).from(paymentIntent),
     }));
 
     expect(seen).toEqual({
@@ -187,6 +193,9 @@ describe('tenant isolation with RLS', () => {
       postings: [{ orgId: ORG_A }, { orgId: ORG_A }],
       routingRules: [{ orgId: ORG_A }],
       payments: [{ orgId: ORG_A }],
+      gateways: [{ orgId: ORG_A }],
+      secrets: [{ orgId: ORG_A }],
+      intents: [{ orgId: ORG_A }],
     });
   });
 
@@ -258,6 +267,8 @@ describe('tenant isolation with RLS', () => {
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(taxCode)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(folioPosting)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(payment)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(paymentIntent)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(paymentGateway)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(folioPosting).set({ amountMinor: 0n })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.insert(roomType).values({ orgId: ORG_B, propertyId: propertyB, code: 'STD', name: 'x', baseOccupancy: 1, maxOccupancy: 1, maxAdults: 1 })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.insert(businessDay).values({ orgId: ORG_B, propertyId: propertyB, businessDate: '2026-12-08', status: 'closed' })))).toBe('42501');

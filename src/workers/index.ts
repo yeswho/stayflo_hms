@@ -76,6 +76,8 @@ const workers = usedQueues.map((name) => {
 const SCHEDULERS: { id: string; queue: QueueName; topic: Topic; pattern: string }[] = [
   // 00:30 UTC (06:15 in Kathmandu); also once at startup, so a fresh deployment fills the horizon
   { id: 'inventory.materialize:daily', queue: 'default', topic: 'inventory.materialize_all', pattern: '30 0 * * *' },
+  // Gateway intents a guest paid without coming back through the callback (Unit 4.5)
+  { id: 'payments.poll', queue: 'payments', topic: 'payments.poll', pattern: '*/2 * * * *' },
 ];
 const schedulersReady = Promise.all(SCHEDULERS.map(scheduler => queues[scheduler.queue].upsertJobScheduler(
   scheduler.id,

@@ -10,6 +10,8 @@ import { checkIn, checkOut, openIdScan, requestIdScanUpload } from '@/features/f
 import { FrontDeskActions } from '@/features/frontdesk/components/FrontDeskActions';
 import { RegistrationPanel } from '@/features/frontdesk/components/RegistrationPanel';
 import { getRegistration } from '@/features/frontdesk/queries';
+import { checkPaymentIntent, createPaymentIntent, refundViaGateway } from '@/features/payments/actions';
+import { getCollectableGateways, getIntents } from '@/features/payments/queries';
 import { assignRoom, cancelReservation, changeDeparture, markNoShow, modifyReservation, previewModification, unassignRoom } from '@/features/reservations/actions';
 import { ReservationActions } from '@/features/reservations/components/ReservationActions';
 import { ReservationView } from '@/features/reservations/components/ReservationView';
@@ -55,6 +57,7 @@ export default async function ReservationPage(props: ReservationPageProps) {
   const arrivingToday = reservation.status === 'confirmed' && reservation.arrival === ctx.businessDate && can(ctx, 'frontdesk.checkin');
   const canPost = can(ctx, 'folio.post');
   const canRoute = can(ctx, 'folio.routing');
+  const windows = can(ctx, 'folio.read') ? await getFolios(ctx, { reservationId: reservation.id }) : [];
   const registration = reservation.status === 'checked_in' || reservation.status === 'checked_out' ? await getRegistration(ctx, reservation.id) : null;
 
   return (
@@ -106,7 +109,9 @@ export default async function ReservationPage(props: ReservationPageProps) {
       <ReservationView reservation={reservation} calendar={ctx.fiscalCalendar} />
       {can(ctx, 'folio.read') && (
         <FolioPanel
-          windows={await getFolios(ctx, { reservationId: reservation.id })}
+          windows={windows}
+          gateways={can(ctx, 'payment.collect') ? await getCollectableGateways(ctx) : []}
+          intents={await getIntents(ctx, windows.map(w => w.id))}
           charges={canPost || canRoute ? await getPostableCharges(ctx) : []}
           currency={ctx.currency}
           property={property}
@@ -114,7 +119,7 @@ export default async function ReservationPage(props: ReservationPageProps) {
           confirmationNo={reservation.confirmationNo}
           rules={await getRoutingRules(ctx, reservation.id)}
           can={{ post: canPost, reverse: can(ctx, 'folio.reverse'), transfer: can(ctx, 'folio.transfer'), routing: canRoute, collect: can(ctx, 'payment.collect'), refund: can(ctx, 'payment.refund') }}
-          actions={{ post: postCharge, reverse: reversePosting, addWindow, transfer: transferPostings, addRule: addRoutingRule, removeRule: removeRoutingRule, pay: recordPayment, refund: refundPayment }}
+          actions={{ post: postCharge, reverse: reversePosting, addWindow, transfer: transferPostings, addRule: addRoutingRule, removeRule: removeRoutingRule, pay: recordPayment, refund: refundPayment, createIntent: createPaymentIntent, checkIntent: checkPaymentIntent, gatewayRefund: refundViaGateway }}
         />
       )}
       {registration && <RegistrationPanel reservationId={reservation.id} registration={registration} property={property} timezone={ctx.timezone} openScan={openIdScan} />}

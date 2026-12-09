@@ -1,6 +1,7 @@
 'use client';
 
 import type { FolioWindow, PostableCharge, PostingView, RoutingRuleView } from '../queries';
+import type { IntentView } from '@/features/payments';
 import type { ActionCall, ActionResult } from '@/server/action';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -15,13 +16,14 @@ import { cn } from '@/utils/Helpers';
 import { formatMoney } from '@/utils/money';
 import { formatAd } from '@/utils/nepali-date';
 import { AddWindowInput, PostChargeInput, ReversePostingInput, TransferInput } from '../model';
+import { GatewayCollectForm, IntentList } from './GatewayCollect';
 import { PaymentForm, RefundForm } from './PaymentForms';
 import { RoutingRules } from './RoutingRules';
 import { useMethodLabel } from './useMethodLabel';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type PropertyRef = { propertySlug: string; propertyId: string };
-type Sheetful = { mode: 'post' } | { mode: 'reverse'; posting: PostingView; totalMinor: bigint } | { mode: 'window' } | { mode: 'move'; postings: PostingView[]; totalMinor: bigint } | { mode: 'pay' } | { mode: 'refund'; posting: PostingView | null } | null;
+type Sheetful = { mode: 'post' } | { mode: 'reverse'; posting: PostingView; totalMinor: bigint } | { mode: 'window' } | { mode: 'move'; postings: PostingView[]; totalMinor: bigint } | { mode: 'pay' } | { mode: 'collect' } | { mode: 'refund'; posting: PostingView | null } | null;
 type Counterpart = NonNullable<PostingView['counterpart']>;
 type Props = {
   windows: FolioWindow[];
@@ -35,6 +37,9 @@ type Props = {
   /** The reservation's routing rules (Unit 4.3). */
   rules: RoutingRuleView[];
   can: { post: boolean; reverse: boolean; transfer: boolean; routing: boolean; collect: boolean; refund: boolean };
+  /** Gateways staff can ask a guest to pay through here (Unit 4.5), and this folio's requests. */
+  gateways: Array<'khalti'>;
+  intents: IntentView[];
   actions: {
     post: PropertyAction;
     reverse: PropertyAction;
@@ -44,6 +49,9 @@ type Props = {
     removeRule: PropertyAction | null;
     pay: PropertyAction | null;
     refund: PropertyAction | null;
+    createIntent: PropertyAction | null;
+    checkIntent: PropertyAction | null;
+    gatewayRefund: PropertyAction | null;
   };
 };
 
@@ -58,7 +66,8 @@ const check = `
  * posted and reversed in side sheets; nothing is edited or deleted. Room nights post at night audit.
  * Unit 4.3: ticked charges move to another window or reservation (with their taxes), and routing rules
  * send charges aimed at window 1 to another window. Unit 4.4: payments are taken and refunded in side
- * sheets; each payment line names its method and what has been refunded of it.
+ * sheets; each payment line names its method and what has been refunded of it. Unit 4.5: a Khalti link
+ * for the guest's phone, the window's waiting requests, and refunds through Khalti.
  */
 export function FolioPanel(props: Props) {
   const t = useTranslations('Folio');
@@ -109,6 +118,7 @@ export function FolioPanel(props: Props) {
   const pickedTotal = pickedPostings.reduce((sum, p) => sum + totalOf(p), 0n);
   const canCollect = props.can.collect && Boolean(props.actions.pay) && writable;
   const canRefund = props.can.refund && Boolean(props.actions.refund) && writable;
+  const canKhalti = props.can.collect && Boolean(props.actions.createIntent) && props.gateways.includes('khalti') && writable;
   /** What is left to refund of a payment line. */
   const refundable = (p: PostingView) => (p.kind === 'payment' && p.payment ? -BigInt(p.amountMinor) - BigInt(p.payment.refundedMinor) : 0n);
   const actionColumn = props.can.reverse || canRefund;
@@ -121,6 +131,7 @@ export function FolioPanel(props: Props) {
           {canAddWindow && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'window' })}>{t('add_window')}</Button>}
           {canRefund && balance < 0n && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'refund', posting: null })}>{t('refund_credit_button')}</Button>}
           {canCollect && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'pay' })}>{t('take_payment')}</Button>}
+          {canKhalti && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'collect' })}>{t('collect_khalti')}</Button>}
           {props.can.post && writable && <Button type="button" size="sm" onClick={() => open({ mode: 'post' })}>{t('post_charge')}</Button>}
         </div>
       </div>
@@ -546,6 +557,13 @@ export function FolioPanel(props: Props) {
                 </table>
               </div>
             )}
+        <IntentList
+          intents={props.intents.filter(i => i.folioId === current.id)}
+          currency={props.currency}
+          property={props.property}
+          check={props.can.collect ? props.actions.checkIntent : null}
+          onSettled={() => router.refresh()}
+        />
       </div>
 
       {props.reservationId && (
@@ -606,8 +624,20 @@ export function FolioPanel(props: Props) {
               currency={props.currency}
               property={props.property}
               refund={props.actions.refund}
+              gatewayRefund={props.actions.gatewayRefund}
               submissionKey={key}
               onDone={amount => done(t('refunded_notice', { amount: money(amount) }))}
+            />
+          )}
+          {sheet?.mode === 'collect' && props.actions.createIntent && props.actions.checkIntent && (
+            <GatewayCollectForm
+              window={current}
+              currency={props.currency}
+              property={props.property}
+              create={props.actions.createIntent}
+              check={props.actions.checkIntent}
+              submissionKey={key}
+              onPaid={amount => done(t('khalti_paid_notice', { amount: money(amount) }))}
             />
           )}
           {sheet?.mode === 'window' && props.reservationId && props.actions.addWindow && (

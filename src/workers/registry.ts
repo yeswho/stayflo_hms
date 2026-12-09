@@ -1,6 +1,7 @@
 import type { JobHandler } from '@/server/jobs';
 import type { Topic, TopicPayload } from '@/server/topics';
 import { materializeAll, materializeProperty } from '@/features/inventory';
+import { pollIntents, verifyIntent } from '@/features/payments';
 import { reservationCancelled, reservationCreated } from '@/features/reservations';
 import { systemPing } from './systemPing';
 
@@ -12,4 +13,6 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'inventory.materialize_all': materializeAll,
   'reservation.created': reservationCreated,
   'reservation.cancelled': reservationCancelled,
+  'payments.poll': pollIntents,
+  'payments.verify': verifyIntent,
 };

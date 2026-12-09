@@ -309,6 +309,20 @@
       "when": 1796815811636,
       "tag": "0043_payment-ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796817168917,
+      "tag": "0044_payment-gateways",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796817181299,
+      "tag": "0045_payment-gateways-rls",
+      "breakpoints": true
     }
   ]
 }

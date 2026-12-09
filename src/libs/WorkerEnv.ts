@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { keyringSchema } from './KeyringEnv';
 
 // Environment of the background worker (src/workers). Separate from Env.ts, which requires the
 // Next.js app's Clerk keys: the worker runs without them and never reads NEXT_PUBLIC_* variables.
@@ -12,6 +13,8 @@ const schema = z.object({
   WORKER_PORT: z.coerce.number().int().positive().default(8081),
   WORKER_LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warning', 'error', 'fatal']).default('info'),
   NODE_ENV: z.enum(['test', 'development', 'production']).optional(),
+  /** Per-property secrets: the worker decrypts gateway keys to verify payments (Unit 4.5). */
+  ...keyringSchema,
 });
 
 export type WorkerEnv = z.infer<typeof schema>;

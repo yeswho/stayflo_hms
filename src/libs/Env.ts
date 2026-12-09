@@ -1,5 +1,6 @@
 import { createEnv } from '@t3-oss/env-nextjs';
 import * as z from 'zod';
+import { keyringSchema } from './KeyringEnv';
 
 export const Env = createEnv({
   server: {
@@ -15,6 +16,8 @@ export const Env = createEnv({
     S3_BUCKET: z.string().min(1).optional(),
     S3_ACCESS_KEY_ID: z.string().min(1).optional(),
     S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    // Per-property secrets (payment gateway keys; Unit 4.5). Optional: without it gateways can't be set up.
+    ...keyringSchema,
   },
   client: {
     NEXT_PUBLIC_APP_URL: z.string().optional(),
@@ -36,6 +39,9 @@ export const Env = createEnv({
     S3_BUCKET: process.env.S3_BUCKET,
     S3_ACCESS_KEY_ID: process.env.S3_ACCESS_KEY_ID,
     S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY,
+    ENCRYPTION_KEY: process.env.ENCRYPTION_KEY,
+    ENCRYPTION_KEY_VERSION: process.env.ENCRYPTION_KEY_VERSION,
+    ENCRYPTION_KEY_PREVIOUS: process.env.ENCRYPTION_KEY_PREVIOUS,
     NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:
       process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,

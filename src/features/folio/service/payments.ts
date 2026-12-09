@@ -13,6 +13,9 @@ import 'server-only';
 // the folio, both append-only: a payment credits the folio (−amount), a refund debits it (+amount).
 
 type Audit = (entry: AuditEntry) => Promise<void>;
+type Method = (typeof payment.$inferInsert)['method'];
+/** Who posts, where and on which business date: a staff member's context, or a gateway's system scope. */
+export type PostingScope = { orgId: string; propertyId: string; businessDate: string; currency: string; userId: string };
 
 /** ISO 4217 codes the runtime knows (Intl would format any three letters). */
 const CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
@@ -35,7 +38,7 @@ function minorOf(amount: string, currency: string, name: string) {
 /** Inserts the posting and the payment row together; `kind` decides the sign. */
 async function insertPayment(
   tx: DbExecutor,
-  ctx: TenantContext,
+  ctx: PostingScope,
   row: Omit<typeof payment.$inferInsert, 'orgId' | 'propertyId' | 'id' | 'postingId' | 'businessDate' | 'createdBy' | 'currency'>,
 ) {
   const id = crypto.randomUUID();
@@ -113,7 +116,7 @@ export async function recordPayment(ctx: TenantContext, tx: DbExecutor, input: R
  * Pays money back (FR-11.4, manual). Against a payment: at most what hasn't been refunded of it, on the
  * folio it was taken on. On its own: at most the folio's credit. In the property's currency.
  */
-export async function refundPayment(ctx: TenantContext, tx: DbExecutor, input: RefundData, audit: Audit) {
+export async function refundPayment(ctx: TenantContext | PostingScope, tx: DbExecutor, input: Omit<RefundData, 'method'> & { method: Method }, audit: Audit) {
   const target = await lockFolio(tx, ctx, input.folioId);
   const amountMinor = minorOf(input.amount, ctx.currency, 'amount');
   if (input.paymentId) {
@@ -146,4 +149,26 @@ export async function refundPayment(ctx: TenantContext, tx: DbExecutor, input: R
   });
   await audit({ action: 'payment.refund', entityType: 'folio', entityId: target.id, after: { refundId: id, paymentId: input.paymentId, method: input.method, amount: input.amount, reason: input.reason } });
   return { id, amountMinor: amountMinor.toString() };
+}
+
+/**
+ * Records money a gateway took (Unit 4.5): called once the provider's lookup confirmed it, never from a
+ * callback alone. Posts even if the window closed since the link was made: the money has arrived, and
+ * shows as credit to refund. One payment per intent (unique index).
+ */
+export async function recordGatewayPayment(
+  tx: DbExecutor,
+  scope: PostingScope,
+  input: { folioId: string; method: 'khalti' | 'fonepay'; amountMinor: bigint; reference: string | null; paymentIntentId: string },
+) {
+  const target = await lockFolio(tx, scope, input.folioId, { allowClosed: true });
+  const id = await insertPayment(tx, scope, {
+    folioId: target.id,
+    kind: 'payment',
+    method: input.method,
+    amountMinor: input.amountMinor,
+    reference: input.reference,
+    paymentIntentId: input.paymentIntentId,
+  });
+  return { id, folioId: target.id };
 }

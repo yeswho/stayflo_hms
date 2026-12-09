@@ -1,4 +1,5 @@
 import type { FolioWindow, PostableCharge, PostingView, RoutingRuleView } from '../queries';
+import type { IntentView } from '@/features/payments';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -72,9 +73,12 @@ const actions = () => ({
   removeRule: ok({ id: ID(44) }),
   pay: ok({ id: ID(45), amountMinor: '1332500' }),
   refund: ok({ id: ID(46), amountMinor: '40000' }),
+  createIntent: ok({ id: ID(47), paymentUrl: 'https://test-pay.khalti.com/?pidx=abc', expiresAt: '2026-12-07T12:00:00Z', amountMinor: '124300' }),
+  checkIntent: ok({ status: 'pending' }),
+  gatewayRefund: ok({ id: ID(48), amountMinor: '50000' }),
 });
 const panel = (extra: { can?: Partial<{ post: boolean; reverse: boolean; transfer: boolean; routing: boolean; collect: boolean; refund: boolean }>; actions?: ReturnType<typeof actions>; rules?: RoutingRuleView[] } = {}) => wrap(
-  <FolioPanel windows={windows} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={extra.rules ?? []} can={{ post: true, reverse: true, transfer: true, routing: true, collect: true, refund: true, ...extra.can }} actions={extra.actions ?? actions()} />,
+  <FolioPanel gateways={[]} intents={[]} windows={windows} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={extra.rules ?? []} can={{ post: true, reverse: true, transfer: true, routing: true, collect: true, refund: true, ...extra.can }} actions={extra.actions ?? actions()} />,
 );
 
 // The reverse column shows from the sm breakpoint; these are desktop tests (front desk is ≥ 1024 px)
@@ -221,7 +225,7 @@ describe('FolioPanel transfers and routing (Unit 4.3)', () => {
         line(16, { description: 'Minibar', source: 'transfer', counterpart: { windowNo: 1, payeeName: 'Ram Thapa', confirmationNo: 'POK-100009' } }),
       ],
     };
-    await render(wrap(<FolioPanel windows={[moved]} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={[]} can={{ post: true, reverse: true, transfer: true, routing: true, collect: true, refund: true }} actions={actions()} />));
+    await render(wrap(<FolioPanel gateways={[]} intents={[]} windows={[moved]} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={[]} can={{ post: true, reverse: true, transfer: true, routing: true, collect: true, refund: true }} actions={actions()} />));
 
     await expect.element(page.getByText('Food, moved to window 2 · Everest Treks')).toBeVisible();
     await expect.element(page.getByText('Moved from POK-100009 window 1')).toBeVisible();
@@ -328,7 +332,7 @@ describe('FolioPanel payments and refunds (Unit 4.4)', () => {
     ],
   });
   const one = (w: FolioWindow, can: { collect: boolean; refund: boolean }, a = actions()) =>
-    wrap(<FolioPanel windows={[w]} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={[]} can={{ post: true, reverse: true, transfer: true, routing: true, ...can }} actions={a} />);
+    wrap(<FolioPanel gateways={[]} intents={[]} windows={[w]} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={[]} can={{ post: true, reverse: true, transfer: true, routing: true, ...can }} actions={a} />);
 
   it('takes foreign cash with its rate and shows what the folio is credited', async () => {
     const a = actions();
@@ -398,19 +402,113 @@ describe('FolioPanel payments and refunds (Unit 4.4)', () => {
     await expect.element(page.getByText('Refunded NPR 400.00.')).toBeVisible();
   });
 
-  it('refunds a credit from the window, and offers no refund without payment.refund', async () => {
-    const { unmount } = await render(one(paid('-1288913'), { collect: true, refund: true }));
+  it('refunds a credit from the window', async () => {
+    await render(one(paid('-1288913'), { collect: true, refund: true }));
     await page.getByRole('button', { name: 'Refund credit' }).click();
 
     await expect.element(page.getByText('Pay back what window 1 (Asha Gurung) holds in credit.')).toBeVisible();
     await expect.element(page.getByLabelText('Amount to refund')).toHaveValue('12889.13');
+  });
 
-    unmount();
-
+  it('offers no refund without payment.refund', async () => {
     await render(one(paid('-1288913'), { collect: true, refund: false }));
 
     await expect.element(page.getByRole('button', { name: 'Take payment' })).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Refund credit' })).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: /^Refund the payment/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('FolioPanel Khalti (Unit 4.5)', () => {
+  const intent = (extra: Partial<IntentView>): IntentView => ({ id: ID(60), folioId: ID(1), provider: 'khalti', amountMinor: '124300', status: 'pending', paymentUrl: 'https://test-pay.khalti.com/?pidx=p1', expiresAt: '2026-12-07T12:00:00Z', failure: null, testMode: true, createdAt: '2026-12-07T11:00:00Z', ...extra });
+  const khaltiPanel = (a = actions(), intents: IntentView[] = [], w = windows) => wrap(
+    <FolioPanel gateways={['khalti']} intents={intents} windows={w} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={[]} can={{ post: true, reverse: true, transfer: true, routing: true, collect: true, refund: true }} actions={a} />,
+  );
+
+  it('offers Khalti only where it is set up', async () => {
+    await render(panel());
+
+    await expect.element(page.getByRole('button', { name: 'Take payment' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Collect via Khalti' })).not.toBeInTheDocument();
+  });
+
+  it('creates a link for the balance, then checks whether the guest paid', async () => {
+    const a = actions();
+    await render(khaltiPanel(a));
+    await page.getByRole('button', { name: 'Collect via Khalti' }).click();
+
+    await expect.element(page.getByLabelText('Amount')).toHaveValue('1243.00');
+
+    await page.getByRole('button', { name: 'Create payment link' }).click();
+
+    expect(a.createIntent).toHaveBeenCalledWith(expect.objectContaining({ input: { folioId: ID(1), provider: 'khalti', amount: '1243.00' } }));
+    await expect.element(page.getByRole('heading', { name: 'Payment link ready' })).toBeVisible();
+    await expect.element(page.getByLabelText('Link', { exact: true })).toHaveValue('https://test-pay.khalti.com/?pidx=abc');
+    await expect.element(page.getByRole('link', { name: 'Open link' })).toHaveAttribute('href', 'https://test-pay.khalti.com/?pidx=abc');
+    await expect.element(page.getByRole('button', { name: 'Copy link' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Check status' }).click();
+
+    expect(a.checkIntent).toHaveBeenCalledWith(expect.objectContaining({ input: { intentId: ID(47) } }));
+    await expect.element(page.getByText('Not paid yet.')).toBeVisible();
+
+    a.checkIntent.mockResolvedValue({ ok: true, data: { status: 'succeeded' } });
+    await page.getByRole('button', { name: 'Check status' }).click();
+
+    await expect.element(page.getByText('Khalti payment of NPR 1,243.00 received.')).toBeVisible();
+  });
+
+  it('explains a refused key and an amount under the minimum', async () => {
+    const a = actions();
+    a.createIntent.mockResolvedValue({ ok: false, error: { code: 'CONFLICT', message: 'x', fieldErrors: { provider: ['unauthorized'] } } });
+    await render(khaltiPanel(a));
+    await page.getByRole('button', { name: 'Collect via Khalti' }).click();
+    await page.getByRole('button', { name: 'Create payment link' }).click();
+
+    await expect.element(page.getByText('Khalti refused the secret key. Check it in Payment gateways.')).toBeVisible();
+
+    a.createIntent.mockResolvedValue({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'x', fieldErrors: { amount: ['minimum', '10.00'] } } });
+    await page.getByRole('button', { name: 'Create payment link' }).click();
+
+    await expect.element(page.getByText('Khalti takes at least NPR 10.00.')).toBeVisible();
+  });
+
+  it('lists the window\'s requests, waiting ones with their link and a check', async () => {
+    const a = actions();
+    await render(khaltiPanel(a, [intent({}), intent({ id: ID(61), status: 'failed', failure: 'amount_mismatch', paymentUrl: null }), intent({ id: ID(62), folioId: ID(2) })]));
+
+    await expect.element(page.getByRole('heading', { name: 'Online payments' })).toBeVisible();
+    await expect.element(page.getByText('Waiting for the guest · test')).toBeVisible();
+    await expect.element(page.getByText('Amount didn\'t match: not posted · test')).toBeVisible();
+    // Window 2's request isn't listed under window 1
+    expect(page.getByRole('listitem').filter({ hasText: 'Khalti ·' }).elements()).toHaveLength(2);
+
+    await page.getByRole('button', { name: 'Check the Khalti payment of NPR 1,243.00' }).click();
+
+    expect(a.checkIntent).toHaveBeenCalledWith(expect.objectContaining({ input: { intentId: ID(60) } }));
+  });
+
+  it('refunds a Khalti payment through Khalti by default, or by hand', async () => {
+    const a = actions();
+    const paidByKhalti: FolioWindow = {
+      ...windows[0]!,
+      balanceMinor: '-50000',
+      postings: [line(20, { kind: 'payment', description: 'Payment · khalti', chargeCode: null, amountMinor: '-50000', unitAmountMinor: '50000', source: 'payment', payment: { id: ID(21), method: 'khalti', reference: 'TXN1', cardLast4: null, originalAmountMinor: null, originalCurrency: null, fxRate: null, refundedMinor: '0' } })],
+    };
+    await render(khaltiPanel(a, [], [paidByKhalti]));
+
+    await expect.element(page.getByText('Payment · Khalti')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Refund the payment of NPR 500.00' }).click();
+
+    await expect.element(page.getByLabelText('Send back through Khalti')).toBeChecked();
+    await expect.element(page.getByLabelText('Paid back by')).not.toBeInTheDocument();
+
+    await page.getByLabelText('Amount to refund').fill('200');
+    await page.getByLabelText('Reason').fill('Late checkout waived');
+    await page.getByRole('button', { name: 'Refund', exact: true }).click();
+
+    expect(a.gatewayRefund).toHaveBeenCalledWith(expect.objectContaining({ input: { folioId: ID(1), paymentId: ID(21), amount: '200', reason: 'Late checkout waived' } }));
+    expect(a.refund).not.toHaveBeenCalled();
   });
 });

@@ -35,3 +35,25 @@ export async function recordAudit(tx: DbExecutor, ctx: AnyContext, entry: AuditE
     requestId: ctx.requestId,
   });
 }
+
+/**
+ * Appends an audit row for work no user did directly: a gateway callback or a background job
+ * (actor `system`). Same transaction rule as recordAudit.
+ */
+export async function recordSystemAudit(tx: DbExecutor, scope: { orgId: string; propertyId: string }, entry: AuditEntry): Promise<void> {
+  await tx.insert(auditLog).values({
+    orgId: scope.orgId,
+    propertyId: scope.propertyId,
+    actorUserId: 'system',
+    actorType: 'system',
+    impersonatorUserId: null,
+    action: entry.action,
+    outcome: entry.outcome ?? 'succeeded',
+    entityType: entry.entityType ?? null,
+    entityId: entry.entityId ?? null,
+    before: entry.before ?? null,
+    after: entry.after ?? null,
+    reason: entry.reason ?? null,
+    requestId: crypto.randomUUID(),
+  });
+}
