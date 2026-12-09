@@ -375,6 +375,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 4.2, 2.7 · **Covers:** FR-14.1
 - **Build:** Schema `night_audit_run` and `night_audit_step`, and `business_day` status transitions. Pre-check queries (pending arrivals, due-outs, open balances on house folios, pending intents) with resolve links and acknowledgement. Night audit page.
 - **Tests:** pre-check queries against fixtures, acknowledgement recorded.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 4.9)". Acknowledgements are their own append-only table, `night_audit_ack`, per business date and item. `business_day` moves forward only, under a trigger, through `advanceBusinessDay`, which Unit 4.10 will call. The run and step tables are created but nothing writes them yet. The page has no Start button until 4.10.
 - **Done when:** the gate passes.
 
 ### Unit 4.10 — Night audit job

@@ -1,0 +1,116 @@
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import type { DbExecutor } from '@/server/db';
+import { and, asc, eq, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
+import { folio, folioPosting, guest, orgMember, paymentIntent, reservation, room, roomAssignment, roomType } from '@/models/Schema';
+import { nightAuditAck } from '../schema';
+import 'server-only';
+
+// Night audit pre-checks (FR-14.1, ARCHITECTURE §7.3, Unit 4.9): what is still open on the business date
+// before the audit runs. Read-only. Each item is resolved where it lives (the reservation, the house
+// account) or acknowledged here, which leaves it to the audit: an arrival acknowledged becomes a no-show.
+
+type Scope = { orgId: string; propertyId: string };
+export type PrecheckName = 'arrival' | 'departure' | 'house_folio' | 'payment_intent';
+const PRECHECKS: readonly PrecheckName[] = ['arrival', 'departure', 'house_folio', 'payment_intent'];
+
+type Acknowledgement = { by: string; at: string; note: string | null };
+type Base = { id: string; acknowledged: Acknowledgement | null };
+type ArrivalItem = Base & { confirmationNo: string; guest: string; arrival: string; roomType: string; guarantee: string };
+type DepartureItem = Base & { confirmationNo: string; guest: string; departure: string; room: string | null; balanceMinor: string };
+type HouseFolioItem = Base & { payee: string; balanceMinor: string };
+type IntentItem = Base & { provider: string; amountMinor: string; createdAt: string; folioId: string; reservationId: string | null; confirmationNo: string | null; payee: string };
+export type Prechecks = { arrival: ArrivalItem[]; departure: DepartureItem[]; house_folio: HouseFolioItem[]; payment_intent: IntentItem[] };
+
+const guestName = sql<string>`btrim(${guest.firstName} || ' ' || ${guest.lastName})`;
+
+/** Every pre-check's items on a business date, each with its acknowledgement, if any. */
+export async function loadPrechecks(tx: DbExecutor, scope: Scope, date: string): Promise<Prechecks> {
+  const own = (table: { orgId: AnyPgColumn; propertyId: AnyPgColumn }) => and(eq(table.orgId, scope.orgId), eq(table.propertyId, scope.propertyId));
+
+  // Confirmed and due today or earlier: still not checked in
+  const arrivals = await tx
+    .select({ id: reservation.id, confirmationNo: reservation.confirmationNo, guest: guestName, arrival: reservation.arrival, roomType: roomType.code, guarantee: reservation.guarantee })
+    .from(reservation)
+    .innerJoin(guest, eq(guest.id, reservation.guestId))
+    .innerJoin(roomType, eq(roomType.id, reservation.roomTypeId))
+    .where(and(own(reservation), eq(reservation.status, 'confirmed'), lte(reservation.arrival, date)))
+    .orderBy(asc(reservation.arrival), asc(reservation.confirmationNo));
+
+  // In house and due out today or earlier: still not checked out
+  const departures = await tx
+    .select({ id: reservation.id, confirmationNo: reservation.confirmationNo, guest: guestName, departure: reservation.departure })
+    .from(reservation)
+    .innerJoin(guest, eq(guest.id, reservation.guestId))
+    .where(and(own(reservation), eq(reservation.status, 'checked_in'), lte(reservation.departure, date)))
+    .orderBy(asc(reservation.departure), asc(reservation.confirmationNo));
+  const departureIds = departures.map(d => d.id);
+  const rooms = departureIds.length === 0
+    ? []
+    : await tx
+        .select({ reservationId: roomAssignment.reservationId, number: room.number })
+        .from(roomAssignment)
+        .innerJoin(room, eq(room.id, roomAssignment.roomId))
+        .where(and(inArray(roomAssignment.reservationId, departureIds), isNull(roomAssignment.releasedAt)))
+        .orderBy(asc(roomAssignment.startDate));
+  const balances = departureIds.length === 0
+    ? []
+    : await tx
+        .select({ reservationId: folio.reservationId, sum: sql<string>`coalesce(sum(${folioPosting.amountMinor}), 0)::text` })
+        .from(folio)
+        .leftJoin(folioPosting, eq(folioPosting.folioId, folio.id))
+        .where(inArray(folio.reservationId, departureIds))
+        .groupBy(folio.reservationId);
+
+  // House accounts left open with money on them
+  const houseFolios = await tx
+    .select({ id: folio.id, payee: folio.payeeName, balanceMinor: sql<string>`coalesce(sum(${folioPosting.amountMinor}), 0)::text` })
+    .from(folio)
+    .leftJoin(folioPosting, eq(folioPosting.folioId, folio.id))
+    .where(and(own(folio), isNull(folio.reservationId), eq(folio.status, 'open')))
+    .groupBy(folio.id, folio.payeeName)
+    .having(ne(sql`coalesce(sum(${folioPosting.amountMinor}), 0)`, 0))
+    .orderBy(asc(folio.payeeName));
+
+  // Gateway requests a guest may still be paying
+  const intents = await tx
+    .select({
+      id: paymentIntent.id,
+      provider: paymentIntent.provider,
+      amountMinor: sql<string>`${paymentIntent.amountMinor}::text`,
+      createdAt: paymentIntent.createdAt,
+      folioId: paymentIntent.folioId,
+      reservationId: folio.reservationId,
+      confirmationNo: reservation.confirmationNo,
+      payee: folio.payeeName,
+    })
+    .from(paymentIntent)
+    .innerJoin(folio, eq(folio.id, paymentIntent.folioId))
+    .leftJoin(reservation, eq(reservation.id, folio.reservationId))
+    .where(and(own(paymentIntent), inArray(paymentIntent.status, ['created', 'pending'])))
+    .orderBy(asc(paymentIntent.createdAt));
+
+  const acks = await tx
+    .select({ check: nightAuditAck.check, itemId: nightAuditAck.itemId, note: nightAuditAck.note, by: sql<string>`coalesce(${orgMember.displayName}, ${nightAuditAck.acknowledgedBy})`, at: nightAuditAck.acknowledgedAt })
+    .from(nightAuditAck)
+    .leftJoin(orgMember, and(eq(orgMember.orgId, nightAuditAck.orgId), eq(orgMember.userId, nightAuditAck.acknowledgedBy)))
+    .where(and(own(nightAuditAck), eq(nightAuditAck.businessDate, date)));
+  const ackOf = (check: PrecheckName, id: string): Acknowledgement | null => {
+    const found = acks.find(a => a.check === check && a.itemId === id);
+    return found ? { by: found.by, at: found.at.toISOString(), note: found.note } : null;
+  };
+
+  return {
+    arrival: arrivals.map(a => ({ ...a, acknowledged: ackOf('arrival', a.id) })),
+    departure: departures.map(d => ({
+      ...d,
+      room: rooms.find(r => r.reservationId === d.id)?.number ?? null,
+      balanceMinor: balances.find(b => b.reservationId === d.id)?.sum ?? '0',
+      acknowledged: ackOf('departure', d.id),
+    })),
+    house_folio: houseFolios.map(f => ({ ...f, acknowledged: ackOf('house_folio', f.id) })),
+    payment_intent: intents.map(i => ({ ...i, createdAt: i.createdAt.toISOString(), acknowledged: ackOf('payment_intent', i.id) })),
+  };
+}
+
+/** How many items no one has resolved or acknowledged; the audit may start at zero (Unit 4.10). */
+export const outstanding = (checks: Prechecks) => PRECHECKS.reduce((sum, name) => sum + checks[name].filter(item => !item.acknowledged).length, 0);

@@ -936,6 +936,36 @@ sequenceDiagram
   - Download links are one-minute presigned GETs.
 - **UI:** an Invoices section under the folio on the reservation and house-account pages. It has issue and credit-note side sheets, plus Print and PDF per row. The folio's reverse and move forms explain the `invoiced` refusal. Email delivery (FR-13.4, optional) and the CBMS sync (ADR-014, Phase 2) are not built.
 
+*As built (Unit 4.9), night audit pre-checks:*
+- **Schema** (`features/night-audit/schema.ts`, migrations `0051`/`0052`):
+  - `night_audit_run` as in §6.3. It adds a composite FK to `business_day (property_id, business_date)`, and the one-per-day partial unique index covers `pending`, `running` and `succeeded`.
+  - `night_audit_step` gains `org_id`/`property_id` for RLS, plus `error` and `started_at`. Steps are an enum, in §7.3 order: `no_shows`, `room_charges`, `journal`, `statistics`, `close_day`, `exports`.
+  - Runs and steps get `SELECT, INSERT, UPDATE`. Unit 4.10 writes them.
+  - **New `night_audit_ack`** records acknowledgements. PK `(property_id, business_date, check, item_id)`, with `check` one of `arrival`, `departure`, `house_folio`, `payment_intent`. It also holds `note`, `acknowledged_by` and `acknowledged_at`, and has an FK to the business day. It is append-only (`SELECT, INSERT` plus `stayflo_reject_mutation`).
+  - All three tables are in the isolation tests.
+- **Business day status machine:** the trigger `business_day_transition` allows only `open → auditing → closed` (`23514` otherwise). A closed day must have `closed_at`, and a day's date and property never change. `tenancy/service/businessDay.ts` adds:
+  - `businessDayStatus`;
+  - `advanceBusinessDay(tx, scope, date, to, userId)`, a conditional update that raises `CONFLICT` when the day isn't in the state before `to` (so two starts can't both win). Unit 4.10 calls it.
+  - FR-14.4: a failed audit leaves the day `auditing` until a retry closes it. There is no way back to `open`.
+- **Pre-checks** (`service/prechecks.ts`, `loadPrechecks(tx, scope, date)`), on the business date:
+  - **arrivals:** `confirmed` reservations with arrival on or before the date;
+  - **departures:** `checked_in` with departure on or before the date, with room and balance;
+  - **house folios:** `open` house accounts with a non-zero balance;
+  - **payment intents:** `created`/`pending`, with the folio's reservation for the link.
+  
+  Each item carries its acknowledgement (who and when). `outstanding()` counts items neither resolved nor acknowledged; Unit 4.10's start will require zero. Resolving happens where the item lives, and a resolved item simply drops off the list.
+- **Action** `night_audit.acknowledge` (`night_audit.run`) takes `{ check, itemIds, note }`.
+  - It is refused unless the day is `open`.
+  - It is refused when an id isn't currently listed (`itemIds: ['stale']`).
+  - A repeat acknowledgement does nothing.
+  - It is audited.
+- **Page** `/night-audit` (`night_audit.run`, linked from the property nav) shows:
+  - the business date (AD · BS) and the day's state;
+  - a status line with the outstanding count;
+  - the four checks, each with a hint saying what acknowledging leaves to the audit, links to resolve, and Acknowledge or "Acknowledge all".
+
+  The Start button and the run's progress come with Unit 4.10.
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid

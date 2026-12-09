@@ -79,6 +79,9 @@ export default async function PropertyLayout(props: PropertyLayoutProps) {
             {can(ctx, 'accounting.read') && (
               <li><Link href={`/dashboard/${ctx.propertySlug}/accounting/trial-balance`}>{t('trial_balance')}</Link></li>
             )}
+            {can(ctx, 'night_audit.run') && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/night-audit`}>{t('night_audit')}</Link></li>
+            )}
             {can(ctx, 'payment_provider.manage') && (
               <li><Link href={`/dashboard/${ctx.propertySlug}/settings/payments`}>{t('payment_gateways')}</Link></li>
             )}

@@ -358,6 +358,20 @@
       "when": 1796839477315,
       "tag": "0050_invoice-ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796841852513,
+      "tag": "0051_night-audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796841872815,
+      "tag": "0052_night-audit-rls",
+      "breakpoints": true
     }
   ]
 }

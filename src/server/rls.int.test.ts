@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, auditLog, businessDay, chargeCode, confirmationSequence, folio, folioPosting, guest, hkTask, idempotencyKey, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, maintenanceTicket, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reservation, reservationNight, room, roomAssignment, roomStatusLog, roomType, roomTypeInventory, routingRule, taxCode, taxRule } from '@/models/Schema';
+import { account, auditLog, businessDay, chargeCode, confirmationSequence, folio, folioPosting, guest, hkTask, idempotencyKey, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, maintenanceTicket, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reservation, reservationNight, room, roomAssignment, roomStatusLog, roomType, roomTypeInventory, routingRule, taxCode, taxRule } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -116,6 +116,9 @@ describe('tenant isolation with RLS', () => {
         const [billed] = await tx.insert(invoice).values({ orgId: type.orgId, propertyId: type.propertyId, series: 'invoice', fiscalYear: '2083/84', number: 1, folioId: window!.id, buyerName: 'x', seller: { name: 'Hotel', pan: null, address: null }, currency: 'NPR', lines: [], totals: { netMinor: '0', taxes: [], taxableMinor: '0', totalMinor: '0', paidMinor: '0', balanceMinor: '0' }, issuedBusinessDate: '2026-12-07', issuedBy: 'seed' }).returning({ id: invoice.id });
         await tx.insert(invoicePosting).values({ orgId: type.orgId, propertyId: type.propertyId, invoiceId: billed!.id, postingId: paid!.id });
         await tx.insert(invoiceSequence).values({ orgId: type.orgId, propertyId: type.propertyId, fiscalYear: '2083/84', series: 'invoice', nextNo: 2 });
+        const [run] = await tx.insert(nightAuditRun).values({ orgId: type.orgId, propertyId: type.propertyId, businessDate: '2026-12-07', trigger: 'manual', startedBy: 'seed' }).returning({ id: nightAuditRun.id });
+        await tx.insert(nightAuditStep).values({ orgId: type.orgId, propertyId: type.propertyId, runId: run!.id, step: 'no_shows' });
+        await tx.insert(nightAuditAck).values({ orgId: type.orgId, propertyId: type.propertyId, businessDate: '2026-12-07', check: 'house_folio', itemId: window!.id, acknowledgedBy: 'seed' });
         await tx.insert(paymentGateway).values({ orgId: type.orgId, propertyId: type.propertyId, provider: 'khalti', enabled: true, testMode: true, updatedBy: 'seed' });
         await tx.insert(propertySecret).values({ orgId: type.orgId, propertyId: type.propertyId, name: 'khalti.credentials', ciphertext: 'sealed', keyVersion: 1, updatedBy: 'seed' });
         await tx.insert(paymentIntent).values({ orgId: type.orgId, propertyId: type.propertyId, folioId: window!.id, provider: 'khalti', amountMinor: 100n, currency: 'NPR', testMode: true, providerRef: `pidx-${type.orgId}`, createdBy: 'seed' });
@@ -175,6 +178,9 @@ describe('tenant isolation with RLS', () => {
       invoices: await tx.select({ orgId: invoice.orgId }).from(invoice),
       invoicePostings: await tx.select({ orgId: invoicePosting.orgId }).from(invoicePosting),
       invoiceSequences: await tx.select({ orgId: invoiceSequence.orgId }).from(invoiceSequence),
+      nightAuditRuns: await tx.select({ orgId: nightAuditRun.orgId }).from(nightAuditRun),
+      nightAuditSteps: await tx.select({ orgId: nightAuditStep.orgId }).from(nightAuditStep),
+      nightAuditAcks: await tx.select({ orgId: nightAuditAck.orgId }).from(nightAuditAck),
     }));
 
     expect(seen).toEqual({
@@ -214,6 +220,9 @@ describe('tenant isolation with RLS', () => {
       invoices: [{ orgId: ORG_A }],
       invoicePostings: [{ orgId: ORG_A }],
       invoiceSequences: [{ orgId: ORG_A }],
+      nightAuditRuns: [{ orgId: ORG_A }],
+      nightAuditSteps: [{ orgId: ORG_A }],
+      nightAuditAcks: [{ orgId: ORG_A }],
     });
   });
 
@@ -291,6 +300,8 @@ describe('tenant isolation with RLS', () => {
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(invoice)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(invoice).set({ buyerName: 'Changed' })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(invoiceSequence)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(nightAuditRun)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(nightAuditAck)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(journalLine).set({ debitMinor: 0n })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(folioPosting).set({ amountMinor: 0n })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.insert(roomType).values({ orgId: ORG_B, propertyId: propertyB, code: 'STD', name: 'x', baseOccupancy: 1, maxOccupancy: 1, maxAdults: 1 })))).toBe('42501');

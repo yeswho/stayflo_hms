@@ -171,7 +171,8 @@
     "house_accounts": "House accounts",
     "accounting": "Accounting",
     "payment_gateways": "Payment gateways",
-    "trial_balance": "Trial balance"
+    "trial_balance": "Trial balance",
+    "night_audit": "Night audit"
   },
   "PropertyOverviewPage": {
     "description": "Today's arrivals, departures and guests in the house."
@@ -1924,5 +1925,39 @@
     "error_credited": "This invoice already has a credit note.",
     "credit_final": "The credit note gets its own number and can't be undone. Re-bill the right charges on a new invoice.",
     "confirm_credit": "Issue credit note"
+  },
+  "NightAudit": {
+    "title_bar": "Night audit",
+    "title_bar_description": "Clear the day's loose ends before the audit closes the business date.",
+    "business_date": "Business date",
+    "status_auditing": "Audit in progress",
+    "status_closed": "Closed",
+    "outstanding": "{count, plural, one {# item needs resolving or acknowledging before the audit.} other {# items need resolving or acknowledging before the audit.}}",
+    "all_clear": "All pre-checks are resolved or acknowledged.",
+    "acknowledge": "Acknowledge",
+    "acknowledge_aria": "Acknowledge {item}",
+    "acknowledge_all": "Acknowledge all {count}",
+    "acknowledged_by": "Acknowledged by {name} at {time}",
+    "acknowledged_notice": "{count, plural, one {Acknowledged 1 item.} other {Acknowledged # items.}}",
+    "error_stale": "Some of these were resolved meanwhile. The list is updated; check it again.",
+    "error_not_open": "The audit of this day has started, so nothing more can be acknowledged.",
+    "error_forbidden": "You can't acknowledge night audit checks.",
+    "error_generic": "That didn't work. Try again.",
+    "due_since": "Due {date}",
+    "room": "Room {number}",
+    "house_account": "House account",
+    "intent_detail": "{provider} request from {time}",
+    "arrival_title": "Arrivals not checked in",
+    "arrival_hint": "Check them in, cancel them, or acknowledge to let the audit mark them no-show with the rate plan's fee.",
+    "arrival_empty": "Every arrival due today is checked in.",
+    "departure_title": "Departures not checked out",
+    "departure_hint": "Check them out or change the departure. Acknowledged, they stay in house as they are.",
+    "departure_empty": "Every guest due out today has left.",
+    "house_folio_title": "House accounts with a balance",
+    "house_folio_hint": "Settle them, or acknowledge to carry the balance into tomorrow.",
+    "house_folio_empty": "No house account has a balance.",
+    "payment_intent_title": "Gateway payments still waiting",
+    "payment_intent_hint": "Check them on the folio, or acknowledge to leave them waiting for the guest.",
+    "payment_intent_empty": "No gateway payment is waiting."
   }
 }
