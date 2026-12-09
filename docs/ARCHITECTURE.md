@@ -834,6 +834,20 @@ sequenceDiagram
   - Reversal after a move: the moved original and its out-line can't be reversed; the copy on the target can, like any charge.
 - **UI**: in `FolioPanel`, ticked charges move through a side sheet; moved lines name the other side; a routing section lists the reservation's rules (add in a sheet, remove in place) behind `folio.routing`. Below `sm` the reverse column hides too. Editing a window's payee stays out of scope.
 
+*As built (Unit 4.4), manual payments and refunds:*
+- **Schema** (migrations `0042`/`0043`): `payment` as in §6.3, plus:
+  - `kind payment/refund`, and `refunds_payment_id` (a refund tied to one payment; null for a refund of credit).
+  - `reason` (refunds only, ≥ 3 characters, CHECK), `card_last4` (4 digits, CHECK), `business_date`, `created_by`.
+  - `amount_minor` is always positive and in the property currency; the posting carries the sign (payment −, refund +). `fx_rate` is `numeric(18,6)`: property currency per one unit of `original_currency`. A CHECK requires all three FX columns together, a different currency and a positive rate, or none.
+  - Append-only like the postings: `SELECT, INSERT` for the app role, and the shared `stayflo_reject_mutation` trigger. In the isolation tests.
+- **Service** (`service/payments.ts`): each call writes one posting (`source = 'payment'`, `source_ref` = the payment id, so the existing `(source, source_ref)` unique makes it one posting per payment) and one `payment` row.
+  - **Payments** (`payment.collect`): a card terminal needs the last 4, a bank transfer its reference. Only cash may be in another currency; then the rate is required and the folio is credited `convertAt` (new in `utils/money.ts`, integer maths, half away from zero).
+  - **Refunds** (`payment.refund`: GM and accountant; blocked while impersonating): always in the property currency with a reason. Against a payment: on the same folio, at most what hasn't been refunded of it. Without one: at most the folio's credit. Both lock the folio first.
+  - Payment and refund lines can't be reversed or moved: refunds are their correction.
+- **Scope:** methods `khalti`/`fonepay` and `payment_intent_id` exist for 4.5/4.6; the form offers cash, card terminal, bank and other. Gateway refunds are 4.5.
+- **UI**: "Take payment" and "Refund credit" in the folio header; payment lines name the method, card, reference, FX and what has been refunded, with a Refund button. Postings stay in posting order (no separate payments table): a payments list is the folio filtered by kind, and the invoice (4.5) lists them separately.
+- `postCharge` now turns a price with too many decimals into a field error instead of a server error (found while testing amounts).
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid

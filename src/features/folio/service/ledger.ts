@@ -20,7 +20,8 @@ type Scope = { orgId: string; propertyId: string };
 
 const notFound = (what: string) => new DomainError('NOT_FOUND', `This ${what} does not exist at this property.`);
 
-async function lockFolio(tx: DbExecutor, scope: Scope, folioId: string) {
+/** Locks an open folio of this property for a posting; refuses a missing or closed one. */
+export async function lockFolio(tx: DbExecutor, scope: Scope, folioId: string) {
   const [row] = await tx
     .select()
     .from(folio)
@@ -100,6 +101,12 @@ export async function postCharge(ctx: TenantContext, tx: DbExecutor, input: Post
   if (!code.isActive) {
     throw new DomainError('VALIDATION_ERROR', 'That charge code is switched off.', { fieldErrors: { chargeCodeId: ['inactive'] } });
   }
+  let unitAmountMinor: bigint;
+  try {
+    unitAmountMinor = toMinor(input.unitPrice, ctx.currency);
+  } catch {
+    throw new DomainError('VALIDATION_ERROR', 'Too many decimal places for this currency.', { fieldErrors: { unitPrice: ['decimals'] } });
+  }
   // Routing rules may send a charge aimed at window 1 to another window (Unit 4.3)
   const route = await routeCharge(tx, ctx, aimed, { chargeCodeId: code.id, businessDate: ctx.businessDate });
   const target = route.routed ? await lockFolio(tx, ctx, route.folioId) : aimed;
@@ -107,7 +114,7 @@ export async function postCharge(ctx: TenantContext, tx: DbExecutor, input: Post
     folioId: target.id,
     chargeCodeId: code.id,
     quantity: input.quantity,
-    unitAmountMinor: toMinor(input.unitPrice, ctx.currency),
+    unitAmountMinor,
     taxInclusive: input.taxInclusive,
     description: input.description ?? code.name,
     persons: await guestsOn(tx, ctx, target.reservationId),

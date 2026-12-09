@@ -37,6 +37,7 @@ const line = (n: number, extra: Partial<PostingView>): PostingView => ({
   movesPostingId: null,
   movedBy: null,
   counterpart: null,
+  payment: null,
   ...extra,
 });
 const windows: FolioWindow[] = [
@@ -69,9 +70,11 @@ const actions = () => ({
   transfer: ok({ transferId: ID(42), moved: 1, totalMinor: '124300' }),
   addRule: ok({ id: ID(43) }),
   removeRule: ok({ id: ID(44) }),
+  pay: ok({ id: ID(45), amountMinor: '1332500' }),
+  refund: ok({ id: ID(46), amountMinor: '40000' }),
 });
-const panel = (extra: { can?: Partial<{ post: boolean; reverse: boolean; transfer: boolean; routing: boolean }>; actions?: ReturnType<typeof actions>; rules?: RoutingRuleView[] } = {}) => wrap(
-  <FolioPanel windows={windows} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={extra.rules ?? []} can={{ post: true, reverse: true, transfer: true, routing: true, ...extra.can }} actions={extra.actions ?? actions()} />,
+const panel = (extra: { can?: Partial<{ post: boolean; reverse: boolean; transfer: boolean; routing: boolean; collect: boolean; refund: boolean }>; actions?: ReturnType<typeof actions>; rules?: RoutingRuleView[] } = {}) => wrap(
+  <FolioPanel windows={windows} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={extra.rules ?? []} can={{ post: true, reverse: true, transfer: true, routing: true, collect: true, refund: true, ...extra.can }} actions={extra.actions ?? actions()} />,
 );
 
 // The reverse column shows from the sm breakpoint; these are desktop tests (front desk is ≥ 1024 px)
@@ -218,7 +221,7 @@ describe('FolioPanel transfers and routing (Unit 4.3)', () => {
         line(16, { description: 'Minibar', source: 'transfer', counterpart: { windowNo: 1, payeeName: 'Ram Thapa', confirmationNo: 'POK-100009' } }),
       ],
     };
-    await render(wrap(<FolioPanel windows={[moved]} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={[]} can={{ post: true, reverse: true, transfer: true, routing: true }} actions={actions()} />));
+    await render(wrap(<FolioPanel windows={[moved]} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={[]} can={{ post: true, reverse: true, transfer: true, routing: true, collect: true, refund: true }} actions={actions()} />));
 
     await expect.element(page.getByText('Food, moved to window 2 · Everest Treks')).toBeVisible();
     await expect.element(page.getByText('Moved from POK-100009 window 1')).toBeVisible();
@@ -295,5 +298,119 @@ describe('HouseAccounts', () => {
     await vi.waitFor(() => expect(router.push).toHaveBeenCalledWith(`/dashboard/pokhara/house-accounts/${ID(60)}`));
 
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ input: { payeeName: 'Spa visitor', payeePan: null } }));
+  });
+});
+
+describe('FolioPanel payments and refunds (Unit 4.4)', () => {
+  const paid = (balanceMinor: string): FolioWindow => ({
+    ...windows[0]!,
+    balanceMinor,
+    postings: [
+      line(10, {}),
+      line(20, {
+        kind: 'payment',
+        description: 'Payment · card_terminal',
+        chargeCode: null,
+        amountMinor: '-50000',
+        unitAmountMinor: '50000',
+        source: 'payment',
+        payment: { id: ID(21), method: 'card_terminal', reference: 'AUTH 77', cardLast4: '4242', originalAmountMinor: null, originalCurrency: null, fxRate: null, refundedMinor: '10000' },
+      }),
+      line(22, {
+        kind: 'payment',
+        description: 'Payment · cash',
+        chargeCode: null,
+        amountMinor: '-1339213',
+        unitAmountMinor: '1339213',
+        source: 'payment',
+        payment: { id: ID(23), method: 'cash', reference: null, cardLast4: null, originalAmountMinor: '10050', originalCurrency: 'USD', fxRate: '133.255000', refundedMinor: '0' },
+      }),
+    ],
+  });
+  const one = (w: FolioWindow, can: { collect: boolean; refund: boolean }, a = actions()) =>
+    wrap(<FolioPanel windows={[w]} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={[]} can={{ post: true, reverse: true, transfer: true, routing: true, ...can }} actions={a} />);
+
+  it('takes foreign cash with its rate and shows what the folio is credited', async () => {
+    const a = actions();
+    await render(panel({ actions: a }));
+    await page.getByRole('button', { name: 'Take payment' }).click();
+
+    await expect.element(page.getByLabelText('Amount')).toHaveValue('1243.00');
+
+    await page.getByLabelText('Currency').selectOptions('USD');
+    await page.getByLabelText('Amount').fill('100');
+
+    await expect.element(page.getByText('Enter the amount and rate to see what the folio is credited.')).toBeVisible();
+
+    await page.getByLabelText('NPR per 1 USD').fill('133.25');
+
+    await expect.element(page.getByText('The folio is credited NPR 13,325.00.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Record payment' }).click();
+
+    expect(a.pay).toHaveBeenCalledWith(expect.objectContaining({
+      input: { folioId: ID(1), method: 'cash', amount: '100', currency: 'USD', fxRate: '133.25', reference: null, cardLast4: null },
+    }));
+    await expect.element(page.getByText('Payment of NPR 13,325.00 recorded.')).toBeVisible();
+  });
+
+  it('asks a card payment for the slip, and a bank transfer for its reference', async () => {
+    await render(panel());
+    await page.getByRole('button', { name: 'Take payment' }).click();
+
+    await expect.element(page.getByLabelText('Reference (optional)')).not.toBeInTheDocument();
+
+    await page.getByLabelText('Card terminal').click();
+
+    await expect.element(page.getByLabelText('Last 4 digits of the card')).toBeVisible();
+    await expect.element(page.getByLabelText('Approval code (optional)')).toBeVisible();
+    await expect.element(page.getByLabelText('Currency')).toBeDisabled();
+
+    await page.getByLabelText('Bank transfer').click();
+
+    await expect.element(page.getByLabelText('Transfer reference')).toBeVisible();
+    await expect.element(page.getByLabelText('Last 4 digits of the card')).not.toBeInTheDocument();
+  });
+
+  it('names each payment and refunds what is left of it', async () => {
+    const a = actions();
+    await render(one(paid('-1288913'), { collect: true, refund: true }, a));
+
+    await expect.element(page.getByText('Payment · Card terminal')).toBeVisible();
+    await expect.element(page.getByText('Card ending 4242 · AUTH 77')).toBeVisible();
+    await expect.element(page.getByText('NPR 100.00 refunded')).toBeVisible();
+    await expect.element(page.getByText('Paid USD 100.50 at 133.255')).toBeVisible();
+    // Payments aren't reversed or moved like charges
+    await expect.element(page.getByRole('button', { name: /^Reverse/ })).toHaveAccessibleName('Reverse Food');
+    await expect.element(page.getByRole('checkbox')).toHaveAccessibleName('Select Food');
+
+    await page.getByRole('button', { name: 'Refund the payment of NPR 500.00' }).click();
+
+    await expect.element(page.getByRole('heading', { name: 'Refund payment' })).toBeVisible();
+    await expect.element(page.getByLabelText('Amount to refund')).toHaveValue('400.00');
+
+    await page.getByLabelText('Reason').fill('Guest overpaid');
+    await page.getByRole('button', { name: 'Refund', exact: true }).click();
+
+    expect(a.refund).toHaveBeenCalledWith(expect.objectContaining({
+      input: { folioId: ID(1), paymentId: ID(21), method: 'card_terminal', amount: '400.00', reference: null, reason: 'Guest overpaid' },
+    }));
+    await expect.element(page.getByText('Refunded NPR 400.00.')).toBeVisible();
+  });
+
+  it('refunds a credit from the window, and offers no refund without payment.refund', async () => {
+    const { unmount } = await render(one(paid('-1288913'), { collect: true, refund: true }));
+    await page.getByRole('button', { name: 'Refund credit' }).click();
+
+    await expect.element(page.getByText('Pay back what window 1 (Asha Gurung) holds in credit.')).toBeVisible();
+    await expect.element(page.getByLabelText('Amount to refund')).toHaveValue('12889.13');
+
+    unmount();
+
+    await render(one(paid('-1288913'), { collect: true, refund: false }));
+
+    await expect.element(page.getByRole('button', { name: 'Take payment' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Refund credit' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: /^Refund the payment/ })).not.toBeInTheDocument();
   });
 });

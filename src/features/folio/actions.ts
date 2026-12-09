@@ -1,12 +1,14 @@
 'use server';
 
 import { action } from '@/server/action';
-import { AddRoutingRuleInput, AddWindowInput, CreateHouseAccountInput, PostChargeInput, RemoveRoutingRuleInput, ReversePostingInput, TransferInput } from './model';
+import { AddRoutingRuleInput, AddWindowInput, CreateHouseAccountInput, PostChargeInput, RecordPaymentInput, RefundInput, RemoveRoutingRuleInput, ReversePostingInput, TransferInput } from './model';
 import * as ledger from './service/ledger';
+import * as payments from './service/payments';
 import * as routing from './service/routing';
 
 // Folios (Units 4.2–4.3): on the reservation page and /house-accounts. Posting needs folio.post, reversing
-// folio.reverse, moving charges folio.transfer, routing rules folio.routing (PRD §3).
+// folio.reverse, moving charges folio.transfer, routing rules folio.routing, payments payment.collect and
+// refunds payment.refund (PRD §3; refunds are blocked while impersonating).
 
 export const postCharge = action(
   { name: 'folio.post', scope: 'property', permission: 'folio.post', input: PostChargeInput, idempotent: true },
@@ -41,4 +43,14 @@ export const addRoutingRule = action(
 export const removeRoutingRule = action(
   { name: 'folio.routing_remove', scope: 'property', permission: 'folio.routing', input: RemoveRoutingRuleInput, idempotent: true },
   ({ ctx, tx, input, audit }) => routing.removeRoutingRule(ctx, tx, input, audit),
+);
+
+export const recordPayment = action(
+  { name: 'payment.record', scope: 'property', permission: 'payment.collect', input: RecordPaymentInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => payments.recordPayment(ctx, tx, input, audit),
+);
+
+export const refundPayment = action(
+  { name: 'payment.refund', scope: 'property', permission: 'payment.refund', input: RefundInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => payments.refundPayment(ctx, tx, input, audit),
 );

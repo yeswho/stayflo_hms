@@ -327,6 +327,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 4.2 · **Covers:** FR-11.1, FR-11.4 (manual)
 - **Build:** Schema `payment` (append-only). Service: record a payment (cash, card terminal, bank or other, with FX original amount and rate) → payment posting. Manual refund → refund posting. UI: payment and refund dialogs, plus a payments list per folio.
 - **Tests:** posting pairs, FX fields required when the currency differs, refund permission.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 4.4)". `payment` gained `kind payment/refund`, `refunds_payment_id`, `reason` and `card_last4`; amounts are positive with the sign on the posting. Foreign currency is cash-only and converted exactly (`convertAt`). A refund is capped by what is left of its payment, or by the folio's credit. Payments show as folio lines (method, card, reference, FX, refunded so far) rather than a separate list.
 - **Done when:** the gate passes.
 
 ### Unit 4.5 — PaymentProvider abstraction & Khalti

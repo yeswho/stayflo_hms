@@ -75,3 +75,38 @@ export const TransferInput = z.object({
   ]),
 });
 export type TransferData = z.output<typeof TransferInput>;
+
+/** Methods staff record by hand (FR-11.1). Khalti and Fonepay payments come from the gateways (Unit 4.5). */
+export const MANUAL_METHODS = ['cash', 'card_terminal', 'bank', 'other'] as const;
+const AMOUNT = /^\d{1,12}(?:\.\d{1,3})?$/;
+const positive = z.string().trim().regex(AMOUNT).refine(v => !/^0+(?:\.0+)?$/.test(v), 'Not 0');
+const optionalText = (max: number) => z.preprocess(blankToNull, z.string().trim().max(max).nullable());
+
+/**
+ * Record a payment on a folio (FR-11.1, Unit 4.4). `amount` is in `currency`; when that isn't the
+ * property's currency (foreign cash), `fxRate` is required: property currency per one unit.
+ */
+export const RecordPaymentInput = z.object({
+  folioId: z.uuid(),
+  method: z.enum(MANUAL_METHODS),
+  amount: positive,
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/),
+  fxRate: z.preprocess(blankToNull, z.string().trim().regex(/^\d{1,9}(?:\.\d{1,6})?$/).refine(v => !/^0+(?:\.0+)?$/.test(v), 'Not 0').nullable()),
+  reference: optionalText(80),
+  cardLast4: z.preprocess(blankToNull, z.string().trim().regex(/^\d{4}$/).nullable()),
+});
+export type RecordPaymentData = z.output<typeof RecordPaymentInput>;
+
+/**
+ * Pay money back (FR-11.4, manual; Unit 4.4): against one payment (at most what is left of it), or on
+ * its own from a folio in credit. Always in the property's currency, with a reason.
+ */
+export const RefundInput = z.object({
+  folioId: z.uuid(),
+  paymentId: z.uuid().nullable(),
+  method: z.enum(MANUAL_METHODS),
+  amount: positive,
+  reference: optionalText(80),
+  reason: z.string().trim().min(3).max(300),
+});
+export type RefundData = z.output<typeof RefundInput>;

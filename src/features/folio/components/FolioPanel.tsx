@@ -15,11 +15,13 @@ import { cn } from '@/utils/Helpers';
 import { formatMoney } from '@/utils/money';
 import { formatAd } from '@/utils/nepali-date';
 import { AddWindowInput, PostChargeInput, ReversePostingInput, TransferInput } from '../model';
+import { PaymentForm, RefundForm } from './PaymentForms';
 import { RoutingRules } from './RoutingRules';
+import { useMethodLabel } from './useMethodLabel';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type PropertyRef = { propertySlug: string; propertyId: string };
-type Sheetful = { mode: 'post' } | { mode: 'reverse'; posting: PostingView; totalMinor: bigint } | { mode: 'window' } | { mode: 'move'; postings: PostingView[]; totalMinor: bigint } | null;
+type Sheetful = { mode: 'post' } | { mode: 'reverse'; posting: PostingView; totalMinor: bigint } | { mode: 'window' } | { mode: 'move'; postings: PostingView[]; totalMinor: bigint } | { mode: 'pay' } | { mode: 'refund'; posting: PostingView | null } | null;
 type Counterpart = NonNullable<PostingView['counterpart']>;
 type Props = {
   windows: FolioWindow[];
@@ -32,7 +34,7 @@ type Props = {
   confirmationNo: string | null;
   /** The reservation's routing rules (Unit 4.3). */
   rules: RoutingRuleView[];
-  can: { post: boolean; reverse: boolean; transfer: boolean; routing: boolean };
+  can: { post: boolean; reverse: boolean; transfer: boolean; routing: boolean; collect: boolean; refund: boolean };
   actions: {
     post: PropertyAction;
     reverse: PropertyAction;
@@ -40,6 +42,8 @@ type Props = {
     transfer: PropertyAction | null;
     addRule: PropertyAction | null;
     removeRule: PropertyAction | null;
+    pay: PropertyAction | null;
+    refund: PropertyAction | null;
   };
 };
 
@@ -53,12 +57,14 @@ const check = `
  * the lines in posting order, each charge followed by its tax lines, and the balance. Charges are
  * posted and reversed in side sheets; nothing is edited or deleted. Room nights post at night audit.
  * Unit 4.3: ticked charges move to another window or reservation (with their taxes), and routing rules
- * send charges aimed at window 1 to another window.
+ * send charges aimed at window 1 to another window. Unit 4.4: payments are taken and refunded in side
+ * sheets; each payment line names its method and what has been refunded of it.
  */
 export function FolioPanel(props: Props) {
   const t = useTranslations('Folio');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const router = useRouter();
+  const methodLabel = useMethodLabel();
   const [selected, setSelected] = useState(() => props.windows[0]?.id ?? '');
   const [sheet, setSheet] = useState<Sheetful>(null);
   const [key, setKey] = useState('');
@@ -101,13 +107,20 @@ export function FolioPanel(props: Props) {
   const canMove = props.can.transfer && Boolean(props.actions.transfer) && writable;
   const pickedPostings = current.postings.filter(p => picked.includes(p.id));
   const pickedTotal = pickedPostings.reduce((sum, p) => sum + totalOf(p), 0n);
+  const canCollect = props.can.collect && Boolean(props.actions.pay) && writable;
+  const canRefund = props.can.refund && Boolean(props.actions.refund) && writable;
+  /** What is left to refund of a payment line. */
+  const refundable = (p: PostingView) => (p.kind === 'payment' && p.payment ? -BigInt(p.amountMinor) - BigInt(p.payment.refundedMinor) : 0n);
+  const actionColumn = props.can.reverse || canRefund;
 
   return (
     <section aria-labelledby="folio-heading" className="mt-8 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="folio-heading" className="text-base font-semibold">{t('title')}</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {canAddWindow && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'window' })}>{t('add_window')}</Button>}
+          {canRefund && balance < 0n && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'refund', posting: null })}>{t('refund_credit_button')}</Button>}
+          {canCollect && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'pay' })}>{t('take_payment')}</Button>}
           {props.can.post && writable && <Button type="button" size="sm" onClick={() => open({ mode: 'post' })}>{t('post_charge')}</Button>}
         </div>
       </div>
@@ -262,7 +275,7 @@ export function FolioPanel(props: Props) {
                       >
                         {t('col_amount')}
                       </th>
-                      {props.can.reverse && (
+                      {actionColumn && (
                         <th
                           scope="col"
                           className="
@@ -280,6 +293,8 @@ export function FolioPanel(props: Props) {
                   <tbody>
                     {current.postings.map((p) => {
                       const isTax = p.kind === 'tax';
+                      // Taxes and payments have no quantity or unit price of their own
+                      const bare = isTax || Boolean(p.payment);
                       const reversible = !isTax && !p.reversesPostingId && !p.reversedBy && !p.movesPostingId && !p.movedBy && (p.kind === 'charge' || p.kind === 'adjustment');
                       return (
                         <tr
@@ -332,7 +347,38 @@ export function FolioPanel(props: Props) {
                               ? t('reversal_of', { description: p.description })
                               : p.movesPostingId && !isTax && p.counterpart
                                 ? t('moved_to', { description: p.description, place: where(p.counterpart) })
-                                : p.description}
+                                : p.payment
+                                  ? (p.kind === 'refund' ? t('refund_line', { method: methodLabel(p.payment.method) }) : t('payment_line', { method: methodLabel(p.payment.method) }))
+                                  : p.description}
+                            {p.payment && (p.payment.cardLast4 || p.payment.reference) && (
+                              <span className="
+                                block text-xs text-muted-foreground
+                              "
+                              >
+                                {p.payment.cardLast4 && <span className="num">{t('card_last4', { last4: p.payment.cardLast4 })}</span>}
+                                {p.payment.cardLast4 && p.payment.reference && ' · '}
+                                {p.payment.reference}
+                              </span>
+                            )}
+                            {p.payment?.originalAmountMinor && p.payment.originalCurrency && (
+                              <span className="
+                                block text-xs text-muted-foreground
+                              "
+                              >
+                                {t('paid_foreign', {
+                                  amount: formatMoney(BigInt(p.payment.originalAmountMinor), p.payment.originalCurrency, locale),
+                                  rate: p.payment.fxRate!.replace(/\.?0+$/, ''),
+                                })}
+                              </span>
+                            )}
+                            {p.kind === 'payment' && p.payment && p.payment.refundedMinor !== '0' && (
+                              <span className="
+                                block text-xs text-muted-foreground
+                              "
+                              >
+                                {t('refunded_so_far', { amount: money(p.payment.refundedMinor) })}
+                              </span>
+                            )}
                             {!isTax && p.chargeCode && (
                               <>
                                 <wbr />
@@ -396,14 +442,14 @@ export function FolioPanel(props: Props) {
                             sm:table-cell
                           "
                           >
-                            {isTax ? '' : p.quantity}
+                            {bare ? '' : p.quantity}
                           </td>
                           <td className="
                             hidden px-4 py-1.5 text-right num whitespace-nowrap
                             sm:table-cell
                           "
                           >
-                            {isTax ? '' : money(p.unitAmountMinor)}
+                            {bare ? '' : money(p.unitAmountMinor)}
                             {!isTax && p.taxInclusive && (
                               <span className="
                                 block text-xs text-muted-foreground
@@ -420,13 +466,13 @@ export function FolioPanel(props: Props) {
                           >
                             {money(p.amountMinor)}
                           </td>
-                          {props.can.reverse && (
+                          {actionColumn && (
                             <td className="
                               hidden px-4 py-1 text-right
                               sm:table-cell
                             "
                             >
-                              {reversible && writable && (
+                              {reversible && writable && props.can.reverse && (
                                 <Button
                                   type="button"
                                   size="sm"
@@ -435,6 +481,17 @@ export function FolioPanel(props: Props) {
                                   onClick={() => open({ mode: 'reverse', posting: p, totalMinor: totalOf(p) })}
                                 >
                                   {t('reverse')}
+                                </Button>
+                              )}
+                              {canRefund && refundable(p) > 0n && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label={t('refund_aria', { amount: money(-BigInt(p.amountMinor)) })}
+                                  onClick={() => open({ mode: 'refund', posting: p })}
+                                >
+                                  {t('refund')}
                                 </Button>
                               )}
                             </td>
@@ -477,7 +534,7 @@ export function FolioPanel(props: Props) {
                       >
                         {money(balance < 0n ? -balance : balance)}
                       </td>
-                      {props.can.reverse && (
+                      {actionColumn && (
                         <td className="
                           hidden
                           sm:table-cell
@@ -530,6 +587,27 @@ export function FolioPanel(props: Props) {
               transfer={props.actions.transfer}
               submissionKey={key}
               onDone={count => done(t('moved_notice', { count }))}
+            />
+          )}
+          {sheet?.mode === 'pay' && props.actions.pay && (
+            <PaymentForm
+              window={current}
+              currency={props.currency}
+              property={props.property}
+              pay={props.actions.pay}
+              submissionKey={key}
+              onDone={amount => done(t('paid_notice', { amount: money(amount) }))}
+            />
+          )}
+          {sheet?.mode === 'refund' && props.actions.refund && (
+            <RefundForm
+              window={current}
+              posting={sheet.posting}
+              currency={props.currency}
+              property={props.property}
+              refund={props.actions.refund}
+              submissionKey={key}
+              onDone={amount => done(t('refunded_notice', { amount: money(amount) }))}
             />
           )}
           {sheet?.mode === 'window' && props.reservationId && props.actions.addWindow && (

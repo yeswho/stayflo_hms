@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocate, divRoundHalfUp, formatMoney, minorDigits, percentOf, toDecimalString, toMinor } from './money';
+import { allocate, convertAt, divRoundHalfUp, formatMoney, minorDigits, percentOf, toDecimalString, toMinor } from './money';
 
 describe('toMinor / toDecimalString', () => {
   it.each([
@@ -139,5 +139,24 @@ describe('formatMoney', () => {
     [1_234_56n, 'USD', 'ne', 'USD १,२३४.५६'],
   ] as const)('%s %s in %s → %s', (minor, currency, locale, text) => {
     expect(formatMoney(minor, currency, locale)).toBe(text);
+  });
+});
+
+describe('convertAt (FX, Unit 4.4)', () => {
+  it('converts exactly, rounding half away from zero', () => {
+    expect(convertAt(100_00n, 'USD', '133.25', 'NPR')).toBe(13_325_00n);
+    expect(convertAt(1n, 'USD', '133.255', 'NPR')).toBe(133n); // 1.33255 → 1.33
+    expect(convertAt(3n, 'USD', '133.255', 'NPR')).toBe(400n); // 3.99765 → 4.00
+    expect(convertAt(50n, 'INR', '1.6', 'NPR')).toBe(80n);
+  });
+
+  it('handles currencies with other minor units', () => {
+    expect(convertAt(1000n, 'JPY', '0.893', 'NPR')).toBe(893_00n);
+    expect(convertAt(1_000n, 'KWD', '434.5', 'NPR')).toBe(434_50n);
+  });
+
+  it('refuses a rate that is not a plain decimal', () => {
+    expect(() => convertAt(1n, 'USD', '1e3', 'NPR')).toThrow(RangeError);
+    expect(() => convertAt(1n, 'USD', '1.1234567', 'NPR')).toThrow(RangeError);
   });
 });

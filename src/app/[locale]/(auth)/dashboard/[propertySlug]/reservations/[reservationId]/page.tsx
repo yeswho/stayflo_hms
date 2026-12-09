@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { TitleBar } from '@/features/dashboard/TitleBar';
-import { addRoutingRule, addWindow, postCharge, removeRoutingRule, reversePosting, transferPostings } from '@/features/folio/actions';
+import { addRoutingRule, addWindow, postCharge, recordPayment, refundPayment, removeRoutingRule, reversePosting, transferPostings } from '@/features/folio/actions';
 import { FolioPanel } from '@/features/folio/components/FolioPanel';
 import { getFolios, getPostableCharges, getRoutingRules } from '@/features/folio/queries';
 import { checkIn, checkOut, openIdScan, requestIdScanUpload } from '@/features/frontdesk/actions';
@@ -113,8 +113,8 @@ export default async function ReservationPage(props: ReservationPageProps) {
           reservationId={reservation.id}
           confirmationNo={reservation.confirmationNo}
           rules={await getRoutingRules(ctx, reservation.id)}
-          can={{ post: canPost, reverse: can(ctx, 'folio.reverse'), transfer: can(ctx, 'folio.transfer'), routing: canRoute }}
-          actions={{ post: postCharge, reverse: reversePosting, addWindow, transfer: transferPostings, addRule: addRoutingRule, removeRule: removeRoutingRule }}
+          can={{ post: canPost, reverse: can(ctx, 'folio.reverse'), transfer: can(ctx, 'folio.transfer'), routing: canRoute, collect: can(ctx, 'payment.collect'), refund: can(ctx, 'payment.refund') }}
+          actions={{ post: postCharge, reverse: reversePosting, addWindow, transfer: transferPostings, addRule: addRoutingRule, removeRule: removeRoutingRule, pay: recordPayment, refund: refundPayment }}
         />
       )}
       {registration && <RegistrationPanel reservationId={reservation.id} registration={registration} property={property} timezone={ctx.timezone} openScan={openIdScan} />}

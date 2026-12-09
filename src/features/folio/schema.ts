@@ -2,7 +2,7 @@
 // postings, more windows and house accounts; routing and transfers arrive with Unit 4.3. Imported by
 // drizzle-kit through src/models/Schema.ts: relative or package imports only.
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, foreignKey, index, integer, numeric, pgEnum, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { chargeCategoryEnum, chargeCode, taxCode } from '../accounting/schema';
 import { property } from '../tenancy/schema';
 
@@ -138,5 +138,56 @@ export const routingRule = pgTable(
     check('routing_rule_match', sql`${t.matchCategory} is null or ${t.matchChargeCodeId} is null`),
     check('routing_rule_category', sql`${t.matchCategory} is null or ${t.matchCategory} in ('room', 'fnb', 'misc', 'service_charge', 'tax', 'payment')`),
     check('routing_rule_dates', sql`${t.validFrom} is null or ${t.validTo} is null or ${t.validFrom} < ${t.validTo}`),
+  ],
+);
+
+export const paymentMethodEnum = pgEnum('payment_method', ['cash', 'card_terminal', 'bank', 'khalti', 'fonepay', 'other']);
+export const paymentKindEnum = pgEnum('payment_kind', ['payment', 'refund']);
+
+/**
+ * Money received or paid back on a folio (FR-11.1, FR-11.4; Unit 4.4). **Append-only**, like the postings:
+ * each row has exactly one `folio_posting` (kind `payment`, −amount; or `refund`, +amount) and a refund is
+ * a new row, never an edit. `amount_minor` is positive, in the property's currency; cash in another currency
+ * also keeps the original amount, its currency and the rate used (property currency per 1 unit).
+ */
+export const payment = pgTable(
+  'payment',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    folioId: uuid('folio_id').notNull(),
+    kind: paymentKindEnum('kind').notNull(),
+    method: paymentMethodEnum('method').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    currency: text('currency').notNull(),
+    originalAmountMinor: bigint('original_amount_minor', { mode: 'bigint' }),
+    originalCurrency: text('original_currency'),
+    /** Property currency per one unit of the original currency, exact decimal (never a float). */
+    fxRate: numeric('fx_rate', { precision: 18, scale: 6 }),
+    reference: text('reference'),
+    cardLast4: text('card_last4'),
+    /** A refund of this payment; null for a payment, or a refund not tied to one. */
+    refundsPaymentId: uuid('refunds_payment_id'),
+    reason: text('reason'),
+    /** The gateway payment it came from (Unit 4.5). */
+    paymentIntentId: uuid('payment_intent_id'),
+    postingId: uuid('posting_id').notNull(),
+    businessDate: date('business_date').notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ name: 'payment_folio_fk', columns: [t.orgId, t.propertyId, t.folioId], foreignColumns: [folio.orgId, folio.propertyId, folio.id] }),
+    foreignKey({ name: 'payment_posting_fk', columns: [t.postingId], foreignColumns: [folioPosting.id] }),
+    foreignKey({ name: 'payment_refunds_fk', columns: [t.refundsPaymentId], foreignColumns: [t.id] }),
+    unique('payment_posting_unique').on(t.postingId),
+    index('payment_folio_idx').on(t.folioId),
+    index('payment_refunds_idx').on(t.refundsPaymentId).where(sql`${t.refundsPaymentId} is not null`),
+    check('payment_amount', sql`${t.amountMinor} > 0`),
+    check('payment_fx', sql`(${t.originalAmountMinor} is null and ${t.originalCurrency} is null and ${t.fxRate} is null) or (${t.originalAmountMinor} > 0 and ${t.originalCurrency} <> ${t.currency} and ${t.fxRate} > 0)`),
+    check('payment_card_last4', sql`${t.cardLast4} is null or ${t.cardLast4} ~ '^[0-9]{4}$'`),
+    check('payment_refund', sql`${t.kind} = 'refund' or (${t.refundsPaymentId} is null and ${t.reason} is null)`),
+    check('payment_refund_reason', sql`${t.kind} = 'payment' or length(trim(${t.reason})) >= 3`),
   ],
 );

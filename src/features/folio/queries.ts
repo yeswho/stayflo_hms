@@ -2,7 +2,7 @@ import type { TenantContext } from '@/server/tenant';
 import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { chargeCode, reservation, taxCode, taxRule } from '@/models/Schema';
 import { withTenant } from '@/server/db';
-import { folio, folioPosting, routingRule } from './schema';
+import { folio, folioPosting, payment, routingRule } from './schema';
 import 'server-only';
 
 // Folio reads (Unit 4.2). Money crosses to the page as minor units in strings (bigint isn't JSON).
@@ -30,6 +30,19 @@ export type PostingView = {
   movedBy: string | null;
   /** For a move in or out: the window on the other side. */
   counterpart: { windowNo: number; payeeName: string; confirmationNo: string | null } | null;
+  /** For a payment or refund line (Unit 4.4). */
+  payment: PaymentView | null;
+};
+export type PaymentView = {
+  id: string;
+  method: 'cash' | 'card_terminal' | 'bank' | 'khalti' | 'fonepay' | 'other';
+  reference: string | null;
+  cardLast4: string | null;
+  originalAmountMinor: string | null;
+  originalCurrency: string | null;
+  fxRate: string | null;
+  /** For a payment: what has been refunded of it so far. */
+  refundedMinor: string;
 };
 export type FolioWindow = {
   id: string;
@@ -77,14 +90,29 @@ export function getFolios(ctx: TenantContext, which: { reservationId: string } |
         transferId: folioPosting.transferId,
         movesPostingId: folioPosting.movesPostingId,
         createdAt: folioPosting.createdAt,
+        paymentId: payment.id,
+        paymentMethod: payment.method,
+        paymentReference: payment.reference,
+        paymentLast4: payment.cardLast4,
+        paymentOriginal: payment.originalAmountMinor,
+        paymentOriginalCurrency: payment.originalCurrency,
+        paymentFxRate: payment.fxRate,
+        refundsPaymentId: payment.refundsPaymentId,
       })
       .from(folioPosting)
       .leftJoin(chargeCode, eq(chargeCode.id, folioPosting.chargeCodeId))
       .leftJoin(taxCode, eq(taxCode.id, folioPosting.taxCodeId))
+      .leftJoin(payment, eq(payment.postingId, folioPosting.id))
       .where(and(eq(folioPosting.orgId, ctx.orgId), inArray(folioPosting.folioId, windows.map(w => w.id))))
       // A charge and its taxes share a transaction (created_at); the charge first, then taxes in compound order
       .orderBy(asc(folioPosting.createdAt), sql`${folioPosting.parentPostingId} nulls first`, sql`${taxCode.compoundOrder} nulls first`, asc(taxCode.code), asc(folioPosting.id));
     const reversedBy = new Map(rows.filter(r => r.reversesPostingId).map(r => [r.reversesPostingId!, r.id]));
+    const refunded = new Map<string, bigint>();
+    for (const row of rows) {
+      if (row.refundsPaymentId) {
+        refunded.set(row.refundsPaymentId, (refunded.get(row.refundsPaymentId) ?? 0n) + row.amountMinor);
+      }
+    }
     const movedBy = new Map(rows.filter(r => r.movesPostingId).map(r => [r.movesPostingId!, r.id]));
     // The other side of each move: the moved line's folio for a move in, the copy's folio for a move out
     const transferIds = [...new Set(rows.filter(r => r.transferId && !r.parentPostingId).map(r => r.transferId!))];
@@ -128,7 +156,7 @@ export function getFolios(ctx: TenantContext, which: { reservationId: string } |
         status: w.status,
         balanceMinor: own.reduce((sum, r) => sum + r.amountMinor, 0n).toString(),
         postings: own.map((row) => {
-          const { folioId: _folio, sourceRef: _ref, transferId: _transfer, ...r } = row;
+          const { folioId: _folio, sourceRef: _ref, transferId: _transfer, paymentId, paymentMethod, paymentReference, paymentLast4, paymentOriginal, paymentOriginalCurrency, paymentFxRate, refundsPaymentId: _refunds, ...r } = row;
           return {
             ...r,
             unitAmountMinor: r.unitAmountMinor.toString(),
@@ -136,6 +164,18 @@ export function getFolios(ctx: TenantContext, which: { reservationId: string } |
             reversedBy: reversedBy.get(r.id) ?? null,
             movedBy: movedBy.get(r.id) ?? null,
             counterpart: counterpartOf(row),
+            payment: paymentId && paymentMethod
+              ? {
+                  id: paymentId,
+                  method: paymentMethod,
+                  reference: paymentReference,
+                  cardLast4: paymentLast4,
+                  originalAmountMinor: paymentOriginal?.toString() ?? null,
+                  originalCurrency: paymentOriginalCurrency,
+                  fxRate: paymentFxRate,
+                  refundedMinor: (refunded.get(paymentId) ?? 0n).toString(),
+                }
+              : null,
             createdAt: r.createdAt.toISOString(),
           };
         }),

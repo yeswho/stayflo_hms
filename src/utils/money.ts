@@ -46,6 +46,23 @@ export function toDecimalString(minor: bigint, currency: string): string {
 }
 
 /**
+ * Converts an amount at an exchange rate (`rate` units of `to` per one unit of `from`, a decimal string of
+ * up to 6 places), rounded half away from zero to `to`'s minor unit. Integer arithmetic only:
+ * `convertAt(100_00n, 'USD', '133.25', 'NPR')` → `13_325_00n`.
+ */
+export function convertAt(minor: bigint, from: string, rate: string, to: string): bigint {
+  const match = /^(\d{1,9})(?:\.(\d{1,6}))?$/.exec(rate.trim());
+  if (!match) {
+    throw new RangeError(`Not an exchange rate: ${rate}`);
+  }
+  const scaled = BigInt(match[1]! + (match[2] ?? '').padEnd(6, '0'));
+  const shift = minorDigits(to) - minorDigits(from);
+  const numerator = minor * scaled * 10n ** BigInt(Math.max(shift, 0));
+  const denominator = 1_000_000n * 10n ** BigInt(Math.max(-shift, 0));
+  return divRoundHalfUp(numerator, denominator);
+}
+
+/**
  * Integer division rounding half away from zero ("half-up" on magnitudes). Symmetric, so the tax on a
  * reversal is exactly the negative of the tax on the original charge.
  */
