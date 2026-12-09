@@ -1,0 +1,177 @@
+// Reservation tables (ARCHITECTURE §6.3 "Guests & reservations", §7.1). Imported by drizzle-kit through
+// src/models/Schema.ts, so only relative or package imports here.
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  check,
+  customType,
+  date,
+  foreignKey,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { guest } from '../guests/schema';
+import { room, roomType } from '../inventory/schema';
+import { ratePlan } from '../rates/schema';
+import { property } from '../tenancy/schema';
+
+export const reservationStatusEnum = pgEnum('reservation_status', ['confirmed', 'checked_in', 'checked_out', 'cancelled', 'no_show']);
+export const reservationSourceEnum = pgEnum('reservation_source', ['walk_in', 'phone', 'email', 'ota', 'direct', 'import']);
+/** How the booking is secured. Card details are never stored here (payments arrive in P4). */
+export const guaranteeEnum = pgEnum('reservation_guarantee', ['none', 'card', 'deposit', 'company']);
+
+/** A Postgres `daterange`, read and written as its text form (`[2026-12-08,2026-12-10)`). */
+const daterange = customType<{ data: string }>({ dataType: () => 'daterange' });
+
+/**
+ * One booking of one room type at one property (PRD FR-6.1). `stay` is generated from arrival and departure
+ * (`[arrival, departure)`) for range queries (tape chart, Unit 2.5; gist index in the custom migration).
+ * Prices live in `reservation_night`, a snapshot taken at booking.
+ */
+export const reservation = pgTable(
+  'reservation',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    confirmationNo: text('confirmation_no').notNull(),
+    guestId: uuid('guest_id').notNull(),
+    roomTypeId: uuid('room_type_id').notNull(),
+    ratePlanId: uuid('rate_plan_id').notNull(),
+    arrival: date('arrival').notNull(),
+    departure: date('departure').notNull(),
+    stay: daterange('stay').generatedAlwaysAs(sql`daterange(arrival, departure, '[)')`),
+    adults: smallint('adults').notNull(),
+    children: smallint('children').default(0).notNull(),
+    status: reservationStatusEnum('status').default('confirmed').notNull(),
+    source: reservationSourceEnum('source').notNull(),
+    channelRef: text('channel_ref'),
+    groupCode: text('group_code'),
+    guarantee: guaranteeEnum('guarantee').default('none').notNull(),
+    specialRequests: text('special_requests'),
+    /** Set when the nightly price was overridden at booking (`reservation.override_rate`). */
+    rateOverrideReason: text('rate_override_reason'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelReason: text('cancel_reason'),
+    noShowAt: timestamp('no_show_at', { withTimezone: true }),
+    /** The fee a cancellation or no-show incurred under the plan's policy (posted to the folio by Unit 4.2). */
+    cancellationFeeMinor: bigint('cancellation_fee_minor', { mode: 'bigint' }),
+    version: integer('version').default(1).notNull(),
+    importBatchId: uuid('import_batch_id'), // FK to import_batch arrives with Unit 5.1
+    createdBy: text('created_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    foreignKey({ name: 'reservation_guest_fk', columns: [t.orgId, t.guestId], foreignColumns: [guest.orgId, guest.id] }),
+    foreignKey({ name: 'reservation_room_type_fk', columns: [t.orgId, t.propertyId, t.roomTypeId], foreignColumns: [roomType.orgId, roomType.propertyId, roomType.id] }),
+    foreignKey({ name: 'reservation_rate_plan_fk', columns: [t.orgId, t.propertyId, t.ratePlanId], foreignColumns: [ratePlan.orgId, ratePlan.propertyId, ratePlan.id] }),
+    unique('reservation_property_confirmation_unique').on(t.propertyId, t.confirmationNo),
+    unique('reservation_org_id_id_unique').on(t.orgId, t.id),
+    unique('reservation_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
+    index('reservation_property_arrival_idx').on(t.propertyId, t.arrival),
+    index('reservation_property_departure_idx').on(t.propertyId, t.departure),
+    index('reservation_property_status_idx').on(t.propertyId, t.status),
+    index('reservation_org_guest_idx').on(t.orgId, t.guestId),
+    check('reservation_dates', sql`${t.departure} > ${t.arrival}`),
+    check('reservation_occupancy', sql`${t.adults} between 1 and 20 and ${t.children} between 0 and 20`),
+    check('reservation_cancelled', sql`(${t.status} = 'cancelled') = (${t.cancelledAt} is not null)`),
+    check('reservation_no_show', sql`(${t.status} = 'no_show') = (${t.noShowAt} is not null)`),
+    check('reservation_fee', sql`${t.cancellationFeeMinor} is null or (${t.cancellationFeeMinor} >= 0 and ${t.status} in ('cancelled', 'no_show'))`),
+  ],
+);
+
+/**
+ * The price of each night, snapshotted at booking (ADR-007): later rate changes don't touch it. Night audit
+ * posts room charges from here, and `posted_posting_id` makes that idempotent (Unit 4.10).
+ */
+export const reservationNight = pgTable(
+  'reservation_night',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    reservationId: uuid('reservation_id').notNull(),
+    stayDate: date('stay_date').notNull(),
+    ratePlanId: uuid('rate_plan_id').notNull(),
+    /** What the guest pays for the night (room plus extra guests), tax-inclusive or not as the plan says. */
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    /** The quoted price before an override; equal to `amount_minor` without one. */
+    quotedMinor: bigint('quoted_minor', { mode: 'bigint' }).notNull(),
+    currency: text('currency').notNull(),
+    postedPostingId: uuid('posted_posting_id'), // FK to folio_posting arrives with Unit 4.2
+  },
+  t => [
+    primaryKey({ columns: [t.reservationId, t.stayDate] }),
+    foreignKey({ name: 'reservation_night_reservation_fk', columns: [t.orgId, t.propertyId, t.reservationId], foreignColumns: [reservation.orgId, reservation.propertyId, reservation.id] }),
+    foreignKey({ name: 'reservation_night_rate_plan_fk', columns: [t.orgId, t.propertyId, t.ratePlanId], foreignColumns: [ratePlan.orgId, ratePlan.propertyId, ratePlan.id] }),
+    index('reservation_night_property_date_idx').on(t.propertyId, t.stayDate),
+    check('reservation_night_amount', sql`${t.amountMinor} >= 0 and ${t.quotedMinor} >= 0`),
+  ],
+);
+
+/**
+ * The next confirmation number of each property (`POK-100001`). Taken under the row lock at the end of
+ * the booking transaction, so a rolled-back booking gives its number back.
+ */
+export const confirmationSequence = pgTable(
+  'confirmation_sequence',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').primaryKey(),
+    prefix: text('prefix').notNull(),
+    nextValue: integer('next_value').default(100001).notNull(),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    check('confirmation_sequence_prefix', sql`${t.prefix} ~ '^[A-Z]{3}$'`),
+  ],
+);
+
+export const assignmentKindEnum = pgEnum('room_assignment_kind', ['reservation', 'block']);
+/** Out of order takes the room out of inventory; out of service only flags it (PRD FR-3.3). */
+export const blockTypeEnum = pgEnum('room_block_type', ['out_of_order', 'out_of_service']);
+
+/**
+ * A room held for a date range (ADR-005, ARCHITECTURE §7.1): by a reservation (part or all of its stay;
+ * a mid-stay move gives it two) or by a block. Rows are never changed, only released (`released_at`) and
+ * replaced, so the history of moves stays. The custom migration adds
+ * `EXCLUDE USING gist (room_id WITH =, stay WITH &&) WHERE (released_at IS NULL AND block_type IS DISTINCT FROM 'out_of_service')`:
+ * a room can't be held twice for the same night, and out-of-order blocks share that guarantee.
+ */
+export const roomAssignment = pgTable(
+  'room_assignment',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    roomId: uuid('room_id').notNull(),
+    kind: assignmentKindEnum('kind').notNull(),
+    reservationId: uuid('reservation_id'),
+    blockType: blockTypeEnum('block_type'),
+    blockReason: text('block_reason'),
+    startDate: date('start_date').notNull(),
+    endDate: date('end_date').notNull(),
+    stay: daterange('stay').generatedAlwaysAs(sql`daterange(start_date, end_date, '[)')`),
+    releasedAt: timestamp('released_at', { withTimezone: true }),
+    createdBy: text('created_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    foreignKey({ name: 'room_assignment_room_fk', columns: [t.orgId, t.propertyId, t.roomId], foreignColumns: [room.orgId, room.propertyId, room.id] }),
+    foreignKey({ name: 'room_assignment_reservation_fk', columns: [t.orgId, t.propertyId, t.reservationId], foreignColumns: [reservation.orgId, reservation.propertyId, reservation.id] }),
+    index('room_assignment_reservation_idx').on(t.reservationId),
+    check('room_assignment_dates', sql`${t.endDate} > ${t.startDate}`),
+    check('room_assignment_kind', sql`(${t.kind} = 'reservation') = (${t.reservationId} is not null) and (${t.kind} = 'block') = (${t.blockType} is not null)`),
+    check('room_assignment_reason', sql`${t.kind} = 'reservation' or length(trim(${t.blockReason})) >= 3`),
+  ],
+);

@@ -1,0 +1,40 @@
+# Local services that PGlite can't replace.
+#   docker compose up -d         start Postgres (concurrency tests) and Redis (BullMQ worker, from Unit 0.7)
+#   docker compose down -v       stop and delete the data volumes
+# Postgres listens on 5433 so it doesn't clash with pglite-server on 5432.
+# Override host ports with POSTGRES_PORT / REDIS_PORT if they are taken.
+name: stayflo
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: stayflo_test
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5433}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d stayflo_test]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    command: [redis-server, --appendonly, yes]
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  redis-data:

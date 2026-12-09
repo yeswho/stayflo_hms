@@ -1,0 +1,168 @@
+import type { CreateReservationData } from '../model';
+import type { AuditEntry } from '@/server/audit';
+import type { DbExecutor } from '@/server/db';
+import type { TenantContext } from '@/server/tenant';
+import { and, eq, gte, lt, sql } from 'drizzle-orm';
+import { openReservationFolio } from '@/features/folio';
+import { availabilityIn } from '@/features/rates';
+import { guest, roomTypeInventory } from '@/models/Schema';
+import { DomainError } from '@/server/errors';
+import { emit } from '@/server/outbox';
+import { can } from '@/server/rbac';
+import { toDecimalString, toMinor } from '@/utils/money';
+import { confirmationPrefix } from '../model';
+import { confirmationSequence, reservation, reservationNight } from '../schema';
+import 'server-only';
+
+// Creating a reservation (PRD FR-6.1, FR-6.2, FR-6.6, ARCHITECTURE §7.1, ADR-005), in one transaction:
+// quote → sell one room on every night (the inventory CHECK refuses overselling) → number → reservation and
+// night snapshot → folio window 1 → outbox → audit. Any failure rolls all of it back.
+
+type Audit = (entry: AuditEntry) => Promise<void>;
+
+const rowsOf = <T>(result: unknown) => (result as { rows: T[] }).rows;
+
+/** Takes the property's next confirmation number under the sequence row's lock. */
+async function nextConfirmationNo(tx: DbExecutor, ctx: TenantContext) {
+  const result = await tx.execute(sql`
+    insert into ${confirmationSequence} (org_id, property_id, prefix, next_value)
+    values (${ctx.orgId}, ${ctx.propertyId}::uuid, ${confirmationPrefix(ctx.propertySlug)}, 100002)
+    on conflict (property_id) do update set next_value = ${confirmationSequence}.next_value + 1
+    returning prefix, next_value - 1 as value`);
+  const [row] = rowsOf<{ prefix: string; value: number }>(result);
+  return `${row!.prefix}-${row!.value}`;
+}
+
+export async function createReservation(ctx: TenantContext, tx: DbExecutor, input: CreateReservationData, audit: Audit) {
+  if (input.override && !can(ctx, 'reservation.override_rate')) {
+    throw new DomainError('FORBIDDEN', 'You can\'t override the rate.', { fieldErrors: { override: ['forbidden'] } });
+  }
+  const [booker] = await tx
+    .select({ firstName: guest.firstName, lastName: guest.lastName })
+    .from(guest)
+    .where(and(eq(guest.orgId, ctx.orgId), eq(guest.id, input.guestId)));
+  if (!booker) {
+    throw new DomainError('NOT_FOUND', 'This guest does not exist in your organization.', { fieldErrors: { guestId: ['not_found'] } });
+  }
+
+  // 1. Quote, exactly as the availability search does
+  const found = await availabilityIn(tx, ctx, input, { roomTypeId: input.roomTypeId, ratePlanId: input.ratePlanId });
+  if (!found.ok) {
+    throw new DomainError('VALIDATION_ERROR', found.reason === 'past' ? 'Arrival is before the business date.' : 'The stay ends beyond the sellable horizon.', {
+      fieldErrors: found.reason === 'past' ? { arrival: ['past'], date: [found.date] } : { departure: ['beyond_horizon'], date: [found.date] },
+    });
+  }
+  const type = found.types[0];
+  if (!type) {
+    throw new DomainError('NOT_FOUND', 'This room type does not exist or is inactive.', { fieldErrors: { roomTypeId: ['not_found'] } });
+  }
+  const plan = type.plans[0];
+  if (!plan) {
+    throw new DomainError('CONFLICT', 'This rate plan is not for sale.', { fieldErrors: { ratePlanId: ['unavailable'] } });
+  }
+  const quote = plan.quote;
+  // An override supplies the price, so a night without one is fine; every other rule still applies
+  const problems = quote.ok ? [] : quote.problems.filter(p => !(input.override && p.reason === 'no_price'));
+  if (problems.length > 0) {
+    throw new DomainError('CONFLICT', 'This rate plan can\'t be sold for this stay.', {
+      fieldErrors: { ratePlanId: ['restricted'], reasons: [...new Set(problems.map(p => p.reason))] },
+    });
+  }
+  if (type.remaining === 0) {
+    throw new DomainError('NO_AVAILABILITY', 'This room type is sold out for these dates.', { fieldErrors: { roomTypeId: ['sold_out'] } });
+  }
+
+  const nights = found.nights;
+  const quoted = new Map(quote.nights.map(n => [n.night, n.totalMinor]));
+  let overrideMinor: bigint | null = null;
+  if (input.override) {
+    overrideMinor = toMinor(input.override.amount, ctx.currency);
+    if (overrideMinor <= 0n) {
+      throw new DomainError('VALIDATION_ERROR', 'The price must be above zero.', { fieldErrors: { 'override.amount': ['not_positive'] } });
+    }
+  }
+
+  // 2. Sell one room on each night. Rows lock in index order; the CHECK refuses a sale past capacity
+  //    (a race lost to another booking), which action() turns into NO_AVAILABILITY.
+  const sold = await tx
+    .update(roomTypeInventory)
+    .set({ sold: sql`${roomTypeInventory.sold} + 1` })
+    .where(and(
+      eq(roomTypeInventory.orgId, ctx.orgId),
+      eq(roomTypeInventory.roomTypeId, type.id),
+      gte(roomTypeInventory.stayDate, input.arrival),
+      lt(roomTypeInventory.stayDate, input.departure),
+      eq(roomTypeInventory.stopSell, false),
+    ))
+    .returning({ night: roomTypeInventory.stayDate });
+  if (sold.length !== nights) {
+    throw new DomainError('NO_AVAILABILITY', 'Some nights of this stay can\'t be sold.', { fieldErrors: { roomTypeId: ['sold_out'] } });
+  }
+
+  // 3. Number, reservation, night snapshot, folio
+  const confirmationNo = await nextConfirmationNo(tx, ctx);
+  const [created] = await tx.insert(reservation).values({
+    orgId: ctx.orgId,
+    propertyId: ctx.propertyId,
+    confirmationNo,
+    guestId: input.guestId,
+    roomTypeId: type.id,
+    ratePlanId: plan.id,
+    arrival: input.arrival,
+    departure: input.departure,
+    adults: input.adults,
+    children: input.children,
+    source: input.source,
+    guarantee: input.guarantee,
+    specialRequests: input.specialRequests,
+    rateOverrideReason: input.override?.reason ?? null,
+    createdBy: ctx.userId,
+  }).returning({ id: reservation.id });
+  const reservationId = created!.id;
+
+  const snapshot = sold.map(({ night }) => {
+    const quotedMinor = quoted.get(night) ?? 0n;
+    return { night, quotedMinor, amountMinor: overrideMinor ?? quotedMinor };
+  }).sort((a, b) => a.night.localeCompare(b.night));
+  await tx.insert(reservationNight).values(snapshot.map(n => ({
+    orgId: ctx.orgId,
+    propertyId: ctx.propertyId,
+    reservationId,
+    stayDate: n.night,
+    ratePlanId: plan.id,
+    amountMinor: n.amountMinor,
+    quotedMinor: n.quotedMinor,
+    currency: ctx.currency,
+  })));
+  await openReservationFolio(tx, ctx, reservationId, `${booker.firstName} ${booker.lastName}`.trim());
+
+  // 4. Tell the rest of the system, and record who did it
+  await emit(tx, 'reservation.created', { propertyId: ctx.propertyId, reservationId });
+  const total = snapshot.reduce((sum, n) => sum + n.amountMinor, 0n);
+  await audit({
+    action: 'reservation.create',
+    entityType: 'reservation',
+    entityId: reservationId,
+    after: {
+      confirmationNo,
+      guestId: input.guestId,
+      roomTypeId: type.id,
+      ratePlanId: plan.id,
+      arrival: input.arrival,
+      departure: input.departure,
+      adults: input.adults,
+      children: input.children,
+      source: input.source,
+      total: toDecimalString(total, ctx.currency),
+      overbooked: type.overbooking,
+      ...(input.override && {
+        override: {
+          amount: toDecimalString(overrideMinor!, ctx.currency),
+          quotedTotal: toDecimalString(snapshot.reduce((sum, n) => sum + n.quotedMinor, 0n), ctx.currency),
+        },
+      }),
+    },
+    reason: input.override?.reason,
+  });
+  return { id: reservationId, confirmationNo };
+}

@@ -1,0 +1,116 @@
+import { z } from 'zod';
+import { daysBetween } from '@/utils/BusinessDate';
+
+// Reservation inputs (PRD FR-6.1–6.2). Shared by the service, the action and the booking form, so no
+// server-only imports here.
+
+/** The longest stay one booking covers in the MVP (the same limit as the availability search). */
+const MAX_STAY_NIGHTS = 30;
+
+/** Sources a person can enter by hand; `ota` and `import` come from integrations. */
+export const MANUAL_SOURCES = ['walk_in', 'phone', 'email', 'direct'] as const;
+export const GUARANTEES = ['none', 'card', 'deposit', 'company'] as const;
+
+const stayDates = (value: { arrival: string; departure: string }, ctx: z.RefinementCtx) => {
+  if (value.departure <= value.arrival) {
+    ctx.addIssue({ code: 'custom', path: ['departure'], message: 'After the arrival' });
+  } else if (daysBetween(value.arrival, value.departure) > MAX_STAY_NIGHTS) {
+    ctx.addIssue({ code: 'custom', path: ['departure'], message: `At most ${MAX_STAY_NIGHTS} nights` });
+  }
+};
+
+const specialRequests = z.string().trim().max(1000).transform(value => (value === '' ? null : value));
+/** A nightly price replacing the quoted one, with the reason (`reservation.override_rate`). */
+const override = z.object({
+  amount: z.string().trim().regex(/^\d{1,9}(?:\.\d{1,3})?$/),
+  reason: z.string().trim().min(3).max(500),
+}).nullable();
+
+export const CreateReservationInput = z.object({
+  guestId: z.uuid(),
+  roomTypeId: z.uuid(),
+  ratePlanId: z.uuid(),
+  arrival: z.iso.date(),
+  departure: z.iso.date(),
+  adults: z.number().int().min(1).max(20),
+  children: z.number().int().min(0).max(20),
+  source: z.enum(MANUAL_SOURCES),
+  guarantee: z.enum(GUARANTEES),
+  specialRequests,
+  override,
+}).superRefine(stayDates);
+export type CreateReservationData = z.output<typeof CreateReservationInput>;
+
+/**
+ * Modify a confirmed reservation (FR-6.3). `version` is the one the user saw: a stale edit fails with
+ * VERSION_CONFLICT. Without `override`, nights kept on the same type, plan and occupancy keep their price.
+ */
+export const ModifyReservationInput = z.object({
+  id: z.uuid(),
+  version: z.number().int().min(1),
+  roomTypeId: z.uuid(),
+  ratePlanId: z.uuid(),
+  arrival: z.iso.date(),
+  departure: z.iso.date(),
+  adults: z.number().int().min(1).max(20),
+  children: z.number().int().min(0).max(20),
+  guarantee: z.enum(GUARANTEES),
+  specialRequests,
+  override,
+}).superRefine(stayDates);
+export type ModifyReservationData = z.output<typeof ModifyReservationInput>;
+
+/** Cancel (FR-6.4) with a reason. Waiving the policy's fee needs `reservation.override_rate`. */
+export const CancelReservationInput = z.object({
+  id: z.uuid(),
+  version: z.number().int().min(1),
+  reason: z.string().trim().min(3).max(500),
+  waiveFee: z.boolean(),
+});
+export type CancelReservationData = z.output<typeof CancelReservationInput>;
+
+/** Mark a no-show by hand (FR-6.5), from the arrival day on. */
+export const NoShowInput = z.object({
+  id: z.uuid(),
+  version: z.number().int().min(1),
+  waiveFee: z.boolean(),
+});
+export type NoShowData = z.output<typeof NoShowInput>;
+
+/** The confirmation number prefix for a property: the first three letters of its slug (`pokhara` → `POK`). */
+export function confirmationPrefix(slug: string): string {
+  return slug.replace(/[^a-z]/gi, '').toUpperCase().padEnd(3, 'X').slice(0, 3);
+}
+
+/** Put a reservation in a room from `from` (null: from arrival, or today for a stay in progress) to departure. */
+export const AssignRoomInput = z.object({ reservationId: z.uuid(), roomId: z.uuid(), from: z.iso.date().nullable() });
+export type AssignRoomData = z.output<typeof AssignRoomInput>;
+
+export const UnassignRoomInput = z.object({ reservationId: z.uuid(), from: z.iso.date().nullable() });
+export type UnassignRoomData = z.output<typeof UnassignRoomInput>;
+
+/** Assign rooms to a day's arrivals (FR-7.3). */
+export const AutoAssignInput = z.object({ date: z.iso.date() });
+export type AutoAssignData = z.output<typeof AutoAssignInput>;
+
+export const BLOCK_TYPES = ['out_of_order', 'out_of_service'] as const;
+const MAX_BLOCK_NIGHTS = 365;
+
+/** Block a room for `[from, to)` with a reason (FR-3.3). */
+export const CreateBlockInput = z.object({
+  roomId: z.uuid(),
+  type: z.enum(BLOCK_TYPES),
+  from: z.iso.date(),
+  to: z.iso.date(),
+  reason: z.string().trim().min(3).max(500),
+}).superRefine((value, ctx) => {
+  if (value.to <= value.from) {
+    ctx.addIssue({ code: 'custom', path: ['to'], message: 'After the start' });
+  } else if (daysBetween(value.from, value.to) > MAX_BLOCK_NIGHTS) {
+    ctx.addIssue({ code: 'custom', path: ['to'], message: `At most ${MAX_BLOCK_NIGHTS} nights` });
+  }
+});
+export type CreateBlockData = z.output<typeof CreateBlockInput>;
+
+export const RemoveBlockInput = z.object({ id: z.uuid() });
+export type RemoveBlockData = z.output<typeof RemoveBlockInput>;

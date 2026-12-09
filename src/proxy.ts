@@ -1,0 +1,90 @@
+import type { NextFetchEvent, NextRequest } from 'next/server';
+import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
+import createMiddleware from 'next-intl/middleware';
+import { NextResponse } from 'next/server';
+import { getLocalePrefix, routing } from './libs/I18nRouting';
+import { encodeLastProperty, LAST_PROPERTY_COOKIE, propertySlugFromPath } from './libs/PropertyRouting';
+
+const handleI18nRouting = createMiddleware(routing);
+
+const isProtectedRoute = createRouteMatcher([
+  '/dashboard(.*)',
+  '/:locale/dashboard(.*)',
+  '/onboarding(.*)',
+  '/:locale/onboarding(.*)',
+]);
+
+const isAuthPage = createRouteMatcher([
+  '/sign-in(.*)',
+  '/:locale/sign-in(.*)',
+  '/sign-up(.*)',
+  '/:locale/sign-up(.*)',
+]);
+
+export default async function proxy(
+  request: NextRequest,
+  event: NextFetchEvent,
+) {
+  // Clerk keyless mode doesn't work with i18n, this is why we need to run the middleware conditionally
+  if (
+    isAuthPage(request) || isProtectedRoute(request)
+  ) {
+    return clerkMiddleware(async (auth, req) => {
+      // Check if the current route is protected and requires authentication
+      // If user is not authenticated, redirect them to the sign-in page with proper locale
+      if (isProtectedRoute(req)) {
+        const signInUrl = new URL(`${getLocalePrefix(req.nextUrl.pathname)}/sign-in`, req.url);
+
+        await auth.protect({
+          unauthenticatedUrl: signInUrl.toString(),
+        });
+      }
+
+      const authObj = await auth();
+
+      // Redirect authenticated users without an organization to the organization selection page
+      // This ensures users are properly associated with an organization before accessing the dashboard
+      if (
+        authObj.userId
+        && !authObj.orgId
+        && req.nextUrl.pathname.includes('/dashboard')
+        && !req.nextUrl.pathname.endsWith('/organization-selection')
+      ) {
+        const orgSelection = new URL(
+          `${getLocalePrefix(req.nextUrl.pathname)}/onboarding/organization-selection`,
+          req.url,
+        );
+
+        return NextResponse.redirect(orgSelection);
+      }
+
+      const response = handleI18nRouting(req);
+
+      // Remember the property for the /dashboard redirect (ADR-022). Only a hint: the page still
+      // checks the slug against the session's org and grants, so a stale or forged value is harmless.
+      const propertySlug = propertySlugFromPath(req.nextUrl.pathname);
+      if (authObj.orgId && propertySlug) {
+        response.cookies.set(LAST_PROPERTY_COOKIE, encodeLastProperty(authObj.orgId, propertySlug), {
+          path: '/',
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: req.nextUrl.protocol === 'https:',
+          maxAge: 60 * 60 * 24 * 365,
+        });
+      }
+
+      return response;
+    })(request, event);
+  }
+
+  return handleI18nRouting(request);
+}
+
+export const config = {
+  // Match all pathnames except for
+  // - … if they start with `/api`, `/_next`, `/_vercel` or `monitoring`
+  // - … the ones containing a dot (e.g. `favicon.ico`)
+  // `/api` is excluded so next-intl doesn't rewrite route handlers to `/en/api/…`. Webhooks authenticate
+  // by signature. Add `/api` paths back here when a route handler needs Clerk's `auth()`.
+  matcher: '/((?!api|_next|_vercel|monitoring|.*\\..*).*)',
+};

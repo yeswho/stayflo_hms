@@ -1,0 +1,476 @@
+# StayFlo HMS — Implementation Plan
+
+> Companion documents: [ARCHITECTURE.md](./ARCHITECTURE.md) (how) and [PRD.md](./PRD.md) (what; `FR-x.y` IDs).
+> The MVP is built as **Phases P0–P6** of small **Vertical Units**. Each unit is roughly one focused session or PR (~300–800 changed lines).
+
+## How to execute a unit
+
+1. Execute **one unit at a time**, in order, and only when instructed ("execute Unit X.Y").
+2. Read the unit, its dependencies, and the referenced ARCHITECTURE sections before coding.
+3. Build vertically: **schema/migration → service (pure logic first) → repo → actions → UI → tests**.
+4. **Mandatory gate.** Every item must pass before the unit is reported done:
+   ```shell
+   npm run check:types && npm run lint && npm run test
+   ```
+   Also run `npm run check:deps` (knip; it runs on commit anyway) and, if locale files changed, `npm run check:i18n`. Run `npm run db:generate` whenever a `schema.ts` changes, and commit the generated migration.
+5. Stop. Report what was built, the gate output, and any deviations. Wait for review before starting the next unit.
+
+**Unit definition of done (applies to every unit)**
+
+- Every new table has `org_id` (and `property_id` if property-scoped), composite tenant FKs, an RLS policy in the custom migration, and an isolation test (from Unit 0.4 on).
+- Every mutation is an `action()` with a permission, a Zod input, and an audit log entry.
+- Every user-visible string is in `en.json` **and** `ne.json`. The `ne` text may be marked `TODO-ne` until translated, but the key must exist.
+- No unused exports or files (knip). No `any`. No `parseFloat` on money.
+- Tests cover the happy path, the authorization denial, and the unit's key invariant.
+
+Test file conventions (set up in Unit 0.2):
+- `*.test.ts`: pure unit tests (node).
+- `*.test.tsx`: UI tests (browser).
+- `*.int.test.ts`: service integration tests on in-process PGlite.
+- `*.pg.test.ts`: concurrency tests on real Postgres. These run only when `TEST_PG_URL` is set, which it is in CI.
+- `tests/e2e/*.e2e.ts`: Playwright.
+
+---
+
+## Phase P0 — Foundation
+
+### Unit 0.1 — Boilerplate cleanup, StayFlo identity, en + ne locales
+- **Depends on:** none · **Covers:** FR-18.1 (partial), ADR-023/024
+- **Build:**
+  - Remove `todoSchema` (new migration dropping `todo`), `DemoBadge` and its usage, `DemoBanner`, `Sponsors`/`SponsorLogos`, and the boilerplate `PricingPlans` placeholders that become unused. Delete or adjust their tests and stories.
+  - `AppConfig`: name `StayFlo`. Locales are `en` and `ne` (`नेपाली`). Remove `fr.json`. Add `ne.json` mirroring `en.json`. `ClerkLocalizations` maps `ne → enUS`.
+  - Keep a minimal neutral marketing page (rebuilt properly in 6.5).
+- **Tests:** existing tests updated. `I18n.e2e.ts` switches to `ne`.
+- **Done when:** the gate passes, `npm run check:i18n` passes, `npm run build-local` succeeds, and there are no references to `fr`, `todo` or `DemoBadge`.
+
+### Unit 0.2 — Database tooling: btree_gist, integration test harness, docker-compose
+- **Depends on:** 0.1 · **Covers:** ADR-005 (spike), test strategy
+- **Build:**
+  - Add `-e btree_gist` to `db-server:file`, `db-server:memory` and the Playwright `webServer` command.
+  - Custom migration `CREATE EXTENSION IF NOT EXISTS btree_gist`.
+  - **Spike:** a throwaway table with `EXCLUDE USING gist` in a test proves overlap rejection on PGlite. If it fails, switch local dev to docker-compose Postgres and record the change in ARCHITECTURE ADR-005.
+  - `tests/support/db.ts`: creates an in-process PGlite with btree_gist (`drizzle-orm/pglite`), runs migrations once per file, and provides a `resetDb()` helper.
+  - Vitest projects: add `integration` (`src/**/*.int.test.ts`, node) and `pg` (`src/**/*.pg.test.ts`, skipped without `TEST_PG_URL`). Exclude both from `unit`.
+  - `docker-compose.yml`: `postgres:16` + `redis:7`.
+  - CI: add a Postgres service container and `TEST_PG_URL`.
+- **Tests:** the exclusion-constraint spike test (integration), plus the same spike as a `pg` test.
+- **Done when:** the gate passes, and `npm run dev` starts with the extension loaded.
+
+### Unit 0.3 — Tenancy schema & Clerk webhook mirror
+- **Depends on:** 0.2 · **Covers:** FR-1.2 (schema), FR-2.1 (mirror), ADR-002
+- **Build:**
+  - `features/tenancy/schema.ts`: `organization`, `org_member`, `property` (all columns from ARCHITECTURE §6.3).
+  - `src/models/Schema.ts` re-exports feature schemas.
+  - `/api/webhooks/clerk` route verifies svix (`CLERK_WEBHOOK_SIGNING_SECRET` in `Env`, Clerk's own variable name), then upserts on `organization.*` and `organizationMembership.*`, and handles deletions.
+  - `server/db.ts` adds `withSystem()` (used only here).
+- **Tests:** integration tests for webhook handler idempotency (replayed event leads to the same state) and signature rejection.
+- **Done when:** the gate passes, and a local org created through Clerk appears in `organization` (manual check documented in the PR).
+
+### Unit 0.4 — Tenant context, RLS, `action()` factory, audit log, idempotency
+- **Depends on:** 0.3 · **Covers:** ADR-004, ADR-021, FR-2.4
+- **Build:**
+  - Migration: role `stayflo_app` (NOLOGIN), grants, and `ENABLE`/`FORCE` RLS + policy on the tenancy tables.
+  - New tables: `audit_log` (append-only trigger) and `idempotency_key`.
+  - `server/tenant.ts`: `requireTenant(propertySlug)` and `requireOrgContext()` build the context from `auth()`, wrapped in React `cache()` (ARCHITECTURE §3.1). `action()` checks the `propertyId` assertion and returns `TENANT_CHANGED` on a mismatch.
+  - `proxy.ts`: keep the locale prefix on the organization-selection and sign-in redirects.
+  - `server/db.ts`: `withTenant(ctx, fn)`.
+  - `server/errors.ts`: `DomainError`, PG error translation, retry policy.
+  - `server/action.ts`: `action()` with scope, permission (stub `can` that allows only OA until 0.5), Zod, idempotency, audit.
+  - `server/audit.ts`: `recordAudit(tx, ctx, …)`.
+  - ESLint: restrict `@/libs/DB` imports to `src/server/db.ts`. Add the `@/features/*/*` boundary rule.
+- **Tests:** RLS isolation (org A can't see org B even with the WHERE filter omitted), action pipeline unit tests (validation error, forbidden, idempotent replay, `TENANT_CHANGED` when the asserted propertyId differs), audit trigger rejects UPDATE.
+- **Done when:** the gate passes.
+
+### Unit 0.5 — RBAC matrix, property grants, staff management UI
+- **Depends on:** 0.4 · **Covers:** FR-2.1–2.3, PRD §3, ADR-003
+- **Build:**
+  - Schema: `property_member`.
+  - `server/rbac.ts`: `PROPERTY_ROLES`, `PERMISSIONS`, `ROLE_PERMISSIONS` (exactly the PRD §3 matrix), `can()`, `assertCan()`. Replace `src/types/Auth.ts` stubs.
+  - Service: grant, change and revoke a role. GM can't grant GM. A user can't change their own grants.
+  - UI: `/dashboard/staff` lists org members (from the mirror) and their per-property roles, with an inline role picker per editable cell (built instead of dialogs, to avoid a Radix dialog dependency). A `<Can>` component hides controls.
+- **Tests:** a matrix snapshot test (role → permissions equals PRD table), grant rules, UI test for hidden controls.
+- **Done when:** the gate passes.
+
+### Unit 0.6 — Properties: create/settings, switcher, property-scoped routing
+- **Depends on:** 0.5 · **Covers:** FR-1.2, FR-1.4, ADR-022
+- **Build:**
+  - Property service: create, update, deactivate. Plan limit check stubbed as unlimited until 6.1. Create opens the first `business_day` (new table) at the property-local today.
+  - Routes: `/dashboard/properties` (list and create), `/dashboard/[propertySlug]` layout that resolves the property through `requireTenant('property')` and returns 404 on miss, plus a settings page.
+  - Property switcher in the dashboard header. A last-used cookie drives the redirect from `/dashboard`.
+  - Update `proxy.ts` matcher comments if needed.
+  - *As built:* the cookie is set in `proxy.ts` (`<orgId>:<slug>`). An org admin creates and deactivates; a GM edits settings. Slug and currency are fixed after creation. Reserved slugs are in `src/libs/PropertyRouting.ts`. A missing property and a property without a grant both return the same 404. Creating a property inserts the organization row if the Clerk webhook hasn't arrived yet.
+- **Tests:** cross-org slug returns 404 (integration), a non-granted member is denied, timezone business-date seeding for Asia/Kathmandu.
+- **Done when:** the gate passes.
+
+### Unit 0.7 — Outbox, relay, worker entrypoint, BullMQ, job_run
+- **Depends on:** 0.4 · **Covers:** ADR-017
+- **Build:**
+  - Schema: `outbox` and `job_run`.
+  - `server/outbox.ts`: `emit(tx, topic, payload, { dedupeKey? })`.
+  - `src/workers/index.ts`: relay loop (`FOR UPDATE SKIP LOCKED`), queue registry, a `runJob()` wrapper with idempotency, graceful shutdown, and `/healthz`.
+  - `Env`: `REDIS_URL`, `DATABASE_URL_DIRECT` (optional, falls back to `DATABASE_URL`).
+  - Scripts: `worker:dev` (tsx watch), `worker:build`. Add the worker entry to `knip.config.ts`.
+  - Topic `system.ping` with a handler for an end-to-end check. Add a Dockerfile for the worker.
+- **Tests:** integration tests for relay dispatch and marking (mock queue), `runJob` idempotency (second run skipped), failure marks the job `dead` after max attempts.
+- **Done when:** the gate passes, and with `docker compose up redis` running, `worker:dev` processes a ping (documented manual check).
+- *As built:* worker env in `src/libs/WorkerEnv.ts` (not `Env.ts`, which needs Clerk keys); the outbox has an INSERT-only RLS policy and per-org dedupe; a `relay.pg.test.ts` covers parallel relays on real Postgres; Sentry for dead jobs is deferred to Unit 6.3. See ARCHITECTURE §8 "As built".
+
+### Unit 0.8 — Money, Bikram Sambat and fiscal-year utilities
+- **Depends on:** 0.1 · **Covers:** FR-18.2, FR-18.3, ADR-009/015
+- **Build:**
+  - `src/utils/money.ts`: bigint minor-unit arithmetic, bps percentages with half-up rounding, `allocate()`, `formatMoney()` with lakh grouping for `ne-NP`/`en-IN` styles.
+  - `src/utils/nepali-date.ts`: AD↔BS conversion from a lookup table (BS 2000–2100), format helpers.
+  - `src/utils/fiscal-year.ts`: `fiscalYearOf()` for Nepal and Gregorian calendars.
+  - `<DualDate>` UI component.
+  - ESLint `no-restricted-syntax` against `parseFloat` and `Number(` on money in finance features (scaffolded for later folders).
+- **Tests:** exhaustive unit tests: rounding edge cases, allocation sums, ≥ 30 known AD/BS pairs including month and year boundaries, fiscal-year boundary dates.
+- *As built:* the BS table covers 2000–2090, not 2100. No source has published data past the mid-2080s, and 2084–2090 are marked provisional (ARCHITECTURE §9). Nepali formatting of money and dates is done in code, not Intl (Intl falls back to English without locale data). `tsconfig` target raised to ES2020 for bigint literals (type-checking only).
+- **Done when:** the gate passes.
+
+---
+
+## Phase P1 — Inventory & Rates
+
+> **UI units (from P1 on):** follow CLAUDE.md's "Frontend & UI design workflow" (ADR-025). A unit with UI is done only after `/impeccable audit` and `/impeccable polish` have run on its screens and their findings are fixed, in addition to the gate.
+
+### Unit 1.1 — Room types & rooms
+- **Depends on:** 0.6 · **Covers:** FR-3.1
+- **Build:** Schema `room_type` and `room` (RLS, composite FKs, `import_batch_id`). Services and actions for CRUD with validation (unique codes and numbers, occupancy limits). Pages: `/[propertySlug]/settings/rooms` with type and room lists, dialogs, bulk add of rooms (number range).
+- **Tests:** integration tests for CRUD, uniqueness and isolation; permission denial for FD.
+- **Done when:** the gate passes.
+- *As built:* create and edit happen in a right-hand side sheet, not modal dialogs (ADR-025, Operate mode); types table on top, rooms grouped by type below. Nothing is deleted, only deactivated (no DELETE grant). `room` → `room_type` FK includes `property_id`. Bulk add takes a prefix and a range of at most 200 rooms, with a live preview. Everyone with property access can read the page; `inventory.manage` (GM, org admin) edits. This unit also applied the monochrome palette app-wide (`global.css`, hairline borders instead of shadows) and the `num` utility for tabular figures.
+
+### Unit 1.2 — Inventory materialization & overbooking allowance
+- **Depends on:** 1.1, 0.7 · **Covers:** FR-3.2, FR-4.4, ADR-005/006
+- **Build:**
+  - Schema `room_type_inventory` with the CHECK constraint.
+  - Service: `materialize(property, from, to)` (idempotent upsert), plus recompute of `physical` on room add or remove for future dates.
+  - Room create and deactivate emit outbox `inventory.recompute`. A daily scheduler extends the horizon to 730 days.
+  - UI: overbooking allowance editing (per type, date range).
+- **Tests:** integration: materialization is idempotent, a CHECK violation when `sold > capacity`, adding a room increments future `physical` only.
+- **Done when:** the gate passes.
+- *As built:* `physical` is recomputed in the room change's own transaction instead of through an outbox `inventory.recompute` job, so an oversell is refused at the action (ARCHITECTURE §6.3 "As built (Unit 1.2)"). The daily scheduler fans out per property through the outbox. The inventory page `/dashboard/[propertySlug]/inventory` shows rooms left per type and night (14 per page) and sets overbooking in a side sheet; readable with `rates.read`, editable with `rates.manage` (GM, revenue manager, org admin).
+
+### Unit 1.3 — Rate plans & derivation
+- **Depends on:** 1.1 · **Covers:** FR-4.1
+- **Build:** Schema `rate_plan`. Service: CRUD, derivation validation (parent must be a base plan, depth ≤ 2, no cycles), cancellation policy schema (Zod: free until N days or hours, then a fee type). Pages: rate plan list and editor.
+- **Tests:** derivation rule unit tests, integration CRUD.
+- **Done when:** the gate passes.
+- *As built:* derivation is one level (base → derived), checked in the service under row locks and backed by a trigger. Derived plans follow by ± % (basis points) or ± amount (minor units). The page is `/dashboard/[propertySlug]/rates/plans`: a list with derived plans under their base, and a side-sheet editor (ARCHITECTURE §6.3 "As built (Unit 1.3)").
+
+### Unit 1.4 — Rate grid & restrictions
+- **Depends on:** 1.3, 1.2 · **Covers:** FR-4.2, FR-4.3
+- **Build:**
+  - Schema `rate_price` and `rate_restriction`.
+  - Service: bulk set or adjust by date range and weekday mask (one batched upsert), restriction set and clear.
+  - UI: grid (room types × dates, 14/30-day window, virtualized) with inline edit and a bulk-edit dialog. Derived plans are shown read-only and computed.
+- **Tests:** bulk edit with a weekday mask (integration), UI test of the grid's inline edit.
+- **Done when:** the gate passes.
+- *As built:* `/dashboard/[propertySlug]/rates` with a 14- or 30-night window. Bulk editing is in a side sheet rather than a dialog, and the grid isn't virtualized (it shows a few hundred cells at most). Restrictions use `UNIQUE NULLS NOT DISTINCT` and are deleted when cleared. A trigger keeps prices on base plans only (ARCHITECTURE §6.3 "As built (Unit 1.4)").
+
+### Unit 1.5 — Availability & quote service
+- **Depends on:** 1.4 · **Covers:** FR-4.5, ADR-007
+- **Build:**
+  - Pure `quote()` (nightly prices with derivation and occupancy extras, restrictions evaluation with reasons).
+  - Pure `computeTaxes()` **interface stub**. Unit 4.1 fills in real rules; until then it returns no tax lines.
+  - `searchAvailability(property, arrival, departure, occupancy)` → types × plans with remaining inventory.
+  - UI: availability search panel (reused by the booking form).
+- **Tests:** unit tests for derivation and restriction matrix (min LOS, CTA, CTD, stop-sell); integration test for remaining counts.
+- **Done when:** the gate passes.
+- *As built:* `computeTaxes()` lives in a new `features/accounting` (stub; Unit 4.1 fills it). The search page is `/dashboard/[propertySlug]/availability` (`rates.read`); stays are limited to 30 nights. `quote()` reports every reason a plan can't be sold, not just the first (ARCHITECTURE §6.3 "As built (Unit 1.5)").
+
+---
+
+## Phase P2 — Reservations & Front Desk
+
+### Unit 2.1 — Guests
+- **Depends on:** 0.6 · **Covers:** FR-5.1–5.3
+- **Build:** Schema `guest` (org-scoped). Service: create, update, search (prefix ILIKE on indexed lowercase columns), duplicate detection, PII masking by permission. Pages: `/dashboard/guests` list, search, detail with stay history placeholder. A `GuestPicker` component.
+- **Tests:** PII masking, duplicate warning, isolation across orgs.
+- **Done when:** the gate passes.
+- *As built:* PII is masked for everyone by default and shown only through an audited reveal action (`guest.pii.read`). Duplicates are warned about on create, with a "create anyway". Search by confirmation number moves to Unit 2.2. The `GuestPicker` is the guests list's search box (ARCHITECTURE §6.3 "As built (Unit 2.1)").
+
+### Unit 2.2 — Create reservation (inventory-safe)
+- **Depends on:** 1.5, 2.1 · **Covers:** FR-6.1, FR-6.2, FR-6.6, ADR-005
+- **Build:**
+  - Schema `reservation` and `reservation_night`. The `folio` shell (window 1) is minimal here and fleshed out in 4.2.
+  - Service `createReservation`: quote → conditional inventory update → insert reservation and nights → outbox `reservation.created` → audit.
+  - Confirmation number generator (per-property sequence).
+  - Rate override with permission and reason.
+  - UI: booking form (dates, occupancy, availability panel, guest picker, plan, special requests) and a reservation detail page.
+- **Tests:**
+  - Integration: happy path and `NO_AVAILABILITY`.
+  - **`pg` concurrency test:** 20 parallel bookings for 5 rooms produce exactly 5 successes.
+- *As built:* The quote is the availability search's code, run in the booking transaction. Confirmation numbers are `POK-100001`: per property and gap-free. A rate override needs `reservation.override_rate` and a reason, and may price nights with no price. `NO_AVAILABILITY` comes from the snapshot, the row count, or the CHECK violation. Booking is unassigned (rooms come in 2.4). The booking page is composed at route level from three features. The guest profile shows the stay history, and guest search takes confirmation numbers (ARCHITECTURE §6.3 and §7.1 "As built (Unit 2.2)").
+- **Done when:** the gate passes, including the concurrency test in CI.
+
+### Unit 2.3 — Modify, cancel, no-show
+- **Depends on:** 2.2 · **Covers:** FR-6.3–6.5
+- **Build:**
+  - Service: modify (date, type, plan or occupancy diff, ordered inventory adjustments, re-snapshot, `version` check), cancel (release remaining nights, fee calculation from policy, posting deferred to 4.2 through an outbox event `reservation.cancelled`), manual no-show.
+  - UI: edit dialog with re-quote diff, cancel dialog with reason.
+- **Tests:** inventory invariants after each operation, `VERSION_CONFLICT` on a stale edit.
+- *As built:* The service locks the reservation row and checks its version. Inventory changes run one UPDATE per room type, in type order. Prices of kept nights are kept unless the type, plan or occupancy changes. Fees come from a pure `cancellationFee()` at the hotel's clock (check-in time fixed at 14:00 for now), and waiving one needs `reservation.override_rate`. `reservation.cancelled` covers both cancel and no-show. Unposted nights can be deleted; posted ones are guarded by a trigger. The edit sheet has a review step. There are `pg` tests for simultaneous edits and extensions (ARCHITECTURE §6.3 and §7.1 "As built (Unit 2.3)").
+- **Done when:** the gate passes.
+
+### Unit 2.4 — Room assignment & exclusion constraint
+- **Depends on:** 2.2 · **Covers:** FR-7.2 (service), FR-3.3, ADR-005
+- **Build:**
+  - Schema `room_assignment` with a custom migration for the gist `EXCLUDE … WHERE released_at IS NULL`.
+  - Service: assign, unassign, move (including mid-stay split), extend and shorten (with inventory diffs through 2.3 logic), OOO/OOS block create and remove (adjusts `out_of_order`).
+  - `ROOM_CONFLICT` mapping.
+  - Auto-assign for a date (prefers clean or inspected rooms, then features).
+- **Tests:** integration: overlap rejection, adjacent stays allowed (`[)` bounds), OOO block conflicts, sold-out OOO rejection. `pg` test: concurrent assigns to the same room let exactly one succeed.
+- *As built:* Out-of-service blocks stay outside the exclusion; they flag a room without taking it. Assignment rows are release-only (enforced by a trigger). Extending and shortening go through Unit 2.3's modify, which moves the room holds along (`followStay`). Auto-assign doesn't match room features yet. Minimal UI: a room sheet on the reservation page and a Room blocks page; the tape chart in 2.5 and 2.6 takes over (ARCHITECTURE §6.3 and §7.1 "As built (Unit 2.4)").
+- **Done when:** the gate passes.
+
+### Unit 2.5 — Tape chart (read)
+- **Depends on:** 2.4 · **Covers:** FR-7.1
+- **Build:** Query returning rooms × window with assignments, blocks, unassigned-per-type lanes and HK status in ≤ 3 queries (range-overlap via gist). UI: virtualized grid (7/14/31 days), legend, keyboard navigation, a list-view alternative (a11y). Reservation popover.
+- **Tests:** query integration test with fixture data, UI rendering test. A perf check script for 200 × 31 is documented.
+- **Done when:** the gate passes.
+
+### Unit 2.6 — Tape chart interactions
+- **Depends on:** 2.5 · **Covers:** FR-7.2, FR-7.3
+- **Build:** Drag-to-assign, move and resize using the 2.4 actions, with optimistic UI and rollback on error. Re-quote confirmation on length change. An auto-assign button for arrivals.
+- **Tests:** UI tests for drop rejection reverting the chart. E2E: assign by drag.
+- **Done when:** the gate passes.
+
+### Unit 2.7 — Check-in, walk-in, check-out (front desk core)
+- **Depends on:** 2.4, 0.8 · **Covers:** FR-8.2–8.5
+- **Build:**
+  - Schema `registration`.
+  - S3 storage helper (`server/storage.ts`: presigned PUT/GET, `org/{orgId}/…` keys, `S3_*` env) for ID scans.
+  - Service: check-in (room clean or inspected unless overridden, assignment required, status → `checked_in`), walk-in (create + check-in), check-out (folio balance guard placeholder until 4.2: allows when no folio postings exist), early and late departure adjustments. A registration card print view (dual date).
+- **Tests:** state machine transitions, room-not-ready override permission.
+- **Done when:** the gate passes.
+
+### Unit 2.8 — Front-desk dashboard
+- **Depends on:** 2.7 · **Covers:** FR-8.1
+- **Build:** `/[propertySlug]` home: arrivals, departures and in-house lists for the business date with quick actions (check-in/out, assign), and room status counts.
+- **Tests:** query integration, UI test.
+- **Done when:** the gate passes. **E2E:** book → assign → check-in → check-out.
+
+---
+
+## Phase P3 — Housekeeping & Maintenance
+
+### Unit 3.1 — Room status machine & board
+- **Depends on:** 2.7 · **Covers:** FR-9.1, FR-3.3 (UI)
+- **Build:** Room HK status transitions with `room_status_log`. Check-out sets `dirty`. Status board UI (filters by floor, status, occupancy). OOO/OOS block UI using the 2.4 services.
+- **Tests:** transition rules, log written, board query.
+- **Done when:** the gate passes.
+
+### Unit 3.2 — HK tasks & attendant mobile view
+- **Depends on:** 3.1 · **Covers:** FR-9.2, FR-9.3
+- **Build:** Schema `hk_task`. Service: generate tasks for a business date (departures, stayovers, inspections; idempotent through the unique key), assign (manual and balanced auto-split), and attendant start, done and issue. Mobile-first `/[propertySlug]/hk/my-tasks` showing only the attendant's own tasks.
+- **Tests:** generation idempotency, attendant sees only their own tasks (permission `own` filter), UI test at a mobile viewport.
+- **Done when:** the gate passes.
+
+### Unit 3.3 — Maintenance tickets
+- **Depends on:** 3.1 · **Covers:** FR-9.4
+- **Build:** Schema `maintenance_ticket`. CRUD and status flow. Optional OOO block creation and release linked to the ticket. List and kanban-lite UI.
+- **Tests:** ticket with OOO block, resolving it releases the block.
+- **Done when:** the gate passes.
+
+---
+
+## Phase P4 — Finance
+
+### Unit 4.1 — Charge codes, tax engine, chart of accounts
+- **Depends on:** 0.8, 0.6 · **Covers:** FR-12.1, FR-12.2, FR-1.3 (seed), ADR-010
+- **Build:**
+  - Schema `account`, `charge_code`, `tax_code` (validity exclusion), `tax_rule`.
+  - Pure `computeTaxes()`, the real implementation replacing the 1.5 stub: percent, fixed per night or person, inclusive back-calculation, compound order, slabs.
+  - Property-creation seeding of COA, charge codes and Nepal taxes (hooked into the 0.6 create service).
+  - Accounting settings UI.
+- **Tests:** exhaustive tax unit tests (Nepal 10% + 13% compound, inclusive equals exact sum, slabs, fixed per person), seeding integration.
+- **Done when:** the gate passes. Quotes in 1.5 now show taxes.
+
+### Unit 4.2 — Folios & append-only postings
+- **Depends on:** 4.1, 2.2 · **Covers:** FR-10.1, FR-10.2, FR-10.5, FR-10.6, ADR-008
+- **Build:**
+  - Schema `folio` (full) and `folio_posting`.
+  - Custom migration: append-only trigger, business-date trigger, grants (no UPDATE/DELETE for `stayflo_app`).
+  - Service: post a charge (with tax lines through `computeTaxes`), reverse with a reason, house accounts, computed balance.
+  - Consumer of `reservation.cancelled` → cancellation fee posting.
+  - Folio UI on the reservation page: windows, lines, post-charge dialog, reverse dialog.
+  - The check-out guard from 2.7 now requires a zero balance.
+- **Tests:** trigger tests (UPDATE/DELETE fail, wrong business date fails), reverse once only, balance math, check-out blocked with a balance.
+- **Done when:** the gate passes.
+
+### Unit 4.3 — Split folios, routing, transfers
+- **Depends on:** 4.2 · **Covers:** FR-10.1, FR-10.3, FR-10.4, ADR-011
+- **Build:** Schema `routing_rule`. Additional windows with payee and PAN. A routing evaluation at posting time. Transfers as paired postings (`kind transfer`) between windows or reservations. UI for windows, routing rules and the transfer dialog.
+- **Tests:** routing precedence, transfer zero-sum, cross-property transfer rejected.
+- **Done when:** the gate passes.
+
+### Unit 4.4 — Manual payments, refunds
+- **Depends on:** 4.2 · **Covers:** FR-11.1, FR-11.4 (manual)
+- **Build:** Schema `payment` (append-only). Service: record a payment (cash, card terminal, bank or other, with FX original amount and rate) → payment posting. Manual refund → refund posting. UI: payment and refund dialogs, plus a payments list per folio.
+- **Tests:** posting pairs, FX fields required when the currency differs, refund permission.
+- **Done when:** the gate passes.
+
+### Unit 4.5 — PaymentProvider abstraction & Khalti
+- **Depends on:** 4.4, 0.7 · **Covers:** FR-11.2, FR-11.5, ADR-012
+- **Build:**
+  - Schema `payment_intent` and `property_secret` (AES-256-GCM via `ENCRYPTION_KEY`).
+  - `PaymentProvider` interface and registry. Khalti adapter: initiate, lookup verify, refund where supported.
+  - `/api/webhooks/khalti` return URL and callback: verify through lookup, then an idempotent payment posting.
+  - `payments` queue: poll pending intents, expire stale ones.
+  - UI: "Collect via Khalti" (link and QR), and gateway settings (test mode).
+- **Tests:** adapter tests with a mocked HTTP layer, duplicate callback creates one posting, tampered amount is rejected.
+- **Done when:** the gate passes.
+
+### Unit 4.6 — Fonepay dynamic QR
+- **Depends on:** 4.5 · **Covers:** FR-11.3
+- **Build:** Fonepay adapter (QR generation, HMAC-SHA512 `DV` verification, status check). On-screen QR modal with live status (polling an action). Webhook route.
+- **Tests:** signature verification vectors, status mapping, idempotent posting.
+- **Done when:** the gate passes.
+
+### Unit 4.7 — Double-entry journal
+- **Depends on:** 4.2 · **Covers:** FR-12.3 (journal), ADR-008
+- **Build:**
+  - Schema `journal_entry` and `journal_line`, with the append-only and **deferred balance** constraint trigger.
+  - Pure `buildJournal(postings, accountMap)` → balanced entries.
+  - Service `journalizeBusinessDate(property, date)`: idempotent, sets `folio_posting.journal_entry_id`. It is invoked by night audit in 4.10.
+  - Trial balance query and page.
+- **Tests:** an unbalanced entry fails at commit, mapping unit tests (charges, taxes, payments, reversals, transfers), trial balance sums to zero.
+- **Done when:** the gate passes.
+
+### Unit 4.8 — Invoices, credit notes, PDF
+- **Depends on:** 4.3, 0.8 · **Covers:** FR-13.1–13.4, ADR-013/014
+- **Build:**
+  - Schema `invoice_sequence` and `invoice` (immutability trigger allowing only print fields).
+  - Service: issue (gap-free number under a row lock, totals snapshot, buyer PAN), credit note (reverses postings, references the original), reprint counter.
+  - PDF via a worker job (`exports` queue) stored in S3. HTML print view with dual dates and the amount in words in English and Nepali.
+  - Check-out (2.7) issues invoices per window.
+- **Tests:** `pg` concurrent issuance is gap-free, a rolled-back tx consumes no number, the immutability trigger works, fiscal-year rollover starts a new series.
+- **Done when:** the gate passes.
+
+### Unit 4.9 — Night audit pre-checks
+- **Depends on:** 4.2, 2.7 · **Covers:** FR-14.1
+- **Build:** Schema `night_audit_run` and `night_audit_step`, and `business_day` status transitions. Pre-check queries (pending arrivals, due-outs, open balances on house folios, pending intents) with resolve links and acknowledgement. Night audit page.
+- **Tests:** pre-check queries against fixtures, acknowledgement recorded.
+- **Done when:** the gate passes.
+
+### Unit 4.10 — Night audit job
+- **Depends on:** 4.9, 4.7, 3.2 · **Covers:** FR-14.2, FR-14.4, FR-6.5, ADR-018
+- **Build:**
+  - Start action → run `pending`, day `auditing`, outbox event.
+  - Worker handler executes steps 1–6 (ARCHITECTURE §7.3), each idempotent and recorded. The final close step is one atomic transaction (close day, advance the date, open the next day, generate HK tasks).
+  - Progress UI (polling) and retry from the failed step.
+- **Tests:**
+  - Integration: full audit on fixtures (postings, taxes, stats, date advanced).
+  - **Crash-resume test:** throw mid step 2, retry, no duplicate postings.
+  - Postings on a closed day are rejected.
+- **Done when:** the gate passes. **E2E:** book → check-in → audit → check-out with an invoice.
+
+### Unit 4.11 — Scheduled audit & core reports/exports
+- **Depends on:** 4.10 · **Covers:** FR-14.3, FR-14.5, FR-12.3 (reports)
+- **Build:** Scheduler tick for `night_audit_time` (property-local, handles the +05:45 offset). Schema `daily_stat` (written by audit step 4). Report pages (daily revenue, occupancy/ADR/RevPAR, arrivals and departures, in-house, payments by method, tax summary, trial balance) with date pickers. Export job to CSV/XLSX in S3 with a download link.
+- **Tests:** scheduler due-calculation unit tests across timezones, report queries, export job integration.
+- **Done when:** the gate passes.
+
+---
+
+## Phase P5 — Data Migration Engine
+
+### Unit 5.1 — Import batch, upload & parse
+- **Depends on:** 0.7, 2.7 (storage) · **Covers:** FR-15.1, ADR-019
+- **Build:** Schema `import_batch` and `import_row`. Presigned upload with size and MIME limits. Outbox `import.parse` → worker streams CSV (papaparse) or XLSX (exceljs) into `import_row.raw` in chunks. Imports list and detail page with status.
+- **Tests:** parser integration for CSV and XLSX fixtures (encoding and BOM, empty rows), the 50k-row limit.
+- **Done when:** the gate passes.
+
+### Unit 5.2 — Column mapping & templates
+- **Depends on:** 5.1 · **Covers:** FR-15.2
+- **Build:** Schema `import_template`. Target field catalogs per entity (rooms, guests, reservations) with Zod row schemas. Auto-suggest by header similarity. Transforms: date formats including BS→AD (0.8), phone normalization (+977), name split. Mapping UI with a preview of the first 20 rows. Save and apply templates.
+- **Tests:** auto-suggest, transforms unit tests, template round-trip.
+- **Done when:** the gate passes.
+
+### Unit 5.3 — Staging validation & dry-run report
+- **Depends on:** 5.2, 2.2 · **Covers:** FR-15.3
+- **Build:** Outbox `import.validate` → worker maps and validates each row (Zod, reference lookups: room type codes, existing guests by email or phone, availability dry run for reservations without writing). Report UI: valid, invalid and warning counts, a filterable row table, and a downloadable error CSV.
+- **Tests:** validation fixtures (bad dates, unknown room type, overlapping reservations within the file).
+- **Done when:** the gate passes.
+
+### Unit 5.4 — Chunked commit & batch rollback
+- **Depends on:** 5.3 · **Covers:** FR-15.4, FR-15.5
+- **Build:** Commit job in chunks of 200 using the domain services (room types/rooms, guests, reservations), with `import_batch_id` tagging, `target_id` recorded, and an idempotent chunk key. Progress UI. Rollback job: reference check under lock, then reverse-order deletes and inventory release, or a blocking report.
+- **Tests:** commit is idempotent on retry, rollback succeeds when untouched, rollback is blocked after a check-in, inventory is restored after rollback.
+- **Done when:** the gate passes. **E2E:** import guests CSV → commit → rollback.
+
+---
+
+## Phase P6 — SaaS Platform & Launch
+
+### Unit 6.1 — Plans, limits, BillingProvider seam
+- **Depends on:** 0.6 · **Covers:** FR-16.1–16.3, ADR-016
+- **Build:** Schema `plan` (seeded) and `subscription` (trial created on org mirror). `assertWithinLimits()` in property and room creation. Suspended-tenant guard in `action()` (`TENANT_SUSPENDED`). The `BillingProvider` interface with a `ManualBillingProvider`. Billing and usage page.
+- **Tests:** limit enforcement, suspended tenant is read-only.
+- **Done when:** the gate passes.
+
+### Unit 6.2 — Onboarding wizard
+- **Depends on:** 6.1, 4.1, 1.4 · **Covers:** FR-1.1, FR-1.3
+- **Build:** A multi-step wizard after org selection: property → room types → rooms → base rate → taxes review → done (offers CSV import). It resumes from the first incomplete step.
+- **Tests:** E2E: new org to a bookable property in a single flow.
+- **Done when:** the gate passes.
+
+### Unit 6.3 — Super-admin, DLQ, impersonation
+- **Depends on:** 6.1, 0.7 · **Covers:** FR-17.1–17.4, ADR-020
+- **Build:** `requirePlatform()`. The `/[locale]/admin` route group (tenant list and detail, plan change, suspend, trial extension, job dashboard with retry). An impersonation reason dialog (Clerk actor tokens) and a banner. `action()` blocks restricted permissions when the `act` claim is present and records the impersonator.
+- **Tests:** a non-platform user gets 404, restricted actions are blocked under impersonation, DLQ retry re-enqueues with the same key.
+- **Done when:** the gate passes.
+
+### Unit 6.4 — White-label branding
+- **Depends on:** 4.8 · **Covers:** Domain 1 (white-label basics)
+- **Build:** `organization.branding` (logo upload, primary color, invoice footer) used on invoices, registration cards and the dashboard header. Settings page.
+- **Tests:** branding rendered on the invoice print view.
+- **Done when:** the gate passes.
+
+### Unit 6.5 — StayFlo marketing site
+- **Depends on:** 0.1 · **Covers:** FR-19.1
+- **Build:** Replace the marketing templates with StayFlo content (hero, features by module, pricing from the `plan` table, FAQ, contact) in `en` and `ne`. SEO metadata, sitemap and robots updates.
+- **Tests:** existing E2E sanity and visual updated.
+- **Done when:** the gate passes. **MVP complete.**
+
+---
+
+## Dependency overview
+
+```mermaid
+flowchart LR
+  U01["0.1 cleanup"] --> U02["0.2 db tooling"] --> U03["0.3 tenancy"] --> U04["0.4 tenant + action"]
+  U04 --> U05["0.5 RBAC"] --> U06["0.6 properties"]
+  U04 --> U07["0.7 outbox/worker"]
+  U01 --> U08["0.8 money/BS"]
+  U06 --> P1["P1 inventory and rates"]
+  U07 --> P1
+  P1 --> P2["P2 reservations and front desk"]
+  P2 --> P3["P3 housekeeping"]
+  P2 --> P4["P4 finance"]
+  U08 --> P4
+  P3 --> P4
+  P4 --> P5["P5 migration"]
+  U06 --> P6["P6 platform"]
+  P4 --> P6
+```
+
+## Phase 2–3 roadmap (epic level; to be split into units after MVP)
+
+| Epic | Phase | Notes |
+|---|---|---|
+| Direct booking site: templates, JSON config, `[slug].stayflo.com` host routing, booking + Khalti checkout | 2 | Reuses quote, reservation and payments services. `proxy.ts` host rewrite. Custom domain + SSL through the Vercel API later. |
+| OTA channel manager (aggregator integration) | 2 | ARI push from rate, inventory and restriction outbox events. Reservation pull through webhooks. Mapping UI. |
+| IRD CBMS sync & certification pack | 2 | Outbox consumer `invoice.issued` / `credit_note.issued`. |
+| City ledger / AR, company accounts | 2 | Transfers from folios, statements, aging. |
+| Group consolidation, multi-currency | 2 | FX tables, reporting currency. |
+| B2B portal, negotiated rates, allotments | 2 | |
+| Dynamic pricing rules | 2 | Writes to the rate grid through the same services. |
+| Read replica & advanced MIS/forecasting | 2 | |
+| POS (F&B, room service, minibar) | 3 | Posts to folios through the posting service. |
+| Banquets, spa, concierge & transport | 3 | |
+| Inventory & procurement | 3 | |
+| HR, shifts, payroll | 3 | |
+| CRM, loyalty, messaging, upsells, reputation | 3 | |
+| Public API `/api/v1`, webhooks, hardware hub | 3 | Route handlers over the existing services. API keys per org. |

@@ -1,0 +1,24 @@
+# Background worker (ADR-017): outbox relay + BullMQ consumers. Deployed separately from the Next.js app.
+#   docker build -f Dockerfile.worker -t stayflo-worker .
+#   docker run --env DATABASE_URL=… --env DATABASE_URL_DIRECT=… --env REDIS_URL=… -p 8081:8081 stayflo-worker
+# Health check: GET /healthz on WORKER_PORT (default 8081). SIGTERM drains in-flight jobs before exit.
+
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY tsconfig.json ./
+COPY src ./src
+RUN npm run worker:build
+
+FROM node:24-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY --from=build /app/dist/worker ./dist/worker
+USER node
+EXPOSE 8081
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:${WORKER_PORT:-8081}/healthz || exit 1
+# 'server-only' resolves to an empty module under the react-server condition
+CMD ["node", "--conditions=react-server", "dist/worker/index.mjs"]

@@ -1,0 +1,264 @@
+import type { TestDb } from '@tests/support/db';
+import { createTestDb } from '@tests/support/db';
+import { eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { auditLog, businessDay, confirmationSequence, folio, guest, idempotencyKey, organization, orgMember, property, propertyMember, ratePlan, ratePrice, rateRestriction, reservation, reservationNight, room, roomAssignment, roomType, roomTypeInventory } from '@/models/Schema';
+import { systemTransaction, tenantTransaction } from './tx';
+
+// RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
+// even when the code forgets its `where org_id = …` filter.
+
+const ORG_A = 'org_a';
+const ORG_B = 'org_b';
+
+/** Postgres error code from a rejection, whether or not Drizzle wrapped it. */
+async function pgCode(promise: Promise<unknown>): Promise<string | undefined> {
+  try {
+    await promise;
+    return undefined;
+  } catch (error) {
+    const e = error as { code?: string; cause?: { code?: string } };
+    return e.cause?.code ?? e.code;
+  }
+}
+
+describe('tenant isolation with RLS', () => {
+  let t: TestDb;
+  let propertyB: string;
+
+  const asTenant = <T>(orgId: string, fn: Parameters<typeof tenantTransaction<T>>[2]) =>
+    tenantTransaction(t.db, { orgId }, fn);
+
+  beforeAll(async () => {
+    t = await createTestDb();
+  });
+
+  beforeEach(async () => {
+    await t.resetDb();
+    await systemTransaction(t.db, async (tx) => {
+      await tx.insert(organization).values([
+        { id: ORG_A, name: 'A', clerkUpdatedAt: 0 },
+        { id: ORG_B, name: 'B', clerkUpdatedAt: 0 },
+      ]);
+      await tx.insert(orgMember).values([
+        { orgId: ORG_A, userId: 'user_a', clerkMembershipId: 'm_a', clerkRole: 'org:admin', clerkCreatedAt: 0, clerkUpdatedAt: 0 },
+        { orgId: ORG_B, userId: 'user_b', clerkMembershipId: 'm_b', clerkRole: 'org:admin', clerkCreatedAt: 0, clerkUpdatedAt: 0 },
+      ]);
+      const rows = await tx.insert(property).values([
+        { orgId: ORG_A, slug: 'kathmandu', name: 'A Kathmandu', currentBusinessDate: '2026-12-07' },
+        { orgId: ORG_B, slug: 'kathmandu', name: 'B Kathmandu', currentBusinessDate: '2026-12-07' },
+      ]).returning({ id: property.id, orgId: property.orgId });
+      propertyB = rows.find(r => r.orgId === ORG_B)!.id;
+      await tx.insert(propertyMember).values([
+        { orgId: ORG_A, propertyId: rows.find(r => r.orgId === ORG_A)!.id, userId: 'user_a', role: 'front_desk', grantedBy: 'user_a' },
+        { orgId: ORG_B, propertyId: propertyB, userId: 'user_b', role: 'front_desk', grantedBy: 'user_b' },
+      ]);
+      await tx.insert(businessDay).values(rows.map(r => ({ orgId: r.orgId, propertyId: r.id, businessDate: '2026-12-07' })));
+      const types = await tx.insert(roomType).values(rows.map(r => ({
+        orgId: r.orgId,
+        propertyId: r.id,
+        code: 'DLX',
+        name: `${r.orgId} Deluxe`,
+        baseOccupancy: 2,
+        maxOccupancy: 2,
+        maxAdults: 2,
+      }))).returning({ id: roomType.id, orgId: roomType.orgId, propertyId: roomType.propertyId });
+      const rooms = await tx.insert(room).values(types.map(type => ({ orgId: type.orgId, propertyId: type.propertyId, roomTypeId: type.id, number: '101' }))).returning({ id: room.id, orgId: room.orgId, propertyId: room.propertyId });
+      await tx.insert(roomAssignment).values(rooms.map(r => ({ orgId: r.orgId, propertyId: r.propertyId, roomId: r.id, kind: 'block' as const, blockType: 'out_of_service' as const, blockReason: 'Seed', startDate: '2026-12-07', endDate: '2026-12-08' })));
+      await tx.insert(roomTypeInventory).values(types.map(type => ({ orgId: type.orgId, propertyId: type.propertyId, roomTypeId: type.id, stayDate: '2026-12-07', physical: 1 })));
+      const plans = await tx.insert(ratePlan).values(rows.map(r => ({ orgId: r.orgId, propertyId: r.id, code: 'BAR', name: 'Best available', cancellationPolicy: { type: 'non_refundable' as const } }))).returning({ id: ratePlan.id, propertyId: ratePlan.propertyId });
+      await tx.insert(ratePrice).values(types.map(type => ({
+        orgId: type.orgId,
+        propertyId: type.propertyId,
+        ratePlanId: plans.find(p => p.propertyId === type.propertyId)!.id,
+        roomTypeId: type.id,
+        stayDate: '2026-12-07',
+        amountMinor: 5_000_00n,
+      })));
+      await tx.insert(rateRestriction).values(rows.map(r => ({ orgId: r.orgId, propertyId: r.id, stayDate: '2026-12-07', stopSell: true })));
+      const guests = await tx.insert(guest).values([{ orgId: ORG_A, firstName: 'Asha', phone: '+9779800000000' }, { orgId: ORG_B, firstName: 'Bikash', phone: '+9779800000000' }]).returning({ id: guest.id, orgId: guest.orgId });
+      // One reservation per org, with its night, folio window and confirmation sequence (Unit 2.2)
+      for (const type of types) {
+        const ratePlanId = plans.find(p => p.propertyId === type.propertyId)!.id;
+        const [booked] = await tx.insert(reservation).values({
+          orgId: type.orgId,
+          propertyId: type.propertyId,
+          confirmationNo: 'KAT-100001',
+          guestId: guests.find(g => g.orgId === type.orgId)!.id,
+          roomTypeId: type.id,
+          ratePlanId,
+          arrival: '2026-12-07',
+          departure: '2026-12-08',
+          adults: 1,
+          source: 'phone',
+        }).returning({ id: reservation.id });
+        await tx.insert(reservationNight).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, stayDate: '2026-12-07', ratePlanId, amountMinor: 5_000_00n, quotedMinor: 5_000_00n, currency: 'NPR' });
+        await tx.insert(folio).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, payeeName: 'x' });
+        await tx.insert(confirmationSequence).values({ orgId: type.orgId, propertyId: type.propertyId, prefix: 'KAT', nextValue: 100002 });
+      }
+    });
+  });
+
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it('runs tenant transactions as stayflo_app, not the owner', async () => {
+    // DbExecutor is driver-agnostic, so execute() is untyped; PGlite returns { rows }
+    const role = await asTenant(ORG_A, async tx => ((await tx.execute(sql`select current_user as u`)) as { rows: unknown[] }).rows[0]);
+
+    expect(role).toEqual({ u: 'stayflo_app' });
+  });
+
+  it('returns only the current org\'s rows when the WHERE filter is omitted', async () => {
+    const seen = await asTenant(ORG_A, async tx => ({
+      organizations: await tx.select({ id: organization.id }).from(organization),
+      members: await tx.select({ orgId: orgMember.orgId }).from(orgMember),
+      properties: await tx.select({ name: property.name }).from(property),
+      grants: await tx.select({ userId: propertyMember.userId }).from(propertyMember),
+      businessDays: await tx.select({ orgId: businessDay.orgId }).from(businessDay),
+      roomTypes: await tx.select({ orgId: roomType.orgId }).from(roomType),
+      rooms: await tx.select({ orgId: room.orgId }).from(room),
+      inventory: await tx.select({ orgId: roomTypeInventory.orgId }).from(roomTypeInventory),
+      ratePlans: await tx.select({ orgId: ratePlan.orgId }).from(ratePlan),
+      ratePrices: await tx.select({ orgId: ratePrice.orgId }).from(ratePrice),
+      rateRestrictions: await tx.select({ orgId: rateRestriction.orgId }).from(rateRestriction),
+      guests: await tx.select({ orgId: guest.orgId }).from(guest),
+      reservations: await tx.select({ orgId: reservation.orgId }).from(reservation),
+      nights: await tx.select({ orgId: reservationNight.orgId }).from(reservationNight),
+      folios: await tx.select({ orgId: folio.orgId }).from(folio),
+      sequences: await tx.select({ orgId: confirmationSequence.orgId }).from(confirmationSequence),
+      assignments: await tx.select({ orgId: roomAssignment.orgId }).from(roomAssignment),
+    }));
+
+    expect(seen).toEqual({
+      organizations: [{ id: ORG_A }],
+      members: [{ orgId: ORG_A }],
+      properties: [{ name: 'A Kathmandu' }],
+      grants: [{ userId: 'user_a' }],
+      businessDays: [{ orgId: ORG_A }],
+      roomTypes: [{ orgId: ORG_A }],
+      rooms: [{ orgId: ORG_A }],
+      inventory: [{ orgId: ORG_A }],
+      ratePlans: [{ orgId: ORG_A }],
+      ratePrices: [{ orgId: ORG_A }],
+      rateRestrictions: [{ orgId: ORG_A }],
+      guests: [{ orgId: ORG_A }],
+      reservations: [{ orgId: ORG_A }],
+      nights: [{ orgId: ORG_A }],
+      folios: [{ orgId: ORG_A }],
+      sequences: [{ orgId: ORG_A }],
+      assignments: [{ orgId: ORG_A }],
+    });
+  });
+
+  it('cannot update or read another org\'s row even by its id', async () => {
+    const result = await asTenant(ORG_A, async tx => ({
+      read: await tx.select().from(property).where(eq(property.id, propertyB)),
+      updated: await tx.update(property).set({ name: 'hijacked' }).where(eq(property.id, propertyB)).returning(),
+    }));
+
+    expect(result).toEqual({ read: [], updated: [] });
+
+    const [b] = await t.db.select({ name: property.name }).from(property).where(eq(property.id, propertyB));
+
+    expect(b).toEqual({ name: 'B Kathmandu' });
+  });
+
+  it('rejects inserting a row for another org (WITH CHECK)', async () => {
+    const insert = asTenant(ORG_A, tx => tx.insert(property).values({
+      orgId: ORG_B,
+      slug: 'pokhara',
+      name: 'Planted',
+      currentBusinessDate: '2026-12-07',
+    }));
+
+    expect(await pgCode(insert)).toBe('42501');
+  });
+
+  it('rejects moving a row to another org', async () => {
+    const move = asTenant(ORG_A, tx => tx.update(property).set({ orgId: ORG_B }).where(eq(property.orgId, ORG_A)));
+
+    expect(await pgCode(move)).toBe('42501');
+  });
+
+  it('denies writes the role has no grant for', async () => {
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(property)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.update(orgMember).set({ clerkRole: 'org:admin' })))).toBe('42501');
+    // INSERT on organization is granted (property creation before the Clerk webhook), but only for the session's own org
+    expect(await pgCode(asTenant(ORG_A, tx => tx.insert(organization).values({ id: 'org_new', name: 'x', clerkUpdatedAt: 0 })))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(businessDay)))).toBe('42501');
+    // Rooms and room types are deactivated, never deleted
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(room)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(roomType)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(roomTypeInventory)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(ratePlan)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(ratePrice)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(guest)))).toBe('42501');
+    // Reservations are cancelled, never deleted; a booking's nights and folios go with it
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(reservation)))).toBe('42501');
+
+    // Unposted nights can be deleted (a modification redoes them, Unit 2.3); a posted night can't
+    await systemTransaction(t.db, tx => tx.update(reservationNight).set({ postedPostingId: crypto.randomUUID() }).where(eq(reservationNight.orgId, ORG_A)));
+
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(reservationNight)))).toBe('SF001');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.update(reservationNight).set({ amountMinor: 1n })))).toBe('SF001');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(folio)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(confirmationSequence)))).toBe('42501');
+    // Room holds are released, never deleted
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(roomAssignment)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.insert(roomType).values({ orgId: ORG_B, propertyId: propertyB, code: 'STD', name: 'x', baseOccupancy: 1, maxOccupancy: 1, maxAdults: 1 })))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.insert(businessDay).values({ orgId: ORG_B, propertyId: propertyB, businessDate: '2026-12-08', status: 'closed' })))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.insert(propertyMember).values({
+      orgId: ORG_B,
+      propertyId: propertyB,
+      userId: 'user_a',
+      role: 'general_manager',
+      grantedBy: 'user_a',
+    })))).toBe('42501');
+  });
+
+  it('isolates audit_log and idempotency_key the same way', async () => {
+    await asTenant(ORG_B, async (tx) => {
+      await tx.insert(auditLog).values({ orgId: ORG_B, actorType: 'user', action: 'test' });
+      await tx.insert(idempotencyKey).values({ orgId: ORG_B, key: crypto.randomUUID(), userId: 'user_b', action: 'test', response: {} });
+    });
+
+    const seenByA = await asTenant(ORG_A, async tx => ({
+      audit: await tx.select().from(auditLog),
+      keys: await tx.select().from(idempotencyKey),
+    }));
+
+    expect(seenByA).toEqual({ audit: [], keys: [] });
+    expect(await pgCode(asTenant(ORG_A, tx => tx.insert(auditLog).values({ orgId: ORG_B, actorType: 'user', action: 'x' })))).toBe('42501');
+  });
+
+  it('deletes only the current org\'s rows where deleting is allowed (cleared rate restrictions)', async () => {
+    await asTenant(ORG_A, tx => tx.delete(rateRestriction));
+
+    const left = await systemTransaction(t.db, tx => tx.select({ orgId: rateRestriction.orgId }).from(rateRestriction));
+
+    expect(left).toEqual([{ orgId: ORG_B }]);
+  });
+
+  it('does not leak the tenant setting or role past the transaction', async () => {
+    await asTenant(ORG_A, async tx => tx.select().from(property));
+
+    const after = await t.db.execute(sql`select current_user as u, current_setting('app.org_id', true) as org`);
+
+    expect(after.rows[0]).toEqual({ u: 'postgres', org: '' });
+  });
+
+  it('lets the system context see every org (owner role, used only by the Clerk mirror and relay)', async () => {
+    const all = await systemTransaction(t.db, tx => tx.select({ orgId: property.orgId }).from(property));
+
+    expect(all).toHaveLength(2);
+  });
+
+  it('makes audit_log append-only even for the owner', async () => {
+    await systemTransaction(t.db, tx => tx.insert(auditLog).values({ orgId: ORG_A, actorType: 'system', action: 'test' }));
+
+    expect(await pgCode(systemTransaction(t.db, tx => tx.update(auditLog).set({ action: 'edited' })))).toBe('SF001');
+    expect(await pgCode(systemTransaction(t.db, tx => tx.delete(auditLog)))).toBe('SF001');
+  });
+});

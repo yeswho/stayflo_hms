@@ -1,0 +1,63 @@
+import { getTranslations } from 'next-intl/server';
+import { DualDate } from '@/components/DualDate';
+import { Link } from '@/libs/I18nNavigation';
+import { can } from '@/server/rbac';
+import { requireTenantPage } from '@/server/tenant';
+
+type PropertyLayoutProps = {
+  params: Promise<{ locale: string; propertySlug: string }>;
+  children: React.ReactNode;
+};
+
+/**
+ * Property workspace (ADR-022). The slug is resolved inside the session's organization and checked
+ * against the user's grants on every request; a miss is a 404.
+ */
+export default async function PropertyLayout(props: PropertyLayoutProps) {
+  const { locale, propertySlug } = await props.params;
+  const ctx = await requireTenantPage(propertySlug);
+  const t = await getTranslations({ locale, namespace: 'PropertyLayout' });
+
+  return (
+    <>
+      <div className="
+        mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border
+        bg-card px-5 py-3
+      "
+      >
+        <div>
+          <div className="font-semibold">{ctx.propertyName}</div>
+          <div className="text-xs text-muted-foreground">
+            {t('business_date')}
+            {': '}
+            <DualDate date={ctx.businessDate} calendar={ctx.fiscalCalendar} />
+          </div>
+        </div>
+        <nav>
+          <ul className="flex gap-4 text-sm font-medium">
+            <li><Link href={`/dashboard/${ctx.propertySlug}`}>{t('overview')}</Link></li>
+            {can(ctx, 'reservation.create') && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/reservations/new`}>{t('new_booking')}</Link></li>
+            )}
+            {can(ctx, 'rates.read') && (
+              <>
+                <li><Link href={`/dashboard/${ctx.propertySlug}/availability`}>{t('availability')}</Link></li>
+                <li><Link href={`/dashboard/${ctx.propertySlug}/inventory`}>{t('inventory')}</Link></li>
+                <li><Link href={`/dashboard/${ctx.propertySlug}/rates`}>{t('rates')}</Link></li>
+                <li><Link href={`/dashboard/${ctx.propertySlug}/rates/plans`}>{t('rate_plans')}</Link></li>
+              </>
+            )}
+            <li><Link href={`/dashboard/${ctx.propertySlug}/settings/rooms`}>{t('rooms')}</Link></li>
+            {can(ctx, 'room.block') && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/room-blocks`}>{t('room_blocks')}</Link></li>
+            )}
+            {can(ctx, 'property.settings.manage') && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/settings`}>{t('settings')}</Link></li>
+            )}
+          </ul>
+        </nav>
+      </div>
+      {props.children}
+    </>
+  );
+}

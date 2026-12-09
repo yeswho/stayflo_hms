@@ -1,0 +1,22 @@
+import type { DbExecutor, TenantScope } from './tx';
+import { db } from '@/libs/DB';
+import { systemTransaction, tenantTransaction } from './tx';
+import 'server-only';
+
+export type { DbExecutor, TenantScope } from './tx';
+
+/**
+ * Runs `fn` in one transaction as `stayflo_app` with `app.org_id` set, so Postgres RLS limits every
+ * statement to that organization (ARCHITECTURE §5.2). All tenant reads and writes go through here.
+ */
+export function withTenant<T>(scope: TenantScope, fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
+  return tenantTransaction(db, scope, fn);
+}
+
+/**
+ * Runs `fn` in one transaction with **no** tenant context and no role switch, so RLS does not apply.
+ * Allowed only for the Clerk webhook mirror, the outbox relay and platform admin (ESLint-enforced).
+ */
+export function withSystem<T>(fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
+  return systemTransaction(db, fn);
+}

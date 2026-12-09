@@ -1,0 +1,11 @@
+// drizzle-kit entry point and the schema passed to the Drizzle client.
+// Each feature owns its tables in src/features/<domain>/schema.ts; re-export them here.
+// Relative paths only: drizzle-kit loads this file without the `@/` alias.
+
+export * from '../features/folio/schema';
+export * from '../features/guests/schema';
+export * from '../features/inventory/schema';
+export * from '../features/rates/schema';
+export * from '../features/reservations/schema';
+export * from '../features/tenancy/schema';
+export * from '../server/schema';

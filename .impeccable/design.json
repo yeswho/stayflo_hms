@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T00:00:00Z",
+  "title": "Design System: StayFlo HMS",
+  "extensions": {
+    "colorMeta": {
+      "register-ink": { "role": "primary", "displayName": "Register Ink", "canonical": "#18181b", "tonalRamp": ["#09090b", "#18181b", "#27272a", "#3f3f46", "#52525b", "#71717a", "#a1a1aa", "#d4d4d8"] },
+      "paper-field": { "role": "neutral", "displayName": "Paper Field", "canonical": "#fafafa", "tonalRamp": ["#a1a1aa", "#d4d4d8", "#e4e4e7", "#f4f4f5", "#fafafa", "#fcfcfc", "#fdfdfd", "#ffffff"] },
+      "sheet-white": { "role": "neutral", "displayName": "Sheet White", "canonical": "#ffffff", "tonalRamp": ["#d4d4d8", "#e4e4e7", "#f4f4f5", "#fafafa", "#fcfcfc", "#fdfdfd", "#fefefe", "#ffffff"] },
+      "ruled-line": { "role": "neutral", "displayName": "Ruled Line", "canonical": "#e4e4e7", "tonalRamp": ["#52525b", "#71717a", "#a1a1aa", "#d4d4d8", "#e4e4e7", "#f4f4f5", "#fafafa", "#ffffff"] },
+      "field-edge": { "role": "neutral", "displayName": "Field Edge", "canonical": "#d4d4d8", "tonalRamp": ["#3f3f46", "#52525b", "#71717a", "#a1a1aa", "#d4d4d8", "#e4e4e7", "#f4f4f5", "#fafafa"] },
+      "pencil-grey": { "role": "neutral", "displayName": "Pencil Grey", "canonical": "#71717a", "tonalRamp": ["#18181b", "#27272a", "#3f3f46", "#52525b", "#71717a", "#a1a1aa", "#d4d4d8", "#f4f4f5"] },
+      "margin-tint": { "role": "neutral", "displayName": "Margin Tint", "canonical": "#f4f4f5", "tonalRamp": ["#71717a", "#a1a1aa", "#d4d4d8", "#e4e4e7", "#f4f4f5", "#fafafa", "#fdfdfd", "#ffffff"] },
+      "correction-red": { "role": "tertiary", "displayName": "Correction Red", "canonical": "oklch(0.577 0.245 27.325)", "tonalRamp": ["oklch(0.25 0.09 27)", "oklch(0.35 0.13 27)", "oklch(0.45 0.18 27)", "oklch(0.577 0.245 27.325)", "oklch(0.66 0.2 25)", "oklch(0.76 0.13 22)", "oklch(0.86 0.07 20)", "oklch(0.95 0.025 18)"] }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "Page title (h1 in TitleBar), once per page." },
+      "title": { "displayName": "Title", "purpose": "Section headings above each ledger table." },
+      "body": { "displayName": "Body", "purpose": "Table cells, form text, messages; the PMS working size." },
+      "label": { "displayName": "Label", "purpose": "Column headers, group rows, hints, field errors." },
+      "figure": { "displayName": "Figure", "purpose": "Tabular monospace for room numbers, codes, counts, prices, dates, document numbers (the num utility)." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "ease-drawer", "value": "cubic-bezier(0.32, 0.72, 0, 1)", "purpose": "Side sheet: 300ms open, 200ms close; fade only under reduced motion." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ink-filled main action; at most one per section header.",
+      "html": "<button class=\"ds-btn-primary\">Add room type</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; height: 36px; padding: 8px 16px; border: none; border-radius: 6px; background: var(--primary, #18181b); color: var(--primary-foreground, #fafafa); font: 500 0.875rem/1.25rem ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: background-color 150ms ease; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--primary, #18181b) 90%, transparent); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #18181b) 50%, transparent); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary action; also the Deactivate / Reactivate toggle in sheet footers.",
+      "html": "<button class=\"ds-btn-outline\">Add room</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; height: 36px; padding: 8px 16px; border: 1px solid var(--border, #e4e4e7); border-radius: 6px; background: var(--background, #fafafa); color: var(--foreground, #18181b); font: 500 0.875rem/1.25rem ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: background-color 150ms ease; } .ds-btn-outline:hover { background: var(--accent, #f4f4f5); } .ds-btn-outline:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #18181b) 50%, transparent); }"
+    },
+    {
+      "name": "Row Action",
+      "kind": "button",
+      "refersTo": "button-row-action",
+      "description": "Quiet repeated row action; grey until hovered or focused.",
+      "html": "<button class=\"ds-btn-row\">Edit</button>",
+      "css": ".ds-btn-row { height: 32px; padding: 0 12px; border: none; border-radius: 6px; background: transparent; color: var(--muted-foreground, #71717a); font: 500 0.875rem/1.25rem ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: color 150ms ease, background-color 150ms ease; } .ds-btn-row:hover { color: var(--foreground, #18181b); background: var(--accent, #f4f4f5); } .ds-btn-row:focus-visible { outline: none; color: var(--foreground, #18181b); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #18181b) 50%, transparent); }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled input with hint or error below; figures use the num style.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Room number</span><input class=\"ds-input ds-num\" value=\"101\"><span class=\"ds-field-hint\">Use 1–10 letters, digits or hyphens.</span></label>",
+      "css": ".ds-field { display: grid; gap: 6px; font-family: ui-sans-serif, system-ui, sans-serif; } .ds-field-label { font: 500 0.875rem/1 ui-sans-serif, system-ui, sans-serif; color: var(--foreground, #18181b); } .ds-field-hint { font-size: 0.75rem; color: var(--muted-foreground, #71717a); } .ds-input { height: 36px; padding: 4px 12px; border: 1px solid var(--input, #d4d4d8); border-radius: 6px; background: transparent; color: var(--foreground, #18181b); font-size: 0.875rem; outline: none; transition: border-color 150ms ease, box-shadow 150ms ease; } .ds-input:focus-visible { border-color: var(--ring, #18181b); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #18181b) 50%, transparent); } .ds-input[aria-invalid=true] { border-color: var(--destructive, oklch(0.577 0.245 27.325)); } .ds-num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; letter-spacing: 0; }"
+    },
+    {
+      "name": "Ledger Table",
+      "kind": "custom",
+      "refersTo": "ledger-table",
+      "description": "Signature ruled table with a group row, tabular figures and a muted inactive row.",
+      "html": "<table class=\"ds-ledger\"><thead><tr><th>Room</th><th>Floor</th><th class=\"ds-wide\">Features</th><th></th></tr></thead><tbody><tr class=\"ds-group\"><th colspan=\"4\"><span class=\"ds-num\">DLX</span> · Deluxe Double · 3 rooms</th></tr><tr><th class=\"ds-num\">201</th><td class=\"ds-num\">2</td><td class=\"ds-muted\">balcony</td><td><button class=\"ds-row-act\">Edit</button></td></tr><tr class=\"ds-inactive\"><th class=\"ds-num\">202</th><td class=\"ds-num\">2</td><td></td><td><span class=\"ds-badge\">Inactive</span></td></tr></tbody></table>",
+      "css": ".ds-ledger { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--border, #e4e4e7); border-radius: 6px; background: var(--card, #ffffff); font: 400 0.875rem/1.43 ui-sans-serif, system-ui, sans-serif; color: var(--foreground, #18181b); text-align: left; } .ds-ledger th, .ds-ledger td { padding: 8px 12px; border-bottom: 1px solid var(--border, #e4e4e7); font-weight: 400; } .ds-ledger thead th { font-size: 0.75rem; font-weight: 500; color: var(--muted-foreground, #71717a); } .ds-ledger tbody th.ds-num { font-weight: 500; } .ds-ledger .ds-wide { width: 100%; } .ds-ledger tr:last-child > * { border-bottom: none; } .ds-ledger .ds-group th { padding: 6px 12px; background: color-mix(in srgb, var(--muted, #f4f4f5) 60%, transparent); font-size: 0.75rem; font-weight: 500; } .ds-ledger tbody tr:not(.ds-group):hover { background: var(--accent, #f4f4f5); } .ds-num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; letter-spacing: 0; } .ds-muted, .ds-inactive { color: var(--muted-foreground, #71717a); } .ds-badge { display: inline-block; padding: 2px 8px; border: 1px solid var(--border, #e4e4e7); border-radius: 6px; font-size: 0.75rem; color: var(--muted-foreground, #71717a); } .ds-row-act { border: none; background: transparent; color: var(--muted-foreground, #71717a); font: 500 0.875rem ui-sans-serif, system-ui, sans-serif; padding: 4px 8px; border-radius: 6px; cursor: pointer; } .ds-row-act:hover, .ds-row-act:focus-visible { color: var(--foreground, #18181b); }"
+    },
+    {
+      "name": "Side Sheet",
+      "kind": "custom",
+      "refersTo": "side-sheet",
+      "description": "Right-hand create/edit panel over a 20% ink scrim; ruled footer for actions.",
+      "html": "<div class=\"ds-sheet\"><div class=\"ds-sheet-head\"><div class=\"ds-sheet-title\">Add rooms</div><div class=\"ds-sheet-desc\">Add a numbered range of rooms of one type.</div></div><div class=\"ds-sheet-body\">Adds 12 rooms: <span class=\"ds-num\">301–312</span></div><div class=\"ds-sheet-foot\"><button class=\"ds-sheet-primary\">Add 12 rooms</button></div></div>",
+      "css": ".ds-sheet { width: 448px; max-width: 100%; display: flex; flex-direction: column; background: var(--card, #ffffff); border-left: 1px solid var(--border, #e4e4e7); font-family: ui-sans-serif, system-ui, sans-serif; color: var(--foreground, #18181b); animation: ds-sheet-in 300ms cubic-bezier(0.32, 0.72, 0, 1); } @media (prefers-reduced-motion: reduce) { .ds-sheet { animation-name: ds-fade-in; } } @keyframes ds-sheet-in { from { transform: translateX(100%); } } @keyframes ds-fade-in { from { opacity: 0; } } .ds-sheet-head { padding: 20px 20px 16px; } .ds-sheet-title { font-weight: 600; } .ds-sheet-desc { font-size: 0.875rem; color: var(--muted-foreground, #71717a); } .ds-sheet-body { padding: 0 20px 20px; font-size: 0.875rem; } .ds-sheet-foot { padding: 16px 20px; border-top: 1px solid var(--border, #e4e4e7); } .ds-sheet-primary { height: 36px; padding: 8px 16px; border: none; border-radius: 6px; background: var(--primary, #18181b); color: var(--primary-foreground, #fafafa); font: 500 0.875rem ui-sans-serif, system-ui, sans-serif; cursor: pointer; } .ds-sheet-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #18181b) 50%, transparent); } .ds-num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Inactive Badge",
+      "kind": "chip",
+      "refersTo": "badge-inactive",
+      "description": "Outline badge marking deactivated records; never hides the row.",
+      "html": "<span class=\"ds-badge-inactive\">Inactive</span>",
+      "css": ".ds-badge-inactive { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--border, #e4e4e7); border-radius: 6px; font: 400 0.75rem/1.33 ui-sans-serif, system-ui, sans-serif; color: var(--muted-foreground, #71717a); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Front-Desk Ledger",
+    "overview": "StayFlo's staff screens read like a well-kept hotel register: ink on paper, ruled lines, figures in neat columns, and nothing on the page that isn't a record or a way to change one. Staff use it for whole shifts, often with a guest waiting at the counter. The interface should feel exact and unhurried. It is never decorative, and it never makes anyone wait for an animation.\n\nThe world is about 90% neutral monochrome. Depth comes from paper and lines, not from shadow: a pale paper field, white sheets with 1px rules, and darker ink for anything that matters. Colour is kept for meaning: an error, a balance due, and later room status. Because of that rarity, a red figure stops a night auditor.\n\nDensity is a feature. Tables are tight and scannable, numbers line up in tabular monospace, and editing happens in a side sheet that slides over the ledger without taking the user away from it.",
+    "keyCharacteristics": [
+      "Ink-on-paper monochrome, colour only for meaning",
+      "1px ruled lines instead of shadows or nested cards",
+      "Tabular monospace for every room number, code, price, date and document number",
+      "Dense, keyboard-first ledger tables; create and edit in a right-hand side sheet",
+      "Motion only where it explains a change of place (the sheet), never on keyboard actions"
+    ],
+    "rules": [
+      { "name": "The One Red Pen Rule", "body": "Colour is a signal, never a decoration. Before adding a hue, name the state it means. If no state is named, the answer is ink or grey.", "section": "colors" },
+      { "name": "The Token-Only Rule", "body": "Colours are defined only as tokens in `src/styles/global.css`. Components use semantic utilities (`bg-card`, `text-muted-foreground`, `border`), never literal hex.", "section": "colors" },
+      { "name": "The Column Rule", "body": "Any value a person might compare down a column (number, code, amount or date) is set in `num`. Prose and names never are.", "section": "typography" },
+      { "name": "The Devanagari Rule", "body": "Nepali is a first-class locale. Leave line-height room for stacked forms and conjuncts. Don't fix row heights that would clip Devanagari, and check screenshots in `ne` as well as `en`.", "section": "typography" },
+      { "name": "The Ruled-Not-Raised Rule", "body": "Separate with a 1px Ruled Line, never a shadow and never a card inside a card. If two things need separating, rule a line between them.", "section": "elevation" }
+    ],
+    "dos": [
+      "**Do** set every room number, code, amount, date and document number in the `num` utility (tabular monospace).",
+      "**Do** separate surfaces with 1px Ruled Lines (#e4e4e7) and keep tables at Sheet White on the Paper Field.",
+      "**Do** create and edit records in the right-hand side sheet, keeping the ledger in view.",
+      "**Do** deactivate rather than delete, and show inactive records in Pencil Grey with an \"Inactive\" badge.",
+      "**Do** write empty states that teach the first step (\"Add a range like 101–120 in one step\").",
+      "**Do** show every message in the user's language; never surface English server text in `ne`."
+    ],
+    "donts": [
+      "**Don't** use shadows, gradients or nested cards on staff screens.",
+      "**Don't** introduce a hue without naming the state it means (The One Red Pen Rule).",
+      "**Don't** put kicker or eyebrow labels above headings.",
+      "**Don't** animate keyboard-triggered actions or add decorative motion; the side sheet is the only moving surface.",
+      "**Don't** use modal dialogs for routine create and edit; confirm only actions that can't be undone.",
+      "**Don't** reflow tables into cards on mobile; hide secondary columns instead."
+    ]
+  }
+}

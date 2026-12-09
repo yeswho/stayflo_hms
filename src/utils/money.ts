@@ -1,0 +1,127 @@
+import { toDevanagariDigits } from './nepali-date';
+
+// Money (ADR-009, CLAUDE.md rule 5): `bigint` minor units with a currency code; percentages are integer
+// basis points (1300 = 13%). No floats anywhere: amounts enter as decimal strings and leave through Intl.
+
+const digitsCache = new Map<string, number>();
+
+/** Decimal places of a currency's minor unit (NPR 2, JPY 0, KWD 3), from Intl. */
+export function minorDigits(currency: string): number {
+  let digits = digitsCache.get(currency);
+  if (digits === undefined) {
+    digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+    digitsCache.set(currency, digits);
+  }
+  return digits;
+}
+
+const DECIMAL = /^(-)?(\d+)(?:\.(\d+))?$/;
+
+/**
+ * Parses a decimal string (`"1234.5"`, `"-0.75"`) into minor units, exactly.
+ * Throws RangeError for anything else, including more decimals than the currency has.
+ */
+export function toMinor(amount: string, currency: string): bigint {
+  const match = DECIMAL.exec(amount.trim());
+  if (!match) {
+    throw new RangeError(`Not a decimal amount: ${amount}`);
+  }
+  const [, sign, whole, fraction = ''] = match;
+  const digits = minorDigits(currency);
+  if (fraction.length > digits) {
+    throw new RangeError(`${currency} has ${digits} decimal places: ${amount}`);
+  }
+  const minor = BigInt(whole! + fraction.padEnd(digits, '0'));
+  return sign ? -minor : minor;
+}
+
+/** Minor units → exact decimal string (`123450n, 'NPR'` → `"1234.50"`). */
+export function toDecimalString(minor: bigint, currency: string): string {
+  const digits = minorDigits(currency);
+  const negative = minor < 0n;
+  const text = (negative ? -minor : minor).toString().padStart(digits + 1, '0');
+  const whole = digits > 0 ? text.slice(0, -digits) : text;
+  const fraction = digits > 0 ? `.${text.slice(-digits)}` : '';
+  return `${negative ? '-' : ''}${whole}${fraction}`;
+}
+
+/**
+ * Integer division rounding half away from zero ("half-up" on magnitudes). Symmetric, so the tax on a
+ * reversal is exactly the negative of the tax on the original charge.
+ */
+export function divRoundHalfUp(numerator: bigint, denominator: bigint): bigint {
+  if (denominator === 0n) {
+    throw new RangeError('Division by zero');
+  }
+  const negative = (numerator < 0n) !== (denominator < 0n);
+  const n = numerator < 0n ? -numerator : numerator;
+  const d = denominator < 0n ? -denominator : denominator;
+  const quotient = (2n * n + d) / (2n * d);
+  return negative ? -quotient : quotient;
+}
+
+function toBps(bps: bigint | number): bigint {
+  if (typeof bps === 'number' && !Number.isSafeInteger(bps)) {
+    throw new RangeError(`Basis points must be an integer: ${bps}`);
+  }
+  return BigInt(bps);
+}
+
+/** `bps` basis points of an amount, rounded half-up: `percentOf(1_000_00n, 1300)` → `13_000n` (13% of NPR 1,000). */
+export function percentOf(amountMinor: bigint, bps: bigint | number): bigint {
+  return divRoundHalfUp(amountMinor * toBps(bps), 10_000n);
+}
+
+/**
+ * Splits `total` in proportion to non-negative integer `weights`, without losing or creating a paisa:
+ * the parts always sum to `total`. Remainders go to the largest fractional shares, earlier parts first
+ * on ties. A negative total is split like its absolute value, then negated.
+ */
+export function allocate(total: bigint, weights: readonly (bigint | number)[]): bigint[] {
+  const w = weights.map(toBps);
+  if (w.length === 0 || w.some(x => x < 0n)) {
+    throw new RangeError('allocate() needs at least one weight, and weights must not be negative');
+  }
+  const sum = w.reduce((a, b) => a + b, 0n);
+  if (sum === 0n) {
+    throw new RangeError('allocate() weights must not all be zero');
+  }
+  if (total < 0n) {
+    return allocate(-total, w).map(part => -part);
+  }
+
+  const parts = w.map(x => (total * x) / sum);
+  let left = total - parts.reduce((a, b) => a + b, 0n);
+  const byRemainder = w
+    .map((x, index) => ({ index, remainder: (total * x) % sum }))
+    .sort((a, b) => (a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1));
+  for (const { index } of byRemainder) {
+    if (left === 0n) {
+      break;
+    }
+    parts[index]! += 1n;
+    left -= 1n;
+  }
+  return parts;
+}
+
+/** Groups the integer part Nepal/India style: `10000000` → `1,00,00,000`. */
+function groupLakh(whole: string): string {
+  if (whole.length <= 3) {
+    return whole;
+  }
+  return `${whole.slice(0, -3).replace(/\B(?=(?:\d{2})+$)/g, ',')},${whole.slice(-3)}`;
+}
+
+/**
+ * Formats for display with lakh/crore grouping (PRD FR-18.2): `formatMoney(1_00_000_00n, 'NPR')` →
+ * `NPR 1,00,000.00`, and in Nepali `रु. १,००,०००.००`.
+ * Deliberately not Intl: browsers without Nepali locale data fall back to Western grouping, and the
+ * server, the browser and printed invoices must agree.
+ */
+export function formatMoney(minor: bigint, currency: string, locale: 'en' | 'ne' = 'en'): string {
+  const [whole, fraction] = toDecimalString(minor < 0n ? -minor : minor, currency).split('.');
+  const symbol = locale === 'ne' && currency === 'NPR' ? 'रु.' : currency;
+  const text = `${minor < 0n ? '-' : ''}${symbol} ${groupLakh(whole!)}${fraction === undefined ? '' : `.${fraction}`}`;
+  return locale === 'ne' ? toDevanagariDigits(text) : text;
+}

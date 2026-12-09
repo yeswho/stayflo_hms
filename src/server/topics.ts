@@ -1,0 +1,60 @@
+import * as z from 'zod';
+
+// Outbox topics (ARCHITECTURE §8): the payload contract shared by emit() in the app and the worker.
+// Every topic needs a handler in src/workers/registry.ts; the type system enforces it.
+
+export const QUEUES = ['default', 'night-audit', 'imports', 'exports', 'payments'] as const;
+export type QueueName = (typeof QUEUES)[number];
+
+type TopicDefinition = {
+  queue: QueueName;
+  payload: z.ZodType;
+  /** Delivery attempts before the job is marked dead (BullMQ retries with exponential backoff). */
+  attempts: number;
+};
+
+export const TOPICS = {
+  /** End-to-end check of app → outbox → relay → Redis → worker → job_run. */
+  'system.ping': {
+    queue: 'default',
+    payload: z.object({ note: z.string().max(200).optional() }),
+    attempts: 3,
+  },
+  /** Tops up one property's inventory to the 730-night horizon (tenant job). */
+  'inventory.materialize': {
+    queue: 'default',
+    payload: z.object({ propertyId: z.uuid() }),
+    attempts: 5,
+  },
+  /** Daily scheduler fan-out: one `inventory.materialize` per active property (platform job). */
+  'inventory.materialize_all': {
+    queue: 'default',
+    payload: z.object({}),
+    attempts: 3,
+  },
+  /**
+   * A reservation was booked (Unit 2.2). No consumer yet: the confirmation message (Phase 2) and the
+   * channel manager's availability push (Phase 2) subscribe here.
+   */
+  'reservation.created': {
+    queue: 'default',
+    payload: z.object({ propertyId: z.uuid(), reservationId: z.uuid() }),
+    attempts: 5,
+  },
+  /**
+   * A reservation was cancelled (Unit 2.3) or marked no-show. `feeMinor` is the fee its plan's policy charges,
+   * as a digit string (0 when free or waived). Unit 4.2 posts it to the folio.
+   */
+  'reservation.cancelled': {
+    queue: 'default',
+    payload: z.object({ propertyId: z.uuid(), reservationId: z.uuid(), kind: z.enum(['cancelled', 'no_show']), feeMinor: z.string().regex(/^\d+$/), currency: z.string() }),
+    attempts: 5,
+  },
+} as const satisfies Record<string, TopicDefinition>;
+
+export type Topic = keyof typeof TOPICS;
+export type TopicPayload<T extends Topic> = z.output<(typeof TOPICS)[T]['payload']>;
+
+export function isTopic(name: string): name is Topic {
+  return Object.hasOwn(TOPICS, name);
+}

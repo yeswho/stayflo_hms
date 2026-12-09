@@ -2,81 +2,101 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Overview
+## Project
 
-This repo is the StayFlo HMS app. It starts from the ixartz **SaaS Boilerplate**: Next.js 16 (App Router) + React 19, TypeScript, Tailwind CSS 4 with shadcn/ui, Clerk (auth with multi-tenancy through organizations), Drizzle ORM on PostgreSQL, and next-intl for i18n. Much of the code is still boilerplate placeholder: `todoSchema`, the marketing templates, and `AppConfig.name`. Search for `FIXME:` to find the spots meant to be customized. `PRO` comments mark code from the paid boilerplate tiers; that code can be removed or replaced.
+**StayFlo HMS** is a multi-tenant Hotel Management System SaaS. Nepal is the launch market. It is built on the ixartz SaaS Boilerplate: Next.js 16 App Router, React 19, TypeScript, Tailwind 4 + shadcn/ui, Clerk, Drizzle ORM/PostgreSQL, next-intl, Vitest and Playwright. Requires Node 24+ and npm.
 
-Requires Node.js 24+ and npm.
+Source-of-truth docs. Read the relevant sections before working on a unit:
+- `docs/ARCHITECTURE.md`: topology, request lifecycle, folder boundaries, schema, critical flows, ADRs
+- `docs/PRD.md`: requirements (`FR-x.y`), role and permission matrix, MVP vs Phase 2–3
+- `docs/IMPLEMENTATION_PLAN.md`: ordered vertical units (P0–P6) with done-criteria
+
+## Workflow rules
+
+- Work **one implementation unit at a time**, only when explicitly told ("execute Unit X.Y"). Stop after each unit, report, and wait for review.
+- Build each unit vertically: schema/migration → service → repo → actions → UI → tests.
+- If a unit needs to deviate from ARCHITECTURE.md, say so and update the relevant section or ADR in the same unit.
+- **Mandatory verification gate after every unit.** All must pass:
+  ```shell
+  npm run check:types && npm run lint && npm run test
+  ```
+  Also run `npm run check:deps` (knip; Lefthook runs it on commit) and `npm run check:i18n` when locale files change. Fix the cause; change tests only if they are wrong. Report the failing output if a gate cannot be made to pass.
+- A unit that touches UI is not done until the design workflow below has run, including `/impeccable audit` and `/impeccable polish`.
 
 ## Commands
 
 ```shell
-npm run dev            # Next.js + local PGlite DB (file: local.db, migrations auto-applied) + Sentry Spotlight
-npm run build-local    # Production build against an in-memory PGlite DB (no external DB needed)
-npm run build          # Runs db:migrate, then next build (needs a real DATABASE_URL)
-
-npm run lint           # ESLint (@antfu/eslint-config; also handles formatting, so there is no separate Prettier step)
-npm run lint:fix
-npm run check:types    # tsc --noEmit
-npm run check:deps     # knip: unused files, exports, and dependencies
-npm run check:i18n     # Checks for missing or unused keys in src/locales against en.json
-
-npm run test                               # All Vitest projects
-npx vitest run src/utils/Helpers.test.ts   # One test file
-npx vitest run --project unit              # Only the node "unit" project (or --project ui)
-npx vitest run -t "test name"              # Filter by test name
-
-npx playwright install                     # First time only
-npm run test:e2e                           # Playwright (starts its own PGlite + dev server on port 3008)
-npx playwright test tests/e2e/I18n.e2e.ts  # One E2E file
-
-npm run db:generate    # Generate a migration from src/models/Schema.ts
-npm run db:migrate     # Apply migrations to DATABASE_URL
-npm run db:studio      # Drizzle Studio
-npm run storybook      # Storybook on :6006; `npm run storybook:test` runs the stories as tests
+npm run dev            # Next.js + PGlite (local.db, migrations applied) + Sentry Spotlight
+npm run build-local    # Production build against in-memory PGlite
+npm run lint / lint:fix
+npm run check:types    # tsc --noEmit (there is no `check-types` script)
+npm run check:deps     # knip — unused files/exports/deps fail
+npm run check:i18n     # locale keys vs en.json
+npm run test                              # all Vitest projects
+npx vitest run path/to/file.test.ts       # single file
+npx vitest run --project unit -t "name"   # project + test-name filter
+npm run test:e2e                          # Playwright (own PGlite + server on :3008)
+npm run db:generate                       # migration from schema changes
+npx drizzle-kit generate --custom --name=<name>   # SQL migration for RLS/EXCLUDE/triggers/roles
+npm run db:migrate / db:studio
 ```
 
-CI (`.github/workflows/CI.yml`) runs `build-local`, commitlint, `next typegen && lint`, `check:types`, `check:deps`, `check:i18n`, the unit tests, and the E2E tests.
+Test file types:
+- `*.test.ts`: node unit tests.
+- `*.test.tsx` and `src/hooks/**/*.test.ts`: browser-mode UI tests.
+- `*.int.test.ts`: in-process PGlite integration tests (project `integration`). Use `createTestDb()` / `resetDb()` from `tests/support/db.ts`. Test helpers import as `@tests/support/…`; `server-only` is stubbed in Vitest.
+- `*.pg.test.ts`: real-Postgres concurrency tests (project `pg`), skipped unless `TEST_PG_URL` is set. Locally: `docker compose up -d postgres`, then `TEST_PG_URL=postgresql://postgres:postgres@127.0.0.1:5433/stayflo_test npx vitest run --project pg`.
+- `tests/**/*.e2e.ts`: Playwright.
 
-## Test layout
+`docker-compose.yml` provides Postgres 16 (host port 5433) and Redis 7 (6379); override with `POSTGRES_PORT`/`REDIS_PORT`. PGlite (dev, build-local, e2e, integration tests) always loads `btree_gist`. The worker (`npm run worker:dev`, needs Redis; `worker:build` bundles to `dist/worker`) runs with `--conditions=react-server`, because `server-only` throws in plain Node; keep that flag in any new worker script.
 
-- **Vitest unit** (`unit` project, node environment): `src/**/*.test.ts`, except files under `src/hooks/`.
-- **Vitest UI** (`ui` project, real headless Chromium through browser mode): `**/*.test.tsx` plus `src/hooks/**/*.test.ts`. Unit tests sit next to the source file they test.
-- **Playwright**: `tests/**/*.e2e.ts` and `*.integ.ts`. `*.check.e2e.ts` files also act as Checkly monitoring checks (`checkly.config.ts`). Visual tests use Chromatic in CI.
+## Architecture essentials
 
-## Architecture
+- **Tenancy:** a Clerk organization (`orgId`) is a hotel group. A `property` row is one hotel. Property-scoped pages live under `/[locale]/dashboard/[propertySlug]/…`. Group-level pages (properties, staff, guests, imports, billing) are under `/dashboard/…`. Platform super-admin is under `/[locale]/admin`.
+- **Request path:** `src/proxy.ts` (next-intl + Clerk on protected routes; org-less users go to `/onboarding/organization-selection`) → Server Action built with `action()` (`src/server/action.ts`): auth → `requireTenant()` → `can(permission)` → Zod → domain service → `withTenant(tx)` → audit + outbox → `ActionResult`.
+- **Features:** `src/features/<domain>/{index.ts, schema.ts, model.ts, service/, repo.ts, actions.ts, queries.ts, jobs.ts, components/}`. `src/models/Schema.ts` only re-exports the feature schemas (it is the drizzle-kit entry). The server kernel lives in `src/server/`.
+- **Async:** a separate BullMQ worker (`src/workers/index.ts`) shares the schema and services. Jobs are enqueued **only** through the transactional `outbox` table.
+- **Local DB:** PGlite through `pglite-server` (`DATABASE_URL` in `.env` points at `127.0.0.1:5432`). Migrations run through `db:migrate`, never at app runtime.
 
-**Request pipeline: `src/proxy.ts`.** This is the Next.js 16 middleware (it replaces `middleware.ts`). next-intl routing runs on every request. Clerk middleware is applied only to auth pages (`/sign-in`, `/sign-up`) and protected routes (`/dashboard`, `/onboarding`), with or without a locale prefix. Limiting Clerk this way is deliberate: Clerk keyless mode breaks with i18n. Protected routes redirect unauthenticated users to the locale-aware sign-in page. A signed-in user with no active organization (`orgId`) is redirected to `/onboarding/organization-selection`. Organizations are the tenant boundary, so tenant-scoped data should key off `orgId`.
+## Non-negotiable rules
 
-**Routing: `src/app/[locale]/`.** Every page lives under the `[locale]` segment.
-- `(marketing)/` holds the public landing page, built from `src/templates/*`.
-- `(auth)/layout.tsx` mounts `ClerkProvider` with the shadcn theme and the matching Clerk localization. Only routes under `(auth)` have Clerk context.
-- `(auth)/(center)/` holds the sign-in and sign-up pages.
-- `(auth)/dashboard/` and `(auth)/onboarding/` hold the authenticated app. Clerk's catch-all routes (`[[...user-profile]]` and similar) host the hosted UI components.
-- Pages and layouts call `setRequestLocale(locale)` so static rendering works.
+1. **Tenant scoping.** Every DB access goes through `withTenant(ctx, …)`, or a `tx` it provides. Never import `@/libs/DB` outside `src/server/db.ts`. `withSystem()` is only for the outbox relay, the Clerk webhook mirror and platform admin. Derive the tenant only from Clerk `auth()` and the URL slug, never from client input.
+2. **Every tenant table** has `org_id` (+ `property_id` if property-scoped), composite FKs `(org_id, x_id)`, and in a custom migration: `ENABLE ROW LEVEL SECURITY` (not FORCE, ADR-004), the `tenant_isolation` policy and explicit grants to `stayflo_app`. Add it to the isolation tests (pattern: `src/server/rls.int.test.ts`).
+3. **Every mutation** is an `action()` (`src/server/action.ts`) with a `name`, a permission from `src/server/rbac.ts` (matrix = PRD §3), and a Zod input. The handler must call the `audit()` it receives at least once, or the transaction rolls back. UI permission checks (`<Can>`) are cosmetic only.
+4. **The ledger is append-only.** Never UPDATE or DELETE `folio_posting`, `payment`, `journal_entry`, `journal_line`, `invoice` (except print fields) or `audit_log`. Corrections are reversals or credit notes. Postings use `property.current_business_date`, never `new Date()`.
+5. **Money:** `bigint` minor units + currency. Percentages are basis points. Use `src/utils/money.ts`. Never use floats or `parseFloat` for money.
+6. **Dates:** store AD (`date` for hotel dates, `timestamptz` for instants, `daterange '[arrival, departure)'` for stays). BS (Bikram Sambat) is display only (`src/utils/nepali-date.ts`, `<DualDate>`). The table covers BS 2000–2090, and 2084+ are projections. Respect the property timezone (Asia/Kathmandu is +05:45).
+7. **Inventory and double booking** are guaranteed by the DB: `room_type_inventory` CHECK + conditional update, and the `room_assignment` gist `EXCLUDE`. Change them only through the reservation/assignment services.
+8. **Async work:** call `emit(tx, topic, payload)` (`src/server/outbox.ts`; topics and payload schemas in `src/server/topics.ts`, handlers in `src/workers/registry.ts`) inside the business transaction. Never call `queue.add` from app code. Job handlers must be idempotent (`job_run`).
+9. **Feature boundaries:** import other features only via `@/features/<x>` (their `index.ts`). Services, repos and queries carry `import 'server-only'`. The worker never imports UI or `next/*`.
+10. **Env vars** go through `src/libs/Env.ts` (both the schema and `runtimeEnv`); worker-only vars go through `src/libs/WorkerEnv.ts`, because `Env.ts` requires the app's Clerk keys. Secrets go in `.env.local`. Per-property gateway credentials are stored encrypted (`property_secret`).
+11. **i18n:** every user-visible string goes in both `src/locales/en.json` and `ne.json`. Use `Link`/`useRouter` from `@/libs/I18nNavigation`. Clerk falls back to `enUS` for `ne`.
+12. **Schema changes:** edit `features/*/schema.ts`, then run `npm run db:generate`. Put constraints Drizzle can't express (RLS, EXCLUDE, triggers, grants, extensions) in custom migrations. Never edit applied migrations.
 
-**i18n.** Locales are declared in `src/utils/AppConfig.ts`, with `localePrefix: 'as-needed'`, so the default `en` has no URL prefix. Messages live in `src/locales/{locale}.json`. Edit only `en.json`; Crowdin generates the other languages through a GitHub Action. For internal links and navigation, use `Link`, `useRouter`, and `usePathname` from `@/libs/I18nNavigation`, not from `next/link` or `next/navigation`. Adding a locale means updating both `AppConfig.locales` and the `ClerkLocalizations` map.
+## Frontend & UI design workflow
 
-**Database.**
-- The schema is in `src/models/Schema.ts` and migrations are in `migrations/` (generated by drizzle-kit, so don't hand-edit them).
-- `src/libs/DB.ts` exports a singleton `db` (`drizzle-orm/node-postgres`, cached on `globalThis` outside production to survive HMR), built by `src/utils/DBConnection.ts`.
-- Migrations are **not** applied at runtime. They run through `db:migrate`, which the `db-server:*` scripts and `build` invoke. This differs from what the README says.
-- Locally, `pglite-server` provides a Postgres-compatible server at `127.0.0.1:5432` (the default `DATABASE_URL` in `.env`), so no Docker is needed.
+Design skills live in `.claude/skills/` (versions pinned in `skills-lock.json`). Product context lives in `PRODUCT.md`, and the visual system in `DESIGN.md`. impeccable v4 replaced the old `.impeccable.md` with these two files.
 
-**Environment.** Read env vars through `Env` from `src/libs/Env.ts` (T3 Env + Zod), not through `process.env` directly. A new variable must be added to the schema *and* to `runtimeEnv`. Secrets (Clerk keys) go in `.env.local`, which git doesn't track.
-
-**Code organization.**
-- `src/components/`: generic reusable components. `src/components/ui/` holds shadcn primitives; add new ones with the shadcn CLI per `components.json`. Variants live in separate `*Variants.ts` files.
-- `src/features/<feature>/`: components tied to one feature (dashboard, landing, billing).
-- `src/templates/`: full page sections (Hero, Navbar, Pricing, and so on).
-- `src/libs/`: third-party configuration (DB, Env, I18n, Logger with LogTape and optional Better Stack).
-- `src/utils/`: AppConfig, helpers, pricing plans.
-- Imports use the `@/` alias, which maps to `src/`.
-- Sentry is wired through `src/instrumentation.ts`, `src/instrumentation-client.ts`, and `next.config.ts`.
-- The React Compiler is enabled (`babel-plugin-react-compiler`).
+- **Before** creating or editing any component, page, layout or stylesheet:
+  - Load `impeccable`. Its setup runs `.claude/skills/impeccable/scripts/impeccable context`, which reads `PRODUCT.md`/`DESIGN.md`. Read its `reference/craft-floor.md` before the edit.
+  - Load `emil-design-eng` and `apple-design` too.
+  - On **public-facing pages only** (hotel website templates, the StayFlo marketing site), also load `design-taste-frontend` (taste-skill). It is for marketing sites: never use it on staff screens.
+- **Visual restraint (house rules; they win over any skill):**
+  - About 90% neutral monochrome: `#FAFAFA` background, `#FFFFFF` surfaces, `#18181B` ink and primary. Colour carries meaning only (room status, balance due, errors). Define colours only as tokens in `src/styles/global.css`.
+  - Use `tabular-nums` monospace for room numbers, prices, dates, and folio and invoice numbers.
+  - Use 1px hairline borders, not heavy shadows or nested cards. No decorative or generic AI gradients.
+  - Nepali (`ne`) text needs a font that covers Devanagari, and room for its taller line height.
+- **Two surfaces:**
+  - **Staff PMS/POS** (`dashboard/**`, `admin/**`, `src/features/*/components`) is impeccable's *Operate* mode: dense, keyboard-first tables and side-sheet drawers, with visible focus and shortcuts. Motion is minimal and functional.
+  - **Public hotel websites** (Phase 2) are *Persuade* mode: editorial hospitality layouts.
+- **After** building or changing a page or major component:
+  - Run `/impeccable audit <target>`, then `/impeccable polish <target>`, and fix what they find.
+  - Then run the unit gate.
+- Skills never override this file. Keep shadcn primitives, i18n in `en`/`ne`, `<Can>`, and the React Compiler rule (no `useMemo`/`useCallback`). Never edit vendored skill files to silence a check.
 
 ## Conventions
 
-- Commits must follow Conventional Commits, enforced by commitlint in the Lefthook `commit-msg` hook. `npm run commit` gives an interactive prompt. semantic-release uses these commits to generate releases from `main`.
-- The Lefthook pre-commit hook runs `eslint --fix` on staged files, `check:types`, and `knip`. Unused exports and files fail the commit, so delete dead code rather than leaving it around.
-- `skills/saas-builder` is an agent skill for bootstrapping a **new** project from the upstream boilerplate by cloning it. Don't use it to work inside this repo.
+- UI: reuse shadcn primitives in `src/components/ui`; theme colors only via `src/styles/global.css`. The React Compiler is on, so don't add `useMemo`/`useCallback`.
+- Imports use the `@/` alias. ESLint (`@antfu/eslint-config`) formats code; there is no Prettier step.
+- Commits follow Conventional Commits (commitlint hook). Pre-commit runs `eslint --fix`, `check:types` and knip.
+- `skills/saas-builder` is for bootstrapping new copies of the upstream boilerplate. Its demo-specific rules (DemoBadge, `ownerId` scoping) do **not** apply here (ADR-024).

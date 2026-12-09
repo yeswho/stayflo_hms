@@ -1,0 +1,15 @@
+import type { JobHandler } from '@/server/jobs';
+import type { Topic, TopicPayload } from '@/server/topics';
+import { materializeAll, materializeProperty } from '@/features/inventory';
+import { reservationCancelled, reservationCreated } from '@/features/reservations';
+import { systemPing } from './systemPing';
+
+// Topic → handler. Feature handlers come from `@/features/<x>` (their jobs.ts, exported through index.ts).
+// The mapped type makes a missing handler a type error.
+export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
+  'system.ping': systemPing,
+  'inventory.materialize': materializeProperty,
+  'inventory.materialize_all': materializeAll,
+  'reservation.created': reservationCreated,
+  'reservation.cancelled': reservationCancelled,
+};

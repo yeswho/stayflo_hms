@@ -1,0 +1,249 @@
+'use client';
+
+import type { PropertyFormValues } from './propertyFormValues';
+import type { ActionResult } from '@/server/action';
+import { useTranslations } from 'next-intl';
+import { useState, useTransition } from 'react';
+import { Button } from '@/components/ui/button';
+
+const TIME_ZONES = ['Asia/Kathmandu', 'Asia/Kolkata', 'Asia/Thimphu', 'Asia/Dhaka', 'Asia/Dubai', 'UTC'];
+const CURRENCIES = ['NPR', 'INR', 'USD'];
+const ADDRESS_FIELDS = ['line1', 'city', 'district', 'province', 'postalCode'] as const;
+
+const inputClass = 'w-full rounded-md border bg-background px-3 py-2 text-sm disabled:opacity-60';
+
+function slugify(name: string) {
+  return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+}
+
+function Field(props: { id: string; label: string; hint?: string; error?: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <label htmlFor={props.id} className="text-sm font-medium">{props.label}</label>
+      {props.children}
+      {props.error
+        ? <p className="text-xs text-destructive">{props.error}</p>
+        : props.hint && <p className="text-xs text-muted-foreground">{props.hint}</p>}
+    </div>
+  );
+}
+
+/**
+ * Create form (`mode="create"`) and settings form (`mode="edit"`) for a property (PRD FR-1.2).
+ * Slug and currency are set once at creation. `readOnly` shows the settings with inputs disabled.
+ */
+export function PropertyForm(props: {
+  mode: 'create' | 'edit';
+  initial: PropertyFormValues;
+  readOnly?: boolean;
+  onSubmit: (values: PropertyFormValues) => Promise<ActionResult<unknown>>;
+  onSaved?: (values: PropertyFormValues) => void;
+}) {
+  const t = useTranslations('PropertyForm');
+  const [values, setValues] = useState(props.initial);
+  const [slugEdited, setSlugEdited] = useState(props.mode === 'edit');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [status, setStatus] = useState<{ kind: 'saved' | 'error'; message: string } | null>(null);
+  const [pending, startTransition] = useTransition();
+  const disabled = pending || props.readOnly;
+  const fixed = props.mode === 'edit';
+
+  const set = <K extends keyof PropertyFormValues>(key: K, value: PropertyFormValues[K]) =>
+    setValues(current => ({ ...current, [key]: value }));
+  const setAddress = (key: (typeof ADDRESS_FIELDS)[number], value: string) =>
+    setValues(current => ({ ...current, address: { ...current.address, [key]: value } }));
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    setStatus(null);
+    setErrors({});
+    startTransition(async () => {
+      const result = await props.onSubmit(values);
+      if (result.ok) {
+        setStatus({ kind: 'saved', message: t('saved') });
+        props.onSaved?.(values);
+        return;
+      }
+      const { code, fieldErrors = {} } = result.error;
+      setErrors(Object.fromEntries(Object.keys(fieldErrors).map(key =>
+        [key, key === 'slug' && code === 'CONFLICT' ? t('slug_taken') : t('field_invalid')])));
+      const message = code === 'FORBIDDEN'
+        ? t('error_forbidden')
+        : code === 'VALIDATION_ERROR' || code === 'CONFLICT' ? t('error_fields') : t('error_generic');
+      setStatus({ kind: 'error', message });
+    });
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-6 rounded-md border bg-card p-5" noValidate>
+      <div className="
+        grid gap-4
+        sm:grid-cols-2
+      "
+      >
+        <Field id="property-name" label={t('name')} error={errors.name}>
+          <input
+            id="property-name"
+            className={inputClass}
+            value={values.name}
+            disabled={disabled}
+            maxLength={120}
+            onChange={(event) => {
+              set('name', event.target.value);
+              if (!slugEdited) {
+                set('slug', slugify(event.target.value));
+              }
+            }}
+          />
+        </Field>
+
+        <Field
+          id="property-slug"
+          label={t('slug')}
+          error={errors.slug}
+          hint={fixed ? t('fixed_hint') : t('slug_hint', { slug: values.slug || 'kathmandu' })}
+        >
+          <input
+            id="property-slug"
+            className={inputClass}
+            value={values.slug}
+            disabled={disabled || fixed}
+            maxLength={48}
+            onChange={(event) => {
+              setSlugEdited(true);
+              set('slug', event.target.value.toLowerCase());
+            }}
+          />
+        </Field>
+
+        <Field id="property-currency" label={t('currency')} error={errors.currency} hint={fixed ? t('fixed_hint') : undefined}>
+          <select
+            id="property-currency"
+            className={inputClass}
+            value={values.currency}
+            disabled={disabled || fixed}
+            onChange={event => set('currency', event.target.value)}
+          >
+            {[...new Set([values.currency, ...CURRENCIES])].map(code => <option key={code} value={code}>{code}</option>)}
+          </select>
+        </Field>
+
+        <Field id="property-timezone" label={t('timezone')} error={errors.timezone} hint={fixed ? t('timezone_hint') : undefined}>
+          <select
+            id="property-timezone"
+            className={inputClass}
+            value={values.timezone}
+            disabled={disabled}
+            onChange={event => set('timezone', event.target.value)}
+          >
+            {[...new Set([values.timezone, ...TIME_ZONES])].map(zone => <option key={zone} value={zone}>{zone}</option>)}
+          </select>
+        </Field>
+
+        <Field id="property-fiscal" label={t('fiscal_calendar')} error={errors.fiscalCalendar}>
+          <select
+            id="property-fiscal"
+            className={inputClass}
+            value={values.fiscalCalendar}
+            disabled={disabled}
+            onChange={event => set('fiscalCalendar', event.target.value as PropertyFormValues['fiscalCalendar'])}
+          >
+            <option value="nepal">{t('fiscal_nepal')}</option>
+            <option value="gregorian">{t('fiscal_gregorian')}</option>
+          </select>
+        </Field>
+
+        <Field id="property-vat-pan" label={t('vat_pan')} error={errors.vatPan} hint={t('vat_pan_hint')}>
+          <input
+            id="property-vat-pan"
+            className={inputClass}
+            value={values.vatPan}
+            disabled={disabled}
+            inputMode="numeric"
+            maxLength={9}
+            onChange={event => set('vatPan', event.target.value)}
+          />
+        </Field>
+
+        <Field id="property-checkin" label={t('checkin_time')} error={errors.checkinTime}>
+          <input
+            id="property-checkin"
+            type="time"
+            className={inputClass}
+            value={values.checkinTime}
+            disabled={disabled}
+            onChange={event => set('checkinTime', event.target.value)}
+          />
+        </Field>
+
+        <Field id="property-checkout" label={t('checkout_time')} error={errors.checkoutTime}>
+          <input
+            id="property-checkout"
+            type="time"
+            className={inputClass}
+            value={values.checkoutTime}
+            disabled={disabled}
+            onChange={event => set('checkoutTime', event.target.value)}
+          />
+        </Field>
+
+        <Field id="property-night-audit" label={t('night_audit_time')} error={errors.nightAuditTime} hint={t('night_audit_time_hint')}>
+          <input
+            id="property-night-audit"
+            type="time"
+            className={inputClass}
+            value={values.nightAuditTime}
+            disabled={disabled}
+            onChange={event => set('nightAuditTime', event.target.value)}
+          />
+        </Field>
+      </div>
+
+      <fieldset className="
+        grid gap-4
+        sm:grid-cols-2
+      "
+      >
+        <legend className="mb-2 text-sm font-semibold">{t('address')}</legend>
+        {errors.address && (
+          <p className="
+            text-xs text-destructive
+            sm:col-span-2
+          "
+          >
+            {errors.address}
+          </p>
+        )}
+        {ADDRESS_FIELDS.map(key => (
+          <Field key={key} id={`property-address-${key}`} label={t(`address_${key}`)}>
+            <input
+              id={`property-address-${key}`}
+              className={inputClass}
+              value={values.address[key]}
+              disabled={disabled}
+              onChange={event => setAddress(key, event.target.value)}
+            />
+          </Field>
+        ))}
+      </fieldset>
+
+      {!props.readOnly && (
+        <div className="flex items-center gap-4">
+          <Button type="submit" disabled={pending}>
+            {props.mode === 'create' ? t('create_button') : t('save_button')}
+          </Button>
+          {status && (
+            <p
+              role="status"
+              className={status.kind === 'error'
+                ? `text-sm text-destructive`
+                : `text-sm text-muted-foreground`}
+            >
+              {status.message}
+            </p>
+          )}
+        </div>
+      )}
+    </form>
+  );
+}

@@ -1,0 +1,29 @@
+import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import type * as schema from '@/models/Schema';
+import { sql } from 'drizzle-orm';
+
+// Driver-agnostic transaction helpers. src/server/db.ts binds them to the app's database;
+// integration tests bind them to an in-process PGlite, so RLS and the role switch run for real.
+
+/** A database handle or transaction, whatever the driver (node-postgres in the app, PGlite in tests). */
+export type DbExecutor = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+/** The tenant a transaction runs as. `orgId` must come from the verified Clerk session, never from input. */
+export type TenantScope = { orgId: string };
+
+export function tenantTransaction<T>(database: DbExecutor, scope: TenantScope, fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
+  if (!scope.orgId) {
+    throw new Error('tenantTransaction needs an orgId');
+  }
+
+  return database.transaction(async (tx) => {
+    // Both are transaction-scoped (`is_local = true`, SET LOCAL), so they are safe with PgBouncer transaction pooling.
+    await tx.execute(sql`select set_config('app.org_id', ${scope.orgId}, true)`);
+    await tx.execute(sql`set local role stayflo_app`);
+    return fn(tx);
+  });
+}
+
+export function systemTransaction<T>(database: DbExecutor, fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
+  return database.transaction(tx => fn(tx));
+}
