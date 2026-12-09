@@ -62,6 +62,12 @@ export const TOPICS = {
     payload: z.object({ propertyId: z.uuid(), intentId: z.uuid() }),
     attempts: 5,
   },
+  /** Renders an invoice or credit note to PDF with headless Chromium and stores it (Unit 4.8, tenant job). */
+  'invoice.render_pdf': {
+    queue: 'exports',
+    payload: z.object({ propertyId: z.uuid(), invoiceId: z.uuid() }),
+    attempts: 5,
+  },
 } as const satisfies Record<string, TopicDefinition>;
 
 export type Topic = keyof typeof TOPICS;

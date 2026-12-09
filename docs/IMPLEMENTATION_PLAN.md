@@ -368,6 +368,7 @@ Test file conventions (set up in Unit 0.2):
   - PDF via a worker job (`exports` queue) stored in S3. HTML print view with dual dates and the amount in words in English and Nepali.
   - Check-out (2.7) issues invoices per window.
 - **Tests:** `pg` concurrent issuance is gap-free, a rolled-back tx consumes no number, the immutability trigger works, fiscal-year rollover starts a new series.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 4.8)". An `invoice_posting` table records what each invoice covers; invoiced charges can't be reversed or moved until a credit note (whole invoice only) reverses them. PDFs come from headless Chromium (`playwright-core`) in the worker, which now needs storage env, Chromium and a Devanagari font. Archived PDFs are the original in English; copies come from the print view. Email delivery is not built.
 - **Done when:** the gate passes.
 
 ### Unit 4.9 — Night audit pre-checks

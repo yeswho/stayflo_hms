@@ -1,6 +1,6 @@
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { Env } from '@/libs/Env';
+import { loadStorageConfig } from '@/libs/StorageEnv';
 import 'server-only';
 
 // Object storage (ARCHITECTURE §2): one private S3-compatible bucket (Cloudflare R2 by default). The browser
@@ -10,6 +10,8 @@ import 'server-only';
 /** What may be uploaded, by kind: the content types allowed and the size limit. */
 export const UPLOAD_KINDS = {
   id_scan: { types: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' }, maxBytes: 10 * 1024 * 1024 },
+  /** Written by the worker (Unit 4.8), named after the invoice id; never uploaded by a browser. */
+  invoice_pdf: { types: { 'application/pdf': 'pdf' }, maxBytes: 5 * 1024 * 1024 },
 } as const;
 export type UploadKind = keyof typeof UPLOAD_KINDS;
 
@@ -43,16 +45,17 @@ let client: S3Client | undefined;
 
 /** The bucket and its client, or null when storage isn't configured (uploads are then switched off). */
 function bucket() {
-  if (!Env.S3_ENDPOINT || !Env.S3_BUCKET || !Env.S3_ACCESS_KEY_ID || !Env.S3_SECRET_ACCESS_KEY) {
+  const config = loadStorageConfig();
+  if (!config) {
     return null;
   }
   client ??= new S3Client({
-    endpoint: Env.S3_ENDPOINT,
-    region: Env.S3_REGION,
-    credentials: { accessKeyId: Env.S3_ACCESS_KEY_ID, secretAccessKey: Env.S3_SECRET_ACCESS_KEY },
+    endpoint: config.endpoint,
+    region: config.region,
+    credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
     forcePathStyle: true,
   });
-  return { client, name: Env.S3_BUCKET };
+  return { client, name: config.bucket };
 }
 
 export const storageConfigured = () => bucket() !== null;
@@ -76,4 +79,13 @@ export async function presignDownload(scope: Scope, kind: UploadKind, key: strin
     throw new Error('Download refused: storage not configured, or a key outside the scope');
   }
   return getSignedUrl(target.client, new GetObjectCommand({ Bucket: target.name, Key: key }), { expiresIn: DOWNLOAD_TTL_SECONDS });
+}
+
+/** Stores a file the server made itself (an invoice PDF) under one of the scope's keys. */
+export async function putObject(scope: Scope, kind: UploadKind, key: string, body: Uint8Array, contentType: string) {
+  const target = bucket();
+  if (!target || !isOwnKey(scope, kind, key) || body.byteLength > UPLOAD_KINDS[kind].maxBytes) {
+    throw new Error('Store refused: storage not configured, or a key or size out of bounds');
+  }
+  await target.client.send(new PutObjectCommand({ Bucket: target.name, Key: key, Body: body, ContentType: contentType }));
 }

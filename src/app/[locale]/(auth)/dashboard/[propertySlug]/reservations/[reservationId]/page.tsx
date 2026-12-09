@@ -10,6 +10,9 @@ import { checkIn, checkOut, openIdScan, requestIdScanUpload } from '@/features/f
 import { FrontDeskActions } from '@/features/frontdesk/components/FrontDeskActions';
 import { RegistrationPanel } from '@/features/frontdesk/components/RegistrationPanel';
 import { getRegistration } from '@/features/frontdesk/queries';
+import { issueCreditNote, issueInvoice, printInvoice } from '@/features/invoicing/actions';
+import { Invoices } from '@/features/invoicing/components/Invoices';
+import { getFolioInvoices } from '@/features/invoicing/queries';
 import { checkPaymentIntent, createPaymentIntent, refundViaGateway } from '@/features/payments/actions';
 import { getCollectableGateways, getIntents } from '@/features/payments/queries';
 import { assignRoom, cancelReservation, changeDeparture, markNoShow, modifyReservation, previewModification, unassignRoom } from '@/features/reservations/actions';
@@ -120,6 +123,16 @@ export default async function ReservationPage(props: ReservationPageProps) {
           rules={await getRoutingRules(ctx, reservation.id)}
           can={{ post: canPost, reverse: can(ctx, 'folio.reverse'), transfer: can(ctx, 'folio.transfer'), routing: canRoute, collect: can(ctx, 'payment.collect'), refund: can(ctx, 'payment.refund') }}
           actions={{ post: postCharge, reverse: reversePosting, addWindow, transfer: transferPostings, addRule: addRoutingRule, removeRule: removeRoutingRule, pay: recordPayment, refund: refundPayment, createIntent: createPaymentIntent, checkIntent: checkPaymentIntent, gatewayRefund: refundViaGateway }}
+        />
+      )}
+      {can(ctx, 'folio.read') && (
+        <Invoices
+          invoices={await getFolioInvoices(ctx, windows.map(w => w.id))}
+          windows={windows}
+          currency={ctx.currency}
+          property={property}
+          can={{ issue: can(ctx, 'invoice.issue'), creditNote: can(ctx, 'invoice.credit_note') }}
+          actions={{ issue: issueInvoice, creditNote: issueCreditNote, print: printInvoice }}
         />
       )}
       {registration && <RegistrationPanel reservationId={reservation.id} registration={registration} property={property} timezone={ctx.timezone} openScan={openIdScan} />}

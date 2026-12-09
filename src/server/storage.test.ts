@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/libs/Env', () => ({
-  Env: { S3_ENDPOINT: 'https://acct.r2.cloudflarestorage.com', S3_REGION: 'auto', S3_BUCKET: 'stayflo', S3_ACCESS_KEY_ID: 'AKIDEXAMPLE', S3_SECRET_ACCESS_KEY: 'secret-example' },
+vi.mock('@/libs/StorageEnv', () => ({
+  loadStorageConfig: () => ({ endpoint: 'https://acct.r2.cloudflarestorage.com', region: 'auto', bucket: 'stayflo', accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'secret-example' }),
 }));
 
 const { isOwnKey, keyPrefix, newObjectKey, presignDownload, presignUpload, storageConfigured } = await import('./storage');

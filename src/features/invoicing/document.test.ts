@@ -1,0 +1,58 @@
+import type { InvoiceDocumentData } from './document';
+import { describe, expect, it } from 'vitest';
+import en from '@/locales/en.json';
+import ne from '@/locales/ne.json';
+import { invoiceDocumentHtml } from './document';
+
+const data: InvoiceDocumentData = {
+  series: 'invoice',
+  number: '2083/84-000042',
+  fiscalYear: '2083/84',
+  refNumber: null,
+  reason: null,
+  issuedBusinessDate: '2026-12-07',
+  buyerName: 'Asha <Gurung>',
+  buyerPan: '609876543',
+  seller: { name: 'Hotel Pokhara', pan: '601234567', address: 'Lakeside, Pokhara' },
+  currency: 'NPR',
+  lines: [{ date: '2026-12-07', description: 'Room', code: 'ROOM', quantity: 1, unitAmountMinor: '1000000', amountMinor: '1000000' }],
+  totals: {
+    netMinor: '1000000',
+    taxes: [{ code: 'SC', name: 'Service charge', amountMinor: '100000' }, { code: 'VAT', name: 'VAT', amountMinor: '143000' }],
+    taxableMinor: '1100000',
+    totalMinor: '1243000',
+    paidMinor: '0',
+    balanceMinor: '1243000',
+  },
+  printNo: 1,
+};
+
+describe('invoiceDocumentHtml (Unit 4.8)', () => {
+  it('shows what FR-13.1 requires', () => {
+    const html = invoiceDocumentHtml(data, en.InvoiceDocument, 'en');
+
+    for (const text of ['Tax invoice', 'Hotel Pokhara', '601234567', '609876543', '2083/84-000042', '7 Dec 2026', '21 Mangsir 2083', '10,000.00', '1,000.00', '1,430.00', '11,000.00', '12,430.00', 'Rupees twelve thousand four hundred and thirty only', 'रुपैयाँ बाह्र हजार चार सय तीस मात्र']) {
+      expect(html).toContain(text);
+    }
+
+    // Service charge, then the taxable amount, then VAT (IRD order)
+    expect(html.indexOf('Service charge')).toBeLessThan(html.indexOf('Taxable amount'));
+    expect(html.indexOf('Taxable amount')).toBeLessThan(html.indexOf('>VAT<'));
+  });
+
+  it('escapes what staff typed, and marks copies (FR-13.3)', () => {
+    expect(invoiceDocumentHtml(data, en.InvoiceDocument, 'en')).toContain('Asha &lt;Gurung&gt;');
+    expect(invoiceDocumentHtml(data, en.InvoiceDocument, 'en')).not.toContain('Copy of original');
+    expect(invoiceDocumentHtml({ ...data, printNo: 3 }, en.InvoiceDocument, 'en')).toContain('Copy of original — print #3');
+  });
+
+  it('prints a credit note against its invoice, and in Nepali', () => {
+    const note = invoiceDocumentHtml({ ...data, series: 'credit_note', number: 'CN-2083/84-000001', refNumber: '2083/84-000042', reason: 'Wrong guest', totals: { ...data.totals, totalMinor: '-1243000' } }, ne.InvoiceDocument, 'ne');
+
+    expect(note).toContain('क्रेडिट नोट');
+    expect(note).toContain('2083/84-000042');
+    expect(note).toContain('Wrong guest');
+    expect(note).toContain('ऋण रुपैयाँ बाह्र हजार चार सय तीस मात्र');
+    expect(note).toContain('lang="ne"');
+  });
+});

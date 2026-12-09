@@ -6,6 +6,9 @@ import { TitleBar } from '@/features/dashboard/TitleBar';
 import { postCharge, recordPayment, refundPayment, reversePosting, transferPostings } from '@/features/folio/actions';
 import { FolioPanel } from '@/features/folio/components/FolioPanel';
 import { getFolios, getPostableCharges } from '@/features/folio/queries';
+import { issueCreditNote, issueInvoice, printInvoice } from '@/features/invoicing/actions';
+import { Invoices } from '@/features/invoicing/components/Invoices';
+import { getFolioInvoices } from '@/features/invoicing/queries';
 import { checkPaymentIntent, createPaymentIntent, refundViaGateway } from '@/features/payments/actions';
 import { getCollectableGateways, getIntents } from '@/features/payments/queries';
 import { Link } from '@/libs/I18nNavigation';
@@ -60,6 +63,14 @@ export default async function HouseAccountPage(props: HouseAccountPageProps) {
         rules={[]}
         can={{ post: canPost, reverse: can(ctx, 'folio.reverse'), transfer: can(ctx, 'folio.transfer'), routing: false, collect: can(ctx, 'payment.collect'), refund: can(ctx, 'payment.refund') }}
         actions={{ post: postCharge, reverse: reversePosting, addWindow: null, transfer: transferPostings, addRule: null, removeRule: null, pay: recordPayment, refund: refundPayment, createIntent: createPaymentIntent, checkIntent: checkPaymentIntent, gatewayRefund: refundViaGateway }}
+      />
+      <Invoices
+        invoices={await getFolioInvoices(ctx, [account.id])}
+        windows={[account]}
+        currency={ctx.currency}
+        property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
+        can={{ issue: can(ctx, 'invoice.issue'), creditNote: can(ctx, 'invoice.credit_note') }}
+        actions={{ issue: issueInvoice, creditNote: issueCreditNote, print: printInvoice }}
       />
     </>
   );

@@ -6,6 +6,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { reservationBalance } from '@/features/folio';
 import { ensureDepartureTask } from '@/features/housekeeping';
 import { markRoomDirty } from '@/features/inventory';
+import { issueReservationInvoices } from '@/features/invoicing';
 import { checkInStay, checkOutStay, createReservation } from '@/features/reservations';
 import { guest } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
@@ -124,6 +125,8 @@ export async function checkOut(ctx: TenantContext, tx: DbExecutor, input: CheckO
     }
   }
   const stay = await checkOutStay(ctx, tx, { id: input.reservationId, version: input.version }, audit);
+  // One invoice per window with charges not yet invoiced (FR-8.4, Unit 4.8)
+  const invoices = await issueReservationInvoices(ctx, tx, input.reservationId, audit);
   if (stay.roomId) {
     await markRoomDirty(tx, ctx, stay.roomId, 'check_out');
     await ensureDepartureTask(tx, ctx, stay.roomId, ctx.businessDate);
@@ -131,7 +134,7 @@ export async function checkOut(ctx: TenantContext, tx: DbExecutor, input: CheckO
   if (balance !== 0n) {
     await audit({ action: 'frontdesk.checkout_with_balance', entityType: 'reservation', entityId: stay.id, after: { balance: toDecimalString(balance, ctx.currency) } });
   }
-  return { id: stay.id, version: stay.version, early: stay.early, departure: stay.departure };
+  return { id: stay.id, version: stay.version, early: stay.early, departure: stay.departure, invoices: invoices.map(i => i.number) };
 }
 
 /** A one-minute link to an ID scan of a registration. ID scans are PII: every view is audited. */

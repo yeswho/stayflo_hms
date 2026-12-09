@@ -794,7 +794,7 @@ function ReverseForm(props: Props & { posting: PostingView; total: string; submi
     () => props.onDone(),
     {
       explain: field => (field === 'reason' ? t('error_reason') : undefined),
-      summary: errors => (errors.postingId?.[0] === 'reversed' ? t('error_already_reversed') : errors.folioId ? t('error_closed') : undefined),
+      summary: errors => (errors.postingId?.[0] === 'invoiced' ? t('error_invoiced') : errors.postingId?.[0] === 'reversed' ? t('error_already_reversed') : errors.folioId ? t('error_closed') : undefined),
     },
   );
   const err = form.fieldErrors;
@@ -907,7 +907,7 @@ function MoveForm(props: Props & { from: FolioWindow; postings: PostingView[]; t
     () => props.onDone(props.postings.length),
     {
       explain: field => (field.startsWith('to') ? t('error_target') : undefined),
-      summary: errors => (errors.to ? t('error_target') : errors.postingIds?.[0] === 'same_folio' ? t('error_same_window') : errors.postingIds ? t('error_moved') : errors.folioId ? t('error_closed') : undefined),
+      summary: errors => (errors.to ? t('error_target') : errors.postingIds?.[0] === 'invoiced' ? t('error_invoiced') : errors.postingIds?.[0] === 'same_folio' ? t('error_same_window') : errors.postingIds ? t('error_moved') : errors.folioId ? t('error_closed') : undefined),
     },
   );
   const err = form.fieldErrors;

@@ -3,8 +3,9 @@ import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, asc, eq, inArray, isNull, max, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { chargeTaxesIn, computeTaxes } from '@/features/accounting';
-import { chargeCode, property, reservation } from '@/models/Schema';
+import { chargeCode, invoice, invoicePosting, property, reservation } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { toMinor } from '@/utils/money';
 import { folio, folioPosting } from '../schema';
@@ -37,6 +38,28 @@ export async function lockFolio(tx: DbExecutor, scope: Scope, folioId: string, o
     throw new DomainError('CONFLICT', 'This folio is no longer open.', { fieldErrors: { folioId: [row.status] } });
   }
   return row;
+}
+
+const creditNote = alias(invoice, 'credit_note');
+
+/**
+ * Refuses postings on an invoice that hasn't been credited (FR-13.2, Unit 4.8): once billed, a charge is
+ * corrected only by a credit note, which reverses it itself.
+ */
+async function refuseInvoiced(tx: DbExecutor, postingIds: string[], field: 'postingId' | 'postingIds') {
+  if (postingIds.length === 0) {
+    return;
+  }
+  const [billed] = await tx
+    .select({ number: invoice.number, fiscalYear: invoice.fiscalYear })
+    .from(invoicePosting)
+    .innerJoin(invoice, eq(invoice.id, invoicePosting.invoiceId))
+    .leftJoin(creditNote, eq(creditNote.refInvoiceId, invoice.id))
+    .where(and(inArray(invoicePosting.postingId, postingIds), eq(invoice.series, 'invoice'), isNull(creditNote.id)))
+    .limit(1);
+  if (billed) {
+    throw new DomainError('CONFLICT', `This charge is on invoice ${billed.fiscalYear}-${billed.number}. Issue a credit note to correct it.`, { fieldErrors: { [field]: ['invoiced'] } });
+  }
 }
 
 type ChargeToPost = {
@@ -140,7 +163,7 @@ export async function postCharge(ctx: TenantContext, tx: DbExecutor, input: Post
  * Reverses a charge and its tax lines with a reason (FR-10.5): negated copies on today's business date,
  * each pointing at the line it reverses. Once only (a unique key), and never a reversal or a lone tax line.
  */
-export async function reversePosting(ctx: TenantContext, tx: DbExecutor, input: ReversePostingData, audit: Audit) {
+export async function reversePosting(ctx: TenantContext, tx: DbExecutor, input: ReversePostingData, audit: Audit, options: { creditNote?: boolean } = {}) {
   const [original] = await tx
     .select()
     .from(folioPosting)
@@ -161,6 +184,9 @@ export async function reversePosting(ctx: TenantContext, tx: DbExecutor, input: 
     throw new DomainError('CONFLICT', 'This line records a transfer. Reverse the charge where it was moved to.', { fieldErrors: { postingId: ['transfer_line'] } });
   }
   await lockFolio(tx, ctx, original.folioId);
+  if (!options.creditNote) {
+    await refuseInvoiced(tx, [original.id], 'postingId');
+  }
   const [moved] = await tx.select({ id: folioPosting.id }).from(folioPosting).where(eq(folioPosting.movesPostingId, original.id));
   if (moved) {
     throw new DomainError('CONFLICT', 'This charge was moved to another window. Reverse it there.', { fieldErrors: { postingId: ['moved'] } });
@@ -347,6 +373,7 @@ export async function transferPostings(ctx: TenantContext, tx: DbExecutor, input
   if (done.length > 0) {
     throw refuse('moved_or_reversed', 'Some of these charges were already reversed or moved.');
   }
+  await refuseInvoiced(tx, ids, 'postingIds');
   // Lock every folio involved, in one order, so two transfers can't deadlock
   for (const id of [...new Set([...roots.map(r => r.folioId), targetId])].sort()) {
     await lockFolio(tx, ctx, id);

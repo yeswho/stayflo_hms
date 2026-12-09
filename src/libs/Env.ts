@@ -1,6 +1,7 @@
 import { createEnv } from '@t3-oss/env-nextjs';
 import * as z from 'zod';
 import { keyringSchema } from './KeyringEnv';
+import { storageSchema } from './StorageEnv';
 
 export const Env = createEnv({
   server: {
@@ -9,13 +10,8 @@ export const Env = createEnv({
     // /api/webhooks/clerk answers 503 until it is set.
     CLERK_WEBHOOK_SIGNING_SECRET: z.string().startsWith('whsec_').optional(),
     DATABASE_URL: z.string().min(1),
-    // S3-compatible object storage (Cloudflare R2 by default; ARCHITECTURE §2): a private bucket for ID scans,
-    // and later imports, exports and invoice PDFs. Optional: without it, uploads are switched off.
-    S3_ENDPOINT: z.url().optional(),
-    S3_REGION: z.string().min(1).default('auto'),
-    S3_BUCKET: z.string().min(1).optional(),
-    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
-    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    // Object storage (StorageEnv.ts): ID scans, invoice PDFs. Optional: without it, uploads are off.
+    ...storageSchema,
     // Per-property secrets (payment gateway keys; Unit 4.5). Optional: without it gateways can't be set up.
     ...keyringSchema,
   },

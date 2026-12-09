@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { keyringSchema } from './KeyringEnv';
+import { storageSchema } from './StorageEnv';
 
 // Environment of the background worker (src/workers). Separate from Env.ts, which requires the
 // Next.js app's Clerk keys: the worker runs without them and never reads NEXT_PUBLIC_* variables.
@@ -15,6 +16,10 @@ const schema = z.object({
   NODE_ENV: z.enum(['test', 'development', 'production']).optional(),
   /** Per-property secrets: the worker decrypts gateway keys to verify payments (Unit 4.5). */
   ...keyringSchema,
+  /** Object storage: the worker stores invoice PDFs (Unit 4.8). */
+  ...storageSchema,
+  /** Chromium for invoice PDFs; default: the browser Playwright installed (`npx playwright install chromium`). */
+  PDF_CHROMIUM_PATH: z.string().min(1).optional(),
 });
 
 export type WorkerEnv = z.infer<typeof schema>;

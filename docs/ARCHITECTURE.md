@@ -883,6 +883,59 @@ sequenceDiagram
 - **Trial balance** (`getTrialBalance`, page `/accounting/trial-balance`, `accounting.read`): per account the net of its journal lines on or before the chosen business date, on its debit or credit side; equal totals; how many postings on or before it wait to be journaled and from when; the latest date journaled. The other FR-12.3 reports (revenue by charge code, tax summary, payments by method) stay with the reports unit.
 - `formatMoney` gained `{ symbol: false }` for columns whose header names the currency.
 
+*As built (Unit 4.8), invoices and credit notes:*
+- **Schema** (`features/invoicing/schema.ts`, migrations `0049`/`0050`):
+  - `invoice_sequence` as in §6.3. Issuing takes the number with an upsert: insert `next_no = 2` and hand out 1, or `next_no + 1` on conflict. The row lock lasts until COMMIT, so concurrent issues queue, and a rollback gives the number back. Grants are `SELECT, INSERT, UPDATE`; there is no DELETE.
+  - `invoice`: §6.3 plus several additions.
+    - New columns: `seller` (property name, VAT PAN and address at issue), `currency`, `lines` (printed lines), `reason` (credit notes), `issued_by`.
+    - `totals` holds net, taxes by code, taxable, total, paid and balance as minor-unit strings.
+    - Credit notes: `unique(ref_invoice_id)` allows one per invoice, and a CHECK ties the series to `ref_invoice_id` and the reason.
+    - Buyer PAN is 9 digits.
+  - **Immutable for every role.** The `stayflo_guard_invoice` trigger raises `SF001` on DELETE and on any UPDATE except three:
+    - raising `print_count`;
+    - setting `last_printed_at`;
+    - setting `pdf_key` once.
+    
+    `stayflo_app` also has column-level `UPDATE` on those three only.
+  - **New `invoice_posting`** (`posting_id` PK, append-only) records which postings each invoice or credit note covers. A posting is on at most one.
+    - The next invoice of a window bills only what no invoice covers yet.
+    - The ledger (`reversePosting`, `transferPostings`) refuses to reverse or move a posting that is on an invoice without a credit note (`CONFLICT`, reason `invoiced`).
+  - All three tables are in the isolation tests.
+- **Service** (`service/invoices.ts`):
+  - `issueInvoice` locks the window (closed windows too) and bills its uninvoiced charges, taxes and adjustments.
+    - A charge and its reversal, or a move-out pair, both uninvoiced cancel out and aren't printed.
+    - Taxes are summed by code in compound order. VAT is the tax code `VAT`, and "taxable" is net plus every other tax.
+    - Paid and balance come from the window at issue time.
+    - Nothing to print → `CONFLICT nothing_to_invoice`.
+    - The fiscal year comes from `fiscalYearOf(property calendar, business date)`. Numbers display as `2083/84-000001`, and credit notes as `CN-2083/84-000001`.
+    - It emits `invoice.render_pdf`.
+  - `issueCreditNote` cancels a **whole** invoice.
+    - It reverses each billed charge that isn't reversed or moved, with its taxes, on today's business date (`reversePosting` with `{ creditNote: true }`).
+    - It snapshots the negated lines and totals under the next credit-note number and links the reversals to the credit note.
+    - Partial credit notes are not built; re-bill with a new invoice.
+    - Requires `invoice.credit_note` (GM and accountant, PRD §3).
+  - `recordPrint` increments `print_count` (audited as `invoice.print` / `invoice.download`). A PDF request before the PDF exists rolls back.
+- **Check-out** (`frontdesk.checkOut`) issues one invoice per window with uninvoiced charges, after the balance check. Windows with nothing to bill are skipped. The result lists the numbers.
+- **Document** (`features/invoicing/document.ts`, pure): one self-contained A4 HTML document (inline CSS, no scripts, no external assets). The print view and the PDF both use it. It shows:
+  - seller and buyer PAN;
+  - number and fiscal year;
+  - AD and BS dates;
+  - lines;
+  - subtotal → service charge and other levies → taxable amount → VAT → total;
+  - paid and balance due;
+  - the amount in words in English and Nepali (`utils/amount-words.ts`: lakh and crore; हजार, लाख, करोड, अर्ब and खर्ब);
+  - "Copy of original — print #n" from the second print on.
+  
+  Labels come from the `InvoiceDocument` locale namespace.
+- **Print view:** route handler `/[locale]/dashboard/[propertySlug]/invoices/[invoiceId]/print` (`folio.read`, `no-store`). The Print button first counts the print (`invoice.print` action), then opens the view in a new tab with `?print=1`, which calls `print()` on load.
+- **PDF:** `invoice.render_pdf` (tenant job, `exports` queue) prints the document with headless Chromium (`playwright-core`, ADR-013's worker). It stores the PDF at `org/{org}/property/{property}/invoice_pdf/{invoiceId}.pdf` and sets `pdf_key`.
+  - Idempotent: an existing `pdf_key` is not rendered again. The job is skipped without storage.
+  - The archived PDF is the original, in English. Printed copies come from the print view.
+  - The worker now reads storage (`libs/StorageEnv.ts`, shared by `Env.ts` and `WorkerEnv.ts`) and `PDF_CHROMIUM_PATH`.
+  - Its image needs Chromium (`npx playwright install chromium`) and a Devanagari system font (e.g. `fonts-noto-core`).
+  - Download links are one-minute presigned GETs.
+- **UI:** an Invoices section under the folio on the reservation and house-account pages. It has issue and credit-note side sheets, plus Print and PDF per row. The folio's reverse and move forms explain the `invoiced` refusal. Email delivery (FR-13.4, optional) and the CBMS sync (ADR-014, Phase 2) are not built.
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid
