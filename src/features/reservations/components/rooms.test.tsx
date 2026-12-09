@@ -36,7 +36,6 @@ const reservation: NonNullable<ReservationDetail> = {
   currency: 'NPR',
   nights: [{ night: '2026-12-07', amount: '9000.00', quoted: '10500.00' }, { night: '2026-12-08', amount: '9000.00', quoted: null }],
   total: '18000.00',
-  folios: [{ windowNo: 1, payeeName: 'Asha Gurung', status: 'open' }],
   version: 1,
   roomTypeId: ID(1),
   ratePlanId: ID(2),

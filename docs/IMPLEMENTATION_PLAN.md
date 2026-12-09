@@ -292,6 +292,15 @@ Test file conventions (set up in Unit 0.2):
   - Property-creation seeding of COA, charge codes and Nepal taxes (hooked into the 0.6 create service).
   - Accounting settings UI.
 - **Tests:** exhaustive tax unit tests (Nepal 10% + 13% compound, inclusive equals exact sum, slabs, fixed per person), seeding integration.
+- *As built:*
+  - Tax codes are versions by date. A rate change ends the version in force and starts a new one, and the database refuses overlapping versions and slabs.
+  - Accounts and the room charge code gain a `system_key` role.
+  - `computeTaxes(charge, chargeTaxes)` takes the charge code's taxes as data. It covers percent and fixed per night or per guest per night, compound orders, slabs on the price per night, exact negation for reversals, and inclusive back-calculation where net + lines = amount exactly. When no net rounds consistently, the net absorbs at most 2 paisa.
+  - Seeding runs in `createProperty`; properties created earlier get an "Add the standard setup" button.
+  - Quotes carry the room charge code's taxes.
+  - Settings page: `/settings/accounting`.
+
+  See ARCHITECTURE §7.1 "As built (Unit 4.1)".
 - **Done when:** the gate passes. Quotes in 1.5 now show taxes.
 
 ### Unit 4.2 — Folios & append-only postings
@@ -304,6 +313,7 @@ Test file conventions (set up in Unit 0.2):
   - Folio UI on the reservation page: windows, lines, post-charge dialog, reverse dialog.
   - The check-out guard from 2.7 now requires a zero balance.
 - **Tests:** trigger tests (UPDATE/DELETE fail, wrong business date fails), reverse once only, balance math, check-out blocked with a balance.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 4.2)". Postings store a charge's net with one tax row per tax under it; the trigger allows only a one-time `journal_entry_id` set. Added: `cancellation` posting source and a `CXL` charge code with the `cancellation_fee` role (`charge_code.system_key` became text + CHECK); windows 2–9 can be added now (routing stays in 4.3); house accounts get `/house-accounts`; managers can check out with a balance from the sheet.
 - **Done when:** the gate passes.
 
 ### Unit 4.3 — Split folios, routing, transfers

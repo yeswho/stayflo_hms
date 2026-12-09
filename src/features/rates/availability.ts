@@ -3,6 +3,7 @@ import type { Quote, StoredPrice } from './quote';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, asc, eq, gte, inArray, lt, lte } from 'drizzle-orm';
+import { chargeTaxesIn } from '@/features/accounting';
 import { horizonEnd } from '@/features/inventory';
 import { roomType, roomTypeInventory } from '@/models/Schema';
 import { withTenant } from '@/server/db';
@@ -166,6 +167,8 @@ export async function availabilityIn(
     .from(rateRestriction)
     .where(and(eq(rateRestriction.orgId, ctx.orgId), eq(rateRestriction.propertyId, ctx.propertyId), gte(rateRestriction.stayDate, search.arrival), lte(rateRestriction.stayDate, search.departure)));
 
+  // Room nights are taxed as the room charge code is (Unit 4.1); none set up means no taxes
+  const taxes = await chargeTaxesIn(tx, ctx, { systemKey: 'room' });
   const inventoryAt = new Map(inventory.map(row => [`${row.roomTypeId}|${row.night}`, row]));
   const priceAt = new Map(prices.map(p => [`${p.ratePlanId}|${p.roomTypeId}|${p.night}`, p]));
   const occupancy = { adults: search.adults, children: search.children };
@@ -214,6 +217,7 @@ export async function availabilityIn(
               currency: ctx.currency,
               prices: stored,
               restrictions: byNight,
+              taxes,
             }),
           };
         }),

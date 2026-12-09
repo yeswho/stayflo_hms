@@ -484,7 +484,7 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 
 *As built (Unit 1.5):*
 - `quote()` (`features/rates/quote.ts`) is pure: the caller passes the stored prices (the plan's own, or its parent's for a derived plan), the restriction rows by date and the room type's occupancy limits. It reports **every** problem, not the first: occupancy over `max_occupancy`/`max_adults`/`max_children`; min and max LOS read on the arrival night only; CTA on the arrival night; CTD on the departure day (not a stay night); stop-sell and a missing price on any stay night. A derived plan adjusts the room price only; extra-adult and extra-child charges come from the base plan unchanged. Guests beyond `base_occupancy` are charged adults first.
-- Taxes go through `computeTaxes()` in the new `features/accounting` (an interface stub returning no lines until Unit 4.1). `quote()` calls it once per night, as night audit will post, and sums the lines by tax code. A tax-inclusive plan's total is the subtotal; otherwise taxes are added.
+- Taxes go through `computeTaxes()` in the new `features/accounting` (an interface stub returning no lines until Unit 4.1). `quote()` calls it once per night, as night audit will post, and sums the lines by tax code. A tax-inclusive plan's total is the subtotal; otherwise taxes are added. *Since Unit 4.1:* the request carries the room charge code's taxes, lines are summed by tax code version, and the total is the subtotal plus the lines not included in the price.
 - `searchAvailability(ctx, {arrival, departure, adults, children})` (`features/rates/availability.ts`, `server-only`) reads active room types, active plans (a derived plan only while its parent is active), inventory counters, prices and restrictions in five queries, then quotes in memory. Rooms left = the lowest `physical − out_of_order + allowance − sold` over the stay nights (0 for a night with no inventory row), with a flag when that relies on the overbooking allowance. A stay is limited to 30 nights, from the business date to the inventory horizon. Reads only, so it is a query, not an `action()`.
 - UI: `/dashboard/[propertySlug]/availability` (`rates.read`, so front desk has it), the search in the URL. `AvailabilityPanel` takes the search and an optional `onSelect` from its host, for the booking form in Unit 2.2. `features/rates` gets its `index.ts` when that first cross-feature import arrives (knip rejects unused exports).
 
@@ -780,6 +780,48 @@ sequenceDiagram
 - **From housekeeping.** An attendant's first reported issue on a task opens a ticket for its room (`ticketFromIssue`, `ON CONFLICT (hk_task_id) DO NOTHING`); reporting again only updates the task's note.
 - **Screen** `/maintenance` (either permission). A board of open, in-progress and resolved columns (kanban-lite: moved with buttons, not dragged), or a list that can include the last 50 closed. Reporting and editing are in the side sheet.
 
+*As built (Unit 4.1), charge codes, taxes and the chart of accounts:*
+- **Schema** (`features/accounting/schema.ts`, migrations `0036`/`0037`):
+  - `account`, `charge_code`, `tax_code` and `tax_rule` as in §6.3, with RLS. Accounts, charge codes and tax codes have no DELETE grant (deactivated or ended); tax rules do, since they are configuration.
+  - Added `system_key` on `account` (`guest_ledger`, `city_ledger`, `advance_deposits`, `cash`, `bank`, `card_clearing`, `wallet_clearing`, `rounding`) and on `charge_code` (`room`). Each is unique per property, and a row with one can't be switched off: payments and night audit find their accounts and the room charge code by role, not by code.
+  - `tax_code` rows are **versions** of a code over `[valid_from, valid_to)` (null = open-ended): `EXCLUDE USING gist (property_id =, code =, daterange &&)`, so `unique(prop, code)` from §6.3 does not exist. CHECKs: a percent tax has `rate_bps` 1–10000 and no amount, a fixed one an amount > 0 and no rate; `compound_order` 1–9.
+  - `tax_rule` links a charge code to a tax code **version**, with an optional slab of the price per night `[slab_min, slab_max)`: `EXCLUDE (charge_code_id =, tax_code_id =, int8range &&)`. A charge code carries a tax by linking every version of its code, so a reversal of an old charge still finds the rate of its date.
+  - `tax_code.inclusive` means "always in the price": that tax is split out even on a charge whose plan adds taxes.
+- **`computeTaxes(charge, chargeTaxes)`** (`features/accounting/tax.ts`, pure). The caller loads the charge code's taxes (`chargeTaxesIn(tx, scope, {id} | {systemKey: 'room'})`); the engine picks the versions valid on the business date and the slabs that match.
+  - Percent taxes are charged on the net plus every lower `compound_order` (equal orders share a base). Fixed taxes are per night, or **per person per night**.
+  - Each line is rounded half away from zero (`percentOf`). A negative amount (a reversal) gives exactly the negated lines, and falls in the same slab.
+  - Slabs compare the charge's absolute amount with `slab × nights`, so no division decides a slab.
+  - **Inclusive back-calculation**: each tax as an exact rational function of the net, solved for the net. Lines are taken at a net next to the exact solution (±2 paisa) whose rounded inclusive lines add back to the amount exactly. When none does (about 1 amount in 5 under 10 % + 13 %, because net + taxes moves in steps of ~1.24 paisa), the net absorbs at most 2 paisa. Every line stays `round(rate × its stated base)`, and **net + inclusive lines = amount** always (`netOf()`).
+  - `TaxLine` gained `taxCodeId` and `inclusive`.
+- **Seeding** (`seedAccounting`, template in `template.ts`):
+  - What it creates: 19 accounts (cash, bank, card and wallet clearing, guest and city ledger, advance deposits, VAT and service charge payable, equity, room/food/beverage/laundry/other revenue, bank charges, rounding); charge codes ROOM (`system_key = room`), FOOD, BEV, MINIBAR and LAUNDRY with SC + VAT, and MISC with VAT only; and SC 10 % (order 1) and VAT 13 % (order 2), open-ended.
+  - `createProperty` calls it in the same transaction. It seeds only a property with no accounts.
+  - Properties created before Unit 4.1 get it from "Add the standard setup" (`accounting.seed_defaults`) on the settings page. Until then their quotes have no taxes.
+- **Quotes**: `availabilityIn` loads the room charge code's taxes once and passes them to `quote()`. Reservation night amounts stay pre-tax; night audit (Unit 4.10) posts the tax lines.
+- **Settings** (`/settings/accounting`): `accounting.read` to see, `accounting.manage` (GM, accountant, org admin) to edit. Actions:
+  - `account.create`/`update`: code and type fixed once created. Switching an account off is refused while it has a role, or while an active charge code or a tax version not yet ended posts to it.
+  - `charge_code.create`/`update`: a revenue account; taxes replaced as a whole. The UI offers one slab per tax and per charge code; the service and schema allow several.
+  - `tax_code.create`/`update`: a new tax starts open-ended; name and account change on every version. It must owe to a liability account.
+  - `tax_code.change_rate`: from the business date on, end the version in force and start a new one carrying the same charge codes and slabs, or `end` the tax. It refuses a date in the past, one on or before the current version's start, or ending a tax already ended.
+  - Categories offered are room, food and beverage, and other services. `room` is only the seeded ROOM code's; the `service_charge`, `tax` and `payment` categories from §6.3 stay in the enum for later units.
+
+*As built (Unit 4.2), folios and append-only postings:*
+- **Schema** (`features/folio/schema.ts`, migrations `0038`/`0039`):
+  - `folio_posting` as in §6.3, plus `tax_inclusive` (the price was entered with taxes in it) and a `cancellation` value in `posting_source`. `amount_minor` is signed (+ owed, − credit). A charge is one `charge` row holding its **net** amount, and one `tax` row per tax with `parent_posting_id` → the charge. Balance = Σ `amount_minor`, never stored.
+  - Constraints: `unique(reverses_posting_id)` (reverse once); a partial unique index on `(source, source_ref)` for `night_audit`, `payment` and `cancellation` charge rows (one posting per event); CHECKs that a tax row has a tax code and a parent, a charge or tax row has a charge code, a reversal has a reason of ≥ 3 characters.
+  - `folio` gained `unique(org, prop, id)` as the composite FK target.
+  - **Append-only:** `stayflo_app` has `SELECT, INSERT` and `UPDATE (journal_entry_id)` only. A `BEFORE UPDATE OR DELETE` trigger refuses every DELETE and every UPDATE except setting a null `journal_entry_id` once with nothing else changed (`55000`), for all roles including the owner.
+  - **Business date:** a `BEFORE INSERT` trigger (`SECURITY DEFINER`) refuses a row whose `business_date` isn't the property's `current_business_date` (`23514`).
+  - `charge_code.system_key` became text with a CHECK (`room`, `cancellation_fee`) instead of an enum, so a role can be added and used in one migration. The template gained `CXL` "Cancellation fee" (VAT only, other revenue); `0039` adds it to properties seeded in Unit 4.1.
+- **Ledger service** (`features/folio/service/ledger.ts`):
+  - `postCharge` (`folio.post`): quantity × unit price by charge code on an open folio; taxes through `chargeTaxesIn` + `computeTaxes` with the reservation's guest count (1 for a house account). Inclusive prices post the net and back-calculated lines.
+  - `reversePosting` (`folio.reverse`): a charge (or adjustment) and its tax lines as negated copies (quantity negated, unit price kept) on **today's** business date, each pointing at its original, with the reason. Refused for a reversal, a lone tax line, a closed folio, or a second time.
+  - `addWindow` (`folio.post`): windows 2–9 on a reservation, payee guest/company with an optional 9-digit PAN. Routing and transfers stay with Unit 4.3.
+  - `createHouseAccount` (`folio.post`): a folio with no reservation (window 1). Page `/house-accounts` and `/house-accounts/[folioId]`, behind `folio.read`.
+  - `reservationBalance` is now real (Σ over every window); the 2.7 check-out guard uses it unchanged. The check-out sheet shows the refused balance and, with `folio.settle_with_balance`, offers "check out with the balance outstanding".
+- **Cancellation fee**: the `reservation.cancelled` job posts `feeMinor` to window 1 by the `cancellation_fee` charge code (source `cancellation`, ref `reservation:<id>`), as tax-inclusive when the rate plan is. It skips a zero fee, a property without the code, and an already-posted fee. Posted on the property's business date when the job runs.
+- **UI**: `FolioPanel` on the reservation page (below the reservation view) and the house-account page: window tabs, the ledger table, side sheets to post, reverse and add a window. The reservation view's placeholder folio section is gone.
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid
@@ -822,7 +864,7 @@ flowchart TD
 **Ledger rules**
 
 - A posting is a signed amount on a folio. Charges are `+`, payments and refunds are `−` and `+` respectively. **Balance = Σ amount_minor.** It is computed, never stored mutably.
-- **Tax calculation** is a pure function `computeTaxes(base, taxCodes, rules, nights, persons) → lines[]`, applied in `compound_order`. Nepal example: room NPR 10,000 → service charge 10% = 1,000 → VAT 13% on 11,000 = 1,430. Rounding is half-up per line in minor units. Inclusive rates are back-calculated so lines sum exactly to the inclusive amount.
+- **Tax calculation** is a pure function `computeTaxes(charge, chargeTaxes) → lines[]` (as built in Unit 4.1; the charge carries the amount, nights, persons, the inclusive flag and the business date), applied in `compound_order`. Nepal example: room NPR 10,000 → service charge 10% = 1,000 → VAT 13% on 11,000 = 1,430. Rounding is half-up per line in minor units. Inclusive rates are back-calculated so lines sum exactly to the inclusive amount.
 - **Routing:** at posting time, `routing_rule` decides which folio (window) a charge lands on, matching category or code within its date range.
 - **Correction = reversal:** `reverse(postingId, reason)` inserts a negated posting with `reverses_posting_id`. Reversing a posting from a **closed** day posts the reversal on the current business date. Reversals need `folio.reverse`.
 - **Journal:** each business day's postings are summarized into balanced entries:

@@ -443,7 +443,7 @@ export function AvailabilityPanel(props: {
                                   </tr>
                                 ))}
                                 {quote.taxes.map(line => (
-                                  <tr key={line.code}>
+                                  <tr key={line.taxCodeId}>
                                     <th
                                       scope="row"
                                       colSpan={3}

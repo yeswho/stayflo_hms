@@ -26,7 +26,7 @@ export function FrontDeskBoard(props: {
   property: PropertyRef;
   businessDate: string;
   calendar: FiscalCalendar;
-  can: { checkIn: boolean; checkOut: boolean; assign: boolean; overrideRoom: boolean; pii: boolean };
+  can: { checkIn: boolean; checkOut: boolean; assign: boolean; overrideRoom: boolean; pii: boolean; settleWithBalance: boolean };
   actions: {
     checkIn: PropertyAction;
     checkOut: PropertyAction;
@@ -225,6 +225,7 @@ export function FrontDeskBoard(props: {
               businessDate={props.businessDate}
               calendar={props.calendar}
               actions={{ checkOut: props.actions.checkOut }}
+              canLeaveBalance={props.can.settleWithBalance}
               submissionKey={key}
               onDone={done}
               onClose={() => setOpen(null)}

@@ -126,7 +126,6 @@ const reservation: NonNullable<ReservationDetail> = {
   currency: 'NPR',
   nights: [{ night: '2026-12-07', amount: '9000.00', quoted: '10500.00' }, { night: '2026-12-08', amount: '9000.00', quoted: null }],
   total: '18000.00',
-  folios: [{ windowNo: 1, payeeName: 'Asha Gurung', status: 'open' }],
   version: 1,
   roomTypeId: ID(1),
   ratePlanId: ID(2),
@@ -139,7 +138,7 @@ const reservation: NonNullable<ReservationDetail> = {
 };
 
 describe('ReservationView and GuestStays', () => {
-  it('shows the stay, the guest, the night snapshot with overrides marked in words, and folio window 1', async () => {
+  it('shows the stay, the guest, the night snapshot with overrides marked in words', async () => {
     await render(wrap(<ReservationView reservation={reservation} calendar="nepal" />));
 
     await expect.element(page.getByText('Confirmed')).toBeVisible();
@@ -148,7 +147,6 @@ describe('ReservationView and GuestStays', () => {
     await expect.element(page.getByText('quoted NPR 10,500.00')).toBeVisible();
     await expect.element(page.getByRole('row', { name: /Total/ })).toHaveTextContent('NPR 18,000.00');
     await expect.element(page.getByText('Rate overridden: Long-stay guest')).toBeVisible();
-    await expect.element(page.getByText('Window 1')).toBeVisible();
   });
 
   it('lists a guest\'s stays, linking only those the viewer may open', async () => {

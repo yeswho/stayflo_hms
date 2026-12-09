@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { auditLog, businessDay, confirmationSequence, folio, guest, hkTask, idempotencyKey, maintenanceTicket, organization, orgMember, property, propertyMember, ratePlan, ratePrice, rateRestriction, registration, reservation, reservationNight, room, roomAssignment, roomStatusLog, roomType, roomTypeInventory } from '@/models/Schema';
+import { account, auditLog, businessDay, chargeCode, confirmationSequence, folio, folioPosting, guest, hkTask, idempotencyKey, maintenanceTicket, organization, orgMember, property, propertyMember, ratePlan, ratePrice, rateRestriction, registration, reservation, reservationNight, room, roomAssignment, roomStatusLog, roomType, roomTypeInventory, taxCode, taxRule } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -66,6 +66,14 @@ describe('tenant isolation with RLS', () => {
       const rooms = await tx.insert(room).values(types.map(type => ({ orgId: type.orgId, propertyId: type.propertyId, roomTypeId: type.id, number: '101' }))).returning({ id: room.id, orgId: room.orgId, propertyId: room.propertyId });
       await tx.insert(roomAssignment).values(rooms.map(r => ({ orgId: r.orgId, propertyId: r.propertyId, roomId: r.id, kind: 'block' as const, blockType: 'out_of_service' as const, blockReason: 'Seed', startDate: '2026-12-07', endDate: '2026-12-08' })));
       await tx.insert(hkTask).values(rooms.map(r => ({ orgId: r.orgId, propertyId: r.propertyId, roomId: r.id, businessDate: '2026-12-07', type: 'stayover' as const })));
+      const roomCharge = new Map<string, string>();
+      for (const r of rows) {
+        const [revenue] = await tx.insert(account).values({ orgId: r.orgId, propertyId: r.id, code: '4000', name: 'Room revenue', type: 'revenue' }).returning({ id: account.id });
+        const [code] = await tx.insert(chargeCode).values({ orgId: r.orgId, propertyId: r.id, code: 'ROOM', name: 'Room', category: 'room', revenueAccountId: revenue!.id }).returning({ id: chargeCode.id });
+        const [vat] = await tx.insert(taxCode).values({ orgId: r.orgId, propertyId: r.id, code: 'VAT', name: 'VAT', kind: 'percent', rateBps: 1300, accountId: revenue!.id }).returning({ id: taxCode.id });
+        await tx.insert(taxRule).values({ orgId: r.orgId, propertyId: r.id, chargeCodeId: code!.id, taxCodeId: vat!.id });
+        roomCharge.set(r.id, code!.id);
+      }
       await tx.insert(maintenanceTicket).values(rooms.map(r => ({ orgId: r.orgId, propertyId: r.propertyId, roomId: r.id, title: 'Leaking tap', createdBy: 'seed' })));
       await tx.insert(roomStatusLog).values(rooms.map(r => ({ orgId: r.orgId, propertyId: r.propertyId, roomId: r.id, field: 'hk_status' as const, from: 'clean', to: 'dirty', by: 'seed' })));
       await tx.insert(roomTypeInventory).values(types.map(type => ({ orgId: type.orgId, propertyId: type.propertyId, roomTypeId: type.id, stayDate: '2026-12-07', physical: 1 })));
@@ -96,7 +104,8 @@ describe('tenant isolation with RLS', () => {
           source: 'phone',
         }).returning({ id: reservation.id });
         await tx.insert(reservationNight).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, stayDate: '2026-12-07', ratePlanId, amountMinor: 5_000_00n, quotedMinor: 5_000_00n, currency: 'NPR' });
-        await tx.insert(folio).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, payeeName: 'x' });
+        const [window] = await tx.insert(folio).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, payeeName: 'x' }).returning({ id: folio.id });
+        await tx.insert(folioPosting).values({ orgId: type.orgId, propertyId: type.propertyId, folioId: window!.id, businessDate: '2026-12-07', kind: 'charge', chargeCodeId: roomCharge.get(type.propertyId)!, unitAmountMinor: 5_000_00n, amountMinor: 5_000_00n, currency: 'NPR', description: 'Room', createdBy: 'seed' });
         await tx.insert(registration).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, guestIds: [guests.find(g => g.orgId === type.orgId)!.id] });
         await tx.insert(confirmationSequence).values({ orgId: type.orgId, propertyId: type.propertyId, prefix: 'KAT', nextValue: 100002 });
       }
@@ -137,6 +146,11 @@ describe('tenant isolation with RLS', () => {
       statusLog: await tx.select({ orgId: roomStatusLog.orgId }).from(roomStatusLog),
       hkTasks: await tx.select({ orgId: hkTask.orgId }).from(hkTask),
       tickets: await tx.select({ orgId: maintenanceTicket.orgId }).from(maintenanceTicket),
+      accounts: await tx.select({ orgId: account.orgId }).from(account),
+      chargeCodes: await tx.select({ orgId: chargeCode.orgId }).from(chargeCode),
+      taxCodes: await tx.select({ orgId: taxCode.orgId }).from(taxCode),
+      taxRules: await tx.select({ orgId: taxRule.orgId }).from(taxRule),
+      postings: await tx.select({ orgId: folioPosting.orgId }).from(folioPosting),
     }));
 
     expect(seen).toEqual({
@@ -161,6 +175,11 @@ describe('tenant isolation with RLS', () => {
       statusLog: [{ orgId: ORG_A }],
       hkTasks: [{ orgId: ORG_A }],
       tickets: [{ orgId: ORG_A }],
+      accounts: [{ orgId: ORG_A }],
+      chargeCodes: [{ orgId: ORG_A }],
+      taxCodes: [{ orgId: ORG_A }],
+      taxRules: [{ orgId: ORG_A }],
+      postings: [{ orgId: ORG_A }],
     });
   });
 
@@ -227,6 +246,11 @@ describe('tenant isolation with RLS', () => {
     // Tasks are skipped, never deleted
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(hkTask)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(maintenanceTicket)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(account)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(chargeCode)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(taxCode)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(folioPosting)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.update(folioPosting).set({ amountMinor: 0n })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.insert(roomType).values({ orgId: ORG_B, propertyId: propertyB, code: 'STD', name: 'x', baseOccupancy: 1, maxOccupancy: 1, maxAdults: 1 })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.insert(businessDay).values({ orgId: ORG_B, propertyId: propertyB, businessDate: '2026-12-08', status: 'closed' })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.insert(propertyMember).values({

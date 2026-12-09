@@ -62,7 +62,7 @@ async function renderBoard(can: object = {}) {
       property={property}
       businessDate={TODAY}
       calendar="nepal"
-      can={{ checkIn: true, checkOut: true, assign: true, overrideRoom: false, pii: false, ...can }}
+      can={{ checkIn: true, checkOut: true, assign: true, overrideRoom: false, pii: false, settleWithBalance: false, ...can }}
       actions={actions}
       requestUpload={null}
     />,

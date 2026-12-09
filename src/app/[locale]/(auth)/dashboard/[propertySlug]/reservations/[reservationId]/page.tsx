@@ -3,6 +3,9 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { TitleBar } from '@/features/dashboard/TitleBar';
+import { addWindow, postCharge, reversePosting } from '@/features/folio/actions';
+import { FolioPanel } from '@/features/folio/components/FolioPanel';
+import { getFolios, getPostableCharges } from '@/features/folio/queries';
 import { checkIn, checkOut, openIdScan, requestIdScanUpload } from '@/features/frontdesk/actions';
 import { FrontDeskActions } from '@/features/frontdesk/components/FrontDeskActions';
 import { RegistrationPanel } from '@/features/frontdesk/components/RegistrationPanel';
@@ -28,7 +31,8 @@ export async function generateMetadata(props: ReservationPageProps): Promise<Met
 
 /**
  * One reservation (Unit 2.2) with modify, cancel and no-show (Unit 2.3), rooms (Unit 2.4), and check-in,
- * check-out, a new departure and the registration (Unit 2.7). Needs reservation.read on the property.
+ * check-out, a new departure and the registration (Unit 2.7), and its folio windows (Unit 4.2). Needs
+ * reservation.read on the property; the folio needs folio.read.
  */
 export default async function ReservationPage(props: ReservationPageProps) {
   const { locale, propertySlug, reservationId } = await props.params;
@@ -49,6 +53,7 @@ export default async function ReservationPage(props: ReservationPageProps) {
   const roomFromInStay = roomFrom && roomFrom < reservation.departure ? roomFrom : null;
   const property = { propertySlug: ctx.propertySlug, propertyId: ctx.propertyId };
   const arrivingToday = reservation.status === 'confirmed' && reservation.arrival === ctx.businessDate && can(ctx, 'frontdesk.checkin');
+  const canPost = can(ctx, 'folio.post');
   const registration = reservation.status === 'checked_in' || reservation.status === 'checked_out' ? await getRegistration(ctx, reservation.id) : null;
 
   return (
@@ -75,6 +80,7 @@ export default async function ReservationPage(props: ReservationPageProps) {
           checkOut: can(ctx, 'frontdesk.checkout'),
           overrideRoom: can(ctx, 'hk.update_status'),
           pii: can(ctx, 'guest.pii.read'),
+          settleWithBalance: can(ctx, 'folio.settle_with_balance'),
         }}
         rooms={arrivingToday ? await getRoomChoices(ctx, reservation, reservation.arrival) : []}
         actions={{ checkIn, checkOut }}
@@ -97,6 +103,17 @@ export default async function ReservationPage(props: ReservationPageProps) {
           : undefined}
       />
       <ReservationView reservation={reservation} calendar={ctx.fiscalCalendar} />
+      {can(ctx, 'folio.read') && (
+        <FolioPanel
+          windows={await getFolios(ctx, { reservationId: reservation.id })}
+          charges={canPost ? await getPostableCharges(ctx) : []}
+          currency={ctx.currency}
+          property={property}
+          reservationId={reservation.id}
+          can={{ post: canPost, reverse: can(ctx, 'folio.reverse') }}
+          actions={{ post: postCharge, reverse: reversePosting, addWindow }}
+        />
+      )}
       {registration && <RegistrationPanel reservationId={reservation.id} registration={registration} property={property} timezone={ctx.timezone} openScan={openIdScan} />}
     </>
   );

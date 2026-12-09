@@ -34,7 +34,7 @@ export function FrontDeskActions(props: {
   property: PropertyRef;
   businessDate: string;
   calendar: FiscalCalendar;
-  can: { checkIn: boolean; checkOut: boolean; overrideRoom: boolean; pii: boolean };
+  can: { checkIn: boolean; checkOut: boolean; overrideRoom: boolean; pii: boolean; settleWithBalance: boolean };
   /** Rooms of the stay's type for check-in, from the arrival night. */
   rooms: RoomOption[];
   actions: { checkIn: PropertyAction; checkOut: PropertyAction };
@@ -99,7 +99,7 @@ export function FrontDeskActions(props: {
               onDone={data => done(t('checked_in', { room: (data as { roomNumber: string }).roomNumber }))}
             />
           )}
-          {mode === 'check_out' && <CheckOutForm {...props} submissionKey={key} onDone={done} onClose={() => setMode(null)} />}
+          {mode === 'check_out' && <CheckOutForm {...props} canLeaveBalance={props.can.settleWithBalance} submissionKey={key} onDone={done} onClose={() => setMode(null)} />}
         </SheetContent>
       </Sheet>
     </>
@@ -128,6 +128,8 @@ export function CheckOutForm(props: {
   businessDate: string;
   calendar: FiscalCalendar;
   actions: { checkOut: PropertyAction };
+  /** May check a guest out while the folios owe money (`folio.settle_with_balance`). */
+  canLeaveBalance: boolean;
   submissionKey: string;
   onDone: (message: string) => void;
   onClose: () => void;
@@ -138,11 +140,20 @@ export function CheckOutForm(props: {
   // Before the departure day the stay ends today; a guest leaving on the arrival day keeps the first night
   const leaving = s.departure > props.businessDate ? (props.businessDate > s.arrival ? props.businessDate : addDays(s.arrival, 1)) : s.departure;
   const released = daysBetween(leaving, s.departure);
+  // The balance the server refused check-out for; a manager may then leave it outstanding
+  const [owed, setOwed] = useState<string | null>(null);
+  const [leaveBalance, setLeaveBalance] = useState(false);
   const form = useActionForm(
     CheckOutInput,
-    input => props.actions.checkOut({ ...props.property, input, idempotencyKey: props.submissionKey }),
+    async (input) => {
+      const result = await props.actions.checkOut({ ...props.property, input, idempotencyKey: props.submissionKey });
+      if (!result.ok && result.error.fieldErrors?.balance?.[0]) {
+        setOwed(result.error.fieldErrors.balance[0]);
+      }
+      return result;
+    },
     () => props.onDone(t('checked_out')),
-    { detailKeys: ['balance', 'status', 'version'], summary: errors => (errors.version ? t('error_version') : errors.balance ? t('error_balance', { amount: errors.balance[0] ?? '' }) : errors.status ? t('error_status') : undefined) },
+    { detailKeys: ['balance', 'status', 'version'], summary: errors => (errors.version ? t('error_version') : errors.balance ? (props.canLeaveBalance ? t('error_balance_manager', { amount: errors.balance[0] ?? '' }) : t('error_balance', { amount: errors.balance[0] ?? '' })) : errors.status ? t('error_status') : undefined) },
   );
 
   return (
@@ -151,7 +162,7 @@ export function CheckOutForm(props: {
       className="flex min-h-full flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        form.submit({ reservationId: s.id, version: s.version, settleWithBalance: false });
+        form.submit({ reservationId: s.id, version: s.version, settleWithBalance: owed !== null && leaveBalance });
       }}
     >
       <SheetHeader className="px-5 pt-5 pb-4">
@@ -171,6 +182,27 @@ export function CheckOutForm(props: {
         </dl>
         {released > 0 && <p>{t('early', { count: released, date: formatAd(leaving, locale) })}</p>}
         <p className="text-xs text-muted-foreground">{t('folio_note')}</p>
+        {owed !== null && props.canLeaveBalance && (
+          <label className="
+            flex items-start gap-2 rounded-md border bg-card px-3 py-2.5
+          "
+          >
+            <input
+              type="checkbox"
+              className="
+                mt-0.5 size-4 accent-primary
+                focus-visible:outline-2 focus-visible:outline-offset-2
+                focus-visible:outline-ring
+              "
+              checked={leaveBalance}
+              onChange={event => setLeaveBalance(event.target.checked)}
+            />
+            <span>
+              {t('leave_balance', { amount: owed })}
+              <span className="block text-xs text-muted-foreground">{t('leave_balance_hint')}</span>
+            </span>
+          </label>
+        )}
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}

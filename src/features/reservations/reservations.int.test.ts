@@ -196,8 +196,9 @@ describe('create reservation (Unit 2.2)', () => {
       ratePlan: { code: 'CORP' },
       nights: [{ night: TODAY, amount: '10500.00', quoted: null }, { night: addDays(TODAY, 1), amount: '11400.00', quoted: null }],
       total: '21900.00',
-      folios: [{ windowNo: 1, payeeName: 'Asha Gurung', status: 'open' }],
     });
+    // Window 1 is opened with the booking; the folio panel reads it (Unit 4.2)
+    expect(await h.testDb!.db.select({ windowNo: folio.windowNo, payeeName: folio.payeeName, status: folio.status }).from(folio).where(eq(folio.reservationId, id))).toEqual([{ windowNo: 1, payeeName: 'Asha Gurung', status: 'open' }]);
     expect(await getGuestStays(orgCtx('front_desk'), ids.asha)).toEqual([
       expect.objectContaining({ confirmationNo: 'POK-100001', propertySlug: 'pokhara', arrival: TODAY, status: 'confirmed', roomTypeCode: 'DLX', canOpen: true }),
     ]);

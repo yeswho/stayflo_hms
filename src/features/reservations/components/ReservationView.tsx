@@ -32,7 +32,7 @@ function Section(props: { id: string; title: string; children: React.ReactNode }
   );
 }
 
-/** A reservation (FR-6.1): stay, guest, booking details, the nightly price snapshot and folio window 1. */
+/** A reservation (FR-6.1): stay, guest, booking details, and the nightly price snapshot. The folio is its own panel (FolioPanel). */
 export function ReservationView(props: { reservation: NonNullable<ReservationDetail>; calendar: FiscalCalendar }) {
   const t = useTranslations('Reservation');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
@@ -56,7 +56,6 @@ export function ReservationView(props: { reservation: NonNullable<ReservationDet
     import: t('source_import'),
   };
   const guarantees: Record<string, string> = { none: t('guarantee_none'), card: t('guarantee_card'), deposit: t('guarantee_deposit'), company: t('guarantee_company') };
-  const folioStatuses: Record<string, string> = { open: t('folio_open'), settled: t('folio_settled'), closed: t('folio_closed') };
   const stayDate = (ad: string) => (
     <>
       <time dateTime={ad} className="num">{date(ad)}</time>
@@ -212,18 +211,6 @@ export function ReservationView(props: { reservation: NonNullable<ReservationDet
               {r.rateOverrideReason ? t('overridden', { reason: r.rateOverrideReason }) : r.ratePlan.taxInclusive ? t('taxes_included') : t('taxes_at_posting')}
             </p>
           </div>
-        </Section>
-
-        <Section id="r-folio" title={t('section_folio')}>
-          <dl className="rounded-md border bg-card">
-            {r.folios.map(f => (
-              <Row key={f.windowNo} label={t('folio_window', { number: f.windowNo })}>
-                {f.payeeName}
-                <span className="ml-2 text-muted-foreground">{folioStatuses[f.status]}</span>
-              </Row>
-            ))}
-          </dl>
-          <p className="text-xs text-muted-foreground">{t('folio_empty')}</p>
         </Section>
       </div>
     </div>

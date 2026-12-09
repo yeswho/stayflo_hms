@@ -3,6 +3,7 @@ import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { OrgContext, TenantContext } from '@/server/tenant';
 import { and, eq } from 'drizzle-orm';
+import { seedAccounting } from '@/features/accounting';
 import { DomainError } from '@/server/errors';
 import { ORG_ROLE } from '@/server/rbac';
 import { dateInTimeZone } from '@/utils/BusinessDate';
@@ -26,7 +27,8 @@ function assertOrgAdmin(ctx: OrgContext) {
 }
 
 /**
- * Creates a property and opens its first business day: today in the property's time zone (FR-1.3).
+ * Creates a property, seeds its accounting setup and opens its first business day: today in the
+ * property's time zone (FR-1.3).
  * `now` is a parameter so tests can pin the clock; this is the only place the wall clock sets a business date.
  */
 export async function createProperty(
@@ -66,6 +68,8 @@ export async function createProperty(
     .returning({ id: property.id, slug: property.slug });
 
   await tx.insert(businessDay).values({ orgId: ctx.orgId, propertyId: created!.id, businessDate });
+  // Chart of accounts, charge codes and Nepal taxes (FR-1.3, Unit 4.1)
+  await seedAccounting(tx, { orgId: ctx.orgId, propertyId: created!.id });
 
   await audit({
     action: 'property.created',

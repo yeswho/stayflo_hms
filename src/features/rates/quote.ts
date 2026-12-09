@@ -1,5 +1,5 @@
 import type { Derivation, Restrictions } from './model';
-import type { TaxLine } from '@/features/accounting';
+import type { ChargeTax, TaxLine } from '@/features/accounting';
 import { computeTaxes } from '@/features/accounting';
 import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { derivePrice, mergeRestrictions } from './model';
@@ -27,6 +27,8 @@ export type QuoteRequest = {
   prices: Readonly<Record<string, StoredPrice | undefined>>;
   /** Every restriction row that applies to this plan and room type, by date, departure day included. */
   restrictions: Readonly<Record<string, readonly Restrictions[] | undefined>>;
+  /** The taxes the room charge code carries (Unit 4.1); empty when the property has none set up. */
+  taxes: readonly ChargeTax[];
 };
 
 /** Why a plan can't be sold for this stay. `night` is the date the reason applies to. */
@@ -140,8 +142,9 @@ export function quote(request: QuoteRequest): Quote {
       persons: guests,
       inclusive: request.plan.taxInclusive,
       businessDate: night.night,
-    })) {
-      const same = taxes.find(existing => existing.code === line.code);
+    }, request.taxes)) {
+      // By tax code version: a rate change inside the stay shows as two lines
+      const same = taxes.find(existing => existing.taxCodeId === line.taxCodeId);
       if (same) {
         same.baseMinor += line.baseMinor;
         same.amountMinor += line.amountMinor;
@@ -150,12 +153,13 @@ export function quote(request: QuoteRequest): Quote {
       }
     }
   }
-  const taxMinor = taxes.reduce((sum, line) => sum + line.amountMinor, 0n);
+  // Inclusive lines are already in the subtotal; exclusive ones are added
+  const addedMinor = taxes.filter(line => !line.inclusive).reduce((sum, line) => sum + line.amountMinor, 0n);
   return {
     ok: true,
     nights: priced,
     subtotalMinor,
     taxes,
-    totalMinor: request.plan.taxInclusive ? subtotalMinor : subtotalMinor + taxMinor,
+    totalMinor: subtotalMinor + addedMinor,
   };
 }

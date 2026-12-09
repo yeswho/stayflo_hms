@@ -70,6 +70,12 @@ export default async function PropertyLayout(props: PropertyLayoutProps) {
             {can(ctx, 'room.block') && (
               <li><Link href={`/dashboard/${ctx.propertySlug}/room-blocks`}>{t('room_blocks')}</Link></li>
             )}
+            {can(ctx, 'folio.read') && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/house-accounts`}>{t('house_accounts')}</Link></li>
+            )}
+            {can(ctx, 'accounting.read') && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/settings/accounting`}>{t('accounting')}</Link></li>
+            )}
             {can(ctx, 'property.settings.manage') && (
               <li><Link href={`/dashboard/${ctx.propertySlug}/settings`}>{t('settings')}</Link></li>
             )}

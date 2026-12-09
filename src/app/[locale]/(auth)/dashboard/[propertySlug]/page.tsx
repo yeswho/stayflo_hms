@@ -36,6 +36,7 @@ export default async function PropertyOverviewPage(props: {
             assign: can(ctx, 'room.assign'),
             overrideRoom: can(ctx, 'hk.update_status'),
             pii: can(ctx, 'guest.pii.read'),
+            settleWithBalance: can(ctx, 'folio.settle_with_balance'),
           }}
           actions={{ checkIn, checkOut, autoAssign: autoAssignRooms, lookupRooms: lookupStayRooms }}
           requestUpload={storageConfigured() ? requestIdScanUpload : null}

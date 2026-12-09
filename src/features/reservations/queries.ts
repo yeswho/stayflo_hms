@@ -1,7 +1,7 @@
 import type { NightRange, TapeBar, TapeChart, TapeRoom, TapeStay, TapeType } from './tape';
 import type { OrgContext, TenantContext } from '@/server/tenant';
 import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
-import { folio, guest, property, ratePlan, room, roomType } from '@/models/Schema';
+import { guest, property, ratePlan, room, roomType } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { canOnProperty } from '@/server/rbac';
 import { addDays, dateInTimeZone } from '@/utils/BusinessDate';
@@ -15,7 +15,7 @@ import 'server-only';
 
 export type ReservationDetail = Awaited<ReturnType<typeof getReservation>>;
 
-/** One reservation of the current property with its guest, room type, plan, nights and folio windows. */
+/** One reservation of the current property with its guest, room type, plan and nights. */
 export function getReservation(ctx: TenantContext, id: string) {
   return withTenant(ctx, async (tx) => {
     const [row] = await tx
@@ -57,11 +57,6 @@ export function getReservation(ctx: TenantContext, id: string) {
       .from(reservationNight)
       .where(and(eq(reservationNight.orgId, ctx.orgId), eq(reservationNight.reservationId, id)))
       .orderBy(asc(reservationNight.stayDate));
-    const windows = await tx
-      .select({ windowNo: folio.windowNo, payeeName: folio.payeeName, status: folio.status })
-      .from(folio)
-      .where(and(eq(folio.orgId, ctx.orgId), eq(folio.reservationId, id)))
-      .orderBy(asc(folio.windowNo));
     const rooms = await tx
       .select({ number: room.number, start: roomAssignment.startDate, end: roomAssignment.endDate })
       .from(roomAssignment)
@@ -96,7 +91,6 @@ export function getReservation(ctx: TenantContext, id: string) {
         quoted: n.quotedMinor === n.amountMinor ? null : toDecimalString(n.quotedMinor, n.currency),
       })),
       total: toDecimalString(total, ctx.currency),
-      folios: windows,
       /** The rooms held, in stay order (two or more after a mid-stay move). */
       rooms,
     };

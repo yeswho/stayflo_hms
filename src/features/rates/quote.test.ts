@@ -1,13 +1,8 @@
 import type { Restrictions } from './model';
 import type { QuoteRequest, StoredPrice } from './quote';
-import { describe, expect, it, vi } from 'vitest';
+import type { ChargeTax } from '@/features/accounting';
+import { describe, expect, it } from 'vitest';
 import { extraGuests, quote } from './quote';
-
-const tax = vi.hoisted(() => ({ lines: undefined as undefined | ((amount: bigint) => { code: string; amountMinor: bigint }[]) }));
-vi.mock('@/features/accounting', () => ({
-  computeTaxes: (charge: { amountMinor: bigint }) =>
-    (tax.lines?.(charge.amountMinor) ?? []).map(line => ({ name: line.code, rateBps: null, baseMinor: charge.amountMinor, ...line })),
-}));
 
 const none: Restrictions = { minLos: null, maxLos: null, cta: false, ctd: false, stopSell: false };
 const price = (amount: bigint, extraAdult = 0n, extraChild = 0n): StoredPrice => ({ amountMinor: amount, extraAdultMinor: extraAdult, extraChildMinor: extraChild });
@@ -22,6 +17,7 @@ const request = (extra: Partial<QuoteRequest> = {}): QuoteRequest => ({
   currency: 'NPR',
   prices: Object.fromEntries(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'].map(night => [night, price(10_000_00n, 1_500_00n, 800_00n)])),
   restrictions: {},
+  taxes: [],
   ...extra,
 });
 const problems = (result: ReturnType<typeof quote>) => (result.ok ? [] : result.problems);
@@ -109,20 +105,45 @@ describe('quote: restrictions', () => {
   });
 });
 
-describe('quote: taxes', () => {
-  it('adds exclusive taxes computed per night and summed by code; leaves inclusive totals unchanged', () => {
-    tax.lines = amount => [{ code: 'SC', amountMinor: amount / 10n }, { code: 'VAT', amountMinor: 1_430_00n }];
+describe('quote: taxes (Unit 4.1)', () => {
+  const percent = (code: string, rateBps: number, compoundOrder: number, extra: Partial<ChargeTax> = {}): ChargeTax => ({
+    taxCodeId: `id-${code}`,
+    code,
+    name: code,
+    kind: 'percent',
+    rateBps,
+    amountMinor: null,
+    inclusive: false,
+    compoundOrder,
+    validFrom: null,
+    validTo: null,
+    slabMinMinor: null,
+    slabMaxMinor: null,
+    ...extra,
+  });
+  const nepal = [percent('SC', 1000, 1), percent('VAT', 1300, 2)];
 
-    const exclusive = quote(request());
+  it('adds Nepal service charge and VAT, computed per night and summed by code', () => {
+    const result = quote(request({ taxes: nepal }));
 
-    expect(exclusive).toMatchObject({ ok: true, subtotalMinor: 20_000_00n, totalMinor: 20_000_00n + 2_000_00n + 2_860_00n });
-    expect(exclusive.ok && exclusive.taxes.map(line => [line.code, line.amountMinor, line.baseMinor])).toEqual([
-      ['SC', 2_000_00n, 20_000_00n],
-      ['VAT', 2_860_00n, 20_000_00n],
+    expect(result).toMatchObject({ ok: true, subtotalMinor: 20_000_00n, totalMinor: 24_860_00n });
+    expect(result.ok && result.taxes.map(line => [line.code, line.baseMinor, line.amountMinor, line.inclusive])).toEqual([
+      ['SC', 20_000_00n, 2_000_00n, false],
+      ['VAT', 22_000_00n, 2_860_00n, false],
     ]);
+  });
 
-    expect(quote(request({ plan: { derivation: { kind: 'none' }, taxInclusive: true } }))).toMatchObject({ ok: true, totalMinor: 20_000_00n });
+  it('splits taxes out of a tax-inclusive plan without changing its total', () => {
+    const result = quote(request({ taxes: nepal, plan: { derivation: { kind: 'none' }, taxInclusive: true } }));
 
-    tax.lines = undefined;
+    expect(result).toMatchObject({ ok: true, subtotalMinor: 20_000_00n, totalMinor: 20_000_00n });
+    expect(result.ok && result.taxes.every(line => line.inclusive)).toBe(true);
+    expect(result.ok && result.taxes.reduce((sum, line) => sum + line.amountMinor, 0n)).toBe(3_909_90n);
+  });
+
+  it('shows a rate change inside the stay as two lines', () => {
+    const result = quote(request({ taxes: [percent('VAT', 1300, 1, { taxCodeId: 'v13', validTo: '2026-12-08' }), percent('VAT', 1500, 1, { taxCodeId: 'v15', validFrom: '2026-12-08' })] }));
+
+    expect(result.ok && result.taxes.map(line => [line.rateBps, line.amountMinor])).toEqual([[1300, 1_300_00n], [1500, 1_500_00n]]);
   });
 });

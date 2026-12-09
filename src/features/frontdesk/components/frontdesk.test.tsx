@@ -33,7 +33,7 @@ async function renderDesk(extra: { stay?: object; can?: object; checkIn?: unknow
       property={property}
       businessDate={extra.businessDate ?? '2026-12-07'}
       calendar="nepal"
-      can={{ checkIn: true, checkOut: true, overrideRoom: false, pii: true, ...extra.can }}
+      can={{ checkIn: true, checkOut: true, overrideRoom: false, pii: true, settleWithBalance: false, ...extra.can }}
       rooms={rooms}
       actions={actions as never}
       requestUpload={null}
@@ -130,5 +130,31 @@ describe('FrontDeskActions (Unit 2.7)', () => {
     await vi.waitFor(() => expect(actions.checkOut).toHaveBeenCalledWith(expect.objectContaining({ input: { reservationId: ID(4), version: 2, settleWithBalance: false } })));
 
     await expect.element(page.getByRole('status')).toHaveTextContent('Checked out.');
+  });
+
+  it('refuses check-out with a balance, and lets a manager leave it outstanding (Unit 4.2)', async () => {
+    const owes = { ok: false, error: { code: 'CONFLICT', message: 'Settle the folio before checking out.', fieldErrors: { balance: ['621.50'] } } };
+    const checkOut = vi.fn().mockResolvedValueOnce(owes).mockResolvedValueOnce({ ok: true, data: { id: ID(4), version: 3, early: false } });
+    await renderDesk({ stay: { status: 'checked_in', departure: '2026-12-08' }, businessDate: '2026-12-08', can: { settleWithBalance: true }, checkOut });
+    await page.getByRole('button', { name: 'Check out' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('button', { name: 'Check out' }).click();
+
+    await expect.element(sheet.getByRole('alert')).toHaveTextContent('The folio still owes 621.50. Settle it, or tick below to check out with the balance.');
+
+    await sheet.getByLabelText('Check out with 621.50 outstanding').click();
+    await sheet.getByRole('button', { name: 'Check out' }).click();
+
+    await vi.waitFor(() => expect(checkOut).toHaveBeenLastCalledWith(expect.objectContaining({ input: { reservationId: ID(4), version: 2, settleWithBalance: true } })));
+  });
+
+  it('only explains the balance to front desk', async () => {
+    const checkOut = vi.fn().mockResolvedValue({ ok: false, error: { code: 'CONFLICT', message: 'x', fieldErrors: { balance: ['621.50'] } } });
+    await renderDesk({ stay: { status: 'checked_in', departure: '2026-12-08' }, businessDate: '2026-12-08', checkOut });
+    await page.getByRole('button', { name: 'Check out' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Check out' }).click();
+
+    await expect.element(page.getByRole('alert')).toHaveTextContent('The folio still owes 621.50. Settle it before checking out.');
+    expect(page.getByRole('checkbox').elements()).toHaveLength(0);
   });
 });

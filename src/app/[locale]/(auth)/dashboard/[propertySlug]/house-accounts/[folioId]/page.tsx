@@ -1,0 +1,60 @@
+import type { Metadata } from 'next';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { notFound } from 'next/navigation';
+import { z } from 'zod';
+import { TitleBar } from '@/features/dashboard/TitleBar';
+import { postCharge, reversePosting } from '@/features/folio/actions';
+import { FolioPanel } from '@/features/folio/components/FolioPanel';
+import { getFolios, getPostableCharges } from '@/features/folio/queries';
+import { Link } from '@/libs/I18nNavigation';
+import { can } from '@/server/rbac';
+import { requireTenantPage } from '@/server/tenant';
+
+type HouseAccountPageProps = { params: Promise<{ locale: string; propertySlug: string; folioId: string }> };
+
+export async function generateMetadata(props: HouseAccountPageProps): Promise<Metadata> {
+  const { locale } = await props.params;
+  const t = await getTranslations({ locale, namespace: 'HouseAccounts' });
+
+  return { title: t('title_bar') };
+}
+
+/** One house account's folio (Unit 4.2, FR-10.6). Needs folio.read. */
+export default async function HouseAccountPage(props: HouseAccountPageProps) {
+  const { locale, propertySlug, folioId } = await props.params;
+  setRequestLocale(locale);
+  const t = await getTranslations({ locale, namespace: 'HouseAccounts' });
+  const ctx = await requireTenantPage(propertySlug);
+  if (!can(ctx, 'folio.read') || !z.uuid().safeParse(folioId).success) {
+    notFound();
+  }
+  const [account] = await getFolios(ctx, { folioId });
+  if (!account || account.windowNo !== 1) {
+    notFound();
+  }
+  const canPost = can(ctx, 'folio.post');
+
+  return (
+    <>
+      <TitleBar title={account.payeeName} description={t('detail_description')} />
+      <Link
+        href={`/dashboard/${ctx.propertySlug}/house-accounts`}
+        className="
+          text-sm text-muted-foreground underline-offset-4
+          hover:text-foreground hover:underline
+        "
+      >
+        {t('back')}
+      </Link>
+      <FolioPanel
+        windows={[account]}
+        charges={canPost ? await getPostableCharges(ctx) : []}
+        currency={ctx.currency}
+        property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
+        reservationId={null}
+        can={{ post: canPost, reverse: can(ctx, 'folio.reverse') }}
+        actions={{ post: postCharge, reverse: reversePosting, addWindow: null }}
+      />
+    </>
+  );
+}

@@ -1,0 +1,615 @@
+'use client';
+
+import type { FolioWindow, PostableCharge, PostingView } from '../queries';
+import type { ActionCall, ActionResult } from '@/server/action';
+import { useLocale, useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { Field } from '@/components/form/Field';
+import { describedBy, selectClass, textareaClass } from '@/components/form/fieldProps';
+import { useActionForm } from '@/components/form/useActionForm';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { useRouter } from '@/libs/I18nNavigation';
+import { cn } from '@/utils/Helpers';
+import { formatMoney } from '@/utils/money';
+import { formatAd } from '@/utils/nepali-date';
+import { AddWindowInput, PostChargeInput, ReversePostingInput } from '../model';
+
+type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
+type PropertyRef = { propertySlug: string; propertyId: string };
+type Sheetful = { mode: 'post' } | { mode: 'reverse'; posting: PostingView; totalMinor: bigint } | { mode: 'window' } | null;
+type Props = {
+  windows: FolioWindow[];
+  charges: PostableCharge[];
+  currency: string;
+  property: PropertyRef;
+  /** The reservation the windows belong to; null for a house account (no more windows). */
+  reservationId: string | null;
+  can: { post: boolean; reverse: boolean };
+  actions: { post: PropertyAction; reverse: PropertyAction; addWindow: PropertyAction | null };
+};
+
+const check = `
+  size-4 accent-primary
+  focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
+`;
+
+/**
+ * A reservation's folio windows, or one house account (FR-10.1, FR-10.2, FR-10.5, FR-10.6; Unit 4.2):
+ * the lines in posting order, each charge followed by its tax lines, and the balance. Charges are
+ * posted and reversed in side sheets; nothing is edited or deleted. Room nights post at night audit.
+ */
+export function FolioPanel(props: Props) {
+  const t = useTranslations('Folio');
+  const locale = useLocale() === 'ne' ? 'ne' : 'en';
+  const router = useRouter();
+  const [selected, setSelected] = useState(() => props.windows[0]?.id ?? '');
+  const [sheet, setSheet] = useState<Sheetful>(null);
+  const [key, setKey] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const current = props.windows.find(w => w.id === selected) ?? props.windows[0];
+  const money = (minor: bigint | string) => formatMoney(BigInt(minor), props.currency, locale);
+  const open = (next: NonNullable<Sheetful>) => {
+    setKey(crypto.randomUUID());
+    setNotice(null);
+    setSheet(next);
+  };
+  const done = (message: string) => {
+    setSheet(null);
+    setNotice(message);
+    router.refresh();
+  };
+  const canAddWindow = props.can.post && props.actions.addWindow && props.reservationId && props.windows.length < 9;
+
+  if (!current) {
+    return null;
+  }
+  const writable = current.status === 'open';
+  const totalOf = (posting: PostingView) =>
+    current.postings.filter(p => p.parentPostingId === posting.id).reduce((sum, p) => sum + BigInt(p.amountMinor), BigInt(posting.amountMinor));
+  const balance = BigInt(current.balanceMinor);
+
+  return (
+    <section aria-labelledby="folio-heading" className="mt-8 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="folio-heading" className="text-base font-semibold">{t('title')}</h2>
+        <div className="flex gap-2">
+          {canAddWindow && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'window' })}>{t('add_window')}</Button>}
+          {props.can.post && writable && <Button type="button" size="sm" onClick={() => open({ mode: 'post' })}>{t('post_charge')}</Button>}
+        </div>
+      </div>
+      <p role="status" className={notice ? 'text-sm' : 'sr-only'}>{notice}</p>
+
+      {props.windows.length > 1 && (
+        <div
+          role="tablist"
+          aria-label={t('windows')}
+          className="flex gap-1 overflow-x-auto border-b"
+        >
+          {props.windows.map(w => (
+            <button
+              key={w.id}
+              type="button"
+              role="tab"
+              id={`folio-tab-${w.windowNo}`}
+              aria-selected={w.id === current.id}
+              aria-controls="folio-window"
+              tabIndex={w.id === current.id ? 0 : -1}
+              onClick={() => setSelected(w.id)}
+              onKeyDown={(event) => {
+                // Arrow keys move between windows (roving focus, the ARIA tabs pattern)
+                const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+                if (step) {
+                  event.preventDefault();
+                  const at = props.windows.findIndex(x => x.id === w.id);
+                  const next = props.windows[(at + step + props.windows.length) % props.windows.length]!;
+                  setSelected(next.id);
+                  document.getElementById(`folio-tab-${next.windowNo}`)?.focus();
+                }
+              }}
+              className={cn(
+                `
+                  -mb-px flex shrink-0 items-baseline gap-2 border-b-2
+                  border-transparent px-3 py-2 text-sm whitespace-nowrap
+                  text-muted-foreground
+                  hover:text-foreground
+                  focus-visible:outline-2 focus-visible:-outline-offset-2
+                  focus-visible:outline-ring
+                `,
+                w.id === current.id && `
+                  border-foreground font-medium text-foreground
+                `,
+              )}
+            >
+              <span>{t('window', { number: w.windowNo })}</span>
+              <span className="max-w-40 truncate">{w.payeeName}</span>
+              <span className="num text-xs">{money(w.balanceMinor)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div
+        id="folio-window"
+        role={props.windows.length > 1 ? 'tabpanel' : undefined}
+        aria-labelledby={props.windows.length > 1 ? `folio-tab-${current.windowNo}` : undefined}
+        className="overflow-hidden rounded-md border bg-card"
+      >
+        <div className="
+          flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b
+          px-4 py-3
+        "
+        >
+          <p className="text-sm">
+            <span className="font-medium">{current.payeeName}</span>
+            {current.payeePan && <span className="ml-2 text-muted-foreground">{t('pan', { pan: current.payeePan })}</span>}
+            {!writable && <span className="ml-2 text-muted-foreground">{current.status === 'settled' ? t('status_settled') : t('status_closed')}</span>}
+          </p>
+          <p className="text-sm">
+            <span className="text-muted-foreground">{balance < 0n ? t('credit') : t('balance')}</span>
+            <span className="ml-2 num font-semibold">{money(balance < 0n ? -balance : balance)}</span>
+          </p>
+        </div>
+
+        {current.postings.length === 0
+          ? <p className="px-4 py-6 text-sm text-muted-foreground">{t('empty')}</p>
+          : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <caption className="sr-only">{t('lines_caption', { number: current.windowNo })}</caption>
+                  <thead className="text-left text-xs text-muted-foreground">
+                    <tr className="border-b">
+                      <th
+                        scope="col"
+                        className="
+                          hidden px-4 py-2 font-medium
+                          sm:table-cell
+                        "
+                      >
+                        {t('col_date')}
+                      </th>
+                      <th scope="col" className="px-4 py-2 font-medium">{t('col_description')}</th>
+                      <th
+                        scope="col"
+                        className="
+                          hidden px-4 py-2 text-right font-medium
+                          sm:table-cell
+                        "
+                      >
+                        {t('col_quantity')}
+                      </th>
+                      <th
+                        scope="col"
+                        className="
+                          hidden px-4 py-2 text-right font-medium
+                          sm:table-cell
+                        "
+                      >
+                        {t('col_unit')}
+                      </th>
+                      <th
+                        scope="col"
+                        className="px-4 py-2 text-right font-medium"
+                      >
+                        {t('col_amount')}
+                      </th>
+                      {props.can.reverse && (
+                        <th
+                          scope="col"
+                          className="px-4 py-2"
+                        >
+                          <span className="sr-only">
+                            {t('col_actions')}
+                          </span>
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {current.postings.map((p) => {
+                      const isTax = p.kind === 'tax';
+                      const reversible = !isTax && !p.reversesPostingId && !p.reversedBy && (p.kind === 'charge' || p.kind === 'adjustment');
+                      return (
+                        <tr
+                          key={p.id}
+                          className={cn(!isTax && `
+                            border-t
+                            first:border-t-0
+                          `, isTax && `text-muted-foreground`)}
+                        >
+                          <td className="
+                            hidden px-4 py-1.5 whitespace-nowrap
+                            sm:table-cell
+                          "
+                          >
+                            {!isTax && (
+                              <time
+                                dateTime={p.businessDate}
+                                className="num"
+                              >
+                                {formatAd(p.businessDate, locale)}
+                              </time>
+                            )}
+                          </td>
+                          <td className={cn('px-4 py-1.5', isTax && 'pl-8')}>
+                            {p.reversesPostingId && !isTax ? t('reversal_of', { description: p.description }) : p.description}
+                            {!isTax && p.chargeCode && (
+                              <span className="
+                                ml-2 num text-xs text-muted-foreground
+                              "
+                              >
+                                {p.chargeCode}
+                              </span>
+                            )}
+                            {p.reversedBy && (
+                              <span className="
+                                ml-2 text-xs text-muted-foreground
+                              "
+                              >
+                                {t('reversed')}
+                              </span>
+                            )}
+                            {p.reason && !isTax && (
+                              <span className="
+                                block text-xs text-muted-foreground
+                              "
+                              >
+                                {t('reason', { reason: p.reason })}
+                              </span>
+                            )}
+                            {p.source === 'cancellation' && !isTax && !p.reversesPostingId && (
+                              <span className="
+                                block text-xs text-muted-foreground
+                              "
+                              >
+                                {t('posted_by_cancellation')}
+                              </span>
+                            )}
+                          </td>
+                          <td className="
+                            hidden px-4 py-1.5 text-right num
+                            sm:table-cell
+                          "
+                          >
+                            {isTax ? '' : p.quantity}
+                          </td>
+                          <td className="
+                            hidden px-4 py-1.5 text-right num whitespace-nowrap
+                            sm:table-cell
+                          "
+                          >
+                            {isTax ? '' : money(p.unitAmountMinor)}
+                            {!isTax && p.taxInclusive && (
+                              <span className="
+                                block text-xs text-muted-foreground
+                              "
+                              >
+                                {t('incl_tax')}
+                              </span>
+                            )}
+                          </td>
+                          <td className="
+                            px-4 py-1.5 text-right num whitespace-nowrap
+                          "
+                          >
+                            {money(p.amountMinor)}
+                          </td>
+                          {props.can.reverse && (
+                            <td className="px-4 py-1 text-right">
+                              {reversible && writable && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label={t('reverse_aria', { description: p.description })}
+                                  onClick={() => open({ mode: 'reverse', posting: p, totalMinor: totalOf(p) })}
+                                >
+                                  {t('reverse')}
+                                </Button>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t">
+                      <td className="
+                        hidden
+                        sm:table-cell
+                      "
+                      />
+                      <th
+                        scope="row"
+                        className="px-4 py-2 text-left font-medium"
+                      >
+                        {balance < 0n ? t('credit') : t('balance')}
+                      </th>
+                      <td className="
+                        hidden
+                        sm:table-cell
+                      "
+                      />
+                      <td className="
+                        hidden
+                        sm:table-cell
+                      "
+                      />
+                      <td className="
+                        px-4 py-2 text-right num font-semibold whitespace-nowrap
+                      "
+                      >
+                        {money(balance < 0n ? -balance : balance)}
+                      </td>
+                      {props.can.reverse && <td />}
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+      </div>
+
+      <Sheet open={sheet !== null} onOpenChange={value => !value && setSheet(null)}>
+        <SheetContent className="
+          w-full gap-0 overflow-y-auto
+          sm:max-w-md
+        "
+        >
+          {sheet?.mode === 'post' && (
+            <PostChargeForm {...props} window={current} submissionKey={key} onDone={total => done(t('posted', { total: money(total) }))} />
+          )}
+          {sheet?.mode === 'reverse' && (
+            <ReverseForm {...props} posting={sheet.posting} total={money(sheet.totalMinor)} submissionKey={key} onDone={() => done(t('reversed_notice', { description: sheet.posting.description }))} />
+          )}
+          {sheet?.mode === 'window' && props.reservationId && props.actions.addWindow && (
+            <AddWindowForm
+              property={props.property}
+              reservationId={props.reservationId}
+              addWindow={props.actions.addWindow}
+              submissionKey={key}
+              onDone={(id, number) => {
+                setSelected(id);
+                done(t('window_added', { number }));
+              }}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+    </section>
+  );
+}
+
+function PostChargeForm(props: Props & { window: FolioWindow; submissionKey: string; onDone: (totalMinor: string) => void }) {
+  const t = useTranslations('Folio');
+  const [values, setValues] = useState(() => ({ chargeCodeId: props.charges[0]?.id ?? '', quantity: '1', unitPrice: '', taxInclusive: false, description: '' }));
+  const code = props.charges.find(c => c.id === values.chargeCodeId);
+  const form = useActionForm(
+    PostChargeInput,
+    input => props.actions.post({ ...props.property, input, idempotencyKey: props.submissionKey }),
+    result => props.onDone((result.data as { totalMinor: string }).totalMinor),
+    {
+      explain: (field, reason) => {
+        if (field === 'chargeCodeId') {
+          return reason === 'inactive' ? t('error_code_inactive') : t('error_code');
+        }
+        if (field === 'unitPrice') {
+          return t('error_price');
+        }
+        return field === 'quantity' ? t('error_quantity') : undefined;
+      },
+      summary: errors => (errors.folioId ? t('error_closed') : undefined),
+    },
+  );
+  const err = form.fieldErrors;
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    form.submit({
+      folioId: props.window.id,
+      chargeCodeId: values.chargeCodeId,
+      quantity: Number.parseInt(values.quantity, 10),
+      unitPrice: values.unitPrice,
+      taxInclusive: values.taxInclusive && (code?.taxes.length ?? 0) > 0,
+      description: values.description,
+    });
+  };
+
+  return (
+    <form onSubmit={submit} noValidate className="flex min-h-full flex-col">
+      <SheetHeader className="px-5 pt-5">
+        <SheetTitle>{t('post_title')}</SheetTitle>
+        <SheetDescription>{t('post_description', { number: props.window.windowNo, payee: props.window.payeeName })}</SheetDescription>
+      </SheetHeader>
+      <div className="flex-1 space-y-4 px-5 py-4">
+        {props.charges.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            {t('no_charge_codes')}
+          </p>
+        )}
+        <Field
+          id="p-code"
+          label={t('charge_code')}
+          hint={code ? (code.taxes.length > 0 ? t('taxes_hint', { taxes: code.taxes.join(', ') }) : t('no_taxes_hint')) : undefined}
+          error={err.chargeCodeId}
+        >
+          <select
+            id="p-code"
+            className={selectClass}
+            value={values.chargeCodeId}
+            onChange={event => setValues(v => ({ ...v, chargeCodeId: event.target.value }))}
+            {...describedBy('p-code', err.chargeCodeId, Boolean(code))}
+          >
+            {props.charges.map(c => <option key={c.id} value={c.id}>{`${c.code} · ${c.name}`}</option>)}
+          </select>
+        </Field>
+        <div className="grid grid-cols-[6rem_1fr] gap-3">
+          <Field id="p-qty" label={t('quantity')} error={err.quantity}>
+            <Input
+              id="p-qty"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={999}
+              className="num"
+              value={values.quantity}
+              onChange={event => setValues(v => ({ ...v, quantity: event.target.value }))}
+              {...describedBy('p-qty', err.quantity)}
+            />
+          </Field>
+          <Field id="p-price" label={t('unit_price', { currency: props.currency })} error={err.unitPrice}>
+            <Input
+              id="p-price"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0.00"
+              className="num"
+              value={values.unitPrice}
+              onChange={event => setValues(v => ({ ...v, unitPrice: event.target.value }))}
+              {...describedBy('p-price', err.unitPrice)}
+            />
+          </Field>
+        </div>
+        {code && code.taxes.length > 0 && (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className={cn('mt-0.5', check)}
+              checked={values.taxInclusive}
+              onChange={event => setValues(v => ({ ...v, taxInclusive: event.target.checked }))}
+            />
+            <span>
+              {t('tax_inclusive')}
+              <span className="block text-xs text-muted-foreground">{t('tax_inclusive_hint')}</span>
+            </span>
+          </label>
+        )}
+        <Field id="p-description" label={t('description_label')} hint={code ? t('description_hint', { name: code.name }) : undefined} error={err.description}>
+          <Input
+            id="p-description"
+            maxLength={200}
+            value={values.description}
+            onChange={event => setValues(v => ({ ...v, description: event.target.value }))}
+            {...describedBy('p-description', err.description, Boolean(code))}
+          />
+        </Field>
+      </div>
+      <SheetFooter className="border-t px-5 py-4">
+        {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
+        <Button type="submit" disabled={form.pending || props.charges.length === 0}>{form.pending ? t('posting') : t('post')}</Button>
+      </SheetFooter>
+    </form>
+  );
+}
+
+function ReverseForm(props: Props & { posting: PostingView; total: string; submissionKey: string; onDone: () => void }) {
+  const t = useTranslations('Folio');
+  const locale = useLocale() === 'ne' ? 'ne' : 'en';
+  const [reason, setReason] = useState('');
+  const form = useActionForm(
+    ReversePostingInput,
+    input => props.actions.reverse({ ...props.property, input, idempotencyKey: props.submissionKey }),
+    () => props.onDone(),
+    {
+      explain: field => (field === 'reason' ? t('error_reason') : undefined),
+      summary: errors => (errors.postingId?.[0] === 'reversed' ? t('error_already_reversed') : errors.folioId ? t('error_closed') : undefined),
+    },
+  );
+  const err = form.fieldErrors;
+
+  return (
+    <form
+      noValidate
+      className="flex min-h-full flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        form.submit({ postingId: props.posting.id, reason });
+      }}
+    >
+      <SheetHeader className="px-5 pt-5">
+        <SheetTitle>{t('reverse_title')}</SheetTitle>
+        <SheetDescription>{t('reverse_description')}</SheetDescription>
+      </SheetHeader>
+      <div className="flex-1 space-y-4 px-5 py-4 text-sm">
+        <dl className="divide-y rounded-md border bg-card">
+          <div className="grid grid-cols-[7rem_1fr] gap-3 px-4 py-2.5">
+            <dt className="text-muted-foreground">{t('col_description')}</dt>
+            <dd>{props.posting.description}</dd>
+          </div>
+          <div className="grid grid-cols-[7rem_1fr] gap-3 px-4 py-2.5">
+            <dt className="text-muted-foreground">{t('posted_on')}</dt>
+            <dd><time dateTime={props.posting.businessDate} className="num">{formatAd(props.posting.businessDate, locale)}</time></dd>
+          </div>
+          <div className="grid grid-cols-[7rem_1fr] gap-3 px-4 py-2.5">
+            <dt className="text-muted-foreground">{t('with_taxes')}</dt>
+            <dd className="num font-medium">{props.total}</dd>
+          </div>
+        </dl>
+        <Field id="r-reason" label={t('reason_label')} hint={t('reason_hint')} error={err.reason}>
+          <textarea id="r-reason" className={textareaClass} maxLength={300} value={reason} onChange={event => setReason(event.target.value)} {...describedBy('r-reason', err.reason, true)} />
+        </Field>
+      </div>
+      <SheetFooter className="border-t px-5 py-4">
+        {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
+        <Button type="submit" disabled={form.pending}>{form.pending ? t('reversing') : t('confirm_reverse')}</Button>
+      </SheetFooter>
+    </form>
+  );
+}
+
+function AddWindowForm(props: { property: PropertyRef; reservationId: string; addWindow: PropertyAction; submissionKey: string; onDone: (id: string, windowNo: number) => void }) {
+  const t = useTranslations('Folio');
+  const [values, setValues] = useState({ payeeType: 'company' as 'guest' | 'company', payeeName: '', payeePan: '' });
+  const form = useActionForm(
+    AddWindowInput,
+    input => props.addWindow({ ...props.property, input, idempotencyKey: props.submissionKey }),
+    (result) => {
+      const data = result.data as { id: string; windowNo: number };
+      props.onDone(data.id, data.windowNo);
+    },
+    {
+      explain: field => (field === 'payeePan' ? t('error_pan') : field === 'payeeName' ? t('error_payee') : undefined),
+      summary: errors => (errors.reservationId?.[0] === 'windows' ? t('error_windows') : undefined),
+    },
+  );
+  const err = form.fieldErrors;
+
+  return (
+    <form
+      noValidate
+      className="flex min-h-full flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        form.submit({ reservationId: props.reservationId, ...values });
+      }}
+    >
+      <SheetHeader className="px-5 pt-5">
+        <SheetTitle>{t('window_title')}</SheetTitle>
+        <SheetDescription>{t('window_description')}</SheetDescription>
+      </SheetHeader>
+      <div className="flex-1 space-y-4 px-5 py-4">
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">{t('payee_type')}</legend>
+          <div className="flex gap-4 text-sm">
+            {(['company', 'guest'] as const).map(type => (
+              <label key={type} className="flex items-center gap-2">
+                <input type="radio" name="payeeType" value={type} className={check} checked={values.payeeType === type} onChange={() => setValues(v => ({ ...v, payeeType: type }))} />
+                {type === 'company' ? t('payee_company') : t('payee_guest')}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <Field id="w-name" label={t('payee_name')} error={err.payeeName}>
+          <Input id="w-name" value={values.payeeName} onChange={event => setValues(v => ({ ...v, payeeName: event.target.value }))} {...describedBy('w-name', err.payeeName)} />
+        </Field>
+        <Field id="w-pan" label={t('payee_pan')} hint={t('payee_pan_hint')} error={err.payeePan}>
+          <Input id="w-pan" inputMode="numeric" maxLength={9} className="num" value={values.payeePan} onChange={event => setValues(v => ({ ...v, payeePan: event.target.value }))} {...describedBy('w-pan', err.payeePan, true)} />
+        </Field>
+      </div>
+      <SheetFooter className="border-t px-5 py-4">
+        {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
+        <Button type="submit" disabled={form.pending}>{form.pending ? t('saving') : t('confirm_window')}</Button>
+      </SheetFooter>
+    </form>
+  );
+}

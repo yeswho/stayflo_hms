@@ -253,6 +253,34 @@
       "when": 1796807166145,
       "tag": "0035_maintenance-ticket-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796808162776,
+      "tag": "0036_accounting",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796808163129,
+      "tag": "0037_accounting-rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796809291384,
+      "tag": "0038_folio-posting",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796809313650,
+      "tag": "0039_folio-posting-ledger",
+      "breakpoints": true
     }
   ]
 }
