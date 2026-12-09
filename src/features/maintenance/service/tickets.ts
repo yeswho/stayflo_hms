@@ -1,0 +1,180 @@
+import type { BlockTicketRoomData, CreateTicketData, SetTicketStatusData, UpdateTicketData } from '../model';
+import type { AuditEntry } from '@/server/audit';
+import type { DbExecutor } from '@/server/db';
+import type { TenantContext } from '@/server/tenant';
+import { and, eq, sql } from 'drizzle-orm';
+import { createBlock, removeBlock } from '@/features/reservations';
+import { propertyMember, roomAssignment } from '@/models/Schema';
+import { DomainError } from '@/server/errors';
+import { can } from '@/server/rbac';
+import { TICKET_TRANSITIONS } from '../model';
+import { maintenanceTicket } from '../schema';
+import 'server-only';
+
+// Maintenance tickets (Unit 3.3, FR-9.4). Anyone with maintenance.create reports one; managers
+// (maintenance.manage) assign, edit and move them through the flow. A ticket on a room can take it out
+// of order through the room-block service (Unit 2.4); resolving or closing the ticket ends that block.
+
+type Audit = (entry: AuditEntry) => Promise<void>;
+
+const blockReason = (title: string) => `Maintenance: ${title}`.slice(0, 500);
+
+function mayBlock(ctx: TenantContext) {
+  if (!can(ctx, 'maintenance.manage') || !can(ctx, 'room.block')) {
+    throw new DomainError('FORBIDDEN', 'Taking a room out of order needs a maintenance manager.', { fieldErrors: { block: ['forbidden'] } });
+  }
+}
+
+async function checkAssignee(ctx: TenantContext, tx: DbExecutor, userId: string | null) {
+  if (userId === null) {
+    return;
+  }
+  if (!can(ctx, 'maintenance.manage')) {
+    throw new DomainError('FORBIDDEN', 'Only a maintenance manager assigns tickets.', { fieldErrors: { assignedTo: ['forbidden'] } });
+  }
+  const [member] = await tx
+    .select({ userId: propertyMember.userId })
+    .from(propertyMember)
+    .where(and(eq(propertyMember.orgId, ctx.orgId), eq(propertyMember.propertyId, ctx.propertyId), eq(propertyMember.userId, userId)));
+  if (!member) {
+    throw new DomainError('VALIDATION_ERROR', 'Tickets go to staff of this property.', { fieldErrors: { assignedTo: ['not_staff'] } });
+  }
+}
+
+/** Reports a ticket (maintenance.create); a manager can take its room out of order at once. */
+export async function createTicket(ctx: TenantContext, tx: DbExecutor, input: CreateTicketData, audit: Audit) {
+  await checkAssignee(ctx, tx, input.assignedTo);
+  let blockAssignmentId: string | null = null;
+  if (input.block) {
+    mayBlock(ctx);
+    blockAssignmentId = (await createBlock(ctx, tx, { roomId: input.roomId!, type: 'out_of_order', from: input.block.from, to: input.block.to, reason: blockReason(input.title) }, audit)).id;
+  }
+  const [ticket] = await tx
+    .insert(maintenanceTicket)
+    .values({
+      orgId: ctx.orgId,
+      propertyId: ctx.propertyId,
+      roomId: input.roomId,
+      asset: input.asset,
+      title: input.title,
+      description: input.description,
+      priority: input.priority,
+      assignedTo: input.assignedTo,
+      blockAssignmentId,
+      createdBy: ctx.userId,
+    })
+    .returning({ id: maintenanceTicket.id });
+  await audit({ action: 'maintenance.create', entityType: 'maintenance_ticket', entityId: ticket!.id, after: { ...input, blockAssignmentId } });
+  return { id: ticket!.id, blocked: blockAssignmentId !== null };
+}
+
+/**
+ * Opens a ticket for what an attendant reported on a task (FR-9.3), once per task: reporting again only
+ * updates the task's note. Called inside the housekeeping transaction, which audits the report.
+ */
+export async function ticketFromIssue(tx: DbExecutor, scope: { orgId: string; propertyId: string; userId: string }, issue: { hkTaskId: string; roomId: string; text: string }) {
+  const rows = await tx
+    .insert(maintenanceTicket)
+    .values({
+      orgId: scope.orgId,
+      propertyId: scope.propertyId,
+      roomId: issue.roomId,
+      title: issue.text.length > 120 ? `${issue.text.slice(0, 117)}…` : issue.text,
+      description: issue.text.length > 120 ? issue.text : null,
+      hkTaskId: issue.hkTaskId,
+      createdBy: scope.userId,
+    })
+    .onConflictDoNothing({ target: maintenanceTicket.hkTaskId })
+    .returning({ id: maintenanceTicket.id });
+  return rows[0]?.id ?? null;
+}
+
+async function lockTicket(ctx: TenantContext, tx: DbExecutor, id: string) {
+  const [ticket] = await tx
+    .select()
+    .from(maintenanceTicket)
+    .where(and(eq(maintenanceTicket.orgId, ctx.orgId), eq(maintenanceTicket.propertyId, ctx.propertyId), eq(maintenanceTicket.id, id)))
+    .for('update');
+  if (!ticket) {
+    throw new DomainError('NOT_FOUND', 'This ticket does not exist at this property.');
+  }
+  return ticket;
+}
+
+/** Edits a ticket not closed (maintenance.manage). */
+export async function updateTicket(ctx: TenantContext, tx: DbExecutor, input: UpdateTicketData, audit: Audit) {
+  const ticket = await lockTicket(ctx, tx, input.id);
+  if (ticket.status === 'closed') {
+    throw new DomainError('CONFLICT', 'A closed ticket can\'t be changed.', { fieldErrors: { status: ['closed'] } });
+  }
+  await checkAssignee(ctx, tx, input.assignedTo);
+  const { id, ...fields } = input;
+  await tx.update(maintenanceTicket).set(fields).where(eq(maintenanceTicket.id, id));
+  await audit({ action: 'maintenance.update', entityType: 'maintenance_ticket', entityId: id, before: { title: ticket.title, description: ticket.description, priority: ticket.priority, assignedTo: ticket.assignedTo }, after: fields });
+  return { id };
+}
+
+/** Ends the ticket's out-of-order block from the business date on, if it is still running. */
+async function releaseBlock(ctx: TenantContext, tx: DbExecutor, blockId: string | null, audit: Audit) {
+  if (!blockId) {
+    return false;
+  }
+  const [block] = await tx
+    .select({ releasedAt: roomAssignment.releasedAt, endDate: roomAssignment.endDate })
+    .from(roomAssignment)
+    .where(and(eq(roomAssignment.orgId, ctx.orgId), eq(roomAssignment.id, blockId)));
+  if (!block || block.releasedAt || block.endDate <= ctx.businessDate) {
+    return false;
+  }
+  await removeBlock(ctx, tx, { id: blockId }, audit);
+  return true;
+}
+
+/**
+ * Moves a ticket through the flow (maintenance.manage), from the status the user saw. Resolving or
+ * closing puts the room back in service: its out-of-order block ends from the business date on.
+ */
+export async function setTicketStatus(ctx: TenantContext, tx: DbExecutor, input: SetTicketStatusData, audit: Audit) {
+  const ticket = await lockTicket(ctx, tx, input.id);
+  if (ticket.status !== input.from) {
+    throw new DomainError('CONFLICT', 'The ticket changed since you saw it.', { fieldErrors: { status: [ticket.status] } });
+  }
+  if (!TICKET_TRANSITIONS[ticket.status].includes(input.to)) {
+    throw new DomainError('VALIDATION_ERROR', 'A ticket can\'t move to that status from its current one.', { fieldErrors: { to: ['transition'] } });
+  }
+  const released = input.to === 'resolved' || input.to === 'closed'
+    ? await releaseBlock(ctx, tx, ticket.blockAssignmentId, audit)
+    : false;
+  await tx
+    .update(maintenanceTicket)
+    .set({
+      status: input.to,
+      resolvedAt: input.to === 'resolved' ? sql`now()` : input.to === 'closed' ? ticket.resolvedAt : null,
+      closedAt: input.to === 'closed' ? sql`now()` : null,
+    })
+    .where(eq(maintenanceTicket.id, ticket.id));
+  await audit({ action: 'maintenance.set_status', entityType: 'maintenance_ticket', entityId: ticket.id, before: { status: ticket.status }, after: { status: input.to, blockReleased: released } });
+  return { id: ticket.id, status: input.to, blockReleased: released };
+}
+
+/** Takes an open ticket's room out of order (maintenance.manage and room.block), if it isn't already. */
+export async function blockTicketRoom(ctx: TenantContext, tx: DbExecutor, input: BlockTicketRoomData, audit: Audit) {
+  mayBlock(ctx);
+  const ticket = await lockTicket(ctx, tx, input.id);
+  if (!ticket.roomId) {
+    throw new DomainError('VALIDATION_ERROR', 'This ticket isn\'t about a room.', { fieldErrors: { roomId: ['none'] } });
+  }
+  if (ticket.status !== 'open' && ticket.status !== 'in_progress') {
+    throw new DomainError('CONFLICT', 'Only an open ticket can take its room out of order.', { fieldErrors: { status: [ticket.status] } });
+  }
+  if (ticket.blockAssignmentId) {
+    const [current] = await tx.select({ releasedAt: roomAssignment.releasedAt, endDate: roomAssignment.endDate }).from(roomAssignment).where(eq(roomAssignment.id, ticket.blockAssignmentId));
+    if (current && !current.releasedAt && current.endDate > ctx.businessDate) {
+      throw new DomainError('CONFLICT', 'The room is already out of order for this ticket.', { fieldErrors: { block: ['active'] } });
+    }
+  }
+  const block = await createBlock(ctx, tx, { roomId: ticket.roomId, type: 'out_of_order', from: input.from, to: input.to, reason: blockReason(ticket.title) }, audit);
+  await tx.update(maintenanceTicket).set({ blockAssignmentId: block.id }).where(eq(maintenanceTicket.id, ticket.id));
+  await audit({ action: 'maintenance.block_room', entityType: 'maintenance_ticket', entityId: ticket.id, after: { blockAssignmentId: block.id, from: input.from, to: input.to } });
+  return { id: ticket.id, blockAssignmentId: block.id };
+}

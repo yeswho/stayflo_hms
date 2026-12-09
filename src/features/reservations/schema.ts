@@ -62,6 +62,9 @@ export const reservation = pgTable(
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     cancelReason: text('cancel_reason'),
     noShowAt: timestamp('no_show_at', { withTimezone: true }),
+    /** When the guest checked in and out (Unit 2.7, FR-8.2/8.4). */
+    checkedInAt: timestamp('checked_in_at', { withTimezone: true }),
+    checkedOutAt: timestamp('checked_out_at', { withTimezone: true }),
     /** The fee a cancellation or no-show incurred under the plan's policy (posted to the folio by Unit 4.2). */
     cancellationFeeMinor: bigint('cancellation_fee_minor', { mode: 'bigint' }),
     version: integer('version').default(1).notNull(),
@@ -86,6 +89,8 @@ export const reservation = pgTable(
     check('reservation_occupancy', sql`${t.adults} between 1 and 20 and ${t.children} between 0 and 20`),
     check('reservation_cancelled', sql`(${t.status} = 'cancelled') = (${t.cancelledAt} is not null)`),
     check('reservation_no_show', sql`(${t.status} = 'no_show') = (${t.noShowAt} is not null)`),
+    check('reservation_checked_in', sql`(${t.status} in ('checked_in', 'checked_out')) = (${t.checkedInAt} is not null)`),
+    check('reservation_checked_out', sql`(${t.status} = 'checked_out') = (${t.checkedOutAt} is not null)`),
     check('reservation_fee', sql`${t.cancellationFeeMinor} is null or (${t.cancellationFeeMinor} >= 0 and ${t.status} in ('cancelled', 'no_show'))`),
   ],
 );
@@ -170,6 +175,8 @@ export const roomAssignment = pgTable(
     foreignKey({ name: 'room_assignment_room_fk', columns: [t.orgId, t.propertyId, t.roomId], foreignColumns: [room.orgId, room.propertyId, room.id] }),
     foreignKey({ name: 'room_assignment_reservation_fk', columns: [t.orgId, t.propertyId, t.reservationId], foreignColumns: [reservation.orgId, reservation.propertyId, reservation.id] }),
     index('room_assignment_reservation_idx').on(t.reservationId),
+    // Composite FK target for a maintenance ticket's out-of-order block (Unit 3.3)
+    unique('room_assignment_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
     check('room_assignment_dates', sql`${t.endDate} > ${t.startDate}`),
     check('room_assignment_kind', sql`(${t.kind} = 'reservation') = (${t.reservationId} is not null) and (${t.kind} = 'block') = (${t.blockType} is not null)`),
     check('room_assignment_reason', sql`${t.kind} = 'reservation' or length(trim(${t.blockReason})) >= 3`),

@@ -1,7 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { DualDate } from '@/components/DualDate';
 import { Link } from '@/libs/I18nNavigation';
-import { can } from '@/server/rbac';
+import { can, isOwnRecordsOnly } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
 
 type PropertyLayoutProps = {
@@ -23,6 +23,7 @@ export default async function PropertyLayout(props: PropertyLayoutProps) {
       <div className="
         mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border
         bg-card px-5 py-3
+        print:hidden
       "
       >
         <div>
@@ -42,6 +43,9 @@ export default async function PropertyLayout(props: PropertyLayoutProps) {
             {can(ctx, 'reservation.create') && (
               <li><Link href={`/dashboard/${ctx.propertySlug}/reservations/new`}>{t('new_booking')}</Link></li>
             )}
+            {can(ctx, 'frontdesk.checkin') && can(ctx, 'reservation.create') && can(ctx, 'room.assign') && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/walk-in`}>{t('walk_in')}</Link></li>
+            )}
             {can(ctx, 'rates.read') && (
               <>
                 <li><Link href={`/dashboard/${ctx.propertySlug}/availability`}>{t('availability')}</Link></li>
@@ -51,6 +55,18 @@ export default async function PropertyLayout(props: PropertyLayoutProps) {
               </>
             )}
             <li><Link href={`/dashboard/${ctx.propertySlug}/settings/rooms`}>{t('rooms')}</Link></li>
+            {can(ctx, 'hk.read') && !isOwnRecordsOnly(ctx, 'hk.read') && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/housekeeping`}>{t('housekeeping')}</Link></li>
+            )}
+            {can(ctx, 'hk.assign') && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/housekeeping/tasks`}>{t('hk_tasks')}</Link></li>
+            )}
+            {can(ctx, 'hk.read') && can(ctx, 'hk.update_status') && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/housekeeping/my-tasks`}>{t('my_tasks')}</Link></li>
+            )}
+            {(can(ctx, 'maintenance.create') || can(ctx, 'maintenance.manage')) && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/maintenance`}>{t('maintenance')}</Link></li>
+            )}
             {can(ctx, 'room.block') && (
               <li><Link href={`/dashboard/${ctx.propertySlug}/room-blocks`}>{t('room_blocks')}</Link></li>
             )}

@@ -679,6 +679,107 @@ sequenceDiagram
   - Movable bars are `touch-none`; on tablets, scroll from empty cells.
 - **E2E:** `tests/e2e/TapeChart.e2e.ts` uses `@clerk/testing` ticket sign-in and seeds its own property through `DATABASE_URL`. It drags an unassigned stay onto a room, reloads, and checks the hold. It runs only when `E2E_CLERK_USER_EMAIL`, `E2E_CLERK_USER_ID` and `E2E_CLERK_ORG_ID` name a test user and organization in the Clerk development instance; otherwise it skips.
 
+*As built (Unit 2.7), front desk:*
+- **Split of work.** `reservations/service/stay.ts` owns the stay: `checkInStay`, `checkOutStay` and `changeDeparture` change status, nights, inventory and room holds, like the other reservation services (rule 7). `features/frontdesk` wraps check-in and check-out with what the desk records: the `registration` row, passport and visa on the guest, the folio guard and the room's housekeeping status. It reaches the other features through their `index.ts` (`checkInStay`, `checkOutStay`, `createReservation`, `reservationBalance`, `markRoomDirty`).
+- **Schema.** `registration (org, prop, reservation_id unique, guest_ids uuid[], purpose_of_visit, arrived_from, next_destination, signed_at, id_scan_keys text[] ≤ 4, created_by)`. It has RLS and grants SELECT, INSERT and UPDATE, with no DELETE: it is the police-reporting trail of a stay. `reservation` gained `checked_in_at` and `checked_out_at`, with CHECKs tying them to the status.
+- **Check-in** (`frontdesk.checkin`):
+  - Only a confirmed reservation arriving on the business date. A later arrival is changed first; a passed one is a no-show.
+  - The guest needs a room on the first night: the one assigned, or `roomId`, which is assigned for the whole stay through `assignRoom`.
+  - **Room not ready.** The room must be clean or inspected and not out of service that night. Otherwise a reason (`roomNotReady`) is needed from someone with **`hk.update_status`**; the PRD has no dedicated permission, and those are the people who may declare a room ready. The audit records the room status and the reason.
+  - **Passport and visa** are written to the guest profile and need `guest.pii.read`. The audit names the fields (`piiFields`), never the values. Nationality and other guest details are changed on the guest profile.
+  - **Deposits** at check-in arrive with payments (P4).
+- **Walk-in** (`frontdesk.checkin` + `reservation.create`):
+  - `createReservation` from the business date (source `walk_in`, guarantee `none`, the plan's price, no rate override), then check-in, in one transaction. A refused check-in rolls the booking back.
+  - The UI is the booking page with the arrival fixed (`/walk-in`). Its room list comes from `lookupWalkInRooms`, which needs `room.assign`.
+- **Check-out** (`frontdesk.checkout`):
+  - **Balance.** The guest must owe nothing; leaving a balance needs `settleWithBalance` plus `folio.settle_with_balance`. `reservationBalance()` returns 0 until postings arrive (Unit 4.2), so check-out isn't blocked yet. Invoices are issued from Unit 4.x.
+  - **Early check-out.** Before the departure day, the stay ends on the business date: later nights return to inventory and their unposted prices and holds go. A guest leaving on the arrival day keeps (and pays) the first night, since `departure > arrival`.
+  - **Housekeeping.** The room of the last night becomes `dirty` (`markRoomDirty`). The status log and departure task come with Units 3.1–3.2.
+- **Change departure** (`reservation.modify`, guests in the house):
+  - From tomorrow on; leaving today is a check-out.
+  - **Earlier** releases nights as above.
+  - **Later** sells the extra nights at the plan's quote for them. Only stop-sell and a missing price refuse it, not length-of-stay or arrival/departure restrictions, because the stay has begun. The guest keeps their room, so a room held by someone else on those nights is a `ROOM_CONFLICT`.
+- **ID scans and storage** (`server/storage.ts`):
+  - **Bucket.** One private S3-compatible bucket (`S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`; all optional, and uploads are switched off without them). It needs CORS allowing PUT from the app's origin.
+  - **Keys** are `org/{orgId}/property/{propertyId}/id_scan/{uuid}.{ext}`. `isOwnKey` checks client-supplied keys against the tenant's prefix.
+  - **Upload.** `requestIdScanUpload` (`frontdesk.checkin`) signs a 5-minute PUT bound to the file's type and size: JPEG/PNG/WebP/PDF, 10 MB max.
+  - **Download.** `openIdScan` (`guest.pii.read`) audits `frontdesk.id_scan_viewed` and returns a 1-minute GET link.
+- **Registration card** (`/reservations/[id]/registration`):
+  - An A4 print page, with AD dates and BS alongside. The app chrome is `print:hidden`.
+  - PII numbers are not printed (they would need an audited reveal on every render): the card has ruled blanks the guest fills in.
+
+*As built (Unit 2.8), front-desk dashboard:*
+- **Page.** The property home `/[propertySlug]` is the front desk's day, for staff with `reservation.read`; others see only the title. The business date stays in the layout header.
+- **Query.** `getFrontDeskBoard` (`features/frontdesk/queries.ts`) runs four reads bounded by the business date: the stays, their live room holds, the property's active rooms, and tonight's blocks.
+  - **Arrivals** are today's confirmed or checked-in arrivals.
+  - **Departures** are guests still in whose departure is today or earlier (overdue until the night audit), plus those who checked out today, kept so the list shows the day's work done.
+  - **In house** is checked-in guests staying tonight.
+  - **Each stay's room** is the hold on the night that matters: tonight, or the last night for a departure.
+- **Room counts** are housekeeping status × occupancy. A room is occupied while a checked-in guest holds it tonight, or is due out of it and hasn't left. Out-of-order rooms are left out of the grid and counted separately; out-of-service rooms stay in it.
+- **Quick actions.** The board opens the same check-in and check-out sheets as the reservation page, so it adds no new mutation.
+  - **Check-in** loads the rooms of the stay's type through `lookupStayRooms`: read-only, needs `frontdesk.checkin`; the check-in action checks the room again.
+  - **"Assign N rooms"** is `autoAssignRooms` for the business date (`room.assign`).
+- **E2E.** `tests/e2e/FrontDesk.e2e.ts` runs book → assign → check-in → early check-out. Like the tape-chart E2E, it needs a Clerk test user (`E2E_CLERK_*`) and is skipped without one.
+
+*As built (Unit 3.1), room status and the housekeeping board:*
+- **Status machine** (`HK_TRANSITIONS`, `features/inventory/model.ts`):
+  - dirty → pick-up or clean;
+  - pick-up → clean or dirty;
+  - clean → inspected or dirty;
+  - inspected → dirty.
+
+  Inspection always follows cleaning.
+- **Changing a status.** `room.set_hk_status` (`hk.update_status`) sends the status the user saw. It locks the room and refuses with CONFLICT `{hkStatus: [now]}` if the room has moved on, so two people working the same room can't overwrite each other.
+- **Attendants.** Their `hk.update_status` is own-records-only: they can never inspect, and until tasks give them rooms (Unit 3.2) they can't change any. The board page needs `hk.read` for every room, so attendants don't see it.
+- **The log.** `room_status_log (org, prop, room_id, field, from, to, by, source, at)` has RLS and grants SELECT and INSERT only (append-only), with a CHECK that `from <> to`.
+  - `field` is an enum with one value, `hk_status`. Service status is date-ranged in room blocks (`room_assignment`, Unit 2.4), which have their own audit, and the `room.service_status` column stays unused.
+  - Check-out logs its dirty room with `source = 'check_out'`, whatever the room's previous status, because a room is dirty once its guest has gone.
+- **Board.** `getRoomStatusBoard` (`features/housekeeping/queries.ts`) runs three reads: active rooms, tonight's blocks, and the holds of guests in the house or arriving today.
+  - **Occupancy** is vacant, occupied, or due out. Due out means the guest's departure is today or earlier and they haven't left; it wins over occupied.
+  - **Arrival** flags a confirmed arrival of today holding the room tonight.
+  - **Filters** (floor, status, occupancy or arrivals) run in the browser over the property's rooms. Filtering by attendant needs tasks (Unit 3.2).
+- **Blocks.** The out-of-order and out-of-service UI is Unit 2.4's `/room-blocks`. The board links each unblocked room to it with `?room=<id>`, which opens the new-block sheet on that room.
+
+*As built (Unit 3.2), housekeeping tasks:*
+- **Schema.** `hk_task` is as in §6.3, plus `issue` and `issue_at` (what the attendant reported, 3–500 characters) and `created_at`/`updated_at`.
+  - CHECKs: a started or finished status has `started_at`; done or inspected has `finished_at`; `issue` and `issue_at` come together.
+  - RLS grants SELECT, INSERT and UPDATE: tasks are skipped, never deleted.
+  - Statuses used are pending, in_progress, done and skipped. `inspected` and the `turndown` type are kept for later; an inspection is its own task type.
+- **Generation** (`hk_task.generate`, `hk.assign`, business date only) reads room holds:
+  - a **departure** for each room whose guest leaves today, still in or already out (the hold on the last night);
+  - a **stayover** for each room with a guest in the house since before today and staying on;
+  - an **inspection** for each room a confirmed arrival of today holds.
+
+  It inserts with `ON CONFLICT DO NOTHING` on `unique(room_id, business_date, type)`, so running it twice adds nothing. Night audit (Unit 5.x) will call it when it opens a day; until then the supervisor's page has a button. **Check-out** inserts the room's departure task the same way (FR-8.4).
+- **Assignment** (`hk.assign`). Tasks go only to members with a housekeeping role (`hk_attendant`, `hk_supervisor`).
+  - `hk_task.assign` sets or clears the assignee of open tasks of today.
+  - `hk_task.auto_split` reassigns today's cleaning tasks not yet started among the chosen people. It walks them in floor and room order and cuts the walk into runs of about equal weight (a departure counts 2, a stayover 1; `splitByWeight` in `model.ts`, pure). Inspections stay with whoever was given them.
+  - `hk_task.skip` closes an open task with a reason in `notes`.
+- **Work** (`hk.update_status`). Attendants (own-records-only) may act only on tasks assigned to them, and only today's.
+  - **Start:** pending → in_progress.
+  - **Done** works from pending too, so it is one tap. A cleaning task moves a dirty or pick-up room to clean through `moveRoomStatus` (inventory: same machine, logged with `source = 'hk_task'`). A departure is refused while its guest is still checked in.
+  - **Inspection done** moves a clean room to inspected; attendants can't finish one.
+  - **Issue** records `issue` and, the first time, opens a maintenance ticket (Unit 3.3).
+  - On the board, `room.set_hk_status` stays closed to attendants: they move rooms by finishing their tasks.
+- **Screens.**
+  - `/housekeeping/my-tasks` (`hk.read` + `hk.update_status`) shows the user's own tasks of the business date, mobile first. For attendants, assignment is the "own" in hk.read.
+  - `/housekeeping/tasks` (`hk.assign`) is the supervisor's page.
+  - The board gained an attendant filter: the assignee of each room's cleaning task today.
+  - *Deviation:* the plan's `/hk/my-tasks` is `/housekeeping/my-tasks`, next to the board.
+
+*As built (Unit 3.3), maintenance tickets:*
+- **Schema.** `maintenance_ticket` is as in §6.3, plus `hk_task_id` (unique: the task whose reported issue opened it), `created_by`, `resolved_at`, `closed_at`, `created_at` and `updated_at`.
+  - Composite FKs to room, to the block (`room_assignment`, which gained `unique(org_id, property_id, id)`) and to `hk_task` (same).
+  - CHECKs: a room or an asset; a block only with a room; a title of 3–120 characters; resolved has `resolved_at`; closed ⇔ `closed_at`.
+  - RLS grants SELECT, INSERT and UPDATE: tickets are closed, never deleted.
+- **Flow** (`TICKET_TRANSITIONS` in `model.ts`): open → in_progress → resolved → closed. In progress can go back to open, a resolved ticket can be reopened to in progress if the fix didn't hold, and anything not closed can be closed outright. Closed is final, and a closed ticket can't be edited. Moves are made from the status the user saw (CONFLICT `status:[current]` otherwise).
+- **Permissions.**
+  - `maintenance.create` reports a ticket: everyone but accounts/POS (PRD §3).
+  - `maintenance.manage` (OA, GM, HKS) edits it, moves it, assigns it to a member of the property, and takes its room out of order.
+- **Out of order** goes through the room-block service of Unit 2.4 (`createBlock`/`removeBlock`, now exported by `@/features/reservations`). It needs `maintenance.manage` and `room.block`, and is done when reporting or later on an open ticket (`maintenance.block_room`). The block's reason is "Maintenance: <title>"; inventory and oversell checks are the block's own. **Resolving or closing** a ticket ends its block from the business date on (nights already past stay), and the result says so (`blockReleased`).
+- **From housekeeping.** An attendant's first reported issue on a task opens a ticket for its room (`ticketFromIssue`, `ON CONFLICT (hk_task_id) DO NOTHING`); reporting again only updates the task's note.
+- **Screen** `/maintenance` (either permission). A board of open, in-progress and resolved columns (kanban-lite: moved with buttons, not dragged), or a list that can include the last 50 closed. Reporting and editing are in the side sheet.
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid

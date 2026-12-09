@@ -39,7 +39,12 @@ export default async function DashboardLayout(props: DashboardLayoutProps) {
 
   return (
     <>
-      <div className="border-b bg-card">
+      {/* The app's chrome stays off paper: printed pages (the registration card) are the page alone */}
+      <div className="
+        border-b bg-card
+        print:hidden
+      "
+      >
         <div className="
           mx-auto flex max-w-7xl items-center justify-between px-3 py-4
         "

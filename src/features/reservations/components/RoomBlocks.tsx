@@ -27,12 +27,15 @@ export function RoomBlocks(props: {
   businessDate: string;
   createBlock: PropertyAction;
   removeBlock: PropertyAction;
+  /** Opens the new-block sheet on this room (from the housekeeping board's "Block" link). */
+  initialRoomId?: string;
 }) {
   const t = useTranslations('RoomBlocks');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [key, setKey] = useState('');
+  const startOn = props.rooms.some(r => r.id === props.initialRoomId) ? props.initialRoomId : undefined;
+  const [open, setOpen] = useState(startOn !== undefined);
+  const [key, setKey] = useState(() => (startOn ? crypto.randomUUID() : ''));
   const [notice, setNotice] = useState<string | null>(null);
   const [removing, startRemove] = useTransition();
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -161,7 +164,7 @@ export function RoomBlocks(props: {
 
 function BlockForm(props: Parameters<typeof RoomBlocks>[0] & { submissionKey: string; onDone: (room: string) => void }) {
   const t = useTranslations('RoomBlocks');
-  const [values, setValues] = useState(() => ({ roomId: props.rooms[0]?.id ?? '', type: 'out_of_order' as string, from: props.businessDate, to: addDays(props.businessDate, 1), reason: '' }));
+  const [values, setValues] = useState(() => ({ roomId: (props.rooms.some(r => r.id === props.initialRoomId) ? props.initialRoomId : props.rooms[0]?.id) ?? '', type: 'out_of_order' as string, from: props.businessDate, to: addDays(props.businessDate, 1), reason: '' }));
   const room = props.rooms.find(r => r.id === values.roomId);
   const form = useActionForm(
     CreateBlockInput,

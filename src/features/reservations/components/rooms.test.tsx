@@ -30,7 +30,7 @@ const reservation: NonNullable<ReservationDetail> = {
   specialRequests: 'Lake view',
   rateOverrideReason: 'Long-stay guest',
   bookedOn: '2026-12-06',
-  guest: { id: ID(3), firstName: 'Asha', lastName: 'Gurung', phone: '+9779801234567', email: null, vip: true },
+  guest: { id: ID(3), firstName: 'Asha', lastName: 'Gurung', phone: '+9779801234567', email: null, vip: true, nationality: 'NP' },
   roomType: { code: 'DLX', name: 'Deluxe' },
   ratePlan: { code: 'BAR', name: 'Best available', mealPlan: 'CP', taxInclusive: false },
   currency: 'NPR',
@@ -66,7 +66,7 @@ describe('RoomForm', () => {
         businessDate="2026-12-07"
         choices={{ roomTypes: [], ratePlans: [] }}
         can={{ modify: false, cancel: false, noShow: false, override: false }}
-        actions={{ modify: vi.fn(), cancel: vi.fn(), noShow: vi.fn(), preview: vi.fn() }}
+        actions={{ modify: vi.fn(), cancel: vi.fn(), noShow: vi.fn(), changeDeparture: vi.fn(), preview: vi.fn() }}
         rooms={tools}
       />,
     ));

@@ -140,3 +140,34 @@ export const roomTypeInventory = pgTable(
       and ${t.sold} <= ${t.physical} - ${t.outOfOrder} + ${t.overbookAllowance}`),
   ],
 );
+
+/** What a room_status_log row records: housekeeping status (Unit 3.1); service status is date-ranged in room blocks. */
+export const roomStatusFieldEnum = pgEnum('room_status_field', ['hk_status']);
+
+/**
+ * Every change of a room's housekeeping status (PRD FR-9.1, Unit 3.1): who moved it from what to what,
+ * and why when the move needed a reason. Append-only: the app role may only read and insert.
+ */
+export const roomStatusLog = pgTable(
+  'room_status_log',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    roomId: uuid('room_id').notNull(),
+    field: roomStatusFieldEnum('field').notNull(),
+    from: text('from').notNull(),
+    to: text('to').notNull(),
+    // The Clerk user, or "system" for a change the app makes on its own (none yet)
+    by: text('by').notNull(),
+    // What caused it when not a direct change on the board, e.g. "check_out"
+    source: text('source'),
+    at: timestamp('at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ name: 'room_status_log_room_fk', columns: [t.orgId, t.propertyId, t.roomId], foreignColumns: [room.orgId, room.propertyId, room.id] }),
+    index('room_status_log_room_at_idx').on(t.roomId, t.at),
+    index('room_status_log_property_at_idx').on(t.propertyId, t.at),
+    check('room_status_log_changed', sql`${t.from} <> ${t.to}`),
+  ],
+);

@@ -134,7 +134,7 @@ export function barSpan(bar: NightRange & { continuesBefore: boolean; continuesA
 // answers, and drops it again if the server refuses.
 
 /** The longest stay one booking covers (as ModifyReservationInput). */
-export const MAX_STAY_NIGHTS = 30;
+export { MAX_STAY_NIGHTS } from './model';
 
 /**
  * The first night a drag of `bar` moves: its own first night, but never one before the business date

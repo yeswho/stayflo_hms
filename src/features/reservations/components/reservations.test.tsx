@@ -120,7 +120,7 @@ const reservation: NonNullable<ReservationDetail> = {
   specialRequests: 'Lake view',
   rateOverrideReason: 'Long-stay guest',
   bookedOn: '2026-12-06',
-  guest: { id: ID(3), firstName: 'Asha', lastName: 'Gurung', phone: '+9779801234567', email: null, vip: true },
+  guest: { id: ID(3), firstName: 'Asha', lastName: 'Gurung', phone: '+9779801234567', email: null, vip: true, nationality: 'NP' },
   roomType: { code: 'DLX', name: 'Deluxe' },
   ratePlan: { code: 'BAR', name: 'Best available', mealPlan: 'CP', taxInclusive: false },
   currency: 'NPR',
@@ -174,6 +174,7 @@ describe('ReservationActions', () => {
       modify: vi.fn().mockResolvedValue({ ok: true, data: { id: ID(4), version: 2, changed: true } }),
       cancel: vi.fn().mockResolvedValue({ ok: true, data: { id: ID(4), feeMinor: '0' } }),
       noShow: vi.fn().mockResolvedValue({ ok: true, data: { id: ID(4), feeMinor: '900000' } }),
+      changeDeparture: vi.fn().mockResolvedValue({ ok: true, data: { id: ID(4), version: 4, changed: true } }),
       preview: vi.fn().mockResolvedValue({
         ok: true,
         changed: true,
@@ -261,6 +262,28 @@ describe('ReservationActions', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Mark no-show' }).click();
 
     await vi.waitFor(() => expect(actions.noShow).toHaveBeenCalledWith(expect.objectContaining({ input: { id: ID(4), version: 1, waiveFee: true } })));
+  });
+
+  it('moves the departure of a guest in the house, and offers no booking changes once they are in', async () => {
+    const actions = await renderActions({ reservation: { status: 'checked_in' }, businessDate: '2026-12-07' });
+
+    await expect.element(page.getByRole('button', { name: 'Modify' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Cancel reservation' })).not.toBeInTheDocument();
+
+    await page.getByRole('button', { name: 'Change departure' }).click();
+
+    await expect.element(page.getByRole('button', { name: 'Save departure' })).toBeDisabled();
+
+    await page.getByLabelText('New departure', { exact: true }).fill('2026-12-11');
+
+    await expect.element(page.getByText('4 nights')).toBeVisible();
+    await expect.element(page.getByText(/Extra nights are sold at the plan/)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Save departure' }).click();
+
+    await vi.waitFor(() => expect(actions.changeDeparture).toHaveBeenCalledWith(expect.objectContaining({ input: { id: ID(4), version: 1, departure: '2026-12-11' } })));
+
+    await expect.element(page.getByRole('status')).toHaveTextContent('Departure moved to 11 Dec 2026.');
   });
 
   it('offers nothing for a reservation that is no longer confirmed', async () => {

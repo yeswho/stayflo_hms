@@ -3,8 +3,11 @@
 // Relative paths only: drizzle-kit loads this file without the `@/` alias.
 
 export * from '../features/folio/schema';
+export * from '../features/frontdesk/schema';
 export * from '../features/guests/schema';
+export * from '../features/housekeeping/schema';
 export * from '../features/inventory/schema';
+export * from '../features/maintenance/schema';
 export * from '../features/rates/schema';
 export * from '../features/reservations/schema';
 export * from '../features/tenancy/schema';

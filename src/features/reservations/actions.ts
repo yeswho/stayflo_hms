@@ -1,14 +1,18 @@
 'use server';
 
+import type { RoomChoice } from './queries';
 import type { ModificationPreview } from './service/change';
+import { z } from 'zod';
 import { action } from '@/server/action';
 import { withTenant } from '@/server/db';
 import { can } from '@/server/rbac';
 import { requireTenant } from '@/server/tenant';
-import { AssignRoomInput, AutoAssignInput, CancelReservationInput, CreateBlockInput, CreateReservationInput, ModifyReservationInput, NoShowInput, RemoveBlockInput, UnassignRoomInput } from './model';
+import { AssignRoomInput, AutoAssignInput, CancelReservationInput, ChangeDepartureInput, CreateBlockInput, CreateReservationInput, ModifyReservationInput, NoShowInput, RemoveBlockInput, UnassignRoomInput } from './model';
+import { getRoomChoices } from './queries';
 import { cancelReservation as cancel, modifyReservation as modify, markNoShow as noShow, previewIn } from './service/change';
 import { createReservation as create } from './service/create';
 import * as rooms from './service/rooms';
+import { changeDeparture as moveDeparture } from './service/stay';
 
 // Reservations (/dashboard/[propertySlug]/reservations). Overriding the rate or waiving a fee needs
 // reservation.override_rate as well, checked in the services (PRD §3).
@@ -31,6 +35,12 @@ export const cancelReservation = action(
 export const markNoShow = action(
   { name: 'reservation.no_show', scope: 'property', permission: 'reservation.no_show', input: NoShowInput, idempotent: true },
   ({ ctx, tx, input, audit }) => noShow(ctx, tx, input, audit),
+);
+
+/** Earlier or later departure of a guest in the house (Unit 2.7, FR-8.5). */
+export const changeDeparture = action(
+  { name: 'reservation.change_departure', scope: 'property', permission: 'reservation.modify', input: ChangeDepartureInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => moveDeparture(ctx, tx, input, audit),
 );
 
 // Rooms (Unit 2.4): placing guests needs room.assign; blocks need room.block (PRD §3).
@@ -79,4 +89,53 @@ export async function previewModification(propertySlug: string, input: unknown):
     return null;
   }
   return withTenant(ctx, tx => previewIn(tx, ctx, parsed.data));
+}
+
+const WalkInRoomsInput = z.object({ roomTypeId: z.uuid(), departure: z.iso.date() });
+
+/**
+ * The rooms of a type and whether each is free from the business date to `departure`, for a walk-in that
+ * has no reservation yet (Unit 2.7). A read, so not an `action()`; null without `room.assign` or for input
+ * that doesn't parse.
+ */
+export async function lookupWalkInRooms(propertySlug: string, input: unknown): Promise<RoomChoice[] | null> {
+  const parsed = WalkInRoomsInput.safeParse(input);
+  if (typeof propertySlug !== 'string' || !parsed.success) {
+    return null;
+  }
+  let ctx;
+  try {
+    ctx = await requireTenant(propertySlug);
+  } catch {
+    return null;
+  }
+  if (!can(ctx, 'room.assign') || parsed.data.departure <= ctx.businessDate) {
+    return null;
+  }
+  // No reservation holds anything yet: the nil id matches none
+  return getRoomChoices(ctx, { id: '00000000-0000-0000-0000-000000000000', ...parsed.data }, ctx.businessDate);
+}
+
+const StayRoomsInput = z.object({ reservationId: z.uuid(), roomTypeId: z.uuid(), departure: z.iso.date() });
+
+/**
+ * The rooms of a stay's type for checking it in from the front-desk board (Unit 2.8), from the business
+ * date: read-only and not an action, like lookupWalkInRooms. The check-in action checks the room again.
+ */
+export async function lookupStayRooms(propertySlug: string, input: unknown): Promise<RoomChoice[] | null> {
+  const parsed = StayRoomsInput.safeParse(input);
+  if (typeof propertySlug !== 'string' || !parsed.success) {
+    return null;
+  }
+  let ctx;
+  try {
+    ctx = await requireTenant(propertySlug);
+  } catch {
+    return null;
+  }
+  if (!can(ctx, 'frontdesk.checkin') || parsed.data.departure <= ctx.businessDate) {
+    return null;
+  }
+  const { reservationId, ...stay } = parsed.data;
+  return getRoomChoices(ctx, { id: reservationId, ...stay }, ctx.businessDate);
 }

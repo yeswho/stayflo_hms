@@ -8,7 +8,10 @@ import { getBlockableRooms, getRoomBlocks } from '@/features/reservations/querie
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
 
-type RoomBlocksPageProps = { params: Promise<{ locale: string; propertySlug: string }> };
+type RoomBlocksPageProps = {
+  params: Promise<{ locale: string; propertySlug: string }>;
+  searchParams: Promise<{ room?: string | string[] }>;
+};
 
 export async function generateMetadata(props: RoomBlocksPageProps): Promise<Metadata> {
   const { locale } = await props.params;
@@ -27,6 +30,7 @@ export default async function RoomBlocksPage(props: RoomBlocksPageProps) {
     notFound();
   }
   const [blocks, rooms] = await Promise.all([getRoomBlocks(ctx), getBlockableRooms(ctx)]);
+  const { room } = await props.searchParams;
 
   return (
     <>
@@ -38,6 +42,7 @@ export default async function RoomBlocksPage(props: RoomBlocksPageProps) {
         businessDate={ctx.businessDate}
         createBlock={createRoomBlock}
         removeBlock={removeRoomBlock}
+        initialRoomId={typeof room === 'string' ? room : undefined}
       />
     </>
   );

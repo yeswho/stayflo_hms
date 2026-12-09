@@ -26,7 +26,7 @@ type Night = { night: string; amountMinor: bigint; quotedMinor: bigint };
  * The reservation with its nights, under its row lock unless only previewing. VERSION_CONFLICT when someone
  * changed it since the user opened it.
  */
-async function lockReservation(tx: DbExecutor, ctx: TenantContext, id: string, version: number, lock = true) {
+export async function lockReservation(tx: DbExecutor, ctx: TenantContext, id: string, version: number, lock = true) {
   const query = tx
     .select()
     .from(reservation)
@@ -53,7 +53,7 @@ function requireConfirmed(status: string) {
 }
 
 /** Nights a change would sell that have no room left or are closed to sale, to name them in the refusal. */
-async function fullNights(tx: DbExecutor, ctx: TenantContext, changes: { roomTypeId: string; sell: string[] }[]) {
+export async function fullNights(tx: DbExecutor, ctx: TenantContext, changes: { roomTypeId: string; sell: string[] }[]) {
   const full: string[] = [];
   for (const change of changes.filter(c => c.sell.length > 0)) {
     const rows = await tx
@@ -76,7 +76,7 @@ async function fullNights(tx: DbExecutor, ctx: TenantContext, changes: { roomTyp
  * changes lock rows in the same order. A night to sell must not be stop-sell; the capacity CHECK refuses
  * overselling (→ NO_AVAILABILITY). Fewer rows than asked means a night can't be sold.
  */
-async function adjustInventory(tx: DbExecutor, ctx: TenantContext, changes: { roomTypeId: string; sell: string[]; release: string[] }[]) {
+export async function adjustInventory(tx: DbExecutor, ctx: TenantContext, changes: { roomTypeId: string; sell: string[]; release: string[] }[]) {
   for (const change of [...changes].sort((a, b) => a.roomTypeId.localeCompare(b.roomTypeId))) {
     if (change.sell.length + change.release.length === 0) {
       continue;

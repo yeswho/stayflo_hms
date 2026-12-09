@@ -12,15 +12,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useRouter } from '@/libs/I18nNavigation';
+import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { cn } from '@/utils/Helpers';
 import { formatMoney, toMinor } from '@/utils/money';
 import { formatAd } from '@/utils/nepali-date';
-import { CancelReservationInput, GUARANTEES, ModifyReservationInput, NoShowInput } from '../model';
+import { CancelReservationInput, ChangeDepartureInput, GUARANTEES, MAX_STAY_NIGHTS, ModifyReservationInput, NoShowInput } from '../model';
 import { PriceChange } from './PriceChange';
 import { RoomForm } from './RoomForm';
 
 type Reservation = NonNullable<ReservationDetail>;
-type Mode = 'modify' | 'cancel' | 'no_show' | 'room' | null;
+type Mode = 'modify' | 'cancel' | 'no_show' | 'room' | 'departure' | null;
 
 const check = `
   size-4 accent-primary
@@ -28,7 +29,8 @@ const check = `
 `;
 
 /**
- * Room, modify, cancel and no-show for a reservation (FR-6.3–6.5, FR-7.2), each in a side sheet. Every call
+ * Room, modify, cancel and no-show for a reservation (FR-6.3–6.5, FR-7.2), and a new departure for a guest
+ * in the house (FR-8.5), each in a side sheet. Every call
  * carries the version the page was loaded with; a stale one says so and offers a reload.
  */
 export function ReservationActions(props: {
@@ -41,6 +43,7 @@ export function ReservationActions(props: {
     modify: PropertyAction;
     cancel: PropertyAction;
     noShow: PropertyAction;
+    changeDeparture: PropertyAction;
     preview: (propertySlug: string, input: unknown) => Promise<ModificationPreview | null>;
   };
   /** Room assignment (Unit 2.4), when the user has `room.assign`. */
@@ -53,6 +56,7 @@ export function ReservationActions(props: {
   const [notice, setNotice] = useState<string | null>(null);
   const r = props.reservation;
   const canNoShow = props.can.noShow && r.arrival <= props.businessDate;
+  const canMoveDeparture = r.status === 'checked_in' && props.can.modify;
   const open = (next: Mode) => {
     setKey(crypto.randomUUID());
     setNotice(null);
@@ -67,13 +71,14 @@ export function ReservationActions(props: {
   return (
     <>
       <p role="status" className={notice ? 'mb-4 text-sm' : 'sr-only'}>{notice}</p>
-      {(r.status === 'confirmed' || r.status === 'checked_in') && (props.rooms || (r.status === 'confirmed' && (props.can.modify || props.can.cancel || canNoShow))) && (
+      {(r.status === 'confirmed' || r.status === 'checked_in') && (props.rooms || canMoveDeparture || (r.status === 'confirmed' && (props.can.modify || props.can.cancel || canNoShow))) && (
         <div className="mb-6 flex flex-wrap gap-2">
           {props.rooms && (
             <Button type="button" variant="outline" size="sm" onClick={() => open('room')}>
               {r.rooms.length > 0 ? t('change_room') : t('assign_room')}
             </Button>
           )}
+          {canMoveDeparture && <Button type="button" variant="outline" size="sm" onClick={() => open('departure')}>{t('change_departure')}</Button>}
           {r.status === 'confirmed' && props.can.modify && <Button type="button" variant="outline" size="sm" onClick={() => open('modify')}>{t('modify')}</Button>}
           {r.status === 'confirmed' && canNoShow && <Button type="button" variant="outline" size="sm" onClick={() => open('no_show')}>{t('no_show')}</Button>}
           {r.status === 'confirmed' && props.can.cancel && <Button type="button" variant="outline" size="sm" onClick={() => open('cancel')}>{t('cancel')}</Button>}
@@ -93,6 +98,9 @@ export function ReservationActions(props: {
           )}
           {mode === 'room' && props.rooms && (
             <RoomForm reservation={r} property={props.property} rooms={props.rooms} submissionKey={key} onDone={done} />
+          )}
+          {mode === 'departure' && (
+            <DepartureForm {...props} submissionKey={key} onDone={done} />
           )}
           {mode === 'no_show' && (
             <EndForm {...props} kind="no_show" submissionKey={key} onDone={() => done(t('marked_no_show'))} onClose={() => setMode(null)} />
@@ -422,6 +430,68 @@ function EndForm(props: Parameters<typeof ReservationActions>[0] & { kind: 'canc
             {form.pending ? t('saving') : cancel ? t('confirm_cancel') : t('confirm_no_show')}
           </Button>
         </div>
+      </SheetFooter>
+    </form>
+  );
+}
+
+/** A new departure for a guest in the house (FR-8.5): later sells nights at the plan's price, earlier releases them. */
+function DepartureForm(props: Parameters<typeof ReservationActions>[0] & { submissionKey: string; onDone: (message: string) => void }) {
+  const t = useTranslations('ReservationActions');
+  const locale = useLocale() === 'ne' ? 'ne' : 'en';
+  const r = props.reservation;
+  const [departure, setDeparture] = useState(r.departure);
+  const form = useActionForm(
+    ChangeDepartureInput,
+    input => props.actions.changeDeparture({ ...props.property, input, idempotencyKey: props.submissionKey }),
+    () => props.onDone(t('departure_changed', { date: formatAd(departure, locale) })),
+    {
+      detailKeys: ['holders', 'nights', 'date', 'reasons', 'status', 'version'],
+      explain: (_field, reason) => (reason === 'past' ? t('error_departure_past') : reason === 'too_long' ? t('error_too_long', { count: MAX_STAY_NIGHTS }) : reason === 'beyond_horizon' ? t('error_beyond_horizon') : undefined),
+      summary: errors => (errors.version
+        ? t('error_version')
+        : errors.holders
+          ? t('error_room_taken', { holders: errors.holders.join(', ') })
+          : errors.roomTypeId ? t('error_sold_out') : errors.ratePlanId ? t('error_restricted') : errors.status ? t('error_status') : undefined),
+    },
+  );
+  const nights = departure > r.arrival ? daysBetween(r.arrival, departure) : 0;
+
+  return (
+    <form
+      noValidate
+      className="flex min-h-full flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        form.submit({ id: r.id, version: r.version, departure });
+      }}
+    >
+      <SheetHeader className="px-5 pt-5 pb-4">
+        <SheetTitle>{t('departure_title', { number: r.confirmationNo })}</SheetTitle>
+        <SheetDescription>{t('departure_description')}</SheetDescription>
+      </SheetHeader>
+      <div className="flex-1 space-y-4 px-5 pb-5">
+        <Field id="d-departure" label={t('new_departure')} hint={t('departure_nights', { count: nights })} error={form.fieldErrors.departure}>
+          <Input
+            id="d-departure"
+            type="date"
+            className="w-44 num"
+            min={addDays(props.businessDate, 1)}
+            max={addDays(r.arrival, MAX_STAY_NIGHTS)}
+            value={departure}
+            onChange={event => setDeparture(event.target.value)}
+            {...describedBy('d-departure', form.fieldErrors.departure, true)}
+          />
+        </Field>
+        <p className="text-xs text-muted-foreground">
+          {departure > r.departure ? t('departure_later') : departure < r.departure ? t('departure_earlier') : t('departure_same')}
+        </p>
+      </div>
+      <SheetFooter className="border-t px-5 py-4">
+        {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
+        <Button type="submit" disabled={form.pending || departure === r.departure || !departure}>
+          {form.pending ? t('saving') : t('departure_save')}
+        </Button>
       </SheetFooter>
     </form>
   );

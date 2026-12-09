@@ -1,5 +1,6 @@
 'use client';
 
+import type { WalkInTools } from '@/features/frontdesk/components/WalkInPanel';
 import type { GuestLookup, OrgAction } from '@/features/guests/components/types';
 import type { AvailabilityQuery } from '@/features/rates/components/AvailabilityPanel';
 import type { AvailabilityResult } from '@/features/rates/components/types';
@@ -9,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { WalkInPanel } from '@/features/frontdesk/components/WalkInPanel';
 import { formatPhone } from '@/features/guests';
 import { GuestForm } from '@/features/guests/components/GuestForm';
 import { GuestPicker } from '@/features/guests/components/GuestPicker';
@@ -16,13 +18,14 @@ import { AvailabilityPanel } from '@/features/rates/components/AvailabilityPanel
 import { BookingForm } from '@/features/reservations/components/BookingForm';
 import { useRouter } from '@/libs/I18nNavigation';
 
-type GuestChoice = { id: string; name: string; detail: string };
+type GuestChoice = { id: string; name: string; detail: string; nationality: string | null };
 
 /**
  * The booking page (Unit 2.2): composes three features, which is why it lives with the route (features
  * reach each other only through server-side APIs). Left: the availability panel (rates). Right: the guest
  * (guests) and the booking form (reservations). A new search clears the chosen offer, because its price
- * belonged to the old stay.
+ * belonged to the old stay. With `walkIn` (Unit 2.7), the stay starts on the business date and the right
+ * side checks the guest in instead of booking.
  */
 export function BookingWorkspace(props: {
   property: PropertyRef;
@@ -40,6 +43,7 @@ export function BookingWorkspace(props: {
   createGuest: OrgAction;
   revealGuestPii: OrgAction;
   createReservation: PropertyAction;
+  walkIn?: WalkInTools;
 }) {
   const t = useTranslations('Booking');
   const router = useRouter();
@@ -92,6 +96,7 @@ export function BookingWorkspace(props: {
           horizonEnd={props.horizonEnd}
           calendar={props.calendar}
           onSearch={next => search(next)}
+          arrivalFixed={Boolean(props.walkIn)}
           onSelect={(choice) => {
             setSelected(choice);
             setBookingKey(crypto.randomUUID());
@@ -131,6 +136,7 @@ export function BookingWorkspace(props: {
                       id: g.id,
                       name: `${g.firstName} ${g.lastName}`.trim(),
                       detail: [g.phone && formatPhone(g.phone), g.email].filter(Boolean).join(' · '),
+                      nationality: g.nationality,
                     })}
                   />
                   {props.canCreateGuest && (
@@ -150,19 +156,32 @@ export function BookingWorkspace(props: {
               )}
         </section>
 
-        <BookingForm
-          property={props.property}
-          offer={offer}
-          stay={stay}
-          guest={guest}
-          currency={props.currency}
-          calendar={props.calendar}
-          canOverride={props.canOverride}
-          createReservation={props.createReservation}
-          submissionKey={bookingKey}
-          onBooked={({ id }) => router.push(`/dashboard/${props.property.propertySlug}/reservations/${id}`)}
-          onStale={() => search(query, t('stale_notice'))}
-        />
+        {props.walkIn && (
+          <WalkInPanel
+            property={props.property}
+            offer={offer && { roomTypeId: offer.roomType.id, ratePlanId: offer.plan.id, label: `${offer.roomType.code} · ${offer.plan.code}`, nights: offer.nights, totalMinor: offer.totalMinor }}
+            stay={stay}
+            guest={guest}
+            currency={props.currency}
+            tools={props.walkIn}
+            onDone={({ id }) => router.push(`/dashboard/${props.property.propertySlug}/reservations/${id}`)}
+          />
+        )}
+        {!props.walkIn && (
+          <BookingForm
+            property={props.property}
+            offer={offer}
+            stay={stay}
+            guest={guest}
+            currency={props.currency}
+            calendar={props.calendar}
+            canOverride={props.canOverride}
+            createReservation={props.createReservation}
+            submissionKey={bookingKey}
+            onBooked={({ id }) => router.push(`/dashboard/${props.property.propertySlug}/reservations/${id}`)}
+            onStale={() => search(query, t('stale_notice'))}
+          />
+        )}
       </div>
 
       {props.canCreateGuest && (
@@ -188,6 +207,7 @@ export function BookingWorkspace(props: {
                     id,
                     name: `${values.firstName} ${values.lastName}`.trim(),
                     detail: [values.phone, values.email].filter(Boolean).join(' · '),
+                    nationality: null,
                   });
                 }}
               />

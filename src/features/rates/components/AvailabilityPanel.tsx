@@ -39,6 +39,8 @@ export function AvailabilityPanel(props: {
   selected?: { roomTypeId: string; ratePlanId: string } | null;
   /** Shown instead of results when nothing can be quoted yet (no room types or plans). */
   empty?: React.ReactNode;
+  /** The arrival can't change (a walk-in arrives on the business date, Unit 2.7). */
+  arrivalFixed?: boolean;
 }) {
   const t = useTranslations('AvailabilityPage');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
@@ -144,7 +146,8 @@ export function AvailabilityPanel(props: {
             type="date"
             className="w-40 num"
             min={props.businessDate}
-            max={props.horizonEnd}
+            max={props.arrivalFixed ? props.businessDate : props.horizonEnd}
+            readOnly={props.arrivalFixed}
             value={values.arrival}
             onChange={(event) => {
               const arrival = event.target.value;

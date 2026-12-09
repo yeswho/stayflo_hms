@@ -5,7 +5,7 @@ import { daysBetween } from '@/utils/BusinessDate';
 // server-only imports here.
 
 /** The longest stay one booking covers in the MVP (the same limit as the availability search). */
-const MAX_STAY_NIGHTS = 30;
+export const MAX_STAY_NIGHTS = 30;
 
 /** Sources a person can enter by hand; `ota` and `import` come from integrations. */
 export const MANUAL_SOURCES = ['walk_in', 'phone', 'email', 'direct'] as const;
@@ -59,6 +59,17 @@ export const ModifyReservationInput = z.object({
   override,
 }).superRefine(stayDates);
 export type ModifyReservationData = z.output<typeof ModifyReservationInput>;
+
+/**
+ * Move the departure of a guest in the house (FR-8.5): earlier or later than booked, from tomorrow on
+ * (leaving today is a check-out).
+ */
+export const ChangeDepartureInput = z.object({
+  id: z.uuid(),
+  version: z.number().int().min(1),
+  departure: z.iso.date(),
+});
+export type ChangeDepartureData = z.output<typeof ChangeDepartureInput>;
 
 /** Cancel (FR-6.4) with a reason. Waiving the policy's fee needs `reservation.override_rate`. */
 export const CancelReservationInput = z.object({

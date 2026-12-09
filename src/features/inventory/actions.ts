@@ -6,12 +6,14 @@ import {
   CreateRoomInput,
   CreateRoomTypeInput,
   SetActiveInput,
+  SetHkStatusInput,
   SetOverbookAllowanceInput,
   UpdateRoomInput,
   UpdateRoomTypeInput,
 } from './model';
 import * as inventory from './service/inventory';
 import * as rooms from './service/rooms';
+import * as status from './service/status';
 
 // Rooms page (/dashboard/[propertySlug]/settings/rooms): GM and org admin only (inventory.manage).
 // Inventory page (/dashboard/[propertySlug]/inventory): overbooking needs rates.manage (PRD §3).
@@ -54,4 +56,10 @@ export const setRoomActive = action(
 export const setOverbookAllowance = action(
   { name: 'inventory.set_overbook_allowance', scope: 'property', permission: 'rates.manage', input: SetOverbookAllowanceInput },
   ({ ctx, tx, input, audit }) => inventory.setOverbookAllowance(ctx, tx, input, audit),
+);
+
+// Housekeeping board (/dashboard/[propertySlug]/housekeeping, Unit 3.1)
+export const setHkStatus = action(
+  { name: 'room.set_hk_status', scope: 'property', permission: 'hk.update_status', input: SetHkStatusInput },
+  ({ ctx, tx, input, audit }) => status.setHkStatus(ctx, tx, input, audit),
 );

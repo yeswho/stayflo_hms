@@ -115,3 +115,27 @@ export const SetOverbookAllowanceInput = z
     }
   });
 export type SetOverbookAllowanceData = z.infer<typeof SetOverbookAllowanceInput>;
+
+/** Housekeeping statuses (PRD FR-9.1), in the order a room moves through them. */
+const HK_STATUSES = ['dirty', 'pickup', 'clean', 'inspected'] as const;
+export type HkStatus = (typeof HK_STATUSES)[number];
+
+/**
+ * The housekeeping status machine (Unit 3.1). A dirty room is cleaned (pick-up when only started, or a
+ * light touch-up), a clean room is inspected by a supervisor, and any room that isn't dirty can be found
+ * dirty again. Inspection always follows cleaning.
+ */
+export const HK_TRANSITIONS: Record<HkStatus, readonly HkStatus[]> = {
+  dirty: ['pickup', 'clean'],
+  pickup: ['clean', 'dirty'],
+  clean: ['inspected', 'dirty'],
+  inspected: ['dirty'],
+};
+
+export const SetHkStatusInput = z.object({
+  roomId: z.uuid(),
+  /** The status the user saw: the change is refused if the room moved on since. */
+  from: z.enum(HK_STATUSES),
+  to: z.enum(HK_STATUSES),
+}).refine(value => HK_TRANSITIONS[value.from].includes(value.to), { path: ['to'], message: 'transition' });
+export type SetHkStatusData = z.output<typeof SetHkStatusInput>;

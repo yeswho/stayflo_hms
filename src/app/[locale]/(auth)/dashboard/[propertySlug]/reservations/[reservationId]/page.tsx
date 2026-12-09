@@ -3,11 +3,16 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { TitleBar } from '@/features/dashboard/TitleBar';
-import { assignRoom, cancelReservation, markNoShow, modifyReservation, previewModification, unassignRoom } from '@/features/reservations/actions';
+import { checkIn, checkOut, openIdScan, requestIdScanUpload } from '@/features/frontdesk/actions';
+import { FrontDeskActions } from '@/features/frontdesk/components/FrontDeskActions';
+import { RegistrationPanel } from '@/features/frontdesk/components/RegistrationPanel';
+import { getRegistration } from '@/features/frontdesk/queries';
+import { assignRoom, cancelReservation, changeDeparture, markNoShow, modifyReservation, previewModification, unassignRoom } from '@/features/reservations/actions';
 import { ReservationActions } from '@/features/reservations/components/ReservationActions';
 import { ReservationView } from '@/features/reservations/components/ReservationView';
 import { getBookingChoices, getReservation, getRoomChoices } from '@/features/reservations/queries';
 import { can } from '@/server/rbac';
+import { storageConfigured } from '@/server/storage';
 import { requireTenantPage } from '@/server/tenant';
 
 type ReservationPageProps = {
@@ -21,7 +26,10 @@ export async function generateMetadata(props: ReservationPageProps): Promise<Met
   return { title: t('title_bar') };
 }
 
-/** One reservation (Unit 2.2) with modify, cancel and no-show (Unit 2.3). Needs reservation.read on the property. */
+/**
+ * One reservation (Unit 2.2) with modify, cancel and no-show (Unit 2.3), rooms (Unit 2.4), and check-in,
+ * check-out, a new departure and the registration (Unit 2.7). Needs reservation.read on the property.
+ */
 export default async function ReservationPage(props: ReservationPageProps) {
   const { locale, propertySlug, reservationId } = await props.params;
   setRequestLocale(locale);
@@ -39,6 +47,9 @@ export default async function ReservationPage(props: ReservationPageProps) {
     ? (reservation.arrival > ctx.businessDate ? reservation.arrival : ctx.businessDate)
     : null;
   const roomFromInStay = roomFrom && roomFrom < reservation.departure ? roomFrom : null;
+  const property = { propertySlug: ctx.propertySlug, propertyId: ctx.propertyId };
+  const arrivingToday = reservation.status === 'confirmed' && reservation.arrival === ctx.businessDate && can(ctx, 'frontdesk.checkin');
+  const registration = reservation.status === 'checked_in' || reservation.status === 'checked_out' ? await getRegistration(ctx, reservation.id) : null;
 
   return (
     <>
@@ -46,9 +57,32 @@ export default async function ReservationPage(props: ReservationPageProps) {
         title={<span className="num">{reservation.confirmationNo}</span>}
         description={t('title_bar_description', { guest: `${reservation.guest.firstName} ${reservation.guest.lastName}`.trim() })}
       />
+      <FrontDeskActions
+        stay={{
+          id: reservation.id,
+          version: reservation.version,
+          confirmationNo: reservation.confirmationNo,
+          status: reservation.status,
+          arrival: reservation.arrival,
+          departure: reservation.departure,
+          guest: { id: reservation.guest.id, name: `${reservation.guest.firstName} ${reservation.guest.lastName}`.trim(), nationality: reservation.guest.nationality },
+        }}
+        property={property}
+        businessDate={ctx.businessDate}
+        calendar={ctx.fiscalCalendar}
+        can={{
+          checkIn: can(ctx, 'frontdesk.checkin'),
+          checkOut: can(ctx, 'frontdesk.checkout'),
+          overrideRoom: can(ctx, 'hk.update_status'),
+          pii: can(ctx, 'guest.pii.read'),
+        }}
+        rooms={arrivingToday ? await getRoomChoices(ctx, reservation, reservation.arrival) : []}
+        actions={{ checkIn, checkOut }}
+        requestUpload={storageConfigured() ? requestIdScanUpload : null}
+      />
       <ReservationActions
         reservation={reservation}
-        property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
+        property={property}
         businessDate={ctx.businessDate}
         choices={reservation.status === 'confirmed' && can(ctx, 'reservation.modify') ? await getBookingChoices(ctx) : { roomTypes: [], ratePlans: [] }}
         can={{
@@ -57,12 +91,13 @@ export default async function ReservationPage(props: ReservationPageProps) {
           noShow: can(ctx, 'reservation.no_show'),
           override: can(ctx, 'reservation.override_rate'),
         }}
-        actions={{ modify: modifyReservation, cancel: cancelReservation, noShow: markNoShow, preview: previewModification }}
+        actions={{ modify: modifyReservation, cancel: cancelReservation, noShow: markNoShow, changeDeparture, preview: previewModification }}
         rooms={roomFromInStay && can(ctx, 'room.assign')
           ? { choices: await getRoomChoices(ctx, reservation, roomFromInStay), from: roomFromInStay, assign: assignRoom, unassign: unassignRoom }
           : undefined}
       />
       <ReservationView reservation={reservation} calendar={ctx.fiscalCalendar} />
+      {registration && <RegistrationPanel reservationId={reservation.id} registration={registration} property={property} timezone={ctx.timezone} openScan={openIdScan} />}
     </>
   );
 }

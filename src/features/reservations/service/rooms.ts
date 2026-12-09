@@ -28,9 +28,9 @@ const later = (a: string, b: string) => (a > b ? a : b);
 const earlier = (a: string, b: string) => (a < b ? a : b);
 
 /** The room under its row lock. */
-async function lockRoom(tx: DbExecutor, ctx: TenantContext, roomId: string) {
+export async function lockRoom(tx: DbExecutor, ctx: TenantContext, roomId: string) {
   const [row] = await tx
-    .select({ id: room.id, number: room.number, roomTypeId: room.roomTypeId, isActive: room.isActive })
+    .select({ id: room.id, number: room.number, roomTypeId: room.roomTypeId, isActive: room.isActive, hkStatus: room.hkStatus })
     .from(room)
     .where(and(eq(room.orgId, ctx.orgId), eq(room.propertyId, ctx.propertyId), eq(room.id, roomId)))
     .for('update');
@@ -44,7 +44,7 @@ async function lockRoom(tx: DbExecutor, ctx: TenantContext, roomId: string) {
 }
 
 /** What holds a room on any night of `range` (out-of-service blocks only with `includeOutOfService`). */
-async function holdsOn(tx: DbExecutor, ctx: TenantContext, roomId: string, range: Range, options: { exceptReservation?: string; includeOutOfService?: boolean } = {}) {
+export async function holdsOn(tx: DbExecutor, ctx: TenantContext, roomId: string, range: Range, options: { exceptReservation?: string; includeOutOfService?: boolean } = {}) {
   return tx
     .select({
       kind: roomAssignment.kind,
@@ -66,7 +66,7 @@ async function holdsOn(tx: DbExecutor, ctx: TenantContext, roomId: string, range
     .orderBy(asc(roomAssignment.startDate));
 }
 
-function roomConflict(holders: Awaited<ReturnType<typeof holdsOn>>) {
+export function roomConflict(holders: Awaited<ReturnType<typeof holdsOn>>) {
   return new DomainError('ROOM_CONFLICT', 'This room is already taken for some of these nights.', {
     fieldErrors: {
       roomId: ['occupied'],
@@ -76,7 +76,7 @@ function roomConflict(holders: Awaited<ReturnType<typeof holdsOn>>) {
   });
 }
 
-async function reservationHolds(tx: DbExecutor, ctx: TenantContext, reservationId: string): Promise<Hold[]> {
+export async function reservationHolds(tx: DbExecutor, ctx: TenantContext, reservationId: string): Promise<Hold[]> {
   return tx
     .select({ id: roomAssignment.id, roomId: roomAssignment.roomId, startDate: roomAssignment.startDate, endDate: roomAssignment.endDate })
     .from(roomAssignment)

@@ -15,3 +15,11 @@ export async function openReservationFolio(
     .returning({ id: folio.id });
   return row!.id;
 }
+
+/**
+ * What the guest still owes on a reservation's folios, in minor units (check-out guard, FR-8.4). There are
+ * no postings before Unit 4.2, so every balance is zero; Unit 4.2 sums charges minus payments here.
+ */
+export async function reservationBalance(_tx: DbExecutor, _scope: { orgId: string; propertyId: string }, _reservationId: string): Promise<bigint> {
+  return 0n;
+}

@@ -245,12 +245,14 @@ Test file conventions (set up in Unit 0.2):
   - S3 storage helper (`server/storage.ts`: presigned PUT/GET, `org/{orgId}/…` keys, `S3_*` env) for ID scans.
   - Service: check-in (room clean or inspected unless overridden, assignment required, status → `checked_in`), walk-in (create + check-in), check-out (folio balance guard placeholder until 4.2: allows when no folio postings exist), early and late departure adjustments. A registration card print view (dual date).
 - **Tests:** state machine transitions, room-not-ready override permission.
+- *As built:* `checkInStay`, `checkOutStay` and `changeDeparture` live in the reservations feature; `features/frontdesk` adds the registration, the folio guard and housekeeping. The room-not-ready override uses `hk.update_status` (no dedicated permission in the PRD). Walk-in is the booking page at `/walk-in`, with the plan's price and guarantee `none`. The balance guard is a stub returning 0 until Unit 4.2. Deposits wait for P4. The card prints blanks for PII. ARCHITECTURE §7.1 "As built (Unit 2.7)".
 - **Done when:** the gate passes.
 
 ### Unit 2.8 — Front-desk dashboard
 - **Depends on:** 2.7 · **Covers:** FR-8.1
 - **Build:** `/[propertySlug]` home: arrivals, departures and in-house lists for the business date with quick actions (check-in/out, assign), and room status counts.
 - **Tests:** query integration, UI test.
+- *As built:* `getFrontDeskBoard` plus the `FrontDeskBoard` component on the property home. It reuses the Unit 2.7 check-in and check-out sheets; "assign" is auto-assign of the day's arrivals (per-room choice happens in the check-in sheet). Room counts leave out out-of-order rooms. The E2E is Clerk-gated, like Unit 2.6's. ARCHITECTURE §7.1 "As built (Unit 2.8)".
 - **Done when:** the gate passes. **E2E:** book → assign → check-in → check-out.
 
 ---
@@ -261,18 +263,21 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 2.7 · **Covers:** FR-9.1, FR-3.3 (UI)
 - **Build:** Room HK status transitions with `room_status_log`. Check-out sets `dirty`. Status board UI (filters by floor, status, occupancy). OOO/OOS block UI using the 2.4 services.
 - **Tests:** transition rules, log written, board query.
+- *As built:* The status machine lives in the inventory feature. `room_status_log` is append-only, records hk_status only, and check-out logs its dirty room with a source. The board is `/housekeeping` (`features/housekeeping`) with floor, status and occupancy filters; filtering by attendant waits for Unit 3.2's tasks. Attendants can't inspect, and can't change any room until tasks give them their own. Blocks reuse Unit 2.4's page, opened on a room with `?room=`. ARCHITECTURE §7.1 "As built (Unit 3.1)".
 - **Done when:** the gate passes.
 
 ### Unit 3.2 — HK tasks & attendant mobile view
 - **Depends on:** 3.1 · **Covers:** FR-9.2, FR-9.3
 - **Build:** Schema `hk_task`. Service: generate tasks for a business date (departures, stayovers, inspections; idempotent through the unique key), assign (manual and balanced auto-split), and attendant start, done and issue. Mobile-first `/[propertySlug]/hk/my-tasks` showing only the attendant's own tasks.
 - **Tests:** generation idempotency, attendant sees only their own tasks (permission `own` filter), UI test at a mobile viewport.
+- *As built:* `hk_task` adds `issue` and `issue_at`. Tasks are generated from room holds (a supervisor's button until night audit calls it), and check-out adds the departure task. Auto-split gives runs of neighbouring rooms by weight (departure 2, stayover 1). Done is one tap and moves the room through the status machine; a departure waits for the guest to check out, and only supervisors finish inspections. Pages: `/housekeeping/my-tasks` (not `/hk/my-tasks`) and `/housekeeping/tasks`, plus the board's attendant filter. ARCHITECTURE §7.1 "As built (Unit 3.2)".
 - **Done when:** the gate passes.
 
 ### Unit 3.3 — Maintenance tickets
 - **Depends on:** 3.1 · **Covers:** FR-9.4
 - **Build:** Schema `maintenance_ticket`. CRUD and status flow. Optional OOO block creation and release linked to the ticket. List and kanban-lite UI.
 - **Tests:** ticket with OOO block, resolving it releases the block.
+- *As built:* `maintenance_ticket` adds `hk_task_id`, `created_by` and the resolved/closed times. The flow is open → in progress → resolved → closed, with reopening, and closed is final. Out of order uses the Unit 2.4 room-block service and needs `maintenance.manage` + `room.block`; resolving or closing ends the block from the business date. An attendant's first reported issue on a task opens a ticket. The page is `/maintenance`, a board plus a list. ARCHITECTURE §7.1 "As built (Unit 3.3)".
 - **Done when:** the gate passes.
 
 ---

@@ -40,7 +40,7 @@ export function getReservation(ctx: TenantContext, id: string) {
         cancellationFeeMinor: reservation.cancellationFeeMinor,
         policy: ratePlan.cancellationPolicy,
         createdAt: reservation.createdAt,
-        guest: { id: guest.id, firstName: guest.firstName, lastName: guest.lastName, phone: guest.phone, email: guest.email, vip: guest.vip },
+        guest: { id: guest.id, firstName: guest.firstName, lastName: guest.lastName, phone: guest.phone, email: guest.email, vip: guest.vip, nationality: guest.nationality },
         roomType: { code: roomType.code, name: roomType.name },
         ratePlan: { code: ratePlan.code, name: ratePlan.name, mealPlan: ratePlan.mealPlan, taxInclusive: ratePlan.taxInclusive },
       })
