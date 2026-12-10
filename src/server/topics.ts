@@ -78,6 +78,24 @@ export const TOPICS = {
     payload: z.object({ propertyId: z.uuid(), runId: z.uuid(), step: z.enum(['no_shows', 'room_charges', 'journal', 'statistics', 'close_day', 'exports']) }),
     attempts: 3,
   },
+  /** Every minute (platform): queues a scheduled night audit for each property due now (Unit 4.11). */
+  'night_audit.tick': {
+    queue: 'night-audit',
+    payload: z.object({}),
+    attempts: 3,
+  },
+  /** Starts a property's scheduled audit of a business date, pre-checks auto-acknowledged (FR-14.3, tenant job). */
+  'night_audit.scheduled': {
+    queue: 'night-audit',
+    payload: z.object({ propertyId: z.uuid(), businessDate: z.iso.date() }),
+    attempts: 3,
+  },
+  /** Runs a report and stores it as CSV or XLSX in S3 (Unit 4.11, tenant job). */
+  'report.export': {
+    queue: 'exports',
+    payload: z.object({ propertyId: z.uuid(), exportId: z.uuid() }),
+    attempts: 3,
+  },
 } as const satisfies Record<string, TopicDefinition>;
 
 export type Topic = keyof typeof TOPICS;

@@ -11,7 +11,7 @@ import 'server-only';
 
 type Scope = { orgId: string; propertyId: string };
 export type PrecheckName = 'arrival' | 'departure' | 'house_folio' | 'payment_intent';
-const PRECHECKS: readonly PrecheckName[] = ['arrival', 'departure', 'house_folio', 'payment_intent'];
+export const PRECHECK_NAMES: readonly PrecheckName[] = ['arrival', 'departure', 'house_folio', 'payment_intent'];
 
 type Acknowledgement = { by: string; at: string; note: string | null };
 type Base = { id: string; acknowledged: Acknowledgement | null };
@@ -113,4 +113,4 @@ export async function loadPrechecks(tx: DbExecutor, scope: Scope, date: string):
 }
 
 /** How many items no one has resolved or acknowledged; the audit may start at zero (Unit 4.10). */
-export const outstanding = (checks: Prechecks) => PRECHECKS.reduce((sum, name) => sum + checks[name].filter(item => !item.acknowledged).length, 0);
+export const outstanding = (checks: Prechecks) => PRECHECK_NAMES.reduce((sum, name) => sum + checks[name].filter(item => !item.acknowledged).length, 0);

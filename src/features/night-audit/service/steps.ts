@@ -6,6 +6,7 @@ import { and, asc, count, eq, inArray, isNotNull, isNull, lte, sql, sum } from '
 import { journalizeBusinessDate } from '@/features/accounting';
 import { postCancellationFee, postRoomNight } from '@/features/folio';
 import { generateTasks } from '@/features/housekeeping';
+import { queueAuditExports } from '@/features/reports';
 import { markNoShow } from '@/features/reservations';
 import { advanceBusinessDay } from '@/features/tenancy';
 import { businessDay, folioPosting, property, ratePlan, reservation, reservationNight, room, roomAssignment } from '@/models/Schema';
@@ -20,6 +21,7 @@ export type StepEnv = {
   /** The property's context on the audited business date, acting as the user who started the run. */
   ctx: TenantContext;
   audit: (entry: AuditEntry) => Promise<void>;
+  runId: string;
 };
 
 /** Half-up integer division of non-negative bigints; 0 when dividing by 0. */
@@ -168,9 +170,9 @@ async function closeDay(tx: DbExecutor, { ctx, audit }: StepEnv) {
   return { closed: ctx.businessDate, businessDate: next, hkTasks: tasks.created };
 }
 
-/** Step 6: report exports. Unit 4.11 queues them here; until then the step only records that it ran. */
-async function exportsStep() {
-  return { exports: 0 };
+/** Step 6: the closed day's standard reports, queued as XLSX exports (Unit 4.11; none without storage). */
+async function exportsStep(tx: DbExecutor, { ctx, runId }: StepEnv) {
+  return queueAuditExports(tx, ctx, ctx.businessDate, runId, ctx.userId);
 }
 
 export const STEP_RUNNERS: Record<AuditStep, (tx: DbExecutor, env: StepEnv) => Promise<Record<string, unknown>>> = {

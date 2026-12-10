@@ -45,6 +45,7 @@ const run = (extra: Partial<AuditRunView> = {}): AuditRunView => ({
   startedAt: '2026-12-07T17:15:00Z',
   finishedAt: null,
   error: 'worker lost the database',
+  autoAcknowledged: 0,
   steps: [
     { step: 'no_shows', status: 'succeeded', attempts: 1, output: { noShows: 1, feesMinor: '904000' }, error: null },
     { step: 'room_charges', status: 'failed', attempts: 2, output: null, error: 'worker lost the database' },
@@ -165,6 +166,7 @@ describe('NightAuditPrechecks (Unit 4.9)', () => {
     await expect.element(page.getByText('8 postings in one journal entry')).toBeVisible();
     await expect.element(page.getByText('Occupancy 66.67% · ADR NPR 4,000.00 · RevPAR NPR 2,666.67')).toBeVisible();
     await expect.element(page.getByText('Business date now 8 Dec 2026; 2 housekeeping tasks')).toBeVisible();
+    await expect.element(page.getByText(/acknowledged automatically/)).not.toBeInTheDocument();
     await expect.poll(() => refresh.mock.calls.length).toBeGreaterThan(1);
   });
 
@@ -173,5 +175,16 @@ describe('NightAuditPrechecks (Unit 4.9)', () => {
 
     await expect.element(page.getByText('The audit of 7 Dec 2026 finished at 11:25 PM.')).toBeVisible();
     await expect.element(page.getByRole('heading', { name: /^Audit of/ })).not.toBeInTheDocument();
+  });
+
+  it('flags what a scheduled run acknowledged itself', async () => {
+    const scheduled = run({ status: 'running', error: null, trigger: 'scheduled', startedBy: null, autoAcknowledged: 2 });
+    const acked = data({ dayStatus: 'auditing', run: scheduled });
+    acked.checks.arrival[0]!.acknowledged = { by: 'system', at: '2026-12-07T20:15:00Z', note: 'Auto-acknowledged by the scheduled audit' };
+    await render(wrap(<NightAuditPrechecks data={acked} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={null} retry={null} />));
+
+    await expect.element(page.getByText('Started on schedule at 11:00 PM')).toBeVisible();
+    await expect.element(page.getByText('2 pre-check items were acknowledged automatically by the schedule.')).toBeVisible();
+    await expect.element(page.getByText('Acknowledged by the scheduled audit at 02:00 AM')).toBeVisible();
   });
 });

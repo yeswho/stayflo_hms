@@ -395,6 +395,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 4.10 · **Covers:** FR-14.3, FR-14.5, FR-12.3 (reports)
 - **Build:** Scheduler tick for `night_audit_time` (property-local, handles the +05:45 offset). Schema `daily_stat` (written by audit step 4; *created in Unit 4.10*). Report pages (daily revenue, occupancy/ADR/RevPAR, arrivals and departures, in-house, payments by method, tax summary, trial balance) with date pickers. Export job to CSV/XLSX in S3 with a download link.
 - **Tests:** scheduler due-calculation unit tests across timezones, report queries, export job integration.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 4.11)". One tick per minute queues each due property once per day (dedupe key). A scheduled run auto-acknowledges open pre-checks and records how many. Exports need S3 and use a dependency-free CSV/XLSX writer. Step 6 exports four reports per closed day. The audit log extract (FR-14.5) is deferred: it has no read permission yet.
 - **Done when:** the gate passes.
 
 ---

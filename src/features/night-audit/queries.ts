@@ -33,6 +33,8 @@ export type AuditRunView = {
   startedAt: string;
   finishedAt: string | null;
   error: string | null;
+  /** Pre-check items a scheduled run acknowledged itself (FR-14.3). */
+  autoAcknowledged: number;
   steps: { step: AuditStep; status: 'pending' | 'running' | 'succeeded' | 'failed'; attempts: number; output: Record<string, unknown> | null; error: string | null }[];
 };
 
@@ -50,6 +52,7 @@ export function getNightAudit(ctx: TenantContext): Promise<NightAuditView> {
         startedAt: nightAuditRun.startedAt,
         finishedAt: nightAuditRun.finishedAt,
         error: nightAuditRun.error,
+        autoAcknowledged: nightAuditRun.autoAcknowledged,
       })
       .from(nightAuditRun)
       .leftJoin(orgMember, and(eq(orgMember.orgId, nightAuditRun.orgId), eq(orgMember.userId, nightAuditRun.startedBy)))
@@ -77,6 +80,7 @@ export function getNightAudit(ctx: TenantContext): Promise<NightAuditView> {
             startedAt: run.startedAt.toISOString(),
             finishedAt: run.finishedAt?.toISOString() ?? null,
             error: run.error,
+            autoAcknowledged: run.autoAcknowledged,
             steps: steps.sort((a, b) => AUDIT_STEPS.indexOf(a.step) - AUDIT_STEPS.indexOf(b.step)).map(st => ({ ...st, output: st.output ?? null })),
           }
         : null,

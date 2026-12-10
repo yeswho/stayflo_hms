@@ -2,8 +2,9 @@ import type { JobHandler } from '@/server/jobs';
 import type { Topic, TopicPayload } from '@/server/topics';
 import { materializeAll, materializeProperty } from '@/features/inventory';
 import { renderInvoicePdf } from '@/features/invoicing';
-import { runAuditStep } from '@/features/night-audit';
+import { runAuditStep, runScheduledAudit, tickAudits } from '@/features/night-audit';
 import { pollIntents, verifyIntent } from '@/features/payments';
+import { renderReportExport } from '@/features/reports';
 import { reservationCancelled, reservationCreated } from '@/features/reservations';
 import { systemPing } from './systemPing';
 
@@ -19,4 +20,7 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'payments.verify': verifyIntent,
   'invoice.render_pdf': renderInvoicePdf,
   'night_audit.step': runAuditStep,
+  'night_audit.tick': tickAudits,
+  'night_audit.scheduled': runScheduledAudit,
+  'report.export': renderReportExport,
 };

@@ -24,7 +24,8 @@ type Audit = (entry: AuditEntry) => Promise<void>;
 type Scope = { orgId: string; propertyId: string };
 
 /** Starts the audit of the business date: refused while a pre-check item is neither resolved nor acknowledged. */
-export async function startNightAudit(ctx: TenantContext, tx: DbExecutor, audit: Audit, trigger: 'manual' | 'scheduled' = 'manual') {
+export async function startNightAudit(ctx: TenantContext, tx: DbExecutor, audit: Audit, options: { trigger: 'manual' | 'scheduled'; autoAcknowledged?: number } = { trigger: 'manual' }) {
+  const { trigger, autoAcknowledged = 0 } = options;
   const left = outstanding(await loadPrechecks(tx, ctx, ctx.businessDate));
   if (left > 0) {
     throw new DomainError('CONFLICT', `${left} pre-check items still need resolving or acknowledging.`, { fieldErrors: { prechecks: [String(left)] } });
@@ -32,11 +33,11 @@ export async function startNightAudit(ctx: TenantContext, tx: DbExecutor, audit:
   await advanceBusinessDay(tx, ctx, ctx.businessDate, 'auditing', ctx.userId);
   const [run] = await tx
     .insert(nightAuditRun)
-    .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, businessDate: ctx.businessDate, trigger, startedBy: ctx.userId })
+    .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, businessDate: ctx.businessDate, trigger, startedBy: ctx.userId, autoAcknowledged })
     .returning({ id: nightAuditRun.id });
   await tx.insert(nightAuditStep).values(AUDIT_STEPS.map(step => ({ orgId: ctx.orgId, propertyId: ctx.propertyId, runId: run!.id, step })));
   await emit(tx, 'night_audit.step', { propertyId: ctx.propertyId, runId: run!.id, step: AUDIT_STEPS[0] });
-  await audit({ action: 'night_audit.start', entityType: 'night_audit_run', entityId: run!.id, after: { businessDate: ctx.businessDate, trigger } });
+  await audit({ action: 'night_audit.start', entityType: 'night_audit_run', entityId: run!.id, after: { businessDate: ctx.businessDate, trigger, autoAcknowledged } });
   return { runId: run!.id };
 }
 
@@ -64,8 +65,8 @@ export async function retryNightAudit(ctx: TenantContext, tx: DbExecutor, input:
   return { runId: run.id, step: failed!.step };
 }
 
-/** The property as a context on the audited date, acting as whoever started the run. */
-async function stepContext(tx: DbExecutor, scope: Scope, businessDate: string, startedBy: string): Promise<TenantContext> {
+/** The property as a context on `businessDate`, acting as `userId` (who started the run, or `system`). */
+export async function propertyContext(tx: DbExecutor, scope: Scope, businessDate: string, startedBy: string): Promise<TenantContext> {
   const [row] = await tx
     .select({ slug: property.slug, name: property.name, timezone: property.timezone, currency: property.currency, fiscalCalendar: property.fiscalCalendar })
     .from(property)
@@ -127,7 +128,7 @@ export async function executeStep(tx: DbExecutor, scope: Scope, runId: string, s
     return { runId, step, skipped: row?.status ?? 'missing' };
   }
 
-  const ctx = await stepContext(tx, scope, run.businessDate, run.startedBy);
+  const ctx = await propertyContext(tx, scope, run.businessDate, run.startedBy);
   // A scheduled run (Unit 4.11) acts as `system`; a started one as the user who started it
   const auditIn = (executor: DbExecutor): Audit => entry =>
     run.startedBy === 'system' ? recordSystemAudit(executor, scope, entry) : recordAudit(executor, ctx, entry);
@@ -141,7 +142,7 @@ export async function executeStep(tx: DbExecutor, scope: Scope, runId: string, s
 
   let output: Record<string, unknown>;
   try {
-    output = await tx.transaction(sp => STEP_RUNNERS[step](sp, { ctx, audit: auditIn(sp) }));
+    output = await tx.transaction(sp => STEP_RUNNERS[step](sp, { ctx, audit: auditIn(sp), runId }));
   } catch (error) {
     const message = describe(error);
     await mark({ status: 'failed', error: message, finishedAt: new Date() });

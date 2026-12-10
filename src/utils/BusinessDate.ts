@@ -37,3 +37,34 @@ export function addDays(date: string, days: number): string {
 export function daysBetween(from: string, to: string): number {
   return toDayNumber(to) - toDayNumber(from);
 }
+
+/** UTC offset of `timeZone` at `instant`, in ms (east positive; Kathmandu is +5:45). */
+function offsetAt(instant: number, timeZone: string): number {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  }).formatToParts(new Date(instant)).map(p => [p.type, p.value]));
+  const local = Date.UTC(+parts.year!, +parts.month! - 1, +parts.day!, +parts.hour!, +parts.minute!, +parts.second!);
+  return local - Math.floor(instant / 1000) * 1000;
+}
+
+/**
+ * The instant a wall-clock `date` + `time` (`HH:MM` or `HH:MM:SS`) happens in `timeZone`. A time a clock
+ * change skips is taken as the same distance past the change; a time it repeats, the first of the two.
+ */
+export function localInstant(date: string, time: string, timeZone: string): Date {
+  const [h = 0, m = 0, s = 0] = time.split(':').map(Number);
+  const wall = toDayNumber(date) * 86_400_000 + ((h * 60 + m) * 60 + s) * 1000;
+  // Candidates from the offsets either side of a clock change; keep those that really show `wall`
+  const first = wall - offsetAt(wall, timeZone);
+  const second = wall - offsetAt(first, timeZone);
+  const real = [first, second].filter(at => at + offsetAt(at, timeZone) === wall);
+  // Repeated time: the earlier; skipped time (none real): the later, i.e. as far past the change
+  return new Date(real.length > 0 ? Math.min(...real) : Math.max(first, second));
+}

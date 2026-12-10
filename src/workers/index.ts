@@ -78,6 +78,8 @@ const SCHEDULERS: { id: string; queue: QueueName; topic: Topic; pattern: string 
   { id: 'inventory.materialize:daily', queue: 'default', topic: 'inventory.materialize_all', pattern: '30 0 * * *' },
   // Gateway intents a guest paid without coming back through the callback (Unit 4.5)
   { id: 'payments.poll', queue: 'payments', topic: 'payments.poll', pattern: '*/2 * * * *' },
+  // Scheduled night audits: properties whose night_audit_time has passed, in their own time zone (Unit 4.11)
+  { id: 'night_audit.tick', queue: 'night-audit', topic: 'night_audit.tick', pattern: '* * * * *' },
 ];
 const schedulersReady = Promise.all(SCHEDULERS.map(scheduler => queues[scheduler.queue].upsertJobScheduler(
   scheduler.id,

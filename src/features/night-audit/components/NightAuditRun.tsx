@@ -75,7 +75,7 @@ export function NightAuditRun(props: Props) {
       case 'close_day':
         return t('out_close_day', { date: formatAd(String(output.businessDate), locale), tasks: int(output.hkTasks) });
       case 'exports':
-        return t('out_exports_none');
+        return int(output.exports) > 0 ? t('out_exports', { count: int(output.exports) }) : t('out_exports_none');
     }
   };
 
@@ -115,6 +115,9 @@ export function NightAuditRun(props: Props) {
         {run.status === 'failed' && failed && t('run_failed', { step: t(`step_${failed.step}`) })}
         {run.status === 'succeeded' && run.finishedAt && t('run_done', { time: time(run.finishedAt) })}
       </p>
+      {run.autoAcknowledged > 0 && (
+        <p className="text-sm text-muted-foreground">{t('run_auto_acknowledged', { count: run.autoAcknowledged })}</p>
+      )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <ol className="divide-y rounded-md border bg-card text-sm">
         {run.steps.map((st, index) => (

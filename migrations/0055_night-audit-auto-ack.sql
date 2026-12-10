@@ -1,0 +1,1 @@
+ALTER TABLE "night_audit_run" ADD COLUMN "auto_acknowledged" integer DEFAULT 0 NOT NULL;

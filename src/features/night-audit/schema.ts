@@ -29,6 +29,8 @@ export const nightAuditRun = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
     error: text('error'),
+    /** Pre-check items a scheduled run acknowledged itself (FR-14.3): shown on the run as a flag. */
+    autoAcknowledged: integer('auto_acknowledged').default(0).notNull(),
   },
   t => [
     foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),

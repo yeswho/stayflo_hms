@@ -12,6 +12,8 @@ export const UPLOAD_KINDS = {
   id_scan: { types: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' }, maxBytes: 10 * 1024 * 1024 },
   /** Written by the worker (Unit 4.8), named after the invoice id; never uploaded by a browser. */
   invoice_pdf: { types: { 'application/pdf': 'pdf' }, maxBytes: 5 * 1024 * 1024 },
+  /** Report exports (Unit 4.11), written by the worker, named after the export id. */
+  report_export: { types: { 'text/csv': 'csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' }, maxBytes: 20 * 1024 * 1024 },
 } as const;
 export type UploadKind = keyof typeof UPLOAD_KINDS;
 
@@ -72,13 +74,17 @@ export async function presignUpload(scope: Scope, kind: UploadKind, key: string,
   return getSignedUrl(target.client, new PutObjectCommand({ Bucket: target.name, Key: key, ContentType: contentType, ContentLength: bytes }), { expiresIn: UPLOAD_TTL_SECONDS });
 }
 
-/** A URL the browser can GET one of the scope's files from, for a minute. */
-export async function presignDownload(scope: Scope, kind: UploadKind, key: string) {
+/** A URL the browser can GET one of the scope's files from, for a minute; saved as `filename` when given. */
+export async function presignDownload(scope: Scope, kind: UploadKind, key: string, filename?: string) {
   const target = bucket();
   if (!target || !isOwnKey(scope, kind, key)) {
     throw new Error('Download refused: storage not configured, or a key outside the scope');
   }
-  return getSignedUrl(target.client, new GetObjectCommand({ Bucket: target.name, Key: key }), { expiresIn: DOWNLOAD_TTL_SECONDS });
+  // RFC 6266: an ASCII fallback, and the exact name UTF-8 encoded
+  const disposition = filename
+    ? `attachment; filename="${filename.replace(/[^\w.-]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(filename)}`
+    : undefined;
+  return getSignedUrl(target.client, new GetObjectCommand({ Bucket: target.name, Key: key, ResponseContentDisposition: disposition }), { expiresIn: DOWNLOAD_TTL_SECONDS });
 }
 
 /** Stores a file the server made itself (an invoice PDF) under one of the scope's keys. */

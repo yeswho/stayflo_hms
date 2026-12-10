@@ -2,7 +2,8 @@ import type { TenantContext } from '@/server/tenant';
 import { and, asc, eq, isNull, lte, max, ne, sql } from 'drizzle-orm';
 import { folioPosting } from '@/models/Schema';
 import { withTenant } from '@/server/db';
-import { account, chargeCode, journalEntry, journalLine, taxCode, taxRule } from './schema';
+import { account, chargeCode, journalEntry, taxCode, taxRule } from './schema';
+import { trialBalanceRows } from './service/trialBalance';
 import 'server-only';
 
 // Accounting settings reads (Unit 4.1). Money goes to the page as decimal-free minor units in strings:
@@ -76,15 +77,7 @@ export function getAccountingSetup(ctx: TenantContext): Promise<AccountingSetup>
   });
 }
 
-type TrialBalanceRow = {
-  accountId: string;
-  code: string;
-  name: string;
-  type: AccountView['type'];
-  /** The account's net balance on its side: one of the two is "0". Minor units as strings. */
-  debitMinor: string;
-  creditMinor: string;
-};
+type TrialBalanceRow = Awaited<ReturnType<typeof trialBalanceRows>>['rows'][number];
 export type TrialBalance = {
   asOf: string;
   rows: TrialBalanceRow[];
@@ -103,28 +96,7 @@ export type TrialBalance = {
  */
 export function getTrialBalance(ctx: TenantContext, asOf: string): Promise<TrialBalance> {
   return withTenant(ctx, async (tx) => {
-    const sums = await tx
-      .select({
-        accountId: account.id,
-        code: account.code,
-        name: account.name,
-        type: account.type,
-        net: sql<string>`sum(${journalLine.debitMinor} - ${journalLine.creditMinor})::text`,
-      })
-      .from(journalLine)
-      .innerJoin(journalEntry, eq(journalEntry.id, journalLine.entryId))
-      .innerJoin(account, eq(account.id, journalLine.accountId))
-      .where(and(eq(journalLine.orgId, ctx.orgId), eq(journalLine.propertyId, ctx.propertyId), lte(journalEntry.businessDate, asOf)))
-      .groupBy(account.id, account.code, account.name, account.type)
-      .orderBy(asc(account.code));
-    let debit = 0n;
-    let credit = 0n;
-    const rows = sums.map(({ net, ...row }) => {
-      const balance = BigInt(net);
-      debit += balance > 0n ? balance : 0n;
-      credit += balance < 0n ? -balance : 0n;
-      return { ...row, debitMinor: (balance > 0n ? balance : 0n).toString(), creditMinor: (balance < 0n ? -balance : 0n).toString() };
-    });
+    const { rows, debit, credit } = await trialBalanceRows(tx, ctx, asOf);
     const [waiting] = await tx
       .select({ postings: sql<number>`count(*)::int`, from: sql<string | null>`min(${folioPosting.businessDate})::text` })
       .from(folioPosting)

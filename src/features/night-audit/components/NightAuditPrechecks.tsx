@@ -242,7 +242,13 @@ export function NightAuditPrechecks(props: Props) {
                         "
                         >
                           {row.acknowledged
-                            ? <span className="text-xs text-muted-foreground">{t('acknowledged_by', { name: row.acknowledged.by, time: time(row.acknowledged.at) })}</span>
+                            ? (
+                                <span className="text-xs text-muted-foreground">
+                                  {row.acknowledged.by === 'system'
+                                    ? t('acknowledged_by_schedule', { time: time(row.acknowledged.at) })
+                                    : t('acknowledged_by', { name: row.acknowledged.by, time: time(row.acknowledged.at) })}
+                                </span>
+                              )
                             : canAcknowledge && (
                               <Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={t('acknowledge_aria', { item: row.title })} onClick={() => acknowledge(check, [row.id])}>
                                 {t('acknowledge')}

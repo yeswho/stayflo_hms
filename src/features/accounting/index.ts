@@ -2,5 +2,6 @@
 export { journalizeBusinessDate } from './service/journal';
 export { seedAccounting } from './service/seed';
 export { chargeTaxesIn } from './service/taxes';
+export { trialBalanceRows } from './service/trialBalance';
 export type { ChargeTax, TaxLine } from './tax';
 export { computeTaxes } from './tax';

@@ -2,12 +2,12 @@ import type { TestDb } from '@tests/support/db';
 import type { JobHandler } from '@/server/jobs';
 import type { DbExecutor, TenantScope } from '@/server/tx';
 import { createTestDb } from '@tests/support/db';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedAccounting } from '@/features/accounting';
-import { runAuditStep } from '@/features/night-audit';
+import { runAuditStep, runScheduledAudit, tickAudits } from '@/features/night-audit';
 import { retryAudit, startAudit } from '@/features/night-audit/actions';
-import { businessDay, chargeCode, dailyStat, folio, folioPosting, guest, hkTask, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, outbox, property, propertyMember, ratePlan, reservation, reservationNight, room, roomAssignment, roomType, roomTypeInventory } from '@/models/Schema';
+import { auditLog, businessDay, chargeCode, dailyStat, folio, folioPosting, guest, hkTask, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, outbox, property, propertyMember, ratePlan, reservation, reservationNight, room, roomAssignment, roomType, roomTypeInventory } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
 import { runJob } from '@/workers/runJob';
@@ -46,13 +46,13 @@ describe('night audit run (Unit 4.10)', () => {
   /** Delivers the queued audit steps as the worker would (relay → runJob), until none is left. */
   const drain = async () => {
     for (let round = 0; round < 20; round++) {
-      const rows = await systemTransaction(db(), tx => tx.select().from(outbox).where(and(eq(outbox.topic, 'night_audit.step'), isNull(outbox.dispatchedAt))).orderBy(asc(outbox.createdAt)));
+      const rows = await systemTransaction(db(), tx => tx.select().from(outbox).where(and(inArray(outbox.topic, ['night_audit.step', 'night_audit.scheduled']), isNull(outbox.dispatchedAt))).orderBy(asc(outbox.createdAt)));
       if (rows.length === 0) {
         return;
       }
       for (const row of rows) {
         await systemTransaction(db(), tx => tx.update(outbox).set({ dispatchedAt: new Date() }).where(eq(outbox.id, row.id)));
-        await runJob(db(), { id: row.id, topic: row.topic, orgId: row.orgId, payload: row.payload, maxAttempts: 3 }, runAuditStep as JobHandler);
+        await runJob(db(), { id: row.id, topic: row.topic, orgId: row.orgId, payload: row.payload, maxAttempts: 3 }, (row.topic === 'night_audit.step' ? runAuditStep : runScheduledAudit) as JobHandler);
       }
     }
     throw new Error('the audit kept queueing steps');
@@ -256,6 +256,64 @@ describe('night audit run (Unit 4.10)', () => {
     // The day is auditing now: no second run, nothing to retry
     expect(await call(startAudit, {})).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
     expect(await call(retryAudit, { runId: data.runId })).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { runId: ['pending'] } } });
+    expect(await db().select().from(nightAuditRun)).toHaveLength(1);
+  });
+
+  it('runs on schedule at the property\'s local time, acknowledging what is open and flagging it (FR-14.3)', async () => {
+    // 02:00 in Kathmandu: the morning after the business date, 20:15 UTC
+    await systemTransaction(db(), tx => tx.update(property).set({ nightAuditTime: '02:00', timezone: 'Asia/Kathmandu' }));
+    const tick = (at: string) => {
+      vi.setSystemTime(new Date(at));
+      return runJob(db(), { id: crypto.randomUUID(), topic: 'night_audit.tick', orgId: null, payload: {}, maxAttempts: 3 }, tickAudits as JobHandler);
+    };
+    const queued = () => db().select().from(outbox).where(eq(outbox.topic, 'night_audit.scheduled'));
+
+    try {
+      expect(await tick('2026-12-07T20:14:00Z')).toMatchObject({ result: { due: 0 } });
+      expect(await tick('2026-12-07T20:15:00Z')).toMatchObject({ result: { due: 1 } });
+
+      // Each minute's tick finds it due again; the outbox keeps one start per property and date
+      await tick('2026-12-07T20:16:00Z');
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(await queued()).toHaveLength(1);
+    expect((await queued())[0]!.payload).toEqual({ propertyId: ids.pokhara, businessDate: TODAY });
+
+    await drain();
+
+    const [run] = await db().select().from(nightAuditRun);
+
+    expect(run).toMatchObject({ trigger: 'scheduled', startedBy: 'system', status: 'succeeded', autoAcknowledged: 1 });
+    expect(await db().select({ by: nightAuditAck.acknowledgedBy, note: nightAuditAck.note, itemId: nightAuditAck.itemId }).from(nightAuditAck))
+      .toEqual([{ by: 'system', note: 'Auto-acknowledged by the scheduled audit', itemId: ids.noShow }]);
+    expect((await db().select().from(reservation).where(eq(reservation.id, ids.noShow!)))[0]!.status).toBe('no_show');
+    expect((await db().select().from(property))[0]!.currentBusinessDate).toBe(day(1));
+
+    // Done by the system, not a person
+    const starts = await db().select().from(auditLog).where(eq(auditLog.action, 'night_audit.start'));
+
+    expect(starts).toEqual([expect.objectContaining({ actorType: 'system', actorUserId: 'system' })]);
+  });
+
+  it('leaves a day alone that was audited by hand, or has no scheduled time', async () => {
+    vi.setSystemTime(new Date('2026-12-08T00:00:00Z'));
+    try {
+      expect(await runJob(db(), { id: crypto.randomUUID(), topic: 'night_audit.tick', orgId: null, payload: {}, maxAttempts: 3 }, tickAudits as JobHandler)).toMatchObject({ result: { due: 0 } });
+
+      await systemTransaction(db(), tx => tx.update(property).set({ nightAuditTime: '02:00' }));
+      await acknowledgeNoShow();
+      await call(startAudit, {});
+
+      expect(await runJob(db(), { id: crypto.randomUUID(), topic: 'night_audit.tick', orgId: null, payload: {}, maxAttempts: 3 }, tickAudits as JobHandler)).toMatchObject({ result: { due: 0 } });
+      // A start queued just before the manual one finds the day auditing
+      expect(await runJob(db(), { id: crypto.randomUUID(), topic: 'night_audit.scheduled', orgId: ORG, payload: { propertyId: ids.pokhara, businessDate: TODAY }, maxAttempts: 3 }, runScheduledAudit as JobHandler))
+        .toMatchObject({ result: { skipped: 'auditing' } });
+    } finally {
+      vi.useRealTimers();
+    }
+
     expect(await db().select().from(nightAuditRun)).toHaveLength(1);
   });
 });

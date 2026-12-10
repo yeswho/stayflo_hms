@@ -994,7 +994,7 @@ sequenceDiagram
      - occupancy in bps, and ADR and RevPAR rounded half up;
      - arrivals = checked in or out with arrival on the date; departures = checked out with departure on the date; no-shows = no-show with arrival on the date.
   5. **Close the day, atomically:** the business day `auditing → closed`; `property.current_business_date` + 1; the next day inserted `open`; that day's housekeeping tasks via `generateTasks` (now exported by `housekeeping`).
-  6. **Exports:** records `{ exports: 0 }` until Unit 4.11 queues the reports here.
+  6. **Exports:** records `{ exports: 0 }` until Unit 4.11 queues the reports here (see below).
 - **Postings paused while auditing** (migration `0054`): `stayflo_posting_business_date()` also refuses an insert on an `auditing` day unless the transaction set `stayflo.night_audit`, with `SF002`. That maps to `CONFLICT`, "Night audit is running: postings are paused until it closes the day". A closed day's postings were already refused, because the date moved on (`23514`).
   - A gateway payment or fee job that lands mid-audit fails and is retried by BullMQ with backoff.
   - If an audit stays failed past those attempts, the job goes `dead` and support replays it.
@@ -1011,6 +1011,38 @@ sequenceDiagram
   - postings refused while auditing (`SF002`) and on the closed day;
   - UI tests;
   - E2E `NightAudit.e2e.ts` (book → check in → audit with the real worker → check out with the invoice; needs the Clerk test user and Redis).
+
+*As built (Unit 4.11), scheduled audit, reports and exports:*
+- **Scheduler tick:**
+  - A repeatable BullMQ job `night_audit.tick` (platform topic, `* * * * *`, `night-audit` queue) runs `queueDueAudits`. It finds active properties with a `night_audit_time` whose current business day is `open`, and emits `night_audit.scheduled` for each one that is due. The dedupe key is `<property>:<business date>`, so the run queues once per day even though the tick fires every minute.
+  - The due time comes from `auditDueAt(businessDate, time, timezone)` (`night-audit/schedule.ts`, pure). A time before 12:00 means the morning after the business date, and 12:00 or later means the evening of it. The property-local wall time is turned into an instant with the new `localInstant` (`utils/BusinessDate.ts`). It handles any offset, including +05:45. A wall time that repeats takes the earlier instant; one skipped by DST takes the later one.
+- **Scheduled start** (`startScheduledAudit`):
+  - It locks the business day and does nothing if the date moved on or the day isn't `open` (someone ran it by hand).
+  - Otherwise it acknowledges every open pre-check item as `system` with a note, writes a system audit entry, and starts the run with `trigger = 'scheduled'`, as user `system`.
+  - The run records how many items it acknowledged itself (`night_audit_run.auto_acknowledged`, migration `0055`). The run panel and the pre-checks show that, so the morning team can review what the night didn't look at.
+- **Reports** (`features/reports`, permission `reports.read`, page `/dashboard/[propertySlug]/reports`): `runReport(tx, scope, {report, from, to})` returns a `ReportTable` (typed columns, rows, totals). Money is minor-unit strings and percentages are bps. Ranges are at most 366 days.
+  - **Daily revenue:** charge postings by business date and charge code; net, tax (its tax lines) and total.
+  - **Occupancy/ADR/RevPAR:** from `daily_stat`, so only audited days. Range totals recompute the ratios from the summed figures, not as an average of the daily ratios.
+  - **Arrivals and departures:** by arrival and departure date. Cancelled and no-show bookings give an arrival row with their status, but no departure.
+  - **In house** (as of a date): `checked_in`/`checked_out` stays that cover the date, with the room assigned that night.
+  - **Payments by method:** received and refunded from `payment`, and the net.
+  - **Tax summary:** by tax code. The taxable amount is the charge plus the taxes before it in the compound order, so VAT's base includes the service charge.
+  - **Trial balance** (as of a date): `trialBalanceRows`, now shared with the accounting page.
+- **Exports:**
+  - `report_export` (migrations `0056`/`0057`; RLS, `tenant_isolation`, no DELETE grant) holds report, range, format (`csv`/`xlsx`), locale, status, `file_key`, row count, size, error, requester and optional `night_audit_run_id`.
+  - The action `report.export` (permission `reports.read`) inserts the row and emits `report.export` on the `exports` queue. It is refused with `CONFLICT` `format: ['storage']` when S3 isn't configured.
+  - The job locks the row, skips one that is already finished, runs the report, writes the file to `org/<org>/property/<property>/report_export/<id>.<ext>`, and marks it `succeeded`. A failure is recorded on the row (`failed`, with the error) instead of being retried.
+  - Headings and enum values come from the locale files in the language asked for. Money is written as exact decimal strings.
+  - `report.download` returns a short presigned GET, named `<slug>_<report>_<range>.<ext>`, and audits it.
+- **Files without a dependency** (`server/spreadsheet.ts`):
+  - **CSV:** UTF-8 with BOM, so Excel reads Devanagari; CRLF; RFC 4180 quoting. Text that starts with `= + - @` gets a leading `'` against formula injection.
+  - **XLSX:** a minimal single-sheet package zipped with `node:zlib`. It has inline strings, a bold frozen header, and number formats for integers, money (`#,##0.00`) and percent. Numbers stay exact decimal strings. The package was checked with openpyxl. Unit 5.1's importer still brings `exceljs` for *reading*.
+- **Night audit step 6** queues daily revenue, occupancy, payments and tax for the closed day as XLSX, linked to the run (`{ exports: 4 }`). Without storage it records `{ exports: 0, reason: 'storage_not_configured' }` and the audit still succeeds.
+- **Not built:** the audit log extract in FR-14.5. It needs an audit-read permission that the PRD matrix doesn't have yet; it is deferred to the audit log viewer.
+- **Tests:**
+  - unit: due times for Kathmandu (+05:45), Kolkata, UTC, New York (EST/EDT), Chatham (+13:45) and DST gap/overlap; CSV quoting and injection; XLSX package round-trip with CRCs;
+  - integration: each report's figures on an audited fixture day; export job, file contents in `en` and `ne`, and download link; step 6 queueing; refusals (no storage, unfinished file, no permission); scheduled audit (due, dedupe, auto-ack, system actor) and skips; RLS for `report_export`;
+  - UI tests for the reports page.
 
 ### 7.2 CSV / Excel bulk migration & rollback
 
