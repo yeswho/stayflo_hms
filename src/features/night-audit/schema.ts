@@ -10,7 +10,7 @@ export const nightAuditRunStatusEnum = pgEnum('night_audit_run_status', ['pendin
 export const nightAuditStepEnum = pgEnum('night_audit_step_name', ['no_shows', 'room_charges', 'journal', 'statistics', 'close_day', 'exports']);
 export const nightAuditStepStatusEnum = pgEnum('night_audit_step_status', ['pending', 'running', 'succeeded', 'failed']);
 /** What a pre-check lists (FR-14.1). */
-export const precheckEnum = pgEnum('night_audit_precheck', ['arrival', 'departure', 'house_folio', 'payment_intent']);
+export const precheckEnum = pgEnum('night_audit_precheck', ['arrival', 'departure', 'house_folio', 'payment_intent', 'kitchen_order']);
 
 /**
  * One night audit of a business date (Unit 4.10 starts and runs it). At most one pending, running or

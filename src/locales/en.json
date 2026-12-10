@@ -176,7 +176,8 @@
     "reports": "Reports",
     "menu": "Menu",
     "room_qr": "Room QR codes",
-    "kitchen": "Kitchen"
+    "kitchen": "Kitchen",
+    "waiter": "Waiter"
   },
   "PropertyOverviewPage": {
     "description": "Today's arrivals, departures and guests in the house."
@@ -2006,7 +2007,14 @@
     "technical_detail": "Technical detail",
     "run_auto_acknowledged": "{count, plural, one {1 pre-check item was} other {# pre-check items were}} acknowledged automatically by the schedule.",
     "acknowledged_by_schedule": "Acknowledged by the scheduled audit at {time}",
-    "out_exports": "{count, plural, one {1 report} other {# reports}} exported for download under Reports"
+    "out_exports": "{count, plural, one {1 report} other {# reports}} exported for download under Reports",
+    "kot": "KOT {no}",
+    "kitchen_status_placed": "With the kitchen",
+    "kitchen_status_preparing": "Being prepared",
+    "kitchen_status_ready": "Ready, not delivered",
+    "kitchen_order_title": "Room-service orders not delivered",
+    "kitchen_order_hint": "They are billed when delivered. Deliver or cancel them, or acknowledge to carry them into tomorrow.",
+    "kitchen_order_empty": "Every room-service order is delivered or cancelled."
   },
   "Reports": {
     "title_bar": "Reports",
@@ -2333,6 +2341,27 @@
     "keep": "Keep",
     "error_reason": "Give a reason of at least 3 characters.",
     "error_moved": "KOT {no} was already moved on. The board now shows where it is.",
+    "error_generic": "That didn't work. Try again."
+  },
+  "WaiterPage": {
+    "title_bar": "Waiter",
+    "title_bar_description": "Room-service orders ready to take up, longest waiting first.",
+    "ready_title": "Ready for pickup",
+    "sound_off": "Turn on sound",
+    "sound_on": "Sound on",
+    "empty": "Nothing ready. Orders appear here with a chime when the kitchen marks them ready.",
+    "room": "Room {room}",
+    "kot": "KOT {no}",
+    "new": "New",
+    "waited": "Ready {minutes} min",
+    "order_note": "Order note: {note}",
+    "deliver": "Delivered to room {room}",
+    "delivering": "Billing…",
+    "billing_note": "Marking an order delivered bills it to the guest's folio with service charge and VAT.",
+    "notice_delivered": "KOT {kot} delivered and billed to room {room}.",
+    "error_auditing": "Night audit is running, so nothing can be billed. Deliver it in the system once the audit has closed the day.",
+    "error_delivered": "KOT {kot} was already marked delivered by someone else.",
+    "error_moved": "KOT {kot} has changed since this list loaded. The list now shows where it is.",
     "error_generic": "That didn't work. Try again."
   }
 }

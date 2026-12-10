@@ -76,6 +76,9 @@ export default async function PropertyLayout(props: PropertyLayoutProps) {
             {can(ctx, 'kot.read') && (
               <li><Link href={`/dashboard/${ctx.propertySlug}/kitchen`}>{t('kitchen')}</Link></li>
             )}
+            {can(ctx, 'kot.deliver') && (
+              <li><Link href={`/dashboard/${ctx.propertySlug}/waiter`}>{t('waiter')}</Link></li>
+            )}
             {can(ctx, 'menu.read') && (
               <li><Link href={`/dashboard/${ctx.propertySlug}/settings/menu`}>{t('menu')}</Link></li>
             )}

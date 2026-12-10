@@ -80,6 +80,8 @@ const SCHEDULERS: { id: string; queue: QueueName; topic: Topic; pattern: string 
   { id: 'payments.poll', queue: 'payments', topic: 'payments.poll', pattern: '*/2 * * * *' },
   // Scheduled night audits: properties whose night_audit_time has passed, in their own time zone (Unit 4.11)
   { id: 'night_audit.tick', queue: 'night-audit', topic: 'night_audit.tick', pattern: '* * * * *' },
+  // Guest QR attempts past their week (Unit 5.7); 21:00 UTC is 02:45 in Kathmandu
+  { id: 'restaurant.prune_guest_attempts:daily', queue: 'default', topic: 'restaurant.prune_guest_attempts', pattern: '0 21 * * *' },
 ];
 const schedulersReady = Promise.all(SCHEDULERS.map(scheduler => queues[scheduler.queue].upsertJobScheduler(
   scheduler.id,

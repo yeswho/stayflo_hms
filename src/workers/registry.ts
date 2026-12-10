@@ -6,6 +6,7 @@ import { runAuditStep, runScheduledAudit, tickAudits } from '@/features/night-au
 import { pollIntents, verifyIntent } from '@/features/payments';
 import { renderReportExport } from '@/features/reports';
 import { reservationCancelled, reservationCreated } from '@/features/reservations';
+import { pruneGuestAttempts } from '@/features/restaurant';
 import { systemPing } from './systemPing';
 
 // Topic → handler. Feature handlers come from `@/features/<x>` (their jobs.ts, exported through index.ts).
@@ -23,4 +24,5 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'night_audit.tick': tickAudits,
   'night_audit.scheduled': runScheduledAudit,
   'report.export': renderReportExport,
+  'restaurant.prune_guest_attempts': pruneGuestAttempts,
 };

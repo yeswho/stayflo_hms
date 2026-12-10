@@ -70,7 +70,7 @@ type ChargeToPost = {
   taxInclusive: boolean;
   description: string;
   persons: number;
-  source: 'manual' | 'cancellation' | 'night_audit';
+  source: 'manual' | 'cancellation' | 'night_audit' | 'restaurant';
   sourceRef: string | null;
   businessDate: string;
   currency: string;
@@ -359,6 +359,57 @@ export async function postRoomNight(
     currency: prop!.currency,
     userId: scope.userId,
   });
+}
+
+/**
+ * Posts a delivered kitchen order (FR-20.7, Unit 5.7): one charge per charge code, aimed at the
+ * reservation's window 1 and moved by routing rules, with the code's taxes, on the property's current
+ * business date. `source = restaurant`, `source_ref = kot:<order>:<charge code>` (unique), so an order
+ * posts each code once. The caller holds the order's lock and records the postings on its lines.
+ */
+export async function postRestaurantCharges(
+  tx: DbExecutor,
+  scope: Scope & { userId: string },
+  order: { orderId: string; kotNo: number; reservationId: string; charges: { chargeCodeId: string; amountMinor: bigint }[] },
+) {
+  const [window] = await tx
+    .select({ id: folio.id })
+    .from(folio)
+    .where(and(eq(folio.orgId, scope.orgId), eq(folio.propertyId, scope.propertyId), eq(folio.reservationId, order.reservationId), eq(folio.windowNo, 1)));
+  if (!window) {
+    throw new DomainError('CONFLICT', 'This stay has no folio to bill the order to.', { fieldErrors: { folio: ['missing'] } });
+  }
+  const aimed = await lockFolio(tx, scope, window.id);
+  const [prop] = await tx.select({ businessDate: property.currentBusinessDate, currency: property.currency }).from(property).where(eq(property.id, scope.propertyId));
+  const persons = await guestsOn(tx, scope, order.reservationId);
+  const posted = [];
+  for (const charge of order.charges) {
+    const [code] = await tx
+      .select({ id: chargeCode.id, name: chargeCode.name })
+      .from(chargeCode)
+      .where(and(eq(chargeCode.orgId, scope.orgId), eq(chargeCode.propertyId, scope.propertyId), eq(chargeCode.id, charge.chargeCodeId)));
+    if (!code) {
+      throw notFound('charge code');
+    }
+    const route = await routeCharge(tx, scope, aimed, { chargeCodeId: code.id, businessDate: prop!.businessDate });
+    const target = route.routed ? await lockFolio(tx, scope, route.folioId) : aimed;
+    const line = await insertCharge(tx, scope, {
+      folioId: target.id,
+      chargeCodeId: code.id,
+      quantity: 1,
+      unitAmountMinor: charge.amountMinor,
+      taxInclusive: false,
+      description: `KOT ${order.kotNo} · ${code.name}`,
+      persons,
+      source: 'restaurant',
+      sourceRef: `kot:${order.orderId}:${code.id}`,
+      businessDate: prop!.businessDate,
+      currency: prop!.currency,
+      userId: scope.userId,
+    });
+    posted.push({ chargeCodeId: code.id, postingId: line.id, folioId: target.id, windowNo: target.windowNo, totalMinor: line.totalMinor });
+  }
+  return posted;
 }
 
 /** The folio a transfer goes to: by id, or by confirmation number and window, at this property and open. */

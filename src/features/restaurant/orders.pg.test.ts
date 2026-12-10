@@ -2,17 +2,19 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import type { DbExecutor, TenantScope } from '@/server/tx';
 import { createPgTestPool, TEST_PG_URL } from '@tests/support/db';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { seedAccounting } from '@/features/accounting';
 import * as schema from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
+import { deliverOrder } from './service/kitchen';
 import { placeOrder } from './service/orders';
 import { orderingStay } from './service/stay';
 
 // Unit 5.4 on real Postgres: a busy dinner hour, many rooms ordering at once. The kot_sequence row lock
 // must hand out 1..N with no gap and no duplicate, and a rolled-back order must give its number back.
+// Unit 5.7: several waiters delivering one order at once bill it once (the order's row lock).
 const h = vi.hoisted(() => ({ db: undefined as unknown as NodePgDatabase<typeof schema> }));
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
@@ -44,6 +46,8 @@ describe.skipIf(!TEST_PG_URL)('concurrent room-service orders (real Postgres)', 
       const [g] = await tx.insert(schema.guest).values({ orgId, firstName: 'Asha', lastName: 'Gurung', nationality: 'NP' }).returning({ id: schema.guest.id });
       const [res] = await tx.insert(schema.reservation).values({ ...s, confirmationNo: 'R-1', guestId: g!.id, roomTypeId: type!.id, ratePlanId: plan!.id, arrival: '2026-12-06', departure: '2026-12-09', adults: 2, status: 'checked_in', source: 'phone', checkedInAt: new Date('2026-12-06T10:00:00Z') }).returning({ id: schema.reservation.id });
       ids.reservation = res!.id;
+      await tx.insert(schema.businessDay).values({ ...s, businessDate: TODAY });
+      await tx.insert(schema.folio).values({ ...s, reservationId: res!.id, payeeName: 'Asha Gurung' });
       await tx.insert(schema.roomAssignment).values({ ...s, roomId: r!.id, kind: 'reservation', reservationId: res!.id, startDate: '2026-12-06', endDate: '2026-12-09' });
       const [category] = await tx.insert(schema.menuCategory).values({ ...s, name: 'Mains' }).returning({ id: schema.menuCategory.id });
       const [item] = await tx.insert(schema.menuItem).values({ ...s, categoryId: category!.id, name: 'Momo', chargeCodeId: food!.id, priceMinor: 45000n, currency: 'NPR' }).returning({ id: schema.menuItem.id });
@@ -75,5 +79,23 @@ describe.skipIf(!TEST_PG_URL)('concurrent room-service orders (real Postgres)', 
     const stored = await systemTransaction(h.db, tx => tx.select({ kotNo: schema.kitchenOrder.kotNo }).from(schema.kitchenOrder).where(eq(schema.kitchenOrder.propertyId, ids.property)));
 
     expect(stored.map(o => o.kotNo).sort((a, b) => a - b)).toEqual(numbers);
+  });
+
+  it('bills an order once when five waiters deliver it at the same moment', async () => {
+    const [ticket] = await systemTransaction(h.db, tx => tx
+      .update(schema.kitchenOrder)
+      .set({ status: 'ready', preparingAt: new Date(), readyAt: new Date() })
+      .where(and(eq(schema.kitchenOrder.propertyId, ids.property), eq(schema.kitchenOrder.kotNo, 1)))
+      .returning({ id: schema.kitchenOrder.id }));
+    const ctx = { orgId, propertyId: ids.property, userId: 'user_waiter', currency: 'NPR', businessDate: TODAY } as Parameters<typeof deliverOrder>[0];
+
+    const settled = await Promise.allSettled(Array.from({ length: 5 }, () => tenantTransaction(h.db, { orgId }, tx => deliverOrder(ctx, tx, ticket!.id, async () => {}))));
+
+    expect(settled.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(settled.filter(r => r.status === 'rejected').map(r => (r as PromiseRejectedResult).reason.code)).toEqual(['CONFLICT', 'CONFLICT', 'CONFLICT', 'CONFLICT']);
+
+    const posted = await systemTransaction(h.db, tx => tx.select({ kind: schema.folioPosting.kind }).from(schema.folioPosting).where(eq(schema.folioPosting.propertyId, ids.property)));
+
+    expect(posted.filter(p => p.kind === 'charge')).toHaveLength(1);
   });
 });

@@ -1207,6 +1207,33 @@ sequenceDiagram
   - integration (`kitchen.int.test.ts`): the full path with timestamps, audit and board contents; out-of-order moves; two concurrent starts give one success; idempotent replay; unknown ticket; reason validation; cancel from new and from ready, then the ticket is frozen and off the board; roles (waiter and front desk can't, the front office manager can only cancel);
   - UI: lanes, late state, buttons and keyboard, cancel reason, someone else moved it first, the new-ticket mark and title, read-only.
 
+*As built (Unit 5.7), waiter delivery and folio posting:*
+- **Migration `0067_restaurant-delivery`:** `posting_source` gains `restaurant`, and `night_audit_precheck` gains `kitchen_order`.
+- **Exactly-once backstop (deviation):**
+  - The plan said to recreate `folio_posting_source_unique` to include `restaurant`. Drizzle runs all pending migrations in one transaction, and Postgres refuses to use an enum value added in the same transaction.
+  - So a separate partial unique index, `folio_posting_restaurant_unique (source_ref) WHERE source_ref LIKE 'kot:%'`, covers top-level, non-reversal postings. It gives the same guarantee without naming the new value.
+- **`folio.postRestaurantCharges(tx, scope, order)`** (`folio/service/ledger.ts`, exported from `@/features/folio`):
+  - locks window 1 of the stay and, for each charge code, routes the charge (`routeCharge`, so routing rules can send food to another window) and locks that folio;
+  - posts one charge with quantity 1 and description `KOT <n> · <charge code name>`, with `source = restaurant` and `source_ref = kot:<order>:<charge_code>`;
+  - taxes come from the charge code's tax rules as for any charge (FOOD 1,000 → SC 100 → VAT 143).
+  - It posts on the property's **current** business date. An order placed before the audit and delivered after it bills on the new day, and its KOT keeps its own date. A day in `auditing` raises `SF002`, which becomes `CONFLICT {businessDate: ['auditing']}`, and the whole delivery rolls back.
+- **Delivery** (`restaurant/service/kitchen.ts` `deliverOrder`, action `kitchen_order.deliver`, permission `kot.deliver`, idempotent):
+  - in one transaction: `SELECT … FOR UPDATE` on the order; not `ready` → `CONFLICT {status: [current]}`;
+  - sums the line totals per charge code, posts them, sets each line's `posting_id`, then `ready → delivered` with `delivered_at` and `delivered_by`;
+  - audits `kitchen_order.delivered` with the postings.
+  - A second waiter delivering at the same moment waits on the row lock and then gets `CONFLICT {status: ['delivered']}`. Checkout's open-orders guard (5.4) clears once the order is delivered.
+- **Night audit:** a new pre-check `kitchen_order` lists the property's placed, preparing and ready orders with room, guest and status. Like the others it can be acknowledged, and acknowledged orders carry over to the next day.
+- **Prune:** the topic `restaurant.prune_guest_attempts` (platform, daily at 21:00 UTC, 02:45 Kathmandu) deletes `guest_access_attempt` rows older than 7 days in a system transaction. The rate limits look back at most an hour.
+- **UI:**
+  - `WaiterList` on `/dashboard/[propertySlug]/waiter` (`kot.read`; the button needs `kot.deliver`, as does the nav link "Waiter") is phone first: ready orders, longest waiting first, with the room large, KOT, guest, "Ready N min", lines, note, and a full-width "Delivered to room N".
+  - The live behaviour (5 s refresh, new-ticket detection, chime, title count) moved into a shared hook, `useLiveTickets`, used by the kitchen display too.
+  - `KitchenTicket` gains `readyAt`.
+- **Tests:**
+  - integration (`tests/integration/restaurant-delivery.int.test.ts`): postings with taxes, window and lines; 1,000/100/143; a double delivery and a not-ready order; routing to window 2; auditing rolls back and then bills on the next business date; roles and the checkout guard; the pre-check and its acknowledgement; the prune;
+  - real Postgres (`orders.pg.test.ts`): five concurrent deliveries give one set of postings;
+  - UI (`waiter.test.tsx`);
+  - E2E `RoomService.e2e.ts`: QR order → kitchen → waiter → folio. It needs the Clerk test user and `ENCRYPTION_KEY`, like the other signed-in E2Es.
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid

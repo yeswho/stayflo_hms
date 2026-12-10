@@ -1,9 +1,11 @@
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { postRestaurantCharges } from '@/features/folio';
 import { DomainError } from '@/server/errors';
-import { kitchenOrder } from '../schema';
+import { toDecimalString } from '@/utils/money';
+import { kitchenOrder, kitchenOrderItem } from '../schema';
 import 'server-only';
 
 // The kitchen's moves on a ticket (FR-20.5, ARCHITECTURE §7.4, Unit 5.6): placed → preparing → ready, or
@@ -62,4 +64,64 @@ export async function cancelOrder(ctx: TenantContext, tx: DbExecutor, input: { o
   const row = await move(ctx, tx, input.orderId, ['placed', 'preparing', 'ready'], { status: 'cancelled', cancelledAt: sql`now()`, cancelledBy: ctx.userId, cancelReason: input.reason });
   await audit({ action: 'kitchen_order.cancelled', entityType: 'kitchen_order', entityId: row.id, before: { status: before?.status }, after: { status: 'cancelled', kotNo: row.kotNo }, reason: input.reason });
   return { id: row.id, status: 'cancelled' as const };
+}
+
+/**
+ * The waiter hands the order over (`kot.deliver`, FR-20.6, FR-20.7), and it is billed in the same
+ * transaction: lock the order, require `ready`, post one charge per charge code to the stay's folio
+ * (`postRestaurantCharges`: window 1, routing, taxes), tie each line to its posting, mark it delivered.
+ * A second delivery waits on the lock, then finds it delivered: CONFLICT, and nothing is posted twice.
+ * While night audit runs the posting is refused (SF002 → CONFLICT) and everything rolls back.
+ */
+export async function deliverOrder(ctx: TenantContext, tx: DbExecutor, orderId: string, audit: Audit) {
+  const [order] = await tx
+    .select({ id: kitchenOrder.id, status: kitchenOrder.status, kotNo: kitchenOrder.kotNo, reservationId: kitchenOrder.reservationId })
+    .from(kitchenOrder)
+    .where(and(eq(kitchenOrder.orgId, ctx.orgId), eq(kitchenOrder.propertyId, ctx.propertyId), eq(kitchenOrder.id, orderId)))
+    .for('update');
+  if (!order) {
+    throw new DomainError('NOT_FOUND', 'This order no longer exists.');
+  }
+  if (order.status !== 'ready') {
+    throw new DomainError('CONFLICT', order.status === 'delivered' ? 'This order has already been delivered.' : 'This order isn\'t ready yet.', { fieldErrors: { status: [order.status] } });
+  }
+  const lines = await tx
+    .select({ chargeCodeId: kitchenOrderItem.chargeCodeId, unitPriceMinor: kitchenOrderItem.unitPriceMinor, quantity: kitchenOrderItem.quantity })
+    .from(kitchenOrderItem)
+    .where(and(eq(kitchenOrderItem.orgId, ctx.orgId), eq(kitchenOrderItem.orderId, order.id)));
+  const byCode = new Map<string, bigint>();
+  for (const line of lines) {
+    byCode.set(line.chargeCodeId, (byCode.get(line.chargeCodeId) ?? 0n) + line.unitPriceMinor * BigInt(line.quantity));
+  }
+  const postings = await postRestaurantCharges(tx, ctx, {
+    orderId: order.id,
+    kotNo: order.kotNo,
+    reservationId: order.reservationId,
+    charges: [...byCode].map(([chargeCodeId, amountMinor]) => ({ chargeCodeId, amountMinor })),
+  });
+  for (const posting of postings) {
+    await tx
+      .update(kitchenOrderItem)
+      .set({ postingId: posting.postingId })
+      .where(and(eq(kitchenOrderItem.orgId, ctx.orgId), eq(kitchenOrderItem.orderId, order.id), eq(kitchenOrderItem.chargeCodeId, posting.chargeCodeId), isNull(kitchenOrderItem.postingId)));
+  }
+  await tx
+    .update(kitchenOrder)
+    .set({ status: 'delivered', deliveredAt: sql`now()`, deliveredBy: ctx.userId })
+    .where(and(eq(kitchenOrder.orgId, ctx.orgId), eq(kitchenOrder.id, order.id)));
+  const total = postings.reduce((sum, posting) => sum + posting.totalMinor, 0n);
+  await audit({
+    action: 'kitchen_order.delivered',
+    entityType: 'kitchen_order',
+    entityId: order.id,
+    before: { status: 'ready' },
+    after: {
+      status: 'delivered',
+      kotNo: order.kotNo,
+      reservationId: order.reservationId,
+      postings: postings.map(posting => ({ postingId: posting.postingId, folioId: posting.folioId, windowNo: posting.windowNo, total: toDecimalString(posting.totalMinor, ctx.currency) })),
+      total: toDecimalString(total, ctx.currency),
+    },
+  });
+  return { id: order.id, status: 'delivered' as const, totalMinor: total.toString() };
 }

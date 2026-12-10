@@ -27,7 +27,7 @@ type Props = {
 /** One row of a check, as shown: where to resolve it, what it is, and the figures. */
 type Row = { id: string; href: string; title: string; detail: string; figure: string | null; acknowledged: NightAuditView['checks']['arrival'][number]['acknowledged'] };
 
-const CHECKS: readonly PrecheckName[] = ['arrival', 'departure', 'house_folio', 'payment_intent'];
+const CHECKS: readonly PrecheckName[] = ['arrival', 'departure', 'house_folio', 'payment_intent', 'kitchen_order'];
 
 /**
  * Night audit pre-checks (FR-14.1, Unit 4.9): what is still open on the business date. Each item links to
@@ -81,6 +81,14 @@ export function NightAuditPrechecks(props: Props) {
       detail: t('intent_detail', { provider: providerName(i.provider), time: time(i.createdAt) }),
       figure: money(i.amountMinor),
       acknowledged: i.acknowledged,
+    })),
+    kitchen_order: checks.kitchen_order.map(k => ({
+      id: k.id,
+      href: `${base}/kitchen`,
+      title: t('kot', { no: locale === 'ne' ? toDevanagariDigits(String(k.kotNo)) : String(k.kotNo) }),
+      detail: `${k.guest} · ${t('room', { number: k.room })}`,
+      figure: t(`kitchen_status_${k.status}`),
+      acknowledged: k.acknowledged,
     })),
   };
 

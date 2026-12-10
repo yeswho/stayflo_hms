@@ -1,7 +1,7 @@
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { DbExecutor } from '@/server/db';
 import { and, asc, eq, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
-import { folio, folioPosting, guest, orgMember, paymentIntent, reservation, room, roomAssignment, roomType } from '@/models/Schema';
+import { folio, folioPosting, guest, kitchenOrder, orgMember, paymentIntent, reservation, room, roomAssignment, roomType } from '@/models/Schema';
 import { nightAuditAck } from '../schema';
 import 'server-only';
 
@@ -10,8 +10,8 @@ import 'server-only';
 // account) or acknowledged here, which leaves it to the audit: an arrival acknowledged becomes a no-show.
 
 type Scope = { orgId: string; propertyId: string };
-export type PrecheckName = 'arrival' | 'departure' | 'house_folio' | 'payment_intent';
-export const PRECHECK_NAMES: readonly PrecheckName[] = ['arrival', 'departure', 'house_folio', 'payment_intent'];
+export type PrecheckName = 'arrival' | 'departure' | 'house_folio' | 'payment_intent' | 'kitchen_order';
+export const PRECHECK_NAMES: readonly PrecheckName[] = ['arrival', 'departure', 'house_folio', 'payment_intent', 'kitchen_order'];
 
 type Acknowledgement = { by: string; at: string; note: string | null };
 type Base = { id: string; acknowledged: Acknowledgement | null };
@@ -19,7 +19,9 @@ type ArrivalItem = Base & { confirmationNo: string; guest: string; arrival: stri
 type DepartureItem = Base & { confirmationNo: string; guest: string; departure: string; room: string | null; balanceMinor: string };
 type HouseFolioItem = Base & { payee: string; balanceMinor: string };
 type IntentItem = Base & { provider: string; amountMinor: string; createdAt: string; folioId: string; reservationId: string | null; confirmationNo: string | null; payee: string };
-export type Prechecks = { arrival: ArrivalItem[]; departure: DepartureItem[]; house_folio: HouseFolioItem[]; payment_intent: IntentItem[] };
+/** A room-service order not yet delivered or cancelled (Unit 5.7): it isn't billed until delivered. */
+type KitchenOrderItem = Base & { kotNo: number; businessDate: string; room: string; guest: string; status: 'placed' | 'preparing' | 'ready'; reservationId: string };
+export type Prechecks = { arrival: ArrivalItem[]; departure: DepartureItem[]; house_folio: HouseFolioItem[]; payment_intent: IntentItem[]; kitchen_order: KitchenOrderItem[] };
 
 const guestName = sql<string>`btrim(${guest.firstName} || ' ' || ${guest.lastName})`;
 
@@ -89,6 +91,15 @@ export async function loadPrechecks(tx: DbExecutor, scope: Scope, date: string):
     .where(and(own(paymentIntent), inArray(paymentIntent.status, ['created', 'pending'])))
     .orderBy(asc(paymentIntent.createdAt));
 
+  // Room-service orders still with the kitchen or the waiter: unbilled until delivered. Acknowledged, they
+  // carry over to the next day and post on the day they are delivered.
+  const kitchen = await tx
+    .select({ id: kitchenOrder.id, kotNo: kitchenOrder.kotNo, businessDate: kitchenOrder.businessDate, room: room.number, guest: kitchenOrder.guestName, status: kitchenOrder.status, reservationId: kitchenOrder.reservationId })
+    .from(kitchenOrder)
+    .innerJoin(room, eq(room.id, kitchenOrder.roomId))
+    .where(and(own(kitchenOrder), inArray(kitchenOrder.status, ['placed', 'preparing', 'ready'])))
+    .orderBy(asc(kitchenOrder.placedAt), asc(kitchenOrder.kotNo));
+
   const acks = await tx
     .select({ check: nightAuditAck.check, itemId: nightAuditAck.itemId, note: nightAuditAck.note, by: sql<string>`coalesce(${orgMember.displayName}, ${nightAuditAck.acknowledgedBy})`, at: nightAuditAck.acknowledgedAt })
     .from(nightAuditAck)
@@ -109,6 +120,7 @@ export async function loadPrechecks(tx: DbExecutor, scope: Scope, date: string):
     })),
     house_folio: houseFolios.map(f => ({ ...f, acknowledged: ackOf('house_folio', f.id) })),
     payment_intent: intents.map(i => ({ ...i, createdAt: i.createdAt.toISOString(), acknowledged: ackOf('payment_intent', i.id) })),
+    kitchen_order: kitchen.map(k => ({ ...k, status: k.status as KitchenOrderItem['status'], acknowledged: ackOf('kitchen_order', k.id) })),
   };
 }
 

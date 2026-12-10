@@ -1,0 +1,3 @@
+ALTER TYPE "public"."posting_source" ADD VALUE 'restaurant';--> statement-breakpoint
+ALTER TYPE "public"."night_audit_precheck" ADD VALUE 'kitchen_order';--> statement-breakpoint
+CREATE UNIQUE INDEX "folio_posting_restaurant_unique" ON "folio_posting" USING btree ("source_ref") WHERE "folio_posting"."source_ref" like 'kot:%' and "folio_posting"."parent_posting_id" is null and "folio_posting"."reverses_posting_id" is null;

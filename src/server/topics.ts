@@ -90,6 +90,12 @@ export const TOPICS = {
     payload: z.object({ propertyId: z.uuid(), businessDate: z.iso.date() }),
     attempts: 3,
   },
+  /** Daily (platform): deletes guest QR attempts older than 7 days (Unit 5.7, ADR-026). */
+  'restaurant.prune_guest_attempts': {
+    queue: 'default',
+    payload: z.object({}),
+    attempts: 3,
+  },
   /** Runs a report and stores it as CSV or XLSX in S3 (Unit 4.11, tenant job). */
   'report.export': {
     queue: 'exports',

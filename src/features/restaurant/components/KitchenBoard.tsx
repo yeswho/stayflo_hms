@@ -3,12 +3,13 @@
 import type { KitchenTicket } from '../queries';
 import type { PropertyAction, PropertyRef } from './types';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useRouter } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
 import { toDevanagariDigits } from '@/utils/nepali-date';
+import { useLiveTickets } from './useLiveTickets';
 
 // The kitchen display (FR-20.5, Unit 5.6). A wall tablet in the kitchen: three lanes (new, preparing,
 // ready), refreshed every 5 seconds. A new ticket chimes (once sound is turned on, as browsers require a
@@ -18,22 +19,6 @@ export type KitchenActions = { start: PropertyAction; ready: PropertyAction; can
 type Lane = KitchenTicket['status'];
 const LANES: Lane[] = ['placed', 'preparing', 'ready'];
 const REFRESH_MS = 5_000;
-
-/** Two short rising tones: audible over a kitchen without being shrill. */
-function chime(audio: AudioContext) {
-  const at = audio.currentTime;
-  for (const [offset, frequency] of [[0, 880], [0.18, 1320]] as const) {
-    const tone = audio.createOscillator();
-    const gain = audio.createGain();
-    tone.frequency.value = frequency;
-    gain.gain.setValueAtTime(0.0001, at + offset);
-    gain.gain.exponentialRampToValueAtTime(0.25, at + offset + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + offset + 0.25);
-    tone.connect(gain).connect(audio.destination);
-    tone.start(at + offset);
-    tone.stop(at + offset + 0.3);
-  }
-}
 
 export function KitchenBoard(props: {
   property: PropertyRef;
@@ -47,54 +32,11 @@ export function KitchenBoard(props: {
   const digits = (n: number) => (locale === 'ne' ? toDevanagariDigits(String(n)) : String(n));
   const { tickets } = props.board;
 
-  // New tickets since the page opened: marked until someone touches the board
-  const [known, setKnown] = useState(() => new Set(tickets.map(ticket => ticket.id)));
-  const [fresh, setFresh] = useState<string[]>([]);
-  const arrivals = tickets.filter(ticket => !known.has(ticket.id)).map(ticket => ticket.id);
-  if (arrivals.length > 0) {
-    setKnown(new Set([...known, ...arrivals]));
-    setFresh([...fresh, ...arrivals]);
-  }
-
-  const audioRef = useRef<AudioContext | null>(null);
-  const [sound, setSound] = useState(false);
-  const [tick, setTick] = useState(0);
+  const { fresh, tick, sound, acknowledge, toggleSound } = useLiveTickets(tickets.map(ticket => ticket.id), { refreshMs: REFRESH_MS });
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [, startTransition] = useTransition();
-
-  useEffect(() => {
-    const refresh = setInterval(() => router.refresh(), REFRESH_MS);
-    const clock = setInterval(() => setTick(Date.now()), 10_000);
-    return () => {
-      clearInterval(refresh);
-      clearInterval(clock);
-    };
-  }, [router]);
-
-  useEffect(() => {
-    if (fresh.length > 0 && sound && audioRef.current) {
-      chime(audioRef.current);
-    }
-  }, [fresh.length, sound]);
-
-  useEffect(() => {
-    const base = document.title.replace(/^\(\d+\) /, '');
-    document.title = fresh.length > 0 ? `(${fresh.length}) ${base}` : base;
-  }, [fresh.length]);
-
-  const acknowledge = () => {
-    if (fresh.length > 0) {
-      setFresh([]);
-    }
-  };
-
-  const toggleSound = () => {
-    audioRef.current ??= new AudioContext();
-    void audioRef.current.resume();
-    setSound(!sound);
-  };
 
   // The server's clock, moved on between refreshes by the tablet's
   const now = Math.max(Date.parse(props.board.now), tick);

@@ -41,7 +41,7 @@ export const folio = pgTable(
 );
 
 export const postingKindEnum = pgEnum('posting_kind', ['charge', 'tax', 'payment', 'refund', 'adjustment', 'transfer']);
-export const postingSourceEnum = pgEnum('posting_source', ['manual', 'night_audit', 'payment', 'transfer', 'import', 'cancellation']);
+export const postingSourceEnum = pgEnum('posting_source', ['manual', 'night_audit', 'payment', 'transfer', 'import', 'cancellation', 'restaurant']);
 
 /**
  * One line on a folio (ADR-008, FR-10.2, FR-10.5). **Append-only**: a trigger refuses UPDATE and DELETE
@@ -101,6 +101,9 @@ export const folioPosting = pgTable(
     unique('folio_posting_reverses_unique').on(t.reversesPostingId),
     // Postings made by the system once per event (a cancellation fee, a night's room charge, a payment)
     uniqueIndex('folio_posting_source_unique').on(t.source, t.sourceRef).where(sql`${t.source} in ('night_audit', 'payment', 'cancellation') and ${t.parentPostingId} is null and ${t.reversesPostingId} is null`),
+    // A delivered kitchen order posts each charge code once (Unit 5.7). Keyed on the `kot:` source ref rather
+    // than `source = 'restaurant'`, which a migration can't use in the transaction that adds the value.
+    uniqueIndex('folio_posting_restaurant_unique').on(t.sourceRef).where(sql`${t.sourceRef} like 'kot:%' and ${t.parentPostingId} is null and ${t.reversesPostingId} is null`),
     index('folio_posting_folio_idx').on(t.folioId),
     index('folio_posting_property_date_idx').on(t.propertyId, t.businessDate),
     check('folio_posting_quantity', sql`${t.quantity} <> 0`),

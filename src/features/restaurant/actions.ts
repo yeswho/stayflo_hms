@@ -76,3 +76,9 @@ export const cancelKitchenOrder = action(
   { name: 'kitchen_order.cancel', scope: 'property', permission: 'kot.cancel', idempotent: true, input: CancelKitchenOrderInput },
   ({ ctx, tx, input, audit }) => kitchen.cancelOrder(ctx, tx, input, audit),
 );
+
+// The waiter's screen (/dashboard/[propertySlug]/waiter, Unit 5.7): delivering bills the stay's folio.
+export const deliverKitchenOrder = action(
+  { name: 'kitchen_order.deliver', scope: 'property', permission: 'kot.deliver', idempotent: true, input: KitchenOrderRef },
+  ({ ctx, tx, input, audit }) => kitchen.deliverOrder(ctx, tx, input.orderId, audit),
+);

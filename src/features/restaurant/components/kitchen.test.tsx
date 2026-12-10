@@ -24,6 +24,7 @@ const ticket = (id: string, kotNo: number, status: KitchenTicket['status'], plac
   guestName: 'Asha Gurung',
   note: '',
   placedAt: minutesAgo(placed),
+  readyAt: null,
   estimateMinutes: 20,
   items: [{ name: 'Chicken momo', quantity: 2, note: 'Extra achar' }],
   ...extra,

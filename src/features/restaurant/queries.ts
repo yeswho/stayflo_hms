@@ -272,6 +272,7 @@ export type KitchenTicket = {
   guestName: string;
   note: string;
   placedAt: string;
+  readyAt: string | null;
   /** The order's estimate: its slowest dish's current prep time, in minutes. */
   estimateMinutes: number;
   items: { name: string; quantity: number; note: string }[];
@@ -295,6 +296,7 @@ export function getKitchenBoard(ctx: TenantContext): Promise<{ now: string; tick
         guestName: kitchenOrder.guestName,
         note: kitchenOrder.note,
         placedAt: kitchenOrder.placedAt,
+        readyAt: kitchenOrder.readyAt,
       })
       .from(kitchenOrder)
       .innerJoin(room, and(eq(room.orgId, kitchenOrder.orgId), eq(room.id, kitchenOrder.roomId)))
@@ -317,6 +319,7 @@ export function getKitchenBoard(ctx: TenantContext): Promise<{ now: string; tick
           ...order,
           status: order.status as KitchenTicket['status'],
           placedAt: order.placedAt.toISOString(),
+          readyAt: order.readyAt?.toISOString() ?? null,
           estimateMinutes: Math.max(0, ...own.map(line => line.prep)),
           items: own.map(line => ({ name: line.name, quantity: line.quantity, note: line.note })),
         };

@@ -470,6 +470,13 @@
       "when": 1796870669556,
       "tag": "0066_guest-ordering-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796909589767,
+      "tag": "0067_restaurant-delivery",
+      "breakpoints": true
     }
   ]
 }

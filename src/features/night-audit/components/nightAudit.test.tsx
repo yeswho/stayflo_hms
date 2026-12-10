@@ -21,7 +21,7 @@ const H1 = '00000000-0000-4000-8000-0000000000b1';
 const data = (extra: Partial<NightAuditView> = {}): NightAuditView => ({
   businessDate: '2026-12-07',
   dayStatus: 'open',
-  outstanding: 3,
+  outstanding: 4,
   run: null,
   checks: {
     arrival: [
@@ -31,10 +31,11 @@ const data = (extra: Partial<NightAuditView> = {}): NightAuditView => ({
     departure: [],
     house_folio: [{ id: H1, payee: 'Staff meals', balanceMinor: '80000', acknowledged: { by: 'Sita Rai', at: '2026-12-07T15:55:00Z', note: null } }],
     payment_intent: [{ id: 'i1', provider: 'khalti', amountMinor: '150000', createdAt: '2026-12-07T10:00:00Z', folioId: 'f1', reservationId: R1, confirmationNo: 'PKR-1001', payee: 'Asha Gurung', acknowledged: null }],
+    kitchen_order: [{ id: 'k1', kotNo: 12, businessDate: '2026-12-07', room: '204', guest: 'Asha Gurung', status: 'ready', reservationId: R1, acknowledged: null }],
   },
   ...extra,
 });
-const clear = { arrival: [], departure: [], house_folio: [], payment_intent: [] };
+const clear = { arrival: [], departure: [], house_folio: [], payment_intent: [], kitchen_order: [] };
 const RUN = '00000000-0000-4000-8000-0000000000c1';
 const run = (extra: Partial<AuditRunView> = {}): AuditRunView => ({
   id: RUN,
@@ -58,11 +59,11 @@ const run = (extra: Partial<AuditRunView> = {}): AuditRunView => ({
 });
 const wrap = (node: React.ReactNode) => <NextIntlClientProvider locale="en" messages={messages}>{node}</NextIntlClientProvider>;
 
-describe('NightAuditPrechecks (Unit 4.9)', () => {
+describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
   it('lists each check with links to resolve, and who acknowledged what', async () => {
     await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={null} retry={null} />));
 
-    await expect.element(page.getByRole('status')).toHaveTextContent('3 items need resolving or acknowledging before the audit.');
+    await expect.element(page.getByRole('status')).toHaveTextContent('4 items need resolving or acknowledging before the audit.');
     await expect.element(page.getByRole('heading', { name: /^Arrivals not checked in\s*2$/ })).toBeVisible();
     await expect.element(page.getByRole('link', { name: 'PKR-1001' }).first()).toHaveAttribute('href', `/dashboard/pokhara/reservations/${R1}`);
     await expect.element(page.getByText('Due 6 Dec 2026')).toBeVisible();
@@ -72,6 +73,10 @@ describe('NightAuditPrechecks (Unit 4.9)', () => {
     await expect.element(page.getByText('Acknowledged by Sita Rai at 09:40 PM')).toBeVisible();
     await expect.element(page.getByText('Khalti request from 03:45 PM')).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Acknowledge Staff meals' })).not.toBeInTheDocument();
+    // Room-service orders not delivered yet (Unit 5.7): to the kitchen screen
+    await expect.element(page.getByRole('heading', { name: /^Room-service orders not delivered\s*1$/ })).toBeVisible();
+    await expect.element(page.getByRole('link', { name: 'KOT 12' })).toHaveAttribute('href', '/dashboard/pokhara/kitchen');
+    await expect.element(page.getByText('Ready, not delivered')).toBeVisible();
   });
 
   it('acknowledges one item or all of a check', async () => {
@@ -100,7 +105,7 @@ describe('NightAuditPrechecks (Unit 4.9)', () => {
   });
 
   it('says when everything is clear', async () => {
-    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: { arrival: [], departure: [], house_folio: [], payment_intent: [] } })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={null} start={null} retry={null} />));
+    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: { arrival: [], departure: [], house_folio: [], payment_intent: [], kitchen_order: [] } })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={null} start={null} retry={null} />));
 
     await expect.element(page.getByRole('status')).toHaveTextContent('All pre-checks are resolved or acknowledged.');
     await expect.element(page.getByText('No gateway payment is waiting.')).toBeVisible();

@@ -4,7 +4,7 @@ import * as z from 'zod';
 
 /** Leave pre-check items to the audit (FR-14.1): one, or every open item of a check at once. */
 export const AcknowledgeInput = z.object({
-  check: z.enum(['arrival', 'departure', 'house_folio', 'payment_intent']),
+  check: z.enum(['arrival', 'departure', 'house_folio', 'payment_intent', 'kitchen_order']),
   itemIds: z.array(z.uuid()).min(1).max(500),
   note: z.preprocess(value => (typeof value === 'string' && value.trim() === '' ? null : value), z.string().trim().max(200).nullable()),
 });
