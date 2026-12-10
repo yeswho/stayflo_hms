@@ -1084,6 +1084,27 @@ sequenceDiagram
 - `rbac.ts` adds the nine `menu.*`, `room_qr.*` and `kot.*` permissions and the two roles. The general manager gets them through "everything but `org.billing.manage`". The PRD §3 matrix gained the KIT and WTR columns and the nine rows; `rbac.test.ts` maps the new columns and checks that neither new role holds a guest, folio, reservation, rate, payment or invoice permission.
 - A GM can grant both roles (they are below GM). The staff page lists them with labels in `en` and `ne`. No new page yet: a kitchen or waiter user sees the property name on the property home (it shows the front-desk board only with `reservation.read`) until Units 5.6 and 5.7 add their screens.
 
+*As built (Unit 5.2), menu catalog:*
+- **Tables** (`features/restaurant/schema.ts`; migrations `0059_menu` and `0060_menu-rls`): `menu_category` and `menu_item` as in §6.3. Grants are SELECT, INSERT and UPDATE. Database checks:
+  - name lengths; code format `^[A-Z0-9][A-Z0-9-]{0,11}$`;
+  - descriptions ≤ 300 characters;
+  - `price_minor > 0`, three-letter currency, prep 0–240 minutes;
+  - `unique(property_id, lower(name))` for categories and `unique(property_id, code)` for items;
+  - composite FKs to the category and the charge code; `unique(org, property, id)` on both tables as FK targets for Unit 5.4.
+- **Service** (`service/menu.ts`): create and update for both, switch on and off, and the sold-out switch.
+  - **Charge code:** an item's code must exist at the property, be category `fnb` (`not_fnb`) and be active.
+  - **Price:** typed as a decimal string, converted with `toMinor` in the property currency (`decimals` on too many places). The item stores that currency.
+  - **Categories:** switching one off is refused while it has active items (`has_items`). An item can't be added to, or switched back on in, a switched-off category.
+  - **Sold out:** the switch applies only to active items.
+  - **Audit:** updates log only the changed fields, prices as decimal strings.
+- **Actions** (`actions.ts`): `menu_category.create` / `.update` / `.set_active`, `menu_item.create` / `.update` / `.set_active` (`menu.manage`), and `menu_item.set_availability` (`menu.availability`, audited as `menu_item.sold_out` / `menu_item.available`). These are more granular than the plan's `menu.category.save` / `menu.item.save`, matching the rooms page's create, update and set-active split.
+- **Page** `/dashboard/[propertySlug]/settings/menu` (`menu.read`, nav link "Menu"): categories table, then items grouped by category, with side-sheet editors. The sold-out switch is a row action for `menu.availability`. On phones Edit is hidden when that switch shows, so the row fits. Kitchen staff get the list with only the switch.
+- **No `features/restaurant/index.ts` yet:** nothing outside the feature imports it until Unit 5.3.
+- **Tests:**
+  - integration: create and list, refusals, the audited price change, category and item switch rules, kitchen versus waiter versus housekeeping permissions;
+  - RLS isolation and the missing DELETE grant for both tables;
+  - UI: listing, adding, field errors from the server, editing, the in-sheet conflict message, the kitchen view, the empty state.
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid

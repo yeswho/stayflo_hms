@@ -416,6 +416,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 5.1, 4.1 · **Covers:** FR-20.2
 - **Build:** `features/restaurant` with schema `menu_category` and `menu_item` (custom migration: RLS, `tenant_isolation`, grants SELECT, INSERT, UPDATE). Services: save category; save item (charge code must be active and category `fnb`; price through `toMinor`; prep minutes 0–240); set availability; deactivate. Actions `menu.category.save`, `menu.item.save` (`menu.manage`) and `menu.item.availability` (`menu.availability`). Page `/dashboard/[propertySlug]/settings/menu`: categories and items in hairline tables, side-sheet editor, quick "sold out" toggle.
 - **Tests:** isolation (RLS file), validation (non-`fnb` code, price decimals), kitchen staff may toggle availability but not edit prices, UI.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 5.2)". Actions are split create/update/set-active per table, as on the rooms page, plus `menu_item.set_availability`. Migrations `0059` (tables) and `0060` (RLS). The nav link "Menu" shows for `menu.read`.
 - **Done when:** the gate passes.
 
 ### Unit 5.3 — Room QR codes & public guest menu
