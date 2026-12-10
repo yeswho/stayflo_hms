@@ -442,6 +442,20 @@
       "when": 1796865083943,
       "tag": "0062_room-qr-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796869427834,
+      "tag": "0063_kitchen-orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796869432559,
+      "tag": "0064_kitchen-orders-rls",
+      "breakpoints": true
     }
   ]
 }

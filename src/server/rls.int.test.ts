@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, auditLog, businessDay, chargeCode, confirmationSequence, dailyStat, folio, folioPosting, guest, hkTask, idempotencyKey, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, taxCode, taxRule } from '@/models/Schema';
+import { account, auditLog, businessDay, chargeCode, confirmationSequence, dailyStat, folio, folioPosting, guest, hkTask, idempotencyKey, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, taxCode, taxRule } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -122,7 +122,10 @@ describe('tenant isolation with RLS', () => {
         await tx.insert(dailyStat).values({ orgId: type.orgId, propertyId: type.propertyId, businessDate: '2026-12-07', roomsAvailable: 1, roomsSold: 0, roomRevenueMinor: 0n, occupancyBps: 0, adrMinor: 0n, revparMinor: 0n, arrivals: 0, departures: 0, noShows: 0 });
         const [menuSection] = await tx.insert(menuCategory).values({ orgId: type.orgId, propertyId: type.propertyId, name: 'Mains' }).returning({ id: menuCategory.id });
         // The FK only pins the property; the service is what restricts menu items to fnb codes
-        await tx.insert(menuItem).values({ orgId: type.orgId, propertyId: type.propertyId, categoryId: menuSection!.id, name: 'Momo', chargeCodeId: roomCharge.get(type.propertyId)!, priceMinor: 450_00n, currency: 'NPR' });
+        const [dish] = await tx.insert(menuItem).values({ orgId: type.orgId, propertyId: type.propertyId, categoryId: menuSection!.id, name: 'Momo', chargeCodeId: roomCharge.get(type.propertyId)!, priceMinor: 450_00n, currency: 'NPR' }).returning({ id: menuItem.id });
+        await tx.insert(kotSequence).values({ orgId: type.orgId, propertyId: type.propertyId, businessDate: '2026-12-07', nextNo: 2 });
+        const [ticket] = await tx.insert(kitchenOrder).values({ orgId: type.orgId, propertyId: type.propertyId, businessDate: '2026-12-07', kotNo: 1, roomId: rooms.find(r => r.propertyId === type.propertyId)!.id, reservationId: booked!.id, source: 'staff', guestName: 'x', placedBy: 'seed' }).returning({ id: kitchenOrder.id });
+        await tx.insert(kitchenOrderItem).values({ orgId: type.orgId, propertyId: type.propertyId, orderId: ticket!.id, menuItemId: dish!.id, name: 'Momo', chargeCodeId: roomCharge.get(type.propertyId)!, unitPriceMinor: 450_00n, currency: 'NPR', quantity: 1 });
         await tx.insert(reportExport).values({ orgId: type.orgId, propertyId: type.propertyId, report: 'revenue', fromDate: '2026-12-07', toDate: '2026-12-07', format: 'csv', locale: 'en', requestedBy: 'seed' });
         await tx.insert(paymentGateway).values({ orgId: type.orgId, propertyId: type.propertyId, provider: 'khalti', enabled: true, testMode: true, updatedBy: 'seed' });
         await tx.insert(propertySecret).values({ orgId: type.orgId, propertyId: type.propertyId, name: 'khalti.credentials', ciphertext: 'sealed', keyVersion: 1, updatedBy: 'seed' });
@@ -191,6 +194,9 @@ describe('tenant isolation with RLS', () => {
       menuCategories: await tx.select({ orgId: menuCategory.orgId }).from(menuCategory),
       menuItems: await tx.select({ orgId: menuItem.orgId }).from(menuItem),
       roomQrs: await tx.select({ orgId: roomQr.orgId }).from(roomQr),
+      kotSequences: await tx.select({ orgId: kotSequence.orgId }).from(kotSequence),
+      kitchenOrders: await tx.select({ orgId: kitchenOrder.orgId }).from(kitchenOrder),
+      kitchenOrderItems: await tx.select({ orgId: kitchenOrderItem.orgId }).from(kitchenOrderItem),
     }));
 
     expect(seen).toEqual({
@@ -238,6 +244,9 @@ describe('tenant isolation with RLS', () => {
       menuCategories: [{ orgId: ORG_A }],
       menuItems: [{ orgId: ORG_A }],
       roomQrs: [{ orgId: ORG_A }],
+      kotSequences: [{ orgId: ORG_A }],
+      kitchenOrders: [{ orgId: ORG_A }],
+      kitchenOrderItems: [{ orgId: ORG_A }],
     });
   });
 
@@ -325,6 +334,8 @@ describe('tenant isolation with RLS', () => {
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(menuItem)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(menuCategory)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(roomQr)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(kotSequence)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(kitchenOrder)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(journalLine).set({ debitMinor: 0n })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(folioPosting).set({ amountMinor: 0n })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.insert(roomType).values({ orgId: ORG_B, propertyId: propertyB, code: 'STD', name: 'x', baseOccupancy: 1, maxOccupancy: 1, maxAdults: 1 })))).toBe('42501');

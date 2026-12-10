@@ -54,3 +54,18 @@ export type SetAvailabilityData = z.infer<typeof SetAvailabilityInput>;
 /** Give a room a new QR code; the printed one stops working at once (FR-20.3). */
 export const RotateRoomQrInput = z.object({ roomId: z.uuid() });
 export type RotateRoomQrData = z.infer<typeof RotateRoomQrInput>;
+
+/** One line of a room-service order: a menu item, how many, and a note for the kitchen ("no onion"). */
+const OrderLine = z.object({
+  menuItemId: z.uuid(),
+  quantity: z.number().int().min(1).max(50),
+  note: z.string().trim().max(200).default(''),
+});
+
+/** A staff room-service order for an in-house stay (Unit 5.4, FR-20.7). Guests order through Unit 5.5. */
+export const PlaceKitchenOrderInput = z.object({
+  reservationId: z.uuid(),
+  items: z.array(OrderLine).min(1).max(30),
+  note: z.string().trim().max(300).default(''),
+});
+export type PlaceKitchenOrderData = z.infer<typeof PlaceKitchenOrderInput>;

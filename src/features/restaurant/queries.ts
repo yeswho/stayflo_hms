@@ -1,10 +1,12 @@
+import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
-import { and, asc, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { chargeTaxesIn } from '@/features/accounting';
-import { chargeCode, property, reservation, room, roomAssignment, roomType } from '@/models/Schema';
+import { chargeCode, property, room, roomType } from '@/models/Schema';
 import { withAnonymous, withTenant } from '@/server/db';
-import { menuCategory, menuItem, roomQr } from './schema';
+import { kitchenOrder, kitchenOrderItem, menuCategory, menuItem, roomQr } from './schema';
 import { resolveRoomQr } from './service/qr';
+import { orderingStay } from './service/stay';
 import 'server-only';
 
 // Menu settings reads (Unit 5.2). Prices go to the page as minor units in strings: bigint doesn't cross
@@ -87,7 +89,7 @@ export function getRoomQrSheet(ctx: TenantContext): Promise<RoomQrView[]> {
 
 /** A tax a charge code adds to (or includes in) its prices, as the guest menu states it. */
 export type GuestTaxView = { name: string; rateBps: number | null; inclusive: boolean };
-type GuestMenuItemView = {
+type OrderMenuItemView = {
   id: string;
   categoryId: string;
   name: string;
@@ -104,17 +106,54 @@ export type GuestMenu = {
   roomNumber: string;
   currency: string;
   categories: { id: string; name: string; nameNe: string | null }[];
-  items: GuestMenuItemView[];
+  items: OrderMenuItemView[];
   /** By charge code: the taxes valid on the business date. Slab rules are listed whatever the price. */
   taxes: Record<string, GuestTaxView[]>;
 };
 
+type Scope = { orgId: string; propertyId: string };
+
+/** What can be ordered now: active, available items in active categories, and categories that have some. */
+async function orderableMenu(tx: DbExecutor, scope: Scope) {
+  const categories = await tx
+    .select({ id: menuCategory.id, name: menuCategory.name, nameNe: menuCategory.nameNe })
+    .from(menuCategory)
+    .where(and(eq(menuCategory.orgId, scope.orgId), eq(menuCategory.propertyId, scope.propertyId), eq(menuCategory.isActive, true)))
+    .orderBy(asc(menuCategory.sort), asc(menuCategory.name));
+  const items = categories.length === 0
+    ? []
+    : await tx
+        .select({
+          id: menuItem.id,
+          categoryId: menuItem.categoryId,
+          name: menuItem.name,
+          nameNe: menuItem.nameNe,
+          description: menuItem.description,
+          descriptionNe: menuItem.descriptionNe,
+          chargeCodeId: menuItem.chargeCodeId,
+          priceMinor: menuItem.priceMinor,
+          avgPrepMinutes: menuItem.avgPrepMinutes,
+          isVeg: menuItem.isVeg,
+        })
+        .from(menuItem)
+        .where(and(
+          eq(menuItem.orgId, scope.orgId),
+          eq(menuItem.propertyId, scope.propertyId),
+          eq(menuItem.isActive, true),
+          eq(menuItem.isAvailable, true),
+          inArray(menuItem.categoryId, categories.map(c => c.id)),
+        ))
+        .orderBy(asc(menuItem.sort), asc(menuItem.name));
+  return {
+    categories: categories.filter(c => items.some(item => item.categoryId === c.id)),
+    items: items.map(item => ({ ...item, priceMinor: String(item.priceMinor) })),
+  };
+}
+
 /**
  * The menu behind a scanned room code (FR-20.3), or null. Null covers every reason ordering isn't
  * available, and the page shows them all the same way so a code reveals nothing about the stay: an
- * unknown or rotated token, an inactive room or property, or no `checked_in` stay in the room on the
- * property's business date (a guest leaving today still counts until checked out). Only active,
- * available items in active categories are listed.
+ * unknown or rotated token, an inactive room or property, or no stay that may order (`orderingStay`).
  */
 export async function getGuestMenu(token: string): Promise<GuestMenu | null> {
   const ref = await withAnonymous(tx => resolveRoomQr(tx, token));
@@ -123,66 +162,17 @@ export async function getGuestMenu(token: string): Promise<GuestMenu | null> {
   }
   return withTenant({ orgId: ref.orgId }, async (tx) => {
     const [place] = await tx
-      .select({ name: property.name, currency: property.currency, businessDate: property.currentBusinessDate, roomNumber: room.number })
+      .select({ name: property.name, currency: property.currency, businessDate: property.currentBusinessDate })
       .from(property)
-      .innerJoin(room, and(eq(room.orgId, property.orgId), eq(room.propertyId, property.id)))
-      .where(and(eq(property.orgId, ref.orgId), eq(property.id, ref.propertyId), eq(room.id, ref.roomId)));
-    if (!place) {
+      .where(and(eq(property.orgId, ref.orgId), eq(property.id, ref.propertyId)));
+    const stay = place && await orderingStay(tx, ref, place.businessDate, { roomId: ref.roomId });
+    if (!place || !stay) {
       return null;
     }
     const today = place.businessDate;
-    const [stay] = await tx
-      .select({ id: reservation.id })
-      .from(roomAssignment)
-      .innerJoin(reservation, and(eq(reservation.orgId, roomAssignment.orgId), eq(reservation.id, roomAssignment.reservationId)))
-      .where(and(
-        eq(roomAssignment.orgId, ref.orgId),
-        eq(roomAssignment.propertyId, ref.propertyId),
-        eq(roomAssignment.roomId, ref.roomId),
-        isNull(roomAssignment.releasedAt),
-        eq(reservation.status, 'checked_in'),
-        lte(roomAssignment.startDate, today),
-        // The nights held, or departure day itself while the guest is still checked in
-        or(gt(roomAssignment.endDate, today), and(eq(roomAssignment.endDate, today), eq(reservation.departure, today))),
-      ))
-      .limit(1);
-    if (!stay) {
-      return null;
-    }
-
-    const scope = and(eq(menuCategory.orgId, ref.orgId), eq(menuCategory.propertyId, ref.propertyId), eq(menuCategory.isActive, true));
-    const categories = await tx
-      .select({ id: menuCategory.id, name: menuCategory.name, nameNe: menuCategory.nameNe })
-      .from(menuCategory)
-      .where(scope)
-      .orderBy(asc(menuCategory.sort), asc(menuCategory.name));
-    const items = categories.length === 0
-      ? []
-      : await tx
-          .select({
-            id: menuItem.id,
-            categoryId: menuItem.categoryId,
-            name: menuItem.name,
-            nameNe: menuItem.nameNe,
-            description: menuItem.description,
-            descriptionNe: menuItem.descriptionNe,
-            chargeCodeId: menuItem.chargeCodeId,
-            priceMinor: menuItem.priceMinor,
-            avgPrepMinutes: menuItem.avgPrepMinutes,
-            isVeg: menuItem.isVeg,
-          })
-          .from(menuItem)
-          .where(and(
-            eq(menuItem.orgId, ref.orgId),
-            eq(menuItem.propertyId, ref.propertyId),
-            eq(menuItem.isActive, true),
-            eq(menuItem.isAvailable, true),
-            inArray(menuItem.categoryId, categories.map(c => c.id)),
-          ))
-          .orderBy(asc(menuItem.sort), asc(menuItem.name));
-
+    const menu = await orderableMenu(tx, ref);
     const taxes: Record<string, GuestTaxView[]> = {};
-    for (const id of new Set(items.map(item => item.chargeCodeId))) {
+    for (const id of new Set(menu.items.map(item => item.chargeCodeId))) {
       const seen = new Set<string>();
       taxes[id] = (await chargeTaxesIn(tx, ref, { id }))
         .filter(tax => (tax.validFrom === null || tax.validFrom <= today) && (tax.validTo === null || today < tax.validTo))
@@ -190,14 +180,63 @@ export async function getGuestMenu(token: string): Promise<GuestMenu | null> {
         .filter(tax => !seen.has(tax.taxCodeId) && seen.add(tax.taxCodeId))
         .map(tax => ({ name: tax.name, rateBps: tax.kind === 'percent' ? tax.rateBps : null, inclusive: tax.inclusive }));
     }
+    return { propertyName: place.name, roomNumber: stay.roomNumber, currency: place.currency, ...menu, taxes };
+  });
+}
 
-    return {
-      propertyName: place.name,
-      roomNumber: place.roomNumber,
-      currency: place.currency,
-      categories: categories.filter(c => items.some(item => item.categoryId === c.id)),
-      items: items.map(item => ({ ...item, priceMinor: String(item.priceMinor) })),
-      taxes,
-    };
+/** The menu staff take room-service orders from (Unit 5.4): the same dishes a guest can order. */
+export type OrderMenu = { categories: { id: string; name: string; nameNe: string | null }[]; items: OrderMenuItemView[] };
+
+export function getOrderMenu(ctx: TenantContext): Promise<OrderMenu> {
+  return withTenant(ctx, tx => orderableMenu(tx, ctx));
+}
+
+/** A stay's room-service order as the reservation page lists it. */
+export type StayOrderView = {
+  id: string;
+  kotNo: number;
+  businessDate: string;
+  status: 'placed' | 'preparing' | 'ready' | 'delivered' | 'cancelled';
+  source: 'guest_qr' | 'staff';
+  placedAt: string;
+  note: string;
+  cancelReason: string | null;
+  items: { name: string; quantity: number; unitPriceMinor: string; note: string }[];
+  totalMinor: string;
+};
+
+/** Every room-service order of a reservation, newest first, with its lines (snapshots, not today's menu). */
+export function getStayOrders(ctx: TenantContext, reservationId: string): Promise<StayOrderView[]> {
+  return withTenant(ctx, async (tx) => {
+    const orders = await tx
+      .select({
+        id: kitchenOrder.id,
+        kotNo: kitchenOrder.kotNo,
+        businessDate: kitchenOrder.businessDate,
+        status: kitchenOrder.status,
+        source: kitchenOrder.source,
+        placedAt: kitchenOrder.placedAt,
+        note: kitchenOrder.note,
+        cancelReason: kitchenOrder.cancelReason,
+      })
+      .from(kitchenOrder)
+      .where(and(eq(kitchenOrder.orgId, ctx.orgId), eq(kitchenOrder.propertyId, ctx.propertyId), eq(kitchenOrder.reservationId, reservationId)))
+      .orderBy(desc(kitchenOrder.placedAt), desc(kitchenOrder.kotNo));
+    const lines = orders.length === 0
+      ? []
+      : await tx
+          .select({ orderId: kitchenOrderItem.orderId, name: kitchenOrderItem.name, quantity: kitchenOrderItem.quantity, unitPriceMinor: kitchenOrderItem.unitPriceMinor, note: kitchenOrderItem.note })
+          .from(kitchenOrderItem)
+          .where(and(eq(kitchenOrderItem.orgId, ctx.orgId), inArray(kitchenOrderItem.orderId, orders.map(o => o.id))))
+          .orderBy(asc(kitchenOrderItem.name));
+    return orders.map((order) => {
+      const own = lines.filter(line => line.orderId === order.id);
+      return {
+        ...order,
+        placedAt: order.placedAt.toISOString(),
+        items: own.map(line => ({ name: line.name, quantity: line.quantity, unitPriceMinor: String(line.unitPriceMinor), note: line.note })),
+        totalMinor: String(own.reduce((sum, line) => sum + line.unitPriceMinor * BigInt(line.quantity), 0n)),
+      };
+    });
   });
 }

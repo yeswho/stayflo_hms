@@ -34,6 +34,8 @@ export function FrontDeskBoard(props: {
     lookupRooms: (propertySlug: string, input: { reservationId: string; roomTypeId: string; departure: string }) => Promise<RoomOption[] | null>;
   };
   requestUpload: RequestUpload | null;
+  /** Extra row buttons for in-house stays, by reservation id (the restaurant's "Room service", Unit 5.4). */
+  tools?: Record<string, React.ReactNode>;
 }) {
   const t = useTranslations('FrontDeskBoard');
   const tf = useTranslations('FrontDesk');
@@ -171,12 +173,17 @@ export function FrontDeskBoard(props: {
             })}
             action={s => s.status === 'checked_out'
               ? <span className="text-xs text-muted-foreground">{t('left')}</span>
-              : props.can.checkOut && (
-                <Button type="button" size="sm" onClick={() => startCheckOut(s)}>
-                  {tf('check_out')}
-                  <span className="sr-only">{` ${s.guest.name}`}</span>
-                </Button>
-              )}
+              : (
+                  <span className="inline-flex gap-2">
+                    {props.tools?.[s.id]}
+                    {props.can.checkOut && (
+                      <Button type="button" size="sm" onClick={() => startCheckOut(s)}>
+                        {tf('check_out')}
+                        <span className="sr-only">{` ${s.guest.name}`}</span>
+                      </Button>
+                    )}
+                  </span>
+                )}
           />
 
           <StayList
@@ -187,11 +194,16 @@ export function FrontDeskBoard(props: {
             stays={board.inHouse}
             headers={[t('col_room'), t('col_guest'), t('col_stay')]}
             cells={s => ({ room: roomCell(s), guest: guestCell(s), stay: nightsCell(s) })}
-            action={s => props.can.checkOut && (
-              <Button type="button" size="sm" variant="ghost" onClick={() => startCheckOut(s)}>
-                {tf('check_out')}
-                <span className="sr-only">{` ${s.guest.name}`}</span>
-              </Button>
+            action={s => (
+              <span className="inline-flex gap-2">
+                {props.tools?.[s.id]}
+                {props.can.checkOut && (
+                  <Button type="button" size="sm" variant="ghost" onClick={() => startCheckOut(s)}>
+                    {tf('check_out')}
+                    <span className="sr-only">{` ${s.guest.name}`}</span>
+                  </Button>
+                )}
+              </span>
             )}
           />
         </div>

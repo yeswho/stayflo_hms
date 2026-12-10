@@ -1132,6 +1132,32 @@ sequenceDiagram
   - UI: the guest menu at 390 px in `en` and `ne`, differing tax sets, the unavailable page, and the QR sheet (print, confirmed replace, empty).
 - **Not verified in a real browser:** the print layout. It is built from `print:` utilities, and the test browser can't emulate print media.
 
+*As built (Unit 5.4), kitchen orders and staff room-service orders:*
+- **Tables:** `kot_sequence`, `kitchen_order` and `kitchen_order_item` as in §6.3 (migrations `0063_kitchen-orders`, `0064_kitchen-orders-rls`). Enums `kitchen_order_source` and `kitchen_order_status`. RLS and S/I/U grants on all three.
+- **Checks:**
+  - cancelled ⇔ `cancelled_at` + a 3–200 character reason;
+  - delivered ⇔ `delivered_at`;
+  - quantity 1–50, price > 0, notes ≤ 300 / 200 characters;
+  - `posting_id` → `folio_posting(id)`.
+- **Triggers (`SF001`):** `stayflo_guard_kitchen_order` freezes delivered and cancelled orders, refuses deletes, and keeps the ticket, stay and origin columns fixed while the status moves. `stayflo_guard_kitchen_order_item` lets a line change only `posting_id`, once, from null.
+- **Shared stay rule:** `service/stay.ts` `orderingStay(tx, scope, businessDate, { roomId } | { reservationId })`. It finds a `checked_in` reservation holding the room on the business date, or on departure day until check-out, and returns room number and guest name. The guest menu (5.3) now uses it too.
+- **`placeOrder(tx, scope, stay, { items, note, source, placedBy })`** (`service/orders.ts`), shared with Unit 5.5:
+  - every item must be active, available and in an active category, or nothing is placed and `CONFLICT` lists `unavailable` ids;
+  - takes the day's KOT number by upsert on `kot_sequence`, as `invoice_sequence` does;
+  - inserts the order and lines with snapshots of name, charge code, price and currency.
+  - `placeStaffOrder` wraps it for `kitchen_order.place` (`kot.order`, idempotent): a stay that can't order → `CONFLICT reservationId: not_in_house`; audit `kitchen_order.placed` with KOT number, room, lines and total.
+- **Check-out guard:** `@/features/restaurant` (new barrel) exports `openOrdersFor(tx, scope, reservationId)`. `frontdesk.checkOut` refuses with `CONFLICT kitchenOrders: [KOT numbers]` before the balance check, and the check-out sheet names the tickets.
+- **UI:**
+  - `RoomServiceProvider` and `RoomServiceButton` (one side sheet per page), plus `RoomServicePanel` on the reservation page: orders newest first, with the button while checked in.
+  - The front-desk board gained a generic `tools` prop: per-row nodes by reservation id, built on the server page. It shows "Room service" on in-house rows and on departures still checked in, without the frontdesk feature importing restaurant UI.
+  - Staff search dishes, set quantities and notes, and see the subtotal before taxes.
+- **Waiters** hold `kot.order` but not `reservation.read`, so they can't reach either screen yet. Their own screen is Unit 5.7's `/waiter`.
+- **Tests:**
+  - integration (`tests/integration/kitchen-orders.int.test.ts`): consecutive numbers and a new day restarting at 1, snapshots surviving a menu change, refusals using no number, roles, idempotent retry, the frozen-row triggers, and the check-out guard;
+  - real Postgres (`orders.pg.test.ts`): 21 concurrent orders, one rolled back, give exactly 1–20;
+  - RLS isolation and no-DELETE checks for the three tables;
+  - UI: building and sending an order, search, sold-out handling, the reservation panel.
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid

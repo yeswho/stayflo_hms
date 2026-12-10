@@ -1,8 +1,9 @@
 'use server';
 
 import { action } from '@/server/action';
-import { CreateMenuCategoryInput, CreateMenuItemInput, RotateRoomQrInput, SetAvailabilityInput, SetMenuActiveInput, UpdateMenuCategoryInput, UpdateMenuItemInput } from './model';
+import { CreateMenuCategoryInput, CreateMenuItemInput, PlaceKitchenOrderInput, RotateRoomQrInput, SetAvailabilityInput, SetMenuActiveInput, UpdateMenuCategoryInput, UpdateMenuItemInput } from './model';
 import * as menu from './service/menu';
+import * as orders from './service/orders';
 import * as qr from './service/qr';
 
 // Menu settings (/dashboard/[propertySlug]/settings/menu, Unit 5.2). menu.manage edits the menu;
@@ -49,4 +50,10 @@ export const setMenuItemAvailability = action(
 export const rotateRoomQr = action(
   { name: 'room_qr.rotate', scope: 'property', permission: 'room_qr.manage', input: RotateRoomQrInput },
   ({ ctx, tx, input, audit }) => qr.rotateRoomQr(ctx, tx, input, audit),
+);
+
+// Room-service orders (Unit 5.4): staff order for an in-house guest; billed when delivered (Unit 5.7)
+export const placeKitchenOrder = action(
+  { name: 'kitchen_order.place', scope: 'property', permission: 'kot.order', idempotent: true, input: PlaceKitchenOrderInput },
+  ({ ctx, tx, input, audit }) => orders.placeStaffOrder(ctx, tx, input, audit),
 );

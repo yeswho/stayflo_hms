@@ -8,6 +8,7 @@ import { ensureDepartureTask } from '@/features/housekeeping';
 import { markRoomDirty } from '@/features/inventory';
 import { issueReservationInvoices } from '@/features/invoicing';
 import { checkInStay, checkOutStay, createReservation } from '@/features/reservations';
+import { openOrdersFor } from '@/features/restaurant';
 import { guest } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { can } from '@/server/rbac';
@@ -112,9 +113,14 @@ export async function walkIn(ctx: TenantContext, tx: DbExecutor, input: WalkInDa
 
 /**
  * Check-out (FR-8.4): refused while the folios owe money, unless the user may leave a balance and says so.
- * The room the guest leaves becomes dirty. Invoices arrive with Unit 4.x.
+ * Refused too while room-service orders are open (Unit 5.4). The room the guest leaves becomes dirty. Invoices arrive with Unit 4.x.
  */
 export async function checkOut(ctx: TenantContext, tx: DbExecutor, input: CheckOutData, audit: Audit) {
+  // Room service still cooking or not yet delivered would be left unbilled (ARCHITECTURE §7.4, Unit 5.4)
+  const kitchen = await openOrdersFor(tx, ctx, input.reservationId);
+  if (kitchen.length > 0) {
+    throw new DomainError('CONFLICT', 'Deliver or cancel the room-service orders before checking out.', { fieldErrors: { kitchenOrders: kitchen.map(order => String(order.kotNo)) } });
+  }
   const balance = await reservationBalance(tx, ctx, input.reservationId);
   if (balance !== 0n) {
     if (!input.settleWithBalance) {

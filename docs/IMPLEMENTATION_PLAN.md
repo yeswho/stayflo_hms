@@ -430,6 +430,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 5.2, 2.7 · **Covers:** FR-20.5 (KOT numbering), FR-20.7 (staff orders)
 - **Build:** Schema `kot_sequence`, `kitchen_order` and `kitchen_order_item`, with the triggers (terminal orders frozen; only `posting_id` set once on items). `placeOrder` service: the stay must be `checked_in` and cover the business date, items active and available; locks `kot_sequence`, snapshots name, charge code and price. Action `kot.order` (idempotent). A "Room service" side sheet on the in-house reservation and the front-desk in-house list. Check-out guard: refused while the stay has orders that are neither delivered nor cancelled (the check-out screen lists them). `@/features/restaurant` exports `openOrdersFor(reservation)` for that guard.
 - **Tests:** KOT numbers consecutive under concurrency (`*.pg.test.ts`), refused for a room that isn't checked in, snapshot survives a price change, check-out guard, isolation.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 5.4)". Action `kitchen_order.place`. `orderingStay()` and `placeOrder()` are shared with 5.5. The board shows the button through a generic `tools` prop. Migrations `0063`, `0064`. Waiters can't reach these screens until `/waiter` (5.7).
 - **Done when:** the gate passes.
 
 ### Unit 5.5 — Guest QR self-ordering

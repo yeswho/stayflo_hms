@@ -19,6 +19,9 @@ import { assignRoom, cancelReservation, changeDeparture, markNoShow, modifyReser
 import { ReservationActions } from '@/features/reservations/components/ReservationActions';
 import { ReservationView } from '@/features/reservations/components/ReservationView';
 import { getBookingChoices, getReservation, getRoomChoices } from '@/features/reservations/queries';
+import { placeKitchenOrder } from '@/features/restaurant/actions';
+import { RoomServicePanel, RoomServiceProvider } from '@/features/restaurant/components/RoomService';
+import { getOrderMenu, getStayOrders } from '@/features/restaurant/queries';
 import { can } from '@/server/rbac';
 import { storageConfigured } from '@/server/storage';
 import { requireTenantPage } from '@/server/tenant';
@@ -36,7 +39,8 @@ export async function generateMetadata(props: ReservationPageProps): Promise<Met
 
 /**
  * One reservation (Unit 2.2) with modify, cancel and no-show (Unit 2.3), rooms (Unit 2.4), and check-in,
- * check-out, a new departure and the registration (Unit 2.7), and its folio windows (Unit 4.2). Needs
+ * check-out, a new departure and the registration (Unit 2.7), its folio windows (Unit 4.2) and room service
+ * (Unit 5.4). Needs
  * reservation.read on the property; the folio needs folio.read.
  */
 export default async function ReservationPage(props: ReservationPageProps) {
@@ -61,6 +65,11 @@ export default async function ReservationPage(props: ReservationPageProps) {
   const canPost = can(ctx, 'folio.post');
   const canRoute = can(ctx, 'folio.routing');
   const windows = can(ctx, 'folio.read') ? await getFolios(ctx, { reservationId: reservation.id }) : [];
+  // Room service (Unit 5.4): the stay's orders, and ordering while the guest is in house
+  const currentRoom = reservation.rooms.find(r => r.start <= ctx.businessDate && ctx.businessDate < r.end) ?? reservation.rooms.at(-1);
+  const roomService = can(ctx, 'kot.read') && reservation.status !== 'confirmed' ? await getStayOrders(ctx, reservation.id) : [];
+  const canOrder = reservation.status === 'checked_in' && !!currentRoom && can(ctx, 'kot.order');
+  const roomServiceStay = { reservationId: reservation.id, roomNumber: currentRoom?.number ?? '', guestName: `${reservation.guest.firstName} ${reservation.guest.lastName}`.trim() };
   const registration = reservation.status === 'checked_in' || reservation.status === 'checked_out' ? await getRegistration(ctx, reservation.id) : null;
 
   return (
@@ -134,6 +143,15 @@ export default async function ReservationPage(props: ReservationPageProps) {
           can={{ issue: can(ctx, 'invoice.issue'), creditNote: can(ctx, 'invoice.credit_note') }}
           actions={{ issue: issueInvoice, creditNote: issueCreditNote, print: printInvoice }}
         />
+      )}
+      {(canOrder || roomService.length > 0) && (
+        canOrder
+          ? (
+              <RoomServiceProvider property={property} currency={ctx.currency} menu={await getOrderMenu(ctx)} place={placeKitchenOrder}>
+                <RoomServicePanel stay={roomServiceStay} orders={roomService} currency={ctx.currency} canOrder />
+              </RoomServiceProvider>
+            )
+          : <RoomServicePanel stay={roomServiceStay} orders={roomService} currency={ctx.currency} canOrder={false} />
       )}
       {registration && <RegistrationPanel reservationId={reservation.id} registration={registration} property={property} timezone={ctx.timezone} openScan={openIdScan} />}
     </>

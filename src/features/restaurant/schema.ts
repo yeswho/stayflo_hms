@@ -1,9 +1,11 @@
 // Restaurant tables (ARCHITECTURE §6.3 "Restaurant", PRD M20). Imported by drizzle-kit through
 // src/models/Schema.ts, so only relative or package imports here.
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, foreignKey, integer, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { chargeCode } from '../accounting/schema';
+import { folioPosting } from '../folio/schema';
 import { room } from '../inventory/schema';
+import { reservation } from '../reservations/schema';
 import { property } from '../tenancy/schema';
 
 const timestamps = {
@@ -103,5 +105,105 @@ export const roomQr = pgTable(
     foreignKey({ name: 'room_qr_room_fk', columns: [t.orgId, t.propertyId, t.roomId], foreignColumns: [room.orgId, room.propertyId, room.id] }),
     unique('room_qr_token_unique').on(t.token),
     check('room_qr_token', sql`${t.token} ~ '^[A-Za-z0-9_-]{43}$'`),
+  ],
+);
+
+/**
+ * The next kitchen order ticket (KOT) number of a business day (FR-20.5). Taken with an upsert whose row
+ * lock lasts until COMMIT, so numbers are consecutive per day and a rolled-back order consumes none.
+ */
+export const kotSequence = pgTable(
+  'kot_sequence',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    businessDate: date('business_date').notNull(),
+    nextNo: integer('next_no').notNull(),
+  },
+  t => [
+    primaryKey({ columns: [t.propertyId, t.businessDate] }),
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    check('kot_sequence_next', sql`${t.nextNo} >= 1`),
+  ],
+);
+
+export const kitchenOrderSourceEnum = pgEnum('kitchen_order_source', ['guest_qr', 'staff']);
+export const kitchenOrderStatusEnum = pgEnum('kitchen_order_status', ['placed', 'preparing', 'ready', 'delivered', 'cancelled']);
+
+/**
+ * A room-service order and its kitchen ticket (FR-20.5, ADR-026). Belongs to the reservation, not the room,
+ * so a room move doesn't affect it. Delivered and cancelled orders are final (trigger, `SF001`); billing
+ * happens on delivery (Unit 5.7). The guest name and room are snapshots for the kitchen screen.
+ */
+export const kitchenOrder = pgTable(
+  'kitchen_order',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    businessDate: date('business_date').notNull(),
+    kotNo: integer('kot_no').notNull(),
+    roomId: uuid('room_id').notNull(),
+    reservationId: uuid('reservation_id').notNull(),
+    source: kitchenOrderSourceEnum('source').notNull(),
+    status: kitchenOrderStatusEnum('status').default('placed').notNull(),
+    guestName: text('guest_name').notNull(),
+    note: text('note').default('').notNull(),
+    /** A staff user id, or `guest:<reservation id>` for a guest's own order (Unit 5.5). */
+    placedBy: text('placed_by').notNull(),
+    placedAt: timestamp('placed_at', { withTimezone: true }).defaultNow().notNull(),
+    preparingAt: timestamp('preparing_at', { withTimezone: true }),
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    deliveredBy: text('delivered_by'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: text('cancelled_by'),
+    cancelReason: text('cancel_reason'),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    foreignKey({ name: 'kitchen_order_room_fk', columns: [t.orgId, t.propertyId, t.roomId], foreignColumns: [room.orgId, room.propertyId, room.id] }),
+    foreignKey({ name: 'kitchen_order_reservation_fk', columns: [t.orgId, t.propertyId, t.reservationId], foreignColumns: [reservation.orgId, reservation.propertyId, reservation.id] }),
+    unique('kitchen_order_kot_unique').on(t.propertyId, t.businessDate, t.kotNo),
+    unique('kitchen_order_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
+    index('kitchen_order_status_idx').on(t.propertyId, t.status),
+    index('kitchen_order_reservation_idx').on(t.reservationId),
+    check('kitchen_order_kot_no', sql`${t.kotNo} >= 1`),
+    check('kitchen_order_note', sql`length(${t.note}) <= 300`),
+    check('kitchen_order_cancelled', sql`(${t.status} = 'cancelled') = (${t.cancelledAt} is not null and ${t.cancelReason} is not null and length(trim(${t.cancelReason})) between 3 and 200)`),
+    check('kitchen_order_delivered', sql`(${t.status} = 'delivered') = (${t.deliveredAt} is not null)`),
+  ],
+);
+
+/**
+ * One line of a kitchen order: the menu item as it was when ordered (name, charge code and price are
+ * snapshots, so a later menu change doesn't touch it). Nothing changes after insert except `posting_id`,
+ * set once when delivery bills it (trigger, `SF001`).
+ */
+export const kitchenOrderItem = pgTable(
+  'kitchen_order_item',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    orderId: uuid('order_id').notNull(),
+    menuItemId: uuid('menu_item_id').notNull(),
+    name: text('name').notNull(),
+    chargeCodeId: uuid('charge_code_id').notNull(),
+    unitPriceMinor: bigint('unit_price_minor', { mode: 'bigint' }).notNull(),
+    currency: text('currency').notNull(),
+    quantity: integer('quantity').notNull(),
+    note: text('note').default('').notNull(),
+    postingId: uuid('posting_id'),
+  },
+  t => [
+    foreignKey({ name: 'kitchen_order_item_order_fk', columns: [t.orgId, t.propertyId, t.orderId], foreignColumns: [kitchenOrder.orgId, kitchenOrder.propertyId, kitchenOrder.id] }),
+    foreignKey({ name: 'kitchen_order_item_menu_item_fk', columns: [t.orgId, t.propertyId, t.menuItemId], foreignColumns: [menuItem.orgId, menuItem.propertyId, menuItem.id] }),
+    foreignKey({ name: 'kitchen_order_item_charge_code_fk', columns: [t.orgId, t.propertyId, t.chargeCodeId], foreignColumns: [chargeCode.orgId, chargeCode.propertyId, chargeCode.id] }),
+    foreignKey({ name: 'kitchen_order_item_posting_fk', columns: [t.postingId], foreignColumns: [folioPosting.id] }),
+    index('kitchen_order_item_order_idx').on(t.orderId),
+    check('kitchen_order_item_quantity', sql`${t.quantity} between 1 and 50`),
+    check('kitchen_order_item_price', sql`${t.unitPriceMinor} > 0`),
+    check('kitchen_order_item_note', sql`length(${t.note}) <= 200`),
   ],
 );

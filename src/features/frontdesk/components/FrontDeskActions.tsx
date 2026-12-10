@@ -153,7 +153,7 @@ export function CheckOutForm(props: {
       return result;
     },
     () => props.onDone(t('checked_out')),
-    { detailKeys: ['balance', 'status', 'version'], summary: errors => (errors.version ? t('error_version') : errors.balance ? (props.canLeaveBalance ? t('error_balance_manager', { amount: errors.balance[0] ?? '' }) : t('error_balance', { amount: errors.balance[0] ?? '' })) : errors.status ? t('error_status') : undefined) },
+    { detailKeys: ['balance', 'status', 'version', 'kitchenOrders'], summary: errors => (errors.version ? t('error_version') : errors.kitchenOrders ? t('error_kitchen_orders', { count: errors.kitchenOrders.length, tickets: errors.kitchenOrders.join(', ') }) : errors.balance ? (props.canLeaveBalance ? t('error_balance_manager', { amount: errors.balance[0] ?? '' }) : t('error_balance', { amount: errors.balance[0] ?? '' })) : errors.status ? t('error_status') : undefined) },
   );
 
   return (

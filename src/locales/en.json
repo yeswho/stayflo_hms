@@ -1137,7 +1137,8 @@
     "walk_in_description": "Book from tonight and check in, in one step. The room must be clean or inspected.",
     "error_balance_manager": "The folio still owes {amount}. Settle it, or tick below to check out with the balance.",
     "leave_balance": "Check out with {amount} outstanding",
-    "leave_balance_hint": "The balance stays on the folio and the check-out is logged."
+    "leave_balance_hint": "The balance stays on the folio and the check-out is logged.",
+    "error_kitchen_orders": "{count, plural, one {Room-service order KOT {tickets} is} other {Room-service orders KOT {tickets} are}} not delivered yet. Deliver or cancel {count, plural, one {it} other {them}} before checking out."
   },
   "RegistrationCard": {
     "title": "Registration card",
@@ -2223,5 +2224,40 @@
     "call_reception": "To order, call reception.",
     "unavailable_title": "Ordering isn't available for this room",
     "unavailable_body": "If you're staying here, please call reception to order."
+  },
+  "RoomService": {
+    "open": "Room service",
+    "for_room": "for room {room}",
+    "title": "Room service · Room {room}",
+    "find": "Find a dish",
+    "menu_empty": "Nothing on the menu can be ordered right now. Add dishes under Menu, or mark them back on.",
+    "no_match": "No dish matches “{query}”.",
+    "veg": "Veg",
+    "sold_out": "Sold out",
+    "add": "Add",
+    "add_label": "Add {item}",
+    "fewer": "One fewer {item}",
+    "more": "One more {item}",
+    "item_note": "Note for the kitchen",
+    "item_note_label": "Note for the kitchen about {item}",
+    "order_note": "Order note",
+    "summary": "{count, plural, =0 {No items yet} one {{shown} item} other {{shown} items}}",
+    "before_taxes": "Before service charge and VAT. Billed to the room when delivered.",
+    "send": "Send to kitchen",
+    "notice_sent": "KOT {kot} for room {room} is with the kitchen.",
+    "error_empty": "Add at least one dish.",
+    "error_unavailable": "Sold out since you opened this: {items}. Remove them and send again.",
+    "error_not_in_house": "This guest isn't checked in today, so room service can't be ordered.",
+    "panel_title": "Room service",
+    "panel_empty": "No orders yet. Orders are billed to the room when they're delivered.",
+    "panel_empty_read": "No room-service orders.",
+    "kot": "KOT {no}",
+    "by_guest": "Ordered by the guest",
+    "status_placed": "Placed",
+    "status_preparing": "Preparing",
+    "status_ready": "Ready",
+    "status_delivered": "Delivered",
+    "status_cancelled": "Cancelled",
+    "cancelled_because": "Cancelled: {reason}"
   }
 }

@@ -4,6 +4,9 @@ import { checkIn, checkOut, requestIdScanUpload } from '@/features/frontdesk/act
 import { FrontDeskBoard } from '@/features/frontdesk/components/FrontDeskBoard';
 import { getFrontDeskBoard } from '@/features/frontdesk/queries';
 import { autoAssignRooms, lookupStayRooms } from '@/features/reservations/actions';
+import { placeKitchenOrder } from '@/features/restaurant/actions';
+import { RoomServiceButton, RoomServiceProvider } from '@/features/restaurant/components/RoomService';
+import { getOrderMenu } from '@/features/restaurant/queries';
 import { can } from '@/server/rbac';
 import { storageConfigured } from '@/server/storage';
 import { requireTenantPage } from '@/server/tenant';
@@ -20,27 +23,35 @@ export default async function PropertyOverviewPage(props: {
   const t = await getTranslations({ locale, namespace: 'PropertyOverviewPage' });
   const ctx = await requireTenantPage(propertySlug);
   const board = can(ctx, 'reservation.read') ? await getFrontDeskBoard(ctx) : null;
+  // Room service from the in-house rows (Unit 5.4): guests checked in, including those leaving today
+  const ordering = board && can(ctx, 'kot.order')
+    ? [...board.inHouse, ...board.departures].filter(s => s.status === 'checked_in' && s.room)
+    : [];
+  const tools = Object.fromEntries(ordering.map(s => [s.id, <RoomServiceButton key={s.id} variant="ghost" stay={{ reservationId: s.id, roomNumber: s.room!.number, guestName: s.guest.name }} />]));
 
   return (
     <>
       <TitleBar title={ctx.propertyName} description={t('description')} />
       {board && (
-        <FrontDeskBoard
-          board={board}
-          property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
-          businessDate={ctx.businessDate}
-          calendar={ctx.fiscalCalendar}
-          can={{
-            checkIn: can(ctx, 'frontdesk.checkin'),
-            checkOut: can(ctx, 'frontdesk.checkout'),
-            assign: can(ctx, 'room.assign'),
-            overrideRoom: can(ctx, 'hk.update_status'),
-            pii: can(ctx, 'guest.pii.read'),
-            settleWithBalance: can(ctx, 'folio.settle_with_balance'),
-          }}
-          actions={{ checkIn, checkOut, autoAssign: autoAssignRooms, lookupRooms: lookupStayRooms }}
-          requestUpload={storageConfigured() ? requestIdScanUpload : null}
-        />
+        <RoomServiceProvider property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }} currency={ctx.currency} menu={ordering.length > 0 ? await getOrderMenu(ctx) : { categories: [], items: [] }} place={placeKitchenOrder}>
+          <FrontDeskBoard
+            board={board}
+            property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
+            businessDate={ctx.businessDate}
+            calendar={ctx.fiscalCalendar}
+            can={{
+              checkIn: can(ctx, 'frontdesk.checkin'),
+              checkOut: can(ctx, 'frontdesk.checkout'),
+              assign: can(ctx, 'room.assign'),
+              overrideRoom: can(ctx, 'hk.update_status'),
+              pii: can(ctx, 'guest.pii.read'),
+              settleWithBalance: can(ctx, 'folio.settle_with_balance'),
+            }}
+            actions={{ checkIn, checkOut, autoAssign: autoAssignRooms, lookupRooms: lookupStayRooms }}
+            requestUpload={storageConfigured() ? requestIdScanUpload : null}
+            tools={tools}
+          />
+        </RoomServiceProvider>
       )}
     </>
   );
