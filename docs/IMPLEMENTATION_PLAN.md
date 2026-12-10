@@ -1,7 +1,7 @@
 # StayFlo HMS — Implementation Plan
 
 > Companion documents: [ARCHITECTURE.md](./ARCHITECTURE.md) (how) and [PRD.md](./PRD.md) (what; `FR-x.y` IDs).
-> The MVP is built as **Phases P0–P6** of small **Vertical Units**. Each unit is roughly one focused session or PR (~300–800 changed lines).
+> The MVP is built as **Phases P0–P7** of small **Vertical Units**. Each unit is roughly one focused session or PR (~300–800 changed lines).
 
 ## How to execute a unit
 
@@ -22,6 +22,7 @@
 - Every user-visible string is in `en.json` **and** `ne.json`. The `ne` text may be marked `TODO-ne` until translated, but the key must exist.
 - No unused exports or files (knip). No `any`. No `parseFloat` on money.
 - Tests cover the happy path, the authorization denial, and the unit's key invariant.
+- A public (non-Clerk) mutation goes through `guestAction()` with a rate limit and a `guest` audit entry (ADR-026), never a hand-rolled route.
 
 Test file conventions (set up in Unit 0.2):
 - `*.test.ts`: pure unit tests (node).
@@ -39,7 +40,7 @@ Test file conventions (set up in Unit 0.2):
 - **Build:**
   - Remove `todoSchema` (new migration dropping `todo`), `DemoBadge` and its usage, `DemoBanner`, `Sponsors`/`SponsorLogos`, and the boilerplate `PricingPlans` placeholders that become unused. Delete or adjust their tests and stories.
   - `AppConfig`: name `StayFlo`. Locales are `en` and `ne` (`नेपाली`). Remove `fr.json`. Add `ne.json` mirroring `en.json`. `ClerkLocalizations` maps `ne → enUS`.
-  - Keep a minimal neutral marketing page (rebuilt properly in 6.5).
+  - Keep a minimal neutral marketing page (rebuilt properly in 7.5).
 - **Tests:** existing tests updated. `I18n.e2e.ts` switches to `ne`.
 - **Done when:** the gate passes, `npm run check:i18n` passes, `npm run build-local` succeeds, and there are no references to `fr`, `todo` or `DemoBadge`.
 
@@ -94,7 +95,7 @@ Test file conventions (set up in Unit 0.2):
 ### Unit 0.6 — Properties: create/settings, switcher, property-scoped routing
 - **Depends on:** 0.5 · **Covers:** FR-1.2, FR-1.4, ADR-022
 - **Build:**
-  - Property service: create, update, deactivate. Plan limit check stubbed as unlimited until 6.1. Create opens the first `business_day` (new table) at the property-local today.
+  - Property service: create, update, deactivate. Plan limit check stubbed as unlimited until 7.1. Create opens the first `business_day` (new table) at the property-local today.
   - Routes: `/dashboard/properties` (list and create), `/dashboard/[propertySlug]` layout that resolves the property through `requireTenant('property')` and returns 404 on miss, plus a settings page.
   - Property switcher in the dashboard header. A last-used cookie drives the redirect from `/dashboard`.
   - Update `proxy.ts` matcher comments if needed.
@@ -400,61 +401,109 @@ Test file conventions (set up in Unit 0.2):
 
 ---
 
-## Phase P5 — Data Migration Engine
+## Phase P5 — Restaurant & Kitchen (KOT)
 
-### Unit 5.1 — Import batch, upload & parse
+> Room-service dining in the MVP (PRD M20, ARCHITECTURE §6.3 "Restaurant", §7.4, ADR-026). Units follow the P1 UI rule (impeccable audit and polish). Staff screens are *Operate* mode. The guest QR menu is also *Operate* mode on a phone (a task screen, not marketing), so `design-taste-frontend` does not apply.
+
+### Unit 5.1 — Restaurant roles & permissions
+- **Depends on:** 0.5 · **Covers:** FR-20.1
+- **Build:** A migration adding `kitchen_staff` and `waiter` to `property_role` (`ALTER TYPE … ADD VALUE`, on its own). `PROPERTY_ROLES`, `PERMISSIONS` (`menu.read`, `menu.manage`, `menu.availability`, `room_qr.manage`, `kot.read`, `kot.order`, `kot.prepare`, `kot.cancel`, `kot.deliver`) and `ROLE_PERMISSIONS` in `src/server/rbac.ts`. Move the pending table from PRD M20 into the PRD §3 matrix (KIT and WTR columns) and add them to `COLUMN_ROLES` in `rbac.test.ts`. GM and org admin can grant both roles (`grantableRoles`). Role names and descriptions in `en`/`ne` on the staff page.
+- **Tests:** PRD §3 parity, `grantableRoles` for the new roles, staff page role picker (UI).
+- **Done when:** the gate passes.
+
+### Unit 5.2 — Menu catalog
+- **Depends on:** 5.1, 4.1 · **Covers:** FR-20.2
+- **Build:** `features/restaurant` with schema `menu_category` and `menu_item` (custom migration: RLS, `tenant_isolation`, grants SELECT, INSERT, UPDATE). Services: save category; save item (charge code must be active and category `fnb`; price through `toMinor`; prep minutes 0–240); set availability; deactivate. Actions `menu.category.save`, `menu.item.save` (`menu.manage`) and `menu.item.availability` (`menu.availability`). Page `/dashboard/[propertySlug]/settings/menu`: categories and items in hairline tables, side-sheet editor, quick "sold out" toggle.
+- **Tests:** isolation (RLS file), validation (non-`fnb` code, price decimals), kitchen staff may toggle availability but not edit prices, UI.
+- **Done when:** the gate passes.
+
+### Unit 5.3 — Room QR codes & public guest menu
+- **Depends on:** 5.2, 1.1 · **Covers:** FR-20.3, ADR-026 (token resolution)
+- **Build:** Schema `room_qr`, backfilled for existing rooms and created with each new room (through `@/features/inventory`). Custom migration: RLS, grants, and the `SECURITY DEFINER` function `stayflo_resolve_room_qr(token)`. Rotate action `room_qr.rotate` (`room_qr.manage`). Printable QR sheet per room or for all rooms (`uqr` SVG, room number under each code). Public read-only page `/[locale]/r/[token]` in the `(guest)` group: categories, items with price, veg mark and waiting time, the applicable taxes stated from the charge codes' tax rules, `en`/`ne` switch. One neutral "ordering isn't available" state for an unknown or rotated token, an inactive room, or no checked-in stay.
+- **Tests:** resolver returns nothing for another tenant's or a rotated token, rotation invalidates the old code, backfill covers every room, public page UI at 390 px in `en` and `ne`.
+- **Done when:** the gate passes.
+
+### Unit 5.4 — Kitchen orders & staff room-service orders
+- **Depends on:** 5.2, 2.7 · **Covers:** FR-20.5 (KOT numbering), FR-20.7 (staff orders)
+- **Build:** Schema `kot_sequence`, `kitchen_order` and `kitchen_order_item`, with the triggers (terminal orders frozen; only `posting_id` set once on items). `placeOrder` service: the stay must be `checked_in` and cover the business date, items active and available; locks `kot_sequence`, snapshots name, charge code and price. Action `kot.order` (idempotent). A "Room service" side sheet on the in-house reservation and the front-desk in-house list. Check-out guard: refused while the stay has orders that are neither delivered nor cancelled (the check-out screen lists them). `@/features/restaurant` exports `openOrdersFor(reservation)` for that guard.
+- **Tests:** KOT numbers consecutive under concurrency (`*.pg.test.ts`), refused for a room that isn't checked in, snapshot survives a price change, check-out guard, isolation.
+- **Done when:** the gate passes.
+
+### Unit 5.5 — Guest QR self-ordering
+- **Depends on:** 5.3, 5.4 · **Covers:** FR-20.4, ADR-026
+- **Build:** Migration adding `guest` to `audit_actor_type`. Schema `guest_access_attempt`. `src/server/guest-action.ts` (`guestAction()`: token → cookie or verification → rate limit → Zod → idempotency → `withTenant` guest context → audit → outbox). Last-name verification and the signed cookie (key from `KeyringEnv`; expires with the stay). Guest flow on `/r/[token]`: verify once, cart with quantities and notes, estimated total with taxes, submit, then order status (placed, preparing, ready, delivered) with refresh, and cancel while `placed`. `RATE_LIMITED` error code with a retry time, translated.
+- **Tests:** wrong name, lockout after the limit and recovery after the window, cookie for another room or a checked-out stay is ignored, token from another tenant, idempotent submit, audit row with `actor_type = guest`, guest cancel only while `placed`, guest UI.
+- **Done when:** the gate passes.
+
+### Unit 5.6 — Kitchen display (KDS)
+- **Depends on:** 5.4 · **Covers:** FR-20.5
+- **Build:** Page `/dashboard/[propertySlug]/kitchen` (`kot.read`): lanes for placed, preparing and ready; each ticket shows the KOT number, room, guest name, items with quantities and notes, and elapsed time against the order's estimate (the longest item prep time), turning to the warning colour when late. Refresh every 5 s; a new KOT plays a short sound (enabled by a first tap) and shows a count in the tab title. Keyboard: arrows to move between tickets, Enter to advance, `C` to cancel. Actions `kot.start`, `kot.ready` (`kot.prepare`) and `kot.cancel` (reason required), all conditional on the expected status.
+- **Tests:** legal and illegal transitions (including two cooks advancing one ticket), cancel needs a reason, a waiter can't advance tickets, UI (lanes, late state, alert after a new order).
+- **Done when:** the gate passes.
+
+### Unit 5.7 — Waiter delivery & folio posting
+- **Depends on:** 5.6, 4.10 · **Covers:** FR-20.6, FR-20.7
+- **Build:** Migration adding `restaurant` to `posting_source` and recreating `folio_posting_source_unique` to include it. `folio.postRestaurantCharges` (exported from `@/features/folio`; one charge per charge code to window 1, routing and taxes, `source_ref = kot:<order>:<charge_code>`). Action `kot.deliver`: lock, `ready → delivered`, post, set item `posting_id`, audit, all in one transaction. Page `/dashboard/[propertySlug]/waiter` (phone first): ready orders with room and items, alert on new ones, one-tap Delivered. The night-audit pre-check "open kitchen orders" (FR-14.1). Worker scheduler pruning `guest_access_attempt` older than 7 days.
+- **Tests:** exactly one set of postings when two waiters deliver at once, FOOD 1,000 → 1,000 / 100 / 143, food and beverage posted as separate charges, routing to another window, `SF002` while the day is auditing rolls the delivery back, the pre-check lists and acknowledges open orders, UI. **E2E:** check in → scan QR → order → kitchen ready → deliver → folio lines.
+- **Done when:** the gate passes.
+
+---
+
+## Phase P6 — Data Migration Engine
+
+### Unit 6.1 — Import batch, upload & parse
 - **Depends on:** 0.7, 2.7 (storage) · **Covers:** FR-15.1, ADR-019
 - **Build:** Schema `import_batch` and `import_row`. Presigned upload with size and MIME limits. Outbox `import.parse` → worker streams CSV (papaparse) or XLSX (exceljs) into `import_row.raw` in chunks. Imports list and detail page with status.
 - **Tests:** parser integration for CSV and XLSX fixtures (encoding and BOM, empty rows), the 50k-row limit.
 - **Done when:** the gate passes.
 
-### Unit 5.2 — Column mapping & templates
-- **Depends on:** 5.1 · **Covers:** FR-15.2
-- **Build:** Schema `import_template`. Target field catalogs per entity (rooms, guests, reservations) with Zod row schemas. Auto-suggest by header similarity. Transforms: date formats including BS→AD (0.8), phone normalization (+977), name split. Mapping UI with a preview of the first 20 rows. Save and apply templates.
-- **Tests:** auto-suggest, transforms unit tests, template round-trip.
+### Unit 6.2 — Column mapping & templates
+- **Depends on:** 6.1, 5.2 · **Covers:** FR-15.2
+- **Build:** Schema `import_template`. Target field catalogs per entity (rooms, guests, reservations, menu items) with Zod row schemas. Menu items (FR-15.1, ARCHITECTURE §7.2): `category` (matched case-insensitively, created if missing), `charge_code` (by code, category `fnb` only), `price` decimal → bigint minor units with `toMinor` for the property currency, `avg_prep_minutes`, `is_veg` (yes/no/1/0/veg/non-veg), optional `code`, `name_ne`, `description_ne`. Auto-suggest by header similarity. Transforms: date formats including BS→AD (0.8), phone normalization (+977), name split. Mapping UI with a preview of the first 20 rows. Save and apply templates.
+- **Tests:** auto-suggest, transforms unit tests (including price decimals → minor units for NPR), template round-trip.
 - **Done when:** the gate passes.
 
-### Unit 5.3 — Staging validation & dry-run report
-- **Depends on:** 5.2, 2.2 · **Covers:** FR-15.3
-- **Build:** Outbox `import.validate` → worker maps and validates each row (Zod, reference lookups: room type codes, existing guests by email or phone, availability dry run for reservations without writing). Report UI: valid, invalid and warning counts, a filterable row table, and a downloadable error CSV.
-- **Tests:** validation fixtures (bad dates, unknown room type, overlapping reservations within the file).
+### Unit 6.3 — Staging validation & dry-run report
+- **Depends on:** 6.2, 2.2 · **Covers:** FR-15.3
+- **Build:** Outbox `import.validate` → worker maps and validates each row (Zod, reference lookups: room type codes, existing guests by email or phone, availability dry run for reservations without writing; for menu items, charge codes that exist and are `fnb`, a `code` duplicated in the file or already at the property, too many price decimals, and categories that will be created). Report UI: valid, invalid and warning counts, a filterable row table, and a downloadable error CSV.
+- **Tests:** validation fixtures (bad dates, unknown room type, overlapping reservations within the file; menu items with an unknown or non-`fnb` charge code, a duplicate code, and `12.345` as an NPR price).
 - **Done when:** the gate passes.
 
-### Unit 5.4 — Chunked commit & batch rollback
-- **Depends on:** 5.3 · **Covers:** FR-15.4, FR-15.5
-- **Build:** Commit job in chunks of 200 using the domain services (room types/rooms, guests, reservations), with `import_batch_id` tagging, `target_id` recorded, and an idempotent chunk key. Progress UI. Rollback job: reference check under lock, then reverse-order deletes and inventory release, or a blocking report.
-- **Tests:** commit is idempotent on retry, rollback succeeds when untouched, rollback is blocked after a check-in, inventory is restored after rollback.
+### Unit 6.4 — Chunked commit & batch rollback
+- **Depends on:** 6.3, 5.4 · **Covers:** FR-15.4, FR-15.5
+- **Build:** Commit job in chunks of 200 using the domain services (room types/rooms, guests, reservations, menu categories then menu items), with `import_batch_id` tagging, `target_id` recorded, and an idempotent chunk key. Progress UI. Rollback job: reference check under lock, then reverse-order deletes and inventory release, or a blocking report. Menu items: blocked when any `kitchen_order_item` references one of the batch's items; otherwise items, then the categories the batch created and nothing else uses, are deleted. Decide here how `stayflo_app` deletes rows that the app itself never deletes (`room_type`, `room`, `menu_category`, `menu_item` have no DELETE grant) and record it in ARCHITECTURE §7.2.
+- **Tests:** commit is idempotent on retry, rollback succeeds when untouched, rollback is blocked after a check-in, inventory is restored after rollback, menu rollback is blocked once an imported item is on a kitchen order.
 - **Done when:** the gate passes. **E2E:** import guests CSV → commit → rollback.
 
 ---
 
-## Phase P6 — SaaS Platform & Launch
+## Phase P7 — SaaS Platform & Launch
 
-### Unit 6.1 — Plans, limits, BillingProvider seam
+### Unit 7.1 — Plans, limits, BillingProvider seam
 - **Depends on:** 0.6 · **Covers:** FR-16.1–16.3, ADR-016
 - **Build:** Schema `plan` (seeded) and `subscription` (trial created on org mirror). `assertWithinLimits()` in property and room creation. Suspended-tenant guard in `action()` (`TENANT_SUSPENDED`). The `BillingProvider` interface with a `ManualBillingProvider`. Billing and usage page.
 - **Tests:** limit enforcement, suspended tenant is read-only.
 - **Done when:** the gate passes.
 
-### Unit 6.2 — Onboarding wizard
-- **Depends on:** 6.1, 4.1, 1.4 · **Covers:** FR-1.1, FR-1.3
+### Unit 7.2 — Onboarding wizard
+- **Depends on:** 7.1, 4.1, 1.4 · **Covers:** FR-1.1, FR-1.3
 - **Build:** A multi-step wizard after org selection: property → room types → rooms → base rate → taxes review → done (offers CSV import). It resumes from the first incomplete step.
 - **Tests:** E2E: new org to a bookable property in a single flow.
 - **Done when:** the gate passes.
 
-### Unit 6.3 — Super-admin, DLQ, impersonation
-- **Depends on:** 6.1, 0.7 · **Covers:** FR-17.1–17.4, ADR-020
+### Unit 7.3 — Super-admin, DLQ, impersonation
+- **Depends on:** 7.1, 0.7 · **Covers:** FR-17.1–17.4, ADR-020
 - **Build:** `requirePlatform()`. The `/[locale]/admin` route group (tenant list and detail, plan change, suspend, trial extension, job dashboard with retry). An impersonation reason dialog (Clerk actor tokens) and a banner. `action()` blocks restricted permissions when the `act` claim is present and records the impersonator.
 - **Tests:** a non-platform user gets 404, restricted actions are blocked under impersonation, DLQ retry re-enqueues with the same key.
 - **Done when:** the gate passes.
 
-### Unit 6.4 — White-label branding
+### Unit 7.4 — White-label branding
 - **Depends on:** 4.8 · **Covers:** Domain 1 (white-label basics)
 - **Build:** `organization.branding` (logo upload, primary color, invoice footer) used on invoices, registration cards and the dashboard header. Settings page.
 - **Tests:** branding rendered on the invoice print view.
 - **Done when:** the gate passes.
 
-### Unit 6.5 — StayFlo marketing site
+### Unit 7.5 — StayFlo marketing site
 - **Depends on:** 0.1 · **Covers:** FR-19.1
 - **Build:** Replace the marketing templates with StayFlo content (hero, features by module, pricing from the `plan` table, FAQ, contact) in `en` and `ne`. SEO metadata, sitemap and robots updates.
 - **Tests:** existing E2E sanity and visual updated.
@@ -477,9 +526,10 @@ flowchart LR
   P2 --> P4["P4 finance"]
   U08 --> P4
   P3 --> P4
-  P4 --> P5["P5 migration"]
-  U06 --> P6["P6 platform"]
-  P4 --> P6
+  P4 --> P5["P5 restaurant and KOT"]
+  P5 --> P6["P6 migration"]
+  U06 --> P7["P7 platform"]
+  P4 --> P7
 ```
 
 ## Phase 2–3 roadmap (epic level; to be split into units after MVP)
@@ -494,7 +544,7 @@ flowchart LR
 | B2B portal, negotiated rates, allotments | 2 | |
 | Dynamic pricing rules | 2 | Writes to the rate grid through the same services. |
 | Read replica & advanced MIS/forecasting | 2 | |
-| POS (F&B, room service, minibar) | 3 | Posts to folios through the posting service. |
+| Full POS (outlets, bar tabs, tables and floor plans, walk-in billing, minibar stock) | 3 | Extends MVP room service (P5). Posts to folios through the posting service. Kitchen printers via the hardware hub. |
 | Banquets, spa, concierge & transport | 3 | |
 | Inventory & procurement | 3 | |
 | HR, shifts, payroll | 3 | |

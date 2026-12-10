@@ -31,7 +31,7 @@ StayFlo HMS is a multi-tenant SaaS for hotel groups. Nepal is the primary launch
 4. **Incremental delivery.** Feature-sliced modules with strict boundaries, so ~50 small vertical units can land independently.
 5. **Keep the boilerplate stack.** Next.js App Router, Clerk, Drizzle, Tailwind/shadcn, next-intl, Vitest, Playwright.
 
-**Non-goals for MVP:** OTA channel manager, the direct booking website, POS, HR/payroll, CRM, the public API, and CBMS real-time sync. These are designed for, but not built. See PRD §6.
+**Non-goals for MVP:** OTA channel manager, the direct booking website, full POS (multiple outlets, bar tabs, table floor plans, walk-in restaurant billing), recipe and inventory costing, HR/payroll, CRM, the public API, and CBMS real-time sync. These are designed for, but not built. See PRD §6. **In scope** since the restaurant phase (P5): the menu, room QR ordering by guests, staff room-service orders, kitchen order tickets (KOT) and billing of delivered orders to the folio (PRD M20, ADR-026).
 
 ---
 
@@ -165,6 +165,7 @@ Pipeline order in `action()` (`src/server/action.ts`, Unit 0.4):
 - **Errors.** Services throw a typed `DomainError`. Codes so far (`src/server/errors.ts`): `VALIDATION_ERROR`, `UNAUTHENTICATED`, `NO_ORGANIZATION`, `FORBIDDEN`, `NOT_FOUND`, `TENANT_CHANGED`, `IDEMPOTENCY_KEY_REUSED`, `CONFLICT`, `CONSTRAINT_VIOLATION`, `APPEND_ONLY`, `INTERNAL`. Later units add `NO_AVAILABILITY`, `VERSION_CONFLICT` and `ROOM_CONFLICT` (Units 2.2–2.4), and `PERIOD_CLOSED`, `LIMIT_REACHED`. `action()` maps them to `ActionResult`. Postgres errors are translated in one place: `23505` and `23P01` become `CONFLICT`, `23514` and `23503` become `CONSTRAINT_VIOLATION`, `SF001` (append-only trigger) becomes `APPEND_ONLY`. More specific mappings by constraint name (e.g. the `room_assignment` exclusion → `ROOM_CONFLICT`) arrive with their tables. `40001`/`40P01` trigger up to 3 attempts with jittered backoff. Unknown errors go to Sentry, and the user sees a generic error with a request ID.
 - **Idempotency.** Mutations with `idempotent: true` require an `idempotencyKey`: a client-generated UUID per form submission, stored in `idempotency_key(org_id, key, user_id, action, response, created_at)`. A replay returns the stored response, which protects against double-clicks and network retries.
 - **Reads** use `queries.ts` functions called from RSC. They go through the same `requireTenant()` and `withTenant()` path. No `useEffect` fetching for primary data.
+- **Guest actions** (room QR ordering, PRD M20) can't use `action()`, because guests have no Clerk session. They use `guestAction()` (`src/server/guest-action.ts`), which replaces steps 1–2 with the room token, guest verification and a rate limit, and keeps Zod, idempotency, `withTenant`, audit and outbox (§7.4, ADR-026).
 - **Webhooks** (`/api/webhooks/{clerk,khalti,fonepay}`) verify signatures, then write an outbox event or call a service under a **system context** for that org.
 - **Clerk mirror** (`/api/webhooks/clerk`, Unit 0.3): verified with `verifyWebhook` from `@clerk/nextjs/webhooks` and `CLERK_WEBHOOK_SIGNING_SECRET`. `applyClerkEvent` runs in `withSystem()`. Svix delivers at least once and in no guaranteed order, so every write is guarded: Clerk's `updated_at` decides between versions, deletions leave tombstones, and a membership event creates its organization if needed. Responses: 400 bad signature, 500 processing error (Svix retries), 503 secret not set.
 
@@ -216,7 +217,7 @@ sequenceDiagram
 - It verifies the short-lived session JWT against Clerk's JWKS, which is cached. Setting `CLERK_JWT_KEY` removes the JWKS fetch entirely. An expired token is refreshed through Clerk's handshake redirect.
 - It runs `auth.protect()`. Signed-in users with no active org who request a dashboard route are redirected to organization selection.
 - It never forwards tenant values in headers.
-- `auth()` works only on requests that passed through `clerkMiddleware`. Server Actions POST to the page URL, so they are covered. New authenticated routes must be added to the matcher: `/admin` in Unit 6.3, and any API route that needs a user.
+- `auth()` works only on requests that passed through `clerkMiddleware`. Server Actions POST to the page URL, so they are covered. New authenticated routes must be added to the matcher: `/admin` in Unit 7.3, and any API route that needs a user.
 
 **`auth()`.**
 - It returns the claims `clerkMiddleware` attached to the request: `userId`, `orgId`, `orgRole`, `orgSlug`, and `act` during impersonation. There is no network call.
@@ -261,7 +262,7 @@ sequenceDiagram
   - A stale read only shows data from an org the user belongs to, with the org and property names in the header.
   - Clerk's `organizationSyncOptions`, which puts the org slug in the URL, was considered and deferred. It lengthens every URL, and the guard above closes the write risk.
 
-**Known gap in `src/proxy.ts`:** `/admin` isn't in `isProtectedRoute`. That belongs to Unit 6.3. (The locale-dropping redirects were fixed in Unit 0.4.)
+**Known gap in `src/proxy.ts`:** `/admin` isn't in `isProtectedRoute`. That belongs to Unit 7.3. (The locale-dropping redirects were fixed in Unit 0.4.)
 
 ---
 
@@ -270,10 +271,12 @@ sequenceDiagram
 ```text
 src/
 ├── app/[locale]/
-│   ├── (marketing)/                     # public landing (Unit 6.5)
+│   ├── (marketing)/                     # public landing (Unit 7.5)
+│   ├── (guest)/r/[token]/               # public guest QR menu and ordering (no Clerk; ADR-026)
 │   ├── (auth)/
 │   │   ├── dashboard/                   # group-level pages: properties, staff, guests, imports, billing
-│   │   │   └── [propertySlug]/          # property workspace: front desk, tape chart, HK, folios, audit…
+│   │   │   └── [propertySlug]/          # property workspace: front desk, tape chart, HK, folios, audit,
+│   │   │                                #   kitchen, waiter, settings/menu…
 │   │   ├── onboarding/
 │   │   └── admin/                       # platform super-admin (outside tenant guard)
 ├── app/api/webhooks/{clerk,khalti,fonepay}/route.ts   # outside [locale]; proxy.ts skips /api
@@ -291,6 +294,7 @@ src/
 ├── server/                              # cross-cutting server kernel (import 'server-only')
 │   ├── action.ts  tenant.ts  rbac.ts  db.ts (withTenant/withSystem)
 │   ├── outbox.ts  audit.ts  errors.ts  idempotency.ts  storage.ts
+│   ├── guest-action.ts                  # guestAction(): public room-QR mutations (ADR-026)
 ├── workers/
 │   ├── index.ts                         # boots relay + queues + schedulers
 │   └── registry.ts                      # topic → feature job handler map
@@ -298,7 +302,9 @@ src/
 ├── libs/  utils/  components/ui/  locales/{en,ne}.json
 ```
 
-**Domains (`src/features/`):** `tenancy` (org, property, members), `inventory` (room types, rooms, inventory, room status), `rates`, `guests`, `reservations` (incl. assignment & tape chart), `frontdesk` (check-in/out, registration), `housekeeping`, `maintenance`, `folio` (folios, postings, routing), `payments`, `accounting` (COA, journal, taxes), `invoicing`, `night-audit`, `reports`, `imports`, `platform` (plans, subscriptions, super-admin).
+**Domains (`src/features/`):** `tenancy` (org, property, members), `inventory` (room types, rooms, inventory, room status), `rates`, `guests`, `reservations` (incl. assignment & tape chart), `frontdesk` (check-in/out, registration), `housekeeping`, `maintenance`, `folio` (folios, postings, routing), `payments`, `accounting` (COA, journal, taxes), `invoicing`, `night-audit`, `reports`, `restaurant` (menu, room QR codes, kitchen orders/KOT, delivery billing), `imports`, `platform` (plans, subscriptions, super-admin).
+
+`restaurant` depends on `@/features/folio` (posting on delivery), `@/features/accounting` (charge codes, tax preview), `@/features/reservations` (the checked-in stay), `@/features/inventory` (rooms) and `@/features/tenancy` (business date), always through their `index.ts`. In the other direction, `frontdesk` (check-out guard) and `night-audit` (pre-check) read open orders through `@/features/restaurant`.
 
 **Dependency rules (enforced, not aspirational)**
 
@@ -363,12 +369,14 @@ export function withTenant<T>(ctx: TenantContext, fn: (tx: Tx) => Promise<T>) {
 ### 5.3 RBAC
 
 - **Clerk org roles (coarse):** `org:admin` (group owner/admin) has every permission on every property. `org:member` gets nothing until it is granted a property role.
-- **Property roles (fine, DB):** `property_member(org_id, property_id, user_id, role, granted_by)`. One user can hold different roles at different properties. Role codes: `general_manager`, `front_office_manager`, `front_desk`, `hk_supervisor`, `hk_attendant`, `accountant`, `night_auditor`, `revenue_manager`, `read_only`. The Clerk mirror deletes a user's rows when their membership (or the org) is deleted, so a re-invited user starts without access.
+- **Property roles (fine, DB):** `property_member(org_id, property_id, user_id, role, granted_by)`. One user can hold different roles at different properties. Role codes: `general_manager`, `front_office_manager`, `front_desk`, `hk_supervisor`, `hk_attendant`, `accountant`, `night_auditor`, `revenue_manager`, `read_only`, and from Unit 5.1 `kitchen_staff` and `waiter`. The Clerk mirror deletes a user's rows when their membership (or the org) is deleted, so a re-invited user starts without access.
 - **Permissions** are code constants (`src/server/rbac.ts`): `PERMISSIONS`, `ROLE_PERMISSIONS: Record<PropertyRole, Set<Permission>>` and `OWN_RECORDS_ONLY` (PRD "own" cells, enforced by services). The matrix is in PRD §3. `rbac.test.ts` parses the PRD table and fails if code and document differ. They aren't stored in the DB, so they are versioned with the code.
 - **Where the role comes from:** `requireOrgContext()` loads the user's grants on active properties on every request, so changes apply immediately. `requireTenant()` sets `ctx.role` for the current property, and allows access with `org:admin` or a grant there.
 - **Checks:** `can(access, perm)` uses the property role in a property context. In an org context it is true if **any** of the user's property roles grants it. Services acting on one property also call `canOnProperty(access, propertyId, perm)`. `grantableRoles()` encodes FR-2.2: an org admin grants anything; a GM grants everything below GM at their property, and can't change another GM.
 - `rbac.ts` is pure, so the `<Can access permission propertyId?>` client component (`src/components/Can.tsx`) reuses it. Server pages pass an `Access` object (`orgRole`, `impersonatorUserId`, `grants`), never the whole context.
 - `can()` is checked in `action()` (declarative) **and** used by UI to hide controls. UI hiding is UX only; the action check is authoritative. The staff page (`/dashboard/staff`) shows a role picker only where `grantableRoles` and the service rules allow a change.
+- **Restaurant permissions (Unit 5.1, PRD FR-20.1):** `menu.read`, `menu.manage`, `menu.availability`, `room_qr.manage`, `kot.read`, `kot.order`, `kot.prepare`, `kot.cancel`, `kot.deliver`. `kitchen_staff` holds `menu.read`, `menu.availability`, `kot.read`, `kot.prepare`, `kot.cancel`. `waiter` holds `menu.read`, `kot.read`, `kot.order`, `kot.deliver`. Neither gets guest, folio or reservation access: the kitchen order carries a snapshot of the room number and guest name, and `kot.deliver` posts to the folio inside the delivery service (as night audit posts room charges), so a waiter never needs `folio.post`. Until Unit 5.1 the grants are staged in PRD M20, because `rbac.test.ts` compares §3 with the code.
+- **Guests** are not users. Room QR ordering runs as a synthetic guest context (`userId = guest:<reservation_id>`, no role) that only `guestAction()` creates, and `can()` is never true for it (ADR-026).
 - **Platform roles:** Clerk `user.publicMetadata.platformRole ∈ {support, superadmin}`. `/admin` is guarded by `requirePlatform()`. Support access to a tenant uses **Clerk impersonation**: the session carries an `act` claim. `action()` records `impersonator_user_id` in `audit_log` for every write, and certain permissions (`payment.refund`, `night_audit.run`) are **blocked** while impersonating.
 
 ---
@@ -385,7 +393,7 @@ export function withTenant<T>(ctx: TenantContext, fn: (tx: Tx) => Promise<T>) {
 | Time | Instants: `timestamptz`. Hotel dates (stay date, business date): `date` in the **property's local calendar** (AD). Stays: `daterange '[arrival, departure)'`. |
 | Audit columns | `created_at`, `created_by`, `updated_at` (mutable tables only), `version int` (optimistic locking on contended aggregates) |
 | Soft delete | Not used for operational data. Master data uses `is_active`. The ledger is never deleted. |
-| Import tagging | `import_batch_id uuid null` on `room_type`, `room`, `guest`, `reservation` |
+| Import tagging | `import_batch_id uuid null` on `room_type`, `room`, `guest`, `reservation`, `menu_category`, `menu_item` |
 | Enums | `pgEnum` for closed sets (statuses). Text + check for tenant-configurable codes. |
 | Migrations | `drizzle-kit generate` for tables. `drizzle-kit generate --custom` for RLS, exclusion constraints, triggers, roles and extensions. Never edit applied migrations. |
 
@@ -420,6 +428,14 @@ erDiagram
   PROPERTY ||--o{ NIGHT_AUDIT_RUN : audits
   NIGHT_AUDIT_RUN ||--o{ NIGHT_AUDIT_STEP : steps
   IMPORT_BATCH ||--o{ IMPORT_ROW : stages
+  PROPERTY ||--o{ MENU_CATEGORY : offers
+  MENU_CATEGORY ||--o{ MENU_ITEM : groups
+  MENU_ITEM }o--|| CHARGE_CODE : billed_as
+  ROOM ||--|| ROOM_QR : scanned_by
+  RESERVATION ||--o{ KITCHEN_ORDER : orders
+  KITCHEN_ORDER ||--o{ KITCHEN_ORDER_ITEM : lines
+  KITCHEN_ORDER_ITEM }o--|| MENU_ITEM : of
+  KITCHEN_ORDER_ITEM }o--o| FOLIO_POSTING : billed_by
 ```
 
 ### 6.3 Tables by domain
@@ -546,11 +562,27 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 | `night_audit_step` | `run_id`, `step`, `status`, `attempts`, `output jsonb`, `finished_at` | PK `(run_id, step)` |
 | `daily_stat` | `org`, `prop`, `business_date`, `rooms_available`, `rooms_sold`, `room_revenue_minor`, `occupancy_bps`, `adr_minor`, `revpar_minor`, `arrivals`, `departures`, `no_shows` | PK `(prop, business_date)`. Written by night audit. |
 
+#### Restaurant (`features/restaurant`)
+
+Built in Phase P5 (Units 5.2–5.7). Every table is property-scoped, has RLS with the `tenant_isolation` policy, and composite FKs `(org_id, property_id, x_id)`.
+
+| Table | Key columns | Constraints & indexes |
+|---|---|---|
+| `menu_category` | `org`, `prop`, `id`, `name`, `name_ne null`, `sort`, `is_active`, `import_batch_id` | `unique(prop, lower(name))`. The app deactivates instead of deleting (grants SELECT, INSERT, UPDATE). Only import rollback removes rows (§7.2), under the same grant decision Unit 6.4 makes for `room_type` and `room`. |
+| `menu_item` | `org`, `prop`, `id`, `category_id`, `code null`, `name`, `name_ne null`, `description`, `description_ne null`, `charge_code_id`, `price_minor bigint`, `currency`, `avg_prep_minutes int`, `is_veg`, `is_available`, `is_active`, `sort`, `import_batch_id` | `CHECK (price_minor > 0)`, `CHECK (avg_prep_minutes between 0 and 240)`. `unique(prop, code) where code is not null`. FKs to `menu_category` and `charge_code` (the service only accepts `fnb` codes). Grants SELECT, INSERT, UPDATE; deleted only by import rollback, as `menu_category`. |
+| `room_qr` | `org`, `prop`, `room_id` (PK), `token text`, `rotated_at`, `rotated_by` | `unique(token)`. The token is 32 random bytes, base64url, stored as is so staff can reprint. Rotation replaces it. Created with the room, backfilled for existing rooms. Resolved by `stayflo_resolve_room_qr(token)`, a `SECURITY DEFINER` function granted to `stayflo_app`. It returns only `org_id`, `property_id`, `room_id` for an active room at an active property, so the public route never needs `withSystem()` (ADR-026). |
+| `kot_sequence` | `org`, `prop`, `business_date`, `next_no int` | PK `(prop, business_date)`. Locked `FOR UPDATE` in the order transaction, so numbers are consecutive per day (as `invoice_sequence`). |
+| `kitchen_order` | `org`, `prop`, `id`, `business_date`, `kot_no`, `room_id`, `reservation_id`, `source guest_qr/staff`, `status placed/preparing/ready/delivered/cancelled`, `guest_name` (snapshot), `note`, `placed_by` (user id or `guest:<reservation>`), `placed_at`, `preparing_at`, `ready_at`, `delivered_at`, `delivered_by`, `cancelled_at`, `cancelled_by`, `cancel_reason` | `unique(prop, business_date, kot_no)`. Index `(prop, status)` and `(reservation_id)`. `CHECK` cancelled ⇔ `cancel_reason`. Trigger: a `delivered` or `cancelled` order can't change (`SF001`). Grants SELECT, INSERT, UPDATE. |
+| `kitchen_order_item` | `org`, `prop`, `id`, `order_id`, `menu_item_id`, `name` (snapshot), `charge_code_id` (snapshot), `unit_price_minor` (snapshot), `currency`, `quantity int`, `note`, `posting_id null` | `CHECK (quantity between 1 and 50)`. FK `posting_id` → `folio_posting`. Trigger: only `posting_id` may change, once, from null (as `reservation_night.posted_posting_id`). Grants SELECT, INSERT, UPDATE. |
+| `guest_access_attempt` | `org`, `prop`, `id`, `room_id`, `ip_hash`, `kind verify/order`, `ok bool`, `created_at` | Index `(prop, room_id, created_at)` and `(prop, ip_hash, created_at)`. The rate limit counts rows in a sliding window. Pruned after 7 days by a worker scheduler. `ip_hash` is an HMAC of the address, never the address itself. |
+
+Enum changes in this phase: `property_role` gains `kitchen_staff` and `waiter` (Unit 5.1); `audit_actor_type` gains `guest` (Unit 5.5); `posting_source` gains `restaurant`, and `folio_posting_source_unique` is recreated to include it (Unit 5.7). `ALTER TYPE … ADD VALUE` gets its own migration, because a new value can't be used in the transaction that adds it.
+
 #### Imports (`features/imports`)
 
 | Table | Key columns | Constraints & indexes |
 |---|---|---|
-| `import_template` | `org`, `id`, `entity rooms/guests/reservations`, `name`, `mapping jsonb` (source column → target field + transforms) | `unique(org, entity, name)` |
+| `import_template` | `org`, `id`, `entity rooms/guests/reservations/menu_items`, `name`, `mapping jsonb` (source column → target field + transforms) | `unique(org, entity, name)` |
 | `import_batch` | `org`, `prop null`, `id`, `entity`, `status uploaded/parsing/parsed/validating/validated/committing/committed/rolling_back/rolled_back/failed`, `file_key`, `file_name`, `template_id`, `mapping jsonb`, `counts jsonb`, `error`, `created_by` | One active (non-terminal) batch per `(prop, entity)` |
 | `import_row` | `batch_id`, `row_no`, `raw jsonb`, `mapped jsonb`, `status pending/valid/invalid/committed/skipped/rolled_back`, `errors jsonb`, `target_id null` | PK `(batch_id, row_no)`. Index `(batch_id, status)`. |
 
@@ -566,6 +598,9 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 | Gap-free invoice numbers | `invoice_sequence` row lock + same-tx insert (rollback releases the number) |
 | No cross-tenant references | Composite FKs `(org_id, id)` + RLS |
 | One night audit per day | Partial unique index on `night_audit_run` |
+| KOT numbers are consecutive and unique per day | `kot_sequence` row lock + `unique(prop, business_date, kot_no)` |
+| A delivered or cancelled order is final | Trigger on `kitchen_order` |
+| A delivered order is billed exactly once | `folio_posting_source_unique` on `(source = 'restaurant', source_ref = kot:<order>:<charge_code>)` + `kitchen_order_item.posting_id` set once |
 
 ---
 
@@ -1036,7 +1071,7 @@ sequenceDiagram
   - `report.download` returns a short presigned GET, named `<slug>_<report>_<range>.<ext>`, and audits it.
 - **Files without a dependency** (`server/spreadsheet.ts`):
   - **CSV:** UTF-8 with BOM, so Excel reads Devanagari; CRLF; RFC 4180 quoting. Text that starts with `= + - @` gets a leading `'` against formula injection.
-  - **XLSX:** a minimal single-sheet package zipped with `node:zlib`. It has inline strings, a bold frozen header, and number formats for integers, money (`#,##0.00`) and percent. Numbers stay exact decimal strings. The package was checked with openpyxl. Unit 5.1's importer still brings `exceljs` for *reading*.
+  - **XLSX:** a minimal single-sheet package zipped with `node:zlib`. It has inline strings, a bold frozen header, and number formats for integers, money (`#,##0.00`) and percent. Numbers stay exact decimal strings. The package was checked with openpyxl. Unit 6.1's importer still brings `exceljs` for *reading*.
 - **Night audit step 6** queues daily revenue, occupancy, payments and tax for the closed day as XLSX, linked to the run (`{ exports: 4 }`). Without storage it records `{ exports: 0, reason: 'storage_not_configured' }` and the audit still succeeds.
 - **Not built:** the audit log extract in FR-14.5. It needs an audit-read permission that the PRD matrix doesn't have yet; it is deferred to the audit log viewer.
 - **Tests:**
@@ -1058,13 +1093,18 @@ flowchart TD
   C -->|"chunk fails"| F["Mark chunk rows invalid<br/>continue or stop per policy"]
   C --> D["status=committed<br/>summary + audit_log"]
   D -->|"user requests rollback"| RB{"Any committed row referenced<br/>since import? folio postings,<br/>check-in, assignments by users"}
-  RB -->|"no"| X["Worker deletes in reverse order<br/>reservations, guests, rooms, room types<br/>releases inventory via service<br/>status=rolled_back"]
+  RB -->|"no"| X["Worker deletes in reverse order<br/>reservations, guests, rooms, room types<br/>menu items, then menu categories<br/>releases inventory via service<br/>status=rolled_back"]
   RB -->|"yes"| BL["Rollback blocked<br/>report of blocking rows"]
 ```
 
 - **Commits use domain services**, not raw inserts. So imported reservations pass the same inventory and exclusion constraints, and conflicts surface as row errors.
 - **Idempotency:** each chunk job key is `import:{batch}:{chunkNo}`. Committed rows store `target_id`, so a retried chunk skips them.
 - **Rollback safety:** a reference check runs under `SELECT … FOR UPDATE` on the batch's target rows, and the delete happens in the same tx. Historical folios and ledger imports are out of MVP scope.
+- **Menu items** (Unit 6.2–6.4):
+  - Mapping: `category` is matched case-insensitively and created if missing (tagged with the batch); `charge_code` is matched by code and must be category `fnb`; `price` is a decimal converted with `toMinor` for the property currency (too many decimals is a row error, never rounded); `is_veg` accepts yes/no/1/0/veg/non-veg; `avg_prep_minutes`, `code` and `name_ne` are optional.
+  - Validation: a duplicate `code` in the file or at the property, an unknown or non-`fnb` charge code, and a bad price are row errors.
+  - Commit creates categories, then items, through the menu service.
+  - Rollback deletes the batch's items, then the categories the batch created that no other item uses. It is blocked when any `kitchen_order_item` references one of the batch's items, and the report lists those items.
 
 ### 7.3 Night audit & folio ledger
 
@@ -1097,6 +1137,49 @@ flowchart TD
 - **Credit notes** replace voids. A credit note references the original invoice and reverses its postings.
 
 ---
+
+### 7.4 Guest QR order, KOT & folio posting
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor G as Guest phone
+  participant M as /r/[token] page
+  participant GA as guestAction()
+  participant DB as Postgres via withTenant
+  actor K as Kitchen screen
+  actor W as Waiter
+  participant F as folio.postRestaurantCharges
+
+  G->>M: scan room QR
+  M->>DB: stayflo_resolve_room_qr(token) gives org, property, room
+  M->>DB: checked_in stay covering the business date?
+  M-->>G: menu, or "not available for this room"
+  G->>GA: verify last name
+  GA->>DB: count guest_access_attempt in window, record attempt
+  GA-->>G: signed cookie bound to reservation and room
+  G->>GA: submit order with idempotency key
+  GA->>DB: BEGIN, lock kot_sequence, snapshot prices, insert order + items, audit as guest, COMMIT
+  K->>DB: poll open orders every 5 s, alert on a new KOT
+  K->>DB: placed to preparing to ready (conditional UPDATE)
+  W->>DB: poll ready orders, alert
+  W->>F: deliver
+  F->>DB: BEGIN, lock order where status = ready, set delivered
+  F->>DB: one charge per charge code to window 1, routing and taxes apply
+  F->>DB: set item posting_id, audit, COMMIT
+```
+
+- **Room token:** the public page resolves the token with `stayflo_resolve_room_qr`, then works in `withTenant` for that org like any other request. An unknown or rotated token, an inactive room or property, and a room without a `checked_in` stay on the business date all show the same neutral page: it says ordering isn't available and gives no hint about the stay.
+- **Verification:** the guest types the primary guest's last name. The comparison ignores case, accents and surrounding spaces; a guest with a single name (empty `last_name`) matches the first name. On success the response sets an HttpOnly, `SameSite=Lax`, path-scoped cookie: an HMAC (key from `KeyringEnv`) over reservation id, room id and expiry, expiring at the departure date's end in property time. A cookie for a stay that is no longer `checked_in`, or for another room, is ignored. Rotating the room's QR also invalidates cookies (the token is part of the MAC).
+- **Rate limit:** `guest_access_attempt` rows in a sliding window, counted per room and per `ip_hash`: for example 5 failed verifications per room per 15 minutes, 20 per address per hour, and 10 orders per room per hour. Limits are constants in `restaurant/model.ts`. A refusal returns `RATE_LIMITED` with a retry time and is itself recorded. Counting happens in Postgres because the app has no Redis; the tables are small and pruned.
+- **Placing an order** (guest or staff `kot.order`): one transaction checks the stay again (`checked_in`, covering `property.current_business_date`) and that each item is active and available, locks `kot_sequence` for the business date, and inserts the order and its items with snapshots of name, charge code and price. It audits with `actor_type = guest` (or the staff user) and is idempotent by key. A day in `auditing` doesn't block ordering: nothing is posted until delivery.
+- **Kitchen and waiter:** both screens poll with `router.refresh()` and announce new rows with a short sound (after the first user gesture, as browsers require) and a count in the tab title. Every transition is a conditional `UPDATE … WHERE status = $expected`; zero rows means someone else moved it first, so the UI refreshes with `CONFLICT`. Kitchen: `placed → preparing → ready`, `cancelled` with a reason from any non-terminal state. Guest: cancel while `placed` only.
+- **Delivery and billing** (`kot.deliver`) in one transaction:
+  1. lock the order `FOR UPDATE`, require `ready`, set `delivered`;
+  2. group the items by their charge-code snapshot and post one charge per group through `folio.postRestaurantCharges` (new, like `postRoomNight`): aimed at the reservation's window 1, routing rules apply, taxes from the charge code, `quantity 1`, `unit_amount` = Σ quantity × unit price, description `KOT <no> · <charge code name>`, `source = restaurant`, `source_ref = kot:<order>:<charge_code>`;
+  3. set each item's `posting_id`; audit.
+  A second delivery finds the order `delivered` and does nothing; a duplicate posting would hit the source unique index anyway. While the business day is `auditing`, the posting trigger refuses with `SF002` → `CONFLICT` and the whole delivery rolls back, so the waiter retries after the audit. Postings use the business date at delivery, which can be the day after the KOT's date.
+- **Guards elsewhere:** check-out is refused while the stay has orders that are not `delivered` or `cancelled` (the check-out page lists them). Night audit gains the pre-check "open kitchen orders" (FR-14.1): acknowledging one carries it over to the next day. Room moves don't affect orders, which belong to the reservation.
 
 ## 8. Async processing: outbox, BullMQ, worker
 
@@ -1150,7 +1233,7 @@ sequenceDiagram
 - **Runtime:** kernel modules import `server-only`, which throws in plain Node. The worker therefore runs with `--conditions=react-server`, which resolves it to an empty module (`worker:dev` via tsx, and `worker:build` via esbuild into `dist/worker/index.mjs` with packages external). The worker never imports `next/*` or React.
 - **Config:** `src/libs/WorkerEnv.ts` (`DATABASE_URL`, `DATABASE_URL_DIRECT`, `REDIS_URL`, `WORKER_PORT`, `WORKER_LOG_LEVEL`). It's separate from `Env.ts`, which requires the app's Clerk keys. Logs go to console as JSON lines (logtape).
 - **Deploy:** `Dockerfile.worker`.
-- **Not yet:** Sentry for dead jobs (logged at `error` for now; wired with the DLQ UI in Unit 6.3) and the remaining schedulers listed above (they arrive with their features).
+- **Not yet:** Sentry for dead jobs (logged at `error` for now; wired with the DLQ UI in Unit 7.3) and the remaining schedulers listed above (they arrive with their features).
 - *Unit 1.2:* the `JobHandler`/`JobContext` types moved to `src/server/jobs.ts`, so feature `jobs.ts` files don't import from `src/workers`. Feature handlers are exported through the feature's `index.ts` and registered in `src/workers/registry.ts`. Schedulers are declared in `src/workers/index.ts` (`SCHEDULERS`) and upserted by id, so every replica may register them.
 - **Manual check:**
   1. `docker compose up -d redis` (`REDIS_PORT=6380` if 6379 is taken; then set `REDIS_URL=redis://127.0.0.1:6380`).
@@ -1186,7 +1269,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 
 ### ADR-001 MVP scope: operational PMS core
 - **Context:** Seven domains is years of work. Hotels can't adopt a PMS without front desk, folios and night audit.
-- **Decision:** The MVP is tenancy, properties, RBAC, inventory/rates, reservations/tape chart, front desk, housekeeping/maintenance (basic), folios/payments/ledger/invoices/night audit, the CSV migration engine, SaaS plans and super-admin. Distribution (OTA, direct booking site) is Phase 2. POS, HR, CRM and the public API are Phase 3.
+- **Decision:** The MVP is tenancy, properties, RBAC, inventory/rates, reservations/tape chart, front desk, housekeeping/maintenance (basic), folios/payments/ledger/invoices/night audit, room-service dining (menu, guest QR ordering, KOT, billing on delivery; added after P4, ADR-026), the CSV migration engine, SaaS plans and super-admin. Distribution (OTA, direct booking site) is Phase 2. Full POS (outlets, tables, bar tabs, walk-in billing), recipe/inventory costing, HR, CRM and the public API are Phase 3.
 - **Consequences:** The MVP is sellable to independent hotels and small groups that use OTA extranets manually. Schema hooks such as `reservation.source/channel_ref` and `organization.slug` keep Phase 2 cheap.
 - **Rejected:** a thin PMS without finance (a retrofit is costly), and including a channel manager (highest integration risk).
 
@@ -1270,7 +1353,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 
 ### ADR-019 Import engine: staged, validated, chunked, batch-tagged rollback
 - **Decision:** Upload → map (saved templates) → stage (`import_row`) → validate (Zod + dry run) → commit via domain services in chunks → rollback by `import_batch_id` when the rows are unreferenced.
-- **Consequences:** Imports respect every invariant. Rollback can be blocked once operations have touched the data, which is intentional.
+- **Consequences:** Imports respect every invariant. Rollback can be blocked once operations have touched the data, which is intentional. Menu items follow the same path; a menu item on any kitchen order blocks its batch's rollback.
 
 ### ADR-020 Super-admin area + audited Clerk impersonation
 - **Decision:** `/[locale]/admin` sits outside the tenant guard and is gated by Clerk `publicMetadata.platformRole`. Support uses Clerk impersonation with a reason. Every write records `impersonator_user_id`. Destructive financial actions are blocked while impersonating.
@@ -1299,7 +1382,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
     - `emil-design-eng` and `apple-design` (emilkowalski/skills).
     - `design-taste-frontend` (Leonxlnx/taste-skill 2.5.1).
   - Product context lives in `PRODUCT.md`, and later the visual system in `DESIGN.md` (impeccable's files).
-  - CLAUDE.md's "Frontend & UI design workflow" sets the house visual rules. Staff screens are impeccable's *Operate* mode. `design-taste-frontend` is a marketing-site skill, so it applies to public pages only (Unit 6.5 and the Phase 2 hotel sites).
+  - CLAUDE.md's "Frontend & UI design workflow" sets the house visual rules. Staff screens are impeccable's *Operate* mode. `design-taste-frontend` is a marketing-site skill, so it applies to marketing pages only (Unit 7.5 and the Phase 2 hotel sites). The guest QR menu (Unit 5.3) is a task screen on a phone, so it is *Operate* mode, not taste-skill.
   - Every UI unit ends with `/impeccable audit` and `/impeccable polish`.
   - A project `PreToolUse` hook (`.claude/hooks/ui-design-reminder.mjs`) reminds the agent of this before UI file edits.
 - **Consequences:**
@@ -1307,3 +1390,22 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
   - The vendored skills are excluded from ESLint and knip.
   - impeccable downloads a SHA-256-verified engine binary on first use and collects anonymous usage data unless opted out (`impeccable telemetry off`).
   - Update skills deliberately (`npx skills update`) and review the diff, since they run with full agent permissions.
+
+### ADR-026 Public guest ordering and kitchen billing
+- **Context:** Room service joins the MVP (PRD M20). Guests order from a QR code in the room and have no Clerk account. Every other mutation is an `action()` that starts from a Clerk session, and `withSystem()` is restricted to the outbox relay, the Clerk webhook and platform admin. Kitchen orders must end up on the folio with the same taxes, routing and immutability as any posting.
+- **Decision:**
+  - The guest page lives at `/[locale]/r/[token]`, outside `isProtectedRoute` in `proxy.ts`, so Clerk never runs there. next-intl still handles the locale.
+  - The token is resolved by `stayflo_resolve_room_qr(token)`, a `SECURITY DEFINER` SQL function granted to `stayflo_app` that returns only the org, property and room of an active room. Everything after it runs in `withTenant` for that org, so RLS applies and no `withSystem()` is needed.
+  - Guest mutations use `guestAction()` (`src/server/guest-action.ts`): token → guest cookie or last-name verification → rate limit (`guest_access_attempt`) → Zod → idempotency key → `withTenant` with a synthetic guest context (`userId = guest:<reservation_id>`, no role, `can()` always false) → handler → `audit()` with `actor_type = guest` and the reservation as actor → outbox. The handler must audit, as in `action()`.
+  - An order is billed when it is **delivered**, not when it is placed, inside the delivery transaction, through `folio.postRestaurantCharges` with `source = restaurant`. The `(source, source_ref)` unique index and the conditional status update make it exactly-once.
+- **Consequences:**
+  - One more public surface: it exposes only the menu and the room's own orders, refuses rooms without a checked-in stay, and is rate-limited and audited.
+  - Cancelling before delivery never needs a reversal. A delivered order is corrected by reversing its postings (FR-10.5), not by editing the order.
+  - Orders can be placed while the day is `auditing`; deliveries wait for the audit to finish.
+  - Room QR tokens are bearer secrets of low value (they also need a checked-in stay and the guest's last name) and are stored readable so staff can reprint; rotation is the remedy for a leaked code.
+- **Rejected:**
+  - Clerk guest accounts or magic links (too much friction for a meal order).
+  - Redis rate limiting (the app has no Redis; only the worker does).
+  - `withSystem()` lookups for the token (widens the RLS bypass).
+  - Posting at order time (cancellations would need reversals and the folio would show food not yet served).
+  - Hashed tokens (staff could no longer reprint a room's code).

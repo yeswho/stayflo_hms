@@ -5,7 +5,7 @@
 
 ## 1. Product summary
 
-StayFlo is a cloud Hotel Management System for **hotel groups and independent hotels**, launching in **Nepal**. One subscription (tenant) covers a group with any number of properties, within its plan limits. The MVP replaces the paper or desktop PMS at the front desk, housekeeping and accounts: reservations, tape chart, check-in/out, folios, payments (Khalti, Fonepay QR, cash, card terminal), VAT invoices, and night audit. It also migrates existing data from spreadsheets.
+StayFlo is a cloud Hotel Management System for **hotel groups and independent hotels**, launching in **Nepal**. One subscription (tenant) covers a group with any number of properties, within its plan limits. The MVP replaces the paper or desktop PMS at the front desk, housekeeping and accounts: reservations, tape chart, check-in/out, folios, payments (Khalti, Fonepay QR, cash, card terminal), VAT invoices, and night audit. It also runs room service: guests order from a QR code in their room, the kitchen works from kitchen order tickets (KOT), and delivered orders are billed to the folio. It also migrates existing data from spreadsheets.
 
 **Success metrics (first 6 months after launch)**
 
@@ -24,6 +24,8 @@ StayFlo is a cloud Hotel Management System for **hotel groups and independent ho
 | **Housekeeping supervisor / attendant** | Supervisor on a desktop; attendants on a phone while walking the floors | Room status board, task assignment, one-tap status updates |
 | **Accountant / night auditor** | Night shift or back office | Postings, taxes, reversals, night audit, invoices, ledger reports |
 | **Revenue manager** | Often group-level | Rate grid, restrictions, overbooking allowance, occupancy reports |
+| **Kitchen staff / chef** | Kitchen screen or a wall-mounted tablet, hands busy | New orders announced clearly, what to cook for which room, what is running late |
+| **Waiter / F&B service** | On a phone, between the kitchen and the floors | Which orders are ready, where they go, one tap to mark them delivered |
 | **StayFlo support agent** | Internal | Tenant lookup, plan changes, failed-job recovery, audited impersonation |
 
 ## 3. Roles & permission matrix
@@ -197,12 +199,15 @@ Acceptance criteria (AC) use Given / When / Then.
   - *Given* a closed day, *when* someone tries to post on it, *then* the DB rejects it.
 
 ### M15 — Data migration engine
-- **FR-15.1** Import rooms (with room types), guests, and future reservations from CSV or XLSX (≤ 50k rows, ≤ 20 MB).
+- **FR-15.1** Import rooms (with room types), guests, future reservations, and menu items (with menu categories) from CSV or XLSX (≤ 50k rows, ≤ 20 MB).
 - **FR-15.2** Column mapping UI with auto-suggest, saved templates per org, and transforms (date formats including BS → AD, phone normalization, name splitting).
 - **FR-15.3** Staging validation with per-row errors and a downloadable error file. Dry-run shows what will be created, plus conflicts (no availability, duplicate guest).
 - **FR-15.4** Commit in background chunks with live progress. Partial failures are listed per row.
 - **FR-15.5** Rollback an entire batch while none of its rows have been referenced since. Otherwise rollback is blocked with a report.
-- AC: *Given* an imported reservation that has since been checked in, *when* the batch rollback is requested, *then* it is blocked and lists that reservation.
+- AC:
+  - *Given* an imported reservation that has since been checked in, *when* the batch rollback is requested, *then* it is blocked and lists that reservation.
+  - *Given* an imported menu item that is on any kitchen order, *when* the batch rollback is requested, *then* it is blocked and lists that item.
+  - *Given* a menu file with the price `450.50` for an NPR property, *when* it is committed, *then* the item's price is `45050` minor units.
 
 ### M16 — SaaS plans & billing
 - **FR-16.1** Plans: Starter, Professional, Group, with limits (properties, rooms) and feature flags.
@@ -224,6 +229,43 @@ Acceptance criteria (AC) use Given / When / Then.
 ### M19 — Marketing site
 - **FR-19.1** A StayFlo landing page (features, pricing, contact) replaces the boilerplate's demo content, in both locales.
 
+### M20 — Restaurant, menu & kitchen (KOT)
+In-room dining for the MVP: a menu per property, ordering by the guest from a QR code in the room or by staff on the guest's behalf, kitchen order tickets, delivery, and billing to the folio. Full POS (outlets, tables, bar tabs, walk-in billing, stock) stays in Phase 3 (§6).
+
+- **FR-20.1** Two property roles: `kitchen_staff` (kitchen / chef) and `waiter` (F&B service). An org admin or GM can grant them (FR-2.2). Delivery posts to the folio as part of `kot.deliver`, the way the night audit posts room charges, so a waiter doesn't need `folio.post`. The permissions below join the §3 matrix in Unit 5.1, together with `src/server/rbac.ts` (`rbac.test.ts` compares the two). KIT = kitchen staff, WTR = waiter.
+
+  **Pending matrix additions (move into §3 in Unit 5.1)**
+
+  | Permission | OA | GM | FOM | FD | HKS | HKA | ACC | NA | RM | RO | KIT | WTR |
+  |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+  | `menu.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | ✓ | ✓ | ✓ |
+  | `menu.manage` (categories, items, prices) | ✓ | ✓ | | | | | | | | | | |
+  | `menu.availability` (mark sold out) | ✓ | ✓ | ✓ | | | | | | | | ✓ | |
+  | `room_qr.manage` (view, print, rotate) | ✓ | ✓ | ✓ | | | | | | | | | |
+  | `kot.read` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | ✓ | ✓ | ✓ |
+  | `kot.order` (room-service order for a guest) | ✓ | ✓ | ✓ | ✓ | | | | | | | | ✓ |
+  | `kot.prepare` (placed → preparing → ready) | ✓ | ✓ | | | | | | | | | ✓ | |
+  | `kot.cancel` (with reason) | ✓ | ✓ | ✓ | | | | | | | | ✓ | |
+  | `kot.deliver` (ready → delivered; posts to folio) | ✓ | ✓ | ✓ | | | | | | | | | ✓ |
+
+  The existing roles keep every permission they have; `kitchen_staff` and `waiter` get only the rows above (no guest, folio, rates or reservation access).
+- **FR-20.2** Menu management per property: categories (name, optional Nepali name, sort, active) and items. An item has a name and description (each with an optional Nepali version), a category, a linked charge code of category `fnb` (`FOOD`, `BEV`, `MINIBAR`, … from Unit 4.1), a price in minor units, an average preparation time in minutes, a vegetarian flag, availability (sold out today) and active flags, a sort order, and an optional code. Items and categories are deactivated, never deleted.
+- **FR-20.3** Every room has a unique QR code (a random token in a URL) that staff can view, print as a sheet, and rotate. Rotating invalidates the old code at once. Scanning it opens a mobile guest menu in English or Nepali without signing in. It shows active, available items by category with price, vegetarian mark and average waiting time, and says which taxes apply (e.g. "Prices exclude 10% service charge and 13% VAT"). The cart shows an estimated total with taxes.
+- **FR-20.4** Guest self-ordering:
+  - It is allowed only while the room has a `checked_in` reservation whose stay covers the property's current business date.
+  - Before the first order, the guest confirms the primary guest's last name (case- and accent-insensitive). Wrong attempts and orders are rate-limited per room and per network address. After a successful check, the phone stays verified until the stay ends.
+  - The guest adds items with quantities and notes, adds an order note, and submits. They then see the order's status, and can cancel it while it is still `placed`.
+- **FR-20.5** Every order, from a guest or staff, gets a kitchen order ticket (KOT) number, sequential per property and business date. The kitchen screen lists open orders with room number, guest name, items, quantities, notes, and the time elapsed against the estimated preparation time. It refreshes on its own and announces a new order with a sound and a visual cue. The kitchen moves an order `placed → preparing → ready`, or cancels it with a reason.
+- **FR-20.6** The waiter view lists `ready` orders with room and items, announces new ones, and lets the waiter mark an order `delivered`.
+- **FR-20.7** Marking an order `delivered` posts it to the reservation's folio in the same transaction: one charge per charge code (e.g. food and beverage separately), through the posting service, so service charge, VAT and routing rules apply. It posts exactly once. Staff can place a room-service order for a checked-in room through the same KOT → kitchen → delivery → folio flow. Cancelled orders post nothing. Check-out is refused while the stay has orders that are neither delivered nor cancelled.
+- AC:
+  - *Given* a `ready` order, *when* two waiters mark it delivered at the same time, *then* exactly one set of postings exists.
+  - *Given* a FOOD item of 1,000 with service charge 10% and VAT 13% compound, *when* the order is delivered, *then* the folio lines are 1,000 / 100 / 143.
+  - *Given* a room with no checked-in stay on the business date, *when* its QR code is used to order, *then* the order is refused.
+  - *Given* repeated wrong last names from one room, *when* the limit is reached, *then* further attempts are refused for a while, and each attempt is recorded.
+  - *Given* a rotated QR code, *when* the old code is scanned, *then* the menu does not open.
+  - *Given* two orders submitted concurrently at one property, *then* their KOT numbers are distinct and consecutive.
+
 ## 5. Non-functional requirements
 
 | Area | Requirement |
@@ -233,9 +275,9 @@ Acceptance criteria (AC) use Given / When / Then.
 | Performance | p95 server time: page RSC < 500 ms, action < 400 ms, tape chart (200 × 31) < 300 ms, availability search < 200 ms. Night audit for 200 in-house rooms < 60 s. |
 | Availability | 99.5% monthly for the app during MVP. The worker can be down ≤ 15 min without data loss (the outbox buffers). |
 | Backup / DR | Neon point-in-time restore (7-day minimum), RPO ≤ 5 min, RTO ≤ 4 h. Quarterly restore drill. |
-| Security | OWASP ASVS L2 targets. Webhook signature and lookup verification. Encrypted provider secrets. PII access gated and logged. Impersonation audited. |
+| Security | OWASP ASVS L2 targets. Webhook signature and lookup verification. Encrypted provider secrets. PII access gated and logged. Impersonation audited. Public guest ordering (FR-20.4) is rate-limited and audited, and exposes no guest data beyond the room's own order. |
 | Accessibility | WCAG 2.1 AA for core flows (booking, check-in/out, folio, HK mobile). Keyboard-operable tape chart, with a list alternative. |
-| Devices | Front desk on desktop and tablet (≥ 1024 px). HK attendant on mobile (≥ 360 px). Latest two versions of Chrome, Edge, Safari and Firefox. |
+| Devices | Front desk on desktop and tablet (≥ 1024 px). HK attendant, waiter and the guest QR menu on mobile (≥ 360 px). Kitchen screen on a tablet or desktop (≥ 768 px). Latest two versions of Chrome, Edge, Safari and Firefox. |
 | i18n | Every UI string is in `en.json` and `ne.json`. `check:i18n` passes in CI. |
 | Observability | Every request and job has structured logs with tenant context. Errors go to Sentry with org/property tags. Job failures alert. |
 | Auditability | Every mutation is in `audit_log`, retained ≥ 7 years for finance entities (IRD), and readable through reports. |
@@ -256,9 +298,9 @@ Acceptance criteria (AC) use Given / When / Then.
 - **Stripe Billing adapter** for StayFlo subscriptions (non-Nepal entity), and Stripe guest payments for non-Nepal tenants.
 
 ### Phase 3 — Ancillary, workforce, guest experience, platform
-- **POS** (restaurant, bar, room service) with KOT, table management and room-charge posting to folios. Minibar.
+- **Full POS** beyond MVP room service (M20): multiple outlets, bar tabs, table management and floor plans, walk-in restaurant billing, minibar stock. Kitchen printers come with the hardware hub.
 - **Banquets & events**, spa & wellness bookings, concierge and transport.
-- **Inventory & procurement** (stores, purchase orders, recipes/costing).
+- **Inventory & procurement** (stores, purchase orders, recipes/costing, including menu recipe costing).
 - **Staff HR:** shifts, attendance, payroll (Nepal SSF/tax).
 - **Guest CRM & loyalty**, omnichannel messaging (SMS, WhatsApp, email), pre-arrival upsells, digital check-in.
 - **Reputation management** (review aggregation and responses).

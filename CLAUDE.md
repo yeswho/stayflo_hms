@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Source-of-truth docs. Read the relevant sections before working on a unit:
 - `docs/ARCHITECTURE.md`: topology, request lifecycle, folder boundaries, schema, critical flows, ADRs
 - `docs/PRD.md`: requirements (`FR-x.y`), role and permission matrix, MVP vs Phase 2–3
-- `docs/IMPLEMENTATION_PLAN.md`: ordered vertical units (P0–P6) with done-criteria
+- `docs/IMPLEMENTATION_PLAN.md`: ordered vertical units (P0–P7) with done-criteria
 
 ## Workflow rules
 
