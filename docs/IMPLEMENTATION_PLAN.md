@@ -423,6 +423,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 5.2, 1.1 · **Covers:** FR-20.3, ADR-026 (token resolution)
 - **Build:** Schema `room_qr`, backfilled for existing rooms and created with each new room (through `@/features/inventory`). Custom migration: RLS, grants, and the `SECURITY DEFINER` function `stayflo_resolve_room_qr(token)`. Rotate action `room_qr.rotate` (`room_qr.manage`). Printable QR sheet per room or for all rooms (`uqr` SVG, room number under each code). Public read-only page `/[locale]/r/[token]` in the `(guest)` group: categories, items with price, veg mark and waiting time, the applicable taxes stated from the charge codes' tax rules, `en`/`ne` switch. One neutral "ordering isn't available" state for an unknown or rotated token, an inactive room, or no checked-in stay.
 - **Tests:** resolver returns nothing for another tenant's or a rotated token, rotation invalidates the old code, backfill covers every room, public page UI at 390 px in `en` and `ne`.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 5.3)". Codes come from a trigger on `room` (not the inventory service), so imports get them too. Adds `withAnonymous()` for the resolver call. Migrations `0061` and `0062`. Staff page `/settings/room-qr`. Until 5.5 the guest page says to call reception to order.
 - **Done when:** the gate passes.
 
 ### Unit 5.4 — Kitchen orders & staff room-service orders

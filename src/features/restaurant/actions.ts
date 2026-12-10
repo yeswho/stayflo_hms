@@ -1,8 +1,9 @@
 'use server';
 
 import { action } from '@/server/action';
-import { CreateMenuCategoryInput, CreateMenuItemInput, SetAvailabilityInput, SetMenuActiveInput, UpdateMenuCategoryInput, UpdateMenuItemInput } from './model';
+import { CreateMenuCategoryInput, CreateMenuItemInput, RotateRoomQrInput, SetAvailabilityInput, SetMenuActiveInput, UpdateMenuCategoryInput, UpdateMenuItemInput } from './model';
 import * as menu from './service/menu';
+import * as qr from './service/qr';
 
 // Menu settings (/dashboard/[propertySlug]/settings/menu, Unit 5.2). menu.manage edits the menu;
 // menu.availability (kitchen, FOM) only marks items sold out (PRD §3).
@@ -42,4 +43,10 @@ export const setMenuItemActive = action(
 export const setMenuItemAvailability = action(
   { name: 'menu_item.set_availability', scope: 'property', permission: 'menu.availability', input: SetAvailabilityInput },
   ({ ctx, tx, input, audit }) => menu.setAvailability(ctx, tx, input, audit),
+);
+
+// Room QR codes (/dashboard/[propertySlug]/settings/room-qr, Unit 5.3)
+export const rotateRoomQr = action(
+  { name: 'room_qr.rotate', scope: 'property', permission: 'room_qr.manage', input: RotateRoomQrInput },
+  ({ ctx, tx, input, audit }) => qr.rotateRoomQr(ctx, tx, input, audit),
 );

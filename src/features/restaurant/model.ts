@@ -50,3 +50,7 @@ export type SetMenuActiveData = z.infer<typeof SetMenuActiveInput>;
 /** Sold out (false) or back on (true): kitchen staff may do this without editing the menu. */
 export const SetAvailabilityInput = z.object({ id: z.uuid(), available: z.boolean() });
 export type SetAvailabilityData = z.infer<typeof SetAvailabilityInput>;
+
+/** Give a room a new QR code; the printed one stops working at once (FR-20.3). */
+export const RotateRoomQrInput = z.object({ roomId: z.uuid() });
+export type RotateRoomQrData = z.infer<typeof RotateRoomQrInput>;

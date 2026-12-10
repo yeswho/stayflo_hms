@@ -24,6 +24,19 @@ export function tenantTransaction<T>(database: DbExecutor, scope: TenantScope, f
   });
 }
 
+/**
+ * A transaction as `stayflo_app` with **no** tenant: RLS hides every tenant row. Used only by public pages
+ * (ADR-026) to call `SECURITY DEFINER` resolvers such as `stayflo_resolve_room_qr`, which return the tenant;
+ * the work after that runs in `tenantTransaction` for it.
+ */
+export function anonymousTransaction<T>(database: DbExecutor, fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
+  return database.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.org_id', '', true)`);
+    await tx.execute(sql`set local role stayflo_app`);
+    return fn(tx);
+  });
+}
+
 export function systemTransaction<T>(database: DbExecutor, fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
   return database.transaction(tx => fn(tx));
 }

@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, auditLog, businessDay, chargeCode, confirmationSequence, dailyStat, folio, folioPosting, guest, hkTask, idempotencyKey, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomStatusLog, roomType, roomTypeInventory, routingRule, taxCode, taxRule } from '@/models/Schema';
+import { account, auditLog, businessDay, chargeCode, confirmationSequence, dailyStat, folio, folioPosting, guest, hkTask, idempotencyKey, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, taxCode, taxRule } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -190,6 +190,7 @@ describe('tenant isolation with RLS', () => {
       reportExports: await tx.select({ orgId: reportExport.orgId }).from(reportExport),
       menuCategories: await tx.select({ orgId: menuCategory.orgId }).from(menuCategory),
       menuItems: await tx.select({ orgId: menuItem.orgId }).from(menuItem),
+      roomQrs: await tx.select({ orgId: roomQr.orgId }).from(roomQr),
     }));
 
     expect(seen).toEqual({
@@ -236,6 +237,7 @@ describe('tenant isolation with RLS', () => {
       reportExports: [{ orgId: ORG_A }],
       menuCategories: [{ orgId: ORG_A }],
       menuItems: [{ orgId: ORG_A }],
+      roomQrs: [{ orgId: ORG_A }],
     });
   });
 
@@ -322,6 +324,7 @@ describe('tenant isolation with RLS', () => {
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(reportExport)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(menuItem)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(menuCategory)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(roomQr)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(journalLine).set({ debitMinor: 0n })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(folioPosting).set({ amountMinor: 0n })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.insert(roomType).values({ orgId: ORG_B, propertyId: propertyB, code: 'STD', name: 'x', baseOccupancy: 1, maxOccupancy: 1, maxAdults: 1 })))).toBe('42501');

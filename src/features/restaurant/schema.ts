@@ -3,6 +3,7 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, foreignKey, integer, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { chargeCode } from '../accounting/schema';
+import { room } from '../inventory/schema';
 import { property } from '../tenancy/schema';
 
 const timestamps = {
@@ -78,5 +79,29 @@ export const menuItem = pgTable(
     check('menu_item_price', sql`${t.priceMinor} > 0`),
     check('menu_item_currency', sql`${t.currency} ~ '^[A-Z]{3}$'`),
     check('menu_item_prep', sql`${t.avgPrepMinutes} between 0 and 240`),
+  ],
+);
+
+/**
+ * A room's QR code (FR-20.3, ADR-026): the token in the URL a guest scans, `/r/<token>`. 32 random bytes,
+ * base64url, stored readable so staff can reprint; rotating replaces it and the old code stops working.
+ * A trigger on `room` creates one for every new room (custom migration), and the migration backfilled
+ * existing rooms. Public pages resolve a token only through `stayflo_resolve_room_qr(token)`.
+ */
+export const roomQr = pgTable(
+  'room_qr',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    roomId: uuid('room_id').primaryKey(),
+    token: text('token').notNull(),
+    rotatedAt: timestamp('rotated_at', { withTimezone: true }),
+    rotatedBy: text('rotated_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ name: 'room_qr_room_fk', columns: [t.orgId, t.propertyId, t.roomId], foreignColumns: [room.orgId, room.propertyId, room.id] }),
+    unique('room_qr_token_unique').on(t.token),
+    check('room_qr_token', sql`${t.token} ~ '^[A-Za-z0-9_-]{43}$'`),
   ],
 );

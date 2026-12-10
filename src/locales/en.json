@@ -174,7 +174,8 @@
     "trial_balance": "Trial balance",
     "night_audit": "Night audit",
     "reports": "Reports",
-    "menu": "Menu"
+    "menu": "Menu",
+    "room_qr": "Room QR codes"
   },
   "PropertyOverviewPage": {
     "description": "Today's arrivals, departures and guests in the house."
@@ -2187,5 +2188,40 @@
     "field_description_ne": "Description in Nepali",
     "field_code": "Code",
     "code_hint": "Optional, for imports and the kitchen."
+  },
+  "RoomQrPage": {
+    "title_bar": "Room QR codes",
+    "title_bar_description": "One code per room. Guests scan it to see the room-service menu. Print the cards and place one in each room.",
+    "room_count": "{count, plural, one {# room} other {# rooms}}",
+    "print_all": "Print all",
+    "print": "Print",
+    "print_one_label": "Print the card for room {number}",
+    "replace": "New code",
+    "replace_label": "Give room {number} a new code",
+    "confirm_label": "Replace the code for room {number}",
+    "confirm_body": "The printed card stops working at once. Print the new one and replace it in the room.",
+    "replace_confirm": "Replace code",
+    "keep": "Keep",
+    "notice_replaced": "Room {number} has a new code. Print it and replace the card in the room.",
+    "cards_label": "Room QR cards",
+    "qr_label": "QR code for room {number}",
+    "scan_line": "Scan for the room-service menu",
+    "empty_title": "No rooms yet",
+    "empty_body": "Add rooms under Rooms. Each new room gets its code automatically."
+  },
+  "GuestMenu": {
+    "meta_title": "Room service",
+    "title": "Room service",
+    "room": "Room",
+    "language_label": "Language",
+    "categories_label": "Menu sections",
+    "tax_excluded": "Added to prices: {taxes}.",
+    "tax_included": "Included in prices: {taxes}.",
+    "veg": "Veg",
+    "prep": "About {minutes} min",
+    "empty_title": "The menu isn't ready yet.",
+    "call_reception": "To order, call reception.",
+    "unavailable_title": "Ordering isn't available for this room",
+    "unavailable_body": "If you're staying here, please call reception to order."
   }
 }

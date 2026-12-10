@@ -1105,6 +1105,33 @@ sequenceDiagram
   - RLS isolation and the missing DELETE grant for both tables;
   - UI: listing, adding, field errors from the server, editing, the in-sheet conflict message, the kitchen view, the empty state.
 
+*As built (Unit 5.3), room QR codes and the public guest menu:*
+- **Table** `room_qr` (migrations `0061_room-qr` and `0062_room-qr-rls`) as in §6.3, with RLS and S/I/U grants. The token format is checked: 43 base64url characters.
+- **Codes are created by the database, not the inventory service:** an `AFTER INSERT` trigger on `room` (`stayflo_room_qr_on_room`, running as the inserting role, so RLS checks the row) gives every new room a code. It covers settings, bulk add and the Unit 6.x import alike, and inventory doesn't depend on the restaurant feature. The migration backfilled existing rooms.
+  - `stayflo_new_room_token()` builds 32 bytes from two `gen_random_uuid()` values (244 random bits; no pgcrypto, which PGlite lacks).
+  - The rotate action uses `crypto.randomBytes(32)`.
+- **Resolver:** `stayflo_resolve_room_qr(token)` is `SECURITY DEFINER`, granted to `stayflo_app` only (revoked from PUBLIC). It returns org, property and room for an active room at an active property.
+- **New kernel helper `withAnonymous()`** (`server/db.ts`, over `anonymousTransaction` in `server/tx.ts`): a transaction as `stayflo_app` with `app.org_id = ''`, so RLS shows no tenant rows at all. The public page calls the resolver in it, then switches to `withTenant` for the returned org.
+  - Unlike `withSystem()` it bypasses nothing, so it needs no lint restriction.
+  - `resolveRoomQr()` refuses anything not shaped like a token before querying.
+- **Action:** `room_qr.rotate` (`room_qr.manage`) replaces the token in place (upsert). The audit records `room_qr.rotated` with the room number, never the token.
+- **Staff page** `/dashboard/[propertySlug]/settings/room-qr` (nav "Room QR codes", `room_qr.manage`; others get 404):
+  - one card per active room, with the scan line printed in English and Nepali whatever the staff locale;
+  - "Print all", and print one card (the others are hidden for that print);
+  - "New code" with an in-card confirmation.
+  - The QR encodes `${NEXT_PUBLIC_APP_URL}/r/<token>` (default locale); the guest switches language on the page.
+- **Guest page** `/[locale]/r/[token]` (`(guest)` route group, `force-dynamic`, `noindex`, `referrer: no-referrer`). `getGuestMenu(token)` returns the menu or null.
+  - **Null:** for an unknown or replaced code, an inactive room or property, or no `checked_in` reservation holding the room on the business date. A guest departing today still counts until checked out. All of these render one neutral "Ordering isn't available for this room" page.
+  - **Items:** active, available items in active categories only.
+  - **Taxes:** read from each item's charge code (`chargeTaxesIn`), filtered to the business date. They are stated as one line, or one line per distinct tax set naming its categories.
+  - **Nepali:** uses the hotel's Nepali names when given, with Devanagari digits.
+  - Until Unit 5.5 the page ends with "To order, call reception."
+- **Tests:**
+  - integration: codes for every room, including inserts as `stayflo_app`; the resolver for another tenant, junk, an inactive room or property, and anonymous reads (none); rotation kills the old code and keeps the token out of the audit; permissions; the menu and stay rules; the function catalogue;
+  - the RLS isolation and no-DELETE checks;
+  - UI: the guest menu at 390 px in `en` and `ne`, differing tax sets, the unavailable page, and the QR sheet (print, confirmed replace, empty).
+- **Not verified in a real browser:** the print layout. It is built from `print:` utilities, and the test browser can't emulate print media.
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid

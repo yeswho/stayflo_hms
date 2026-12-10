@@ -428,6 +428,20 @@
       "when": 1796864118320,
       "tag": "0060_menu-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796865078991,
+      "tag": "0061_room-qr",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796865083943,
+      "tag": "0062_room-qr-rls",
+      "breakpoints": true
     }
   ]
 }
