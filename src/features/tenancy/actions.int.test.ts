@@ -124,6 +124,15 @@ describe('staff roles (Unit 0.5)', () => {
       expect(await roleOf('user_fd', kathmandu)).toBe('night_auditor');
     });
 
+    it('lets a GM grant the restaurant roles (Unit 5.1)', async () => {
+      as('user_gm');
+
+      expect(await grant('user_new', kathmandu, 'kitchen_staff')).toMatchObject({ ok: true });
+      expect(await grant('user_fd', kathmandu, 'waiter')).toMatchObject({ ok: true });
+      expect(await roleOf('user_new', kathmandu)).toBe('kitchen_staff');
+      expect(await roleOf('user_fd', kathmandu)).toBe('waiter');
+    });
+
     it('lets a GM revoke a role below GM, and audits the revocation', async () => {
       as('user_gm');
 

@@ -407,6 +407,13 @@
       "when": 1796860754793,
       "tag": "0057_report-export-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796863401278,
+      "tag": "0058_restaurant-roles",
+      "breakpoints": true
     }
   ]
 }

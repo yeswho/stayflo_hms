@@ -30,45 +30,54 @@ StayFlo is a cloud Hotel Management System for **hotel groups and independent ho
 
 ## 3. Roles & permission matrix
 
-Clerk **org admin (OA)** has every permission on every property in the group. Every other role is granted **per property** (`property_member`). Abbreviations: OA org admin, GM general manager, FOM front office manager, FD front desk, HKS HK supervisor, HKA HK attendant, ACC accountant, NA night auditor, RM revenue manager, RO read-only. "own" means only records assigned to the user.
+Clerk **org admin (OA)** has every permission on every property in the group. Every other role is granted **per property** (`property_member`). Abbreviations: OA org admin, GM general manager, FOM front office manager, FD front desk, HKS HK supervisor, HKA HK attendant, ACC accountant, NA night auditor, RM revenue manager, RO read-only, KIT kitchen staff, WTR waiter. "own" means only records assigned to the user.
 
-| Permission | OA | GM | FOM | FD | HKS | HKA | ACC | NA | RM | RO |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `org.billing.manage` | ✓ | | | | | | | | | |
-| `property.settings.manage` | ✓ | ✓ | | | | | | | | |
-| `staff.manage` (grants below GM) | ✓ | ✓ | | | | | | | | |
-| `import.manage` | ✓ | ✓ | | | | | | | | |
-| `inventory.manage` (room types, rooms) | ✓ | ✓ | | | | | | | | |
-| `rates.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ |
-| `rates.manage` (grid, restrictions, overbooking) | ✓ | ✓ | | | | | | | ✓ | |
-| `guest.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ |
-| `guest.manage` | ✓ | ✓ | ✓ | ✓ | | | | | | |
-| `guest.pii.read` (ID, passport, visa) | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | |
-| `reservation.read` | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ |
-| `reservation.create` / `.modify` / `.cancel` | ✓ | ✓ | ✓ | ✓ | | | | | | |
-| `reservation.override_rate` | ✓ | ✓ | ✓ | | | | | | | |
-| `reservation.no_show` | ✓ | ✓ | ✓ | | | | | ✓ | | |
-| `room.assign` (tape chart moves) | ✓ | ✓ | ✓ | ✓ | | | | | | |
-| `frontdesk.checkin` / `.checkout` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | |
-| `hk.read` | ✓ | ✓ | ✓ | ✓ | ✓ | own | | ✓ | | ✓ |
-| `hk.update_status` | ✓ | ✓ | ✓ | | ✓ | own | | | | |
-| `hk.assign` | ✓ | ✓ | | | ✓ | | | | | |
-| `room.block` (out of order/service) | ✓ | ✓ | ✓ | | ✓ | | | | | |
-| `maintenance.create` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | | |
-| `maintenance.manage` | ✓ | ✓ | | | ✓ | | | | | |
-| `folio.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | ✓ |
-| `folio.post` / `.transfer` / routing | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | |
-| `folio.reverse` | ✓ | ✓ | ✓ | | | | ✓ | | | |
-| `folio.settle_with_balance` | ✓ | ✓ | ✓ | | | | | | | |
-| `payment.collect` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | |
-| `payment.refund` | ✓ | ✓ | | | | | ✓ | | | |
-| `invoice.issue` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | |
-| `invoice.credit_note` | ✓ | ✓ | | | | | ✓ | | | |
-| `accounting.read` | ✓ | ✓ | | | | | ✓ | ✓ | | ✓ |
-| `accounting.manage` (COA, charge codes, taxes) | ✓ | ✓ | | | | | ✓ | | | |
-| `payment_provider.manage` | ✓ | ✓ | | | | | ✓ | | | |
-| `night_audit.run` | ✓ | ✓ | | | | | ✓ | ✓ | | |
-| `reports.read` | ✓ | ✓ | ✓ | | | | ✓ | ✓ | ✓ | ✓ |
+| Permission | OA | GM | FOM | FD | HKS | HKA | ACC | NA | RM | RO | KIT | WTR |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `org.billing.manage` | ✓ | | | | | | | | | | | |
+| `property.settings.manage` | ✓ | ✓ | | | | | | | | | | |
+| `staff.manage` (grants below GM) | ✓ | ✓ | | | | | | | | | | |
+| `import.manage` | ✓ | ✓ | | | | | | | | | | |
+| `inventory.manage` (room types, rooms) | ✓ | ✓ | | | | | | | | | | |
+| `rates.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ | | |
+| `rates.manage` (grid, restrictions, overbooking) | ✓ | ✓ | | | | | | | ✓ | | | |
+| `guest.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ | | |
+| `guest.manage` | ✓ | ✓ | ✓ | ✓ | | | | | | | | |
+| `guest.pii.read` (ID, passport, visa) | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | |
+| `reservation.read` | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ | | |
+| `reservation.create` / `.modify` / `.cancel` | ✓ | ✓ | ✓ | ✓ | | | | | | | | |
+| `reservation.override_rate` | ✓ | ✓ | ✓ | | | | | | | | | |
+| `reservation.no_show` | ✓ | ✓ | ✓ | | | | | ✓ | | | | |
+| `room.assign` (tape chart moves) | ✓ | ✓ | ✓ | ✓ | | | | | | | | |
+| `frontdesk.checkin` / `.checkout` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | |
+| `hk.read` | ✓ | ✓ | ✓ | ✓ | ✓ | own | | ✓ | | ✓ | | |
+| `hk.update_status` | ✓ | ✓ | ✓ | | ✓ | own | | | | | | |
+| `hk.assign` | ✓ | ✓ | | | ✓ | | | | | | | |
+| `room.block` (out of order/service) | ✓ | ✓ | ✓ | | ✓ | | | | | | | |
+| `maintenance.create` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | | | | |
+| `maintenance.manage` | ✓ | ✓ | | | ✓ | | | | | | | |
+| `folio.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | ✓ | | |
+| `folio.post` / `.transfer` / routing | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | |
+| `folio.reverse` | ✓ | ✓ | ✓ | | | | ✓ | | | | | |
+| `folio.settle_with_balance` | ✓ | ✓ | ✓ | | | | | | | | | |
+| `payment.collect` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | |
+| `payment.refund` | ✓ | ✓ | | | | | ✓ | | | | | |
+| `invoice.issue` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | | | |
+| `invoice.credit_note` | ✓ | ✓ | | | | | ✓ | | | | | |
+| `accounting.read` | ✓ | ✓ | | | | | ✓ | ✓ | | ✓ | | |
+| `accounting.manage` (COA, charge codes, taxes) | ✓ | ✓ | | | | | ✓ | | | | | |
+| `payment_provider.manage` | ✓ | ✓ | | | | | ✓ | | | | | |
+| `night_audit.run` | ✓ | ✓ | | | | | ✓ | ✓ | | | | |
+| `reports.read` | ✓ | ✓ | ✓ | | | | ✓ | ✓ | ✓ | ✓ | | |
+| `menu.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | ✓ | ✓ | ✓ |
+| `menu.manage` (categories, items, prices) | ✓ | ✓ | | | | | | | | | | |
+| `menu.availability` (mark sold out) | ✓ | ✓ | ✓ | | | | | | | | ✓ | |
+| `room_qr.manage` (view, print, rotate) | ✓ | ✓ | ✓ | | | | | | | | | |
+| `kot.read` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | ✓ | ✓ | ✓ |
+| `kot.order` (room-service order for a guest) | ✓ | ✓ | ✓ | ✓ | | | | | | | | ✓ |
+| `kot.prepare` (placed → preparing → ready) | ✓ | ✓ | | | | | | | | | ✓ | |
+| `kot.cancel` (with reason) | ✓ | ✓ | ✓ | | | | | | | | ✓ | |
+| `kot.deliver` (ready → delivered; posts to folio) | ✓ | ✓ | ✓ | | | | | | | | | ✓ |
 
 **Platform roles** (StayFlo staff, Clerk `publicMetadata.platformRole`):
 
@@ -232,23 +241,7 @@ Acceptance criteria (AC) use Given / When / Then.
 ### M20 — Restaurant, menu & kitchen (KOT)
 In-room dining for the MVP: a menu per property, ordering by the guest from a QR code in the room or by staff on the guest's behalf, kitchen order tickets, delivery, and billing to the folio. Full POS (outlets, tables, bar tabs, walk-in billing, stock) stays in Phase 3 (§6).
 
-- **FR-20.1** Two property roles: `kitchen_staff` (kitchen / chef) and `waiter` (F&B service). An org admin or GM can grant them (FR-2.2). Delivery posts to the folio as part of `kot.deliver`, the way the night audit posts room charges, so a waiter doesn't need `folio.post`. The permissions below join the §3 matrix in Unit 5.1, together with `src/server/rbac.ts` (`rbac.test.ts` compares the two). KIT = kitchen staff, WTR = waiter.
-
-  **Pending matrix additions (move into §3 in Unit 5.1)**
-
-  | Permission | OA | GM | FOM | FD | HKS | HKA | ACC | NA | RM | RO | KIT | WTR |
-  |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-  | `menu.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | ✓ | ✓ | ✓ |
-  | `menu.manage` (categories, items, prices) | ✓ | ✓ | | | | | | | | | | |
-  | `menu.availability` (mark sold out) | ✓ | ✓ | ✓ | | | | | | | | ✓ | |
-  | `room_qr.manage` (view, print, rotate) | ✓ | ✓ | ✓ | | | | | | | | | |
-  | `kot.read` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | ✓ | ✓ | ✓ |
-  | `kot.order` (room-service order for a guest) | ✓ | ✓ | ✓ | ✓ | | | | | | | | ✓ |
-  | `kot.prepare` (placed → preparing → ready) | ✓ | ✓ | | | | | | | | | ✓ | |
-  | `kot.cancel` (with reason) | ✓ | ✓ | ✓ | | | | | | | | ✓ | |
-  | `kot.deliver` (ready → delivered; posts to folio) | ✓ | ✓ | ✓ | | | | | | | | | ✓ |
-
-  The existing roles keep every permission they have; `kitchen_staff` and `waiter` get only the rows above (no guest, folio, rates or reservation access).
+- **FR-20.1** Two property roles: `kitchen_staff` (kitchen / chef) and `waiter` (F&B service). An org admin or GM can grant them (FR-2.2). Delivery posts to the folio as part of `kot.deliver`, the way the night audit posts room charges, so a waiter doesn't need `folio.post`. Their permissions are in the §3 matrix (KIT and WTR columns; the `menu.*`, `room_qr.*` and `kot.*` rows). The existing roles keep every permission they have; `kitchen_staff` and `waiter` get only `menu.*` and `kot.*` grants (no guest, folio, rates or reservation access).
 - **FR-20.2** Menu management per property: categories (name, optional Nepali name, sort, active) and items. An item has a name and description (each with an optional Nepali version), a category, a linked charge code of category `fnb` (`FOOD`, `BEV`, `MINIBAR`, … from Unit 4.1), a price in minor units, an average preparation time in minutes, a vegetarian flag, availability (sold out today) and active flags, a sort order, and an optional code. Items and categories are deactivated, never deleted.
 - **FR-20.3** Every room has a unique QR code (a random token in a URL) that staff can view, print as a sheet, and rotate. Rotating invalidates the old code at once. Scanning it opens a mobile guest menu in English or Nepali without signing in. It shows active, available items by category with price, vegetarian mark and average waiting time, and says which taxes apply (e.g. "Prices exclude 10% service charge and 13% VAT"). The cart shows an estimated total with taxes.
 - **FR-20.4** Guest self-ordering:

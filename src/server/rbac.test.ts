@@ -26,6 +26,8 @@ const COLUMN_ROLES: Record<string, PropertyRole | 'org_admin'> = {
   NA: 'night_auditor',
   RM: 'revenue_manager',
   RO: 'read_only',
+  KIT: 'kitchen_staff',
+  WTR: 'waiter',
 };
 
 /** Expands a permission cell such as "`reservation.create` / `.modify` / `.cancel`" or "`folio.post` / `.transfer` / routing". */
@@ -151,6 +153,34 @@ describe('isOwnRecordsOnly', () => {
     expect(isOwnRecordsOnly(atProperty('hk_attendant'), 'hk.update_status')).toBe(true);
     expect(isOwnRecordsOnly(atProperty('hk_supervisor'), 'hk.update_status')).toBe(false);
     expect(isOwnRecordsOnly(admin, 'hk.update_status')).toBe(false);
+  });
+});
+
+describe('restaurant roles (PRD FR-20.1)', () => {
+  it('lets the kitchen cook and mark items sold out, but not set prices, take orders or deliver', () => {
+    const cook = atProperty('kitchen_staff');
+
+    expect(['kot.read', 'kot.prepare', 'kot.cancel', 'menu.availability'].every(p => can(cook, p as Permission))).toBe(true);
+    expect(['menu.manage', 'kot.order', 'kot.deliver'].some(p => can(cook, p as Permission))).toBe(false);
+  });
+
+  it('lets a waiter take and deliver orders without folio posting rights', () => {
+    const waiter = atProperty('waiter');
+
+    expect(['kot.order', 'kot.deliver', 'menu.read'].every(p => can(waiter, p as Permission))).toBe(true);
+    expect(['folio.post', 'kot.prepare', 'menu.availability'].some(p => can(waiter, p as Permission))).toBe(false);
+  });
+
+  it.each<PropertyRole>(['kitchen_staff', 'waiter'])('gives %s no guest, folio, reservation or rate access', (role) => {
+    const prefixes = ['guest.', 'folio.', 'reservation.', 'rates.', 'payment.', 'invoice.'];
+
+    expect([...ROLE_PERMISSIONS[role]].filter(p => prefixes.some(prefix => p.startsWith(prefix)))).toEqual([]);
+  });
+
+  it('lets a GM grant both restaurant roles', () => {
+    const gm = member([{ propertyId: P1, role: 'general_manager' }]);
+
+    expect(grantableRoles(gm, P1)).toEqual(expect.arrayContaining(['kitchen_staff', 'waiter']));
   });
 });
 

@@ -35,7 +35,7 @@ export const guest = pgTable(
     notes: text('notes'),
     vip: boolean('vip').default(false).notNull(),
     marketingConsent: boolean('marketing_consent').default(false).notNull(),
-    importBatchId: uuid('import_batch_id'), // FK to import_batch arrives with Unit 5.1
+    importBatchId: uuid('import_batch_id'), // FK to import_batch arrives with Unit 6.1
     createdBy: text('created_by'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),

@@ -549,7 +549,9 @@
     "role_accountant": "लेखापाल",
     "role_night_auditor": "नाइट अडिटर",
     "role_revenue_manager": "राजस्व प्रबन्धक",
-    "role_read_only": "हेर्ने मात्र"
+    "role_read_only": "हेर्ने मात्र",
+    "role_kitchen_staff": "भान्सा कर्मचारी",
+    "role_waiter": "वेटर"
   },
   "UserProfilePage": {
     "title_bar": "प्रयोगकर्ता प्रोफाइल",

@@ -68,7 +68,7 @@ export const reservation = pgTable(
     /** The fee a cancellation or no-show incurred under the plan's policy (posted to the folio by Unit 4.2). */
     cancellationFeeMinor: bigint('cancellation_fee_minor', { mode: 'bigint' }),
     version: integer('version').default(1).notNull(),
-    importBatchId: uuid('import_batch_id'), // FK to import_batch arrives with Unit 5.1
+    importBatchId: uuid('import_batch_id'), // FK to import_batch arrives with Unit 6.1
     createdBy: text('created_by'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),

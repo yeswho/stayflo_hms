@@ -49,6 +49,7 @@ describe('StaffTable', () => {
     const options = page.getByRole('combobox', { name: 'Sita\'s role at Kathmandu' }).getByRole('option').elements();
 
     expect(options.map(o => o.textContent)).not.toContain('General manager');
+    expect(options.map(o => o.textContent)).toEqual(expect.arrayContaining(['Kitchen staff', 'Waiter']));
     expect(options).toHaveLength(BELOW_GM.length + 1); // + "No access"
   });
 

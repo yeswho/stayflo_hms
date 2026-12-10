@@ -549,7 +549,9 @@
     "role_accountant": "Accountant",
     "role_night_auditor": "Night auditor",
     "role_revenue_manager": "Revenue manager",
-    "role_read_only": "Read only"
+    "role_read_only": "Read only",
+    "role_kitchen_staff": "Kitchen staff",
+    "role_waiter": "Waiter"
   },
   "UserProfilePage": {
     "title_bar": "User Profile",

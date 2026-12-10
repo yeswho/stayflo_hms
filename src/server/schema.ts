@@ -85,7 +85,7 @@ export const jobRunStatusEnum = pgEnum('job_run_status', ['running', 'succeeded'
 
 /**
  * One row per job execution key (the outbox id for relayed jobs). A succeeded row makes redelivery a no-op;
- * `dead` rows feed the super-admin dead-letter view (Unit 6.3).
+ * `dead` rows feed the super-admin dead-letter view (Unit 7.3).
  */
 export const jobRun = pgTable(
   'job_run',

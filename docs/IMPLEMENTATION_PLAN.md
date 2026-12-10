@@ -409,6 +409,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 0.5 · **Covers:** FR-20.1
 - **Build:** A migration adding `kitchen_staff` and `waiter` to `property_role` (`ALTER TYPE … ADD VALUE`, on its own). `PROPERTY_ROLES`, `PERMISSIONS` (`menu.read`, `menu.manage`, `menu.availability`, `room_qr.manage`, `kot.read`, `kot.order`, `kot.prepare`, `kot.cancel`, `kot.deliver`) and `ROLE_PERMISSIONS` in `src/server/rbac.ts`. Move the pending table from PRD M20 into the PRD §3 matrix (KIT and WTR columns) and add them to `COLUMN_ROLES` in `rbac.test.ts`. GM and org admin can grant both roles (`grantableRoles`). Role names and descriptions in `en`/`ne` on the staff page.
 - **Tests:** PRD §3 parity, `grantableRoles` for the new roles, staff page role picker (UI).
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 5.1)". Migration `0058` adds the enum values. Kitchen and waiter users have no screen of their own until 5.6/5.7; the property home shows them only the property name.
 - **Done when:** the gate passes.
 
 ### Unit 5.2 — Menu catalog

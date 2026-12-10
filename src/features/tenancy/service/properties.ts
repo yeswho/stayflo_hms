@@ -51,7 +51,7 @@ export async function createProperty(
     throw new DomainError('FORBIDDEN', 'This organization is not active.');
   }
 
-  // Plan limits (number of properties) arrive with Unit 6.1. Until then creation is unlimited.
+  // Plan limits (number of properties) arrive with Unit 7.1. Until then creation is unlimited.
 
   const [taken] = await tx
     .select({ id: property.id })

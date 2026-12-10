@@ -10,7 +10,7 @@ export const ORG_ROLE = {
 
 export type OrgRole = (typeof ORG_ROLE)[keyof typeof ORG_ROLE];
 
-/** Per-property roles stored in property_member (PRD §3 columns GM … RO). */
+/** Per-property roles stored in property_member (PRD §3 columns GM … WTR). */
 export const PROPERTY_ROLES = [
   'general_manager',
   'front_office_manager',
@@ -21,6 +21,8 @@ export const PROPERTY_ROLES = [
   'night_auditor',
   'revenue_manager',
   'read_only',
+  'kitchen_staff',
+  'waiter',
 ] as const;
 
 export type PropertyRole = (typeof PROPERTY_ROLES)[number];
@@ -66,6 +68,16 @@ export const PERMISSIONS = [
   'payment_provider.manage',
   'night_audit.run',
   'reports.read',
+  // Restaurant & kitchen (PRD M20, Unit 5.1)
+  'menu.read',
+  'menu.manage',
+  'menu.availability',
+  'room_qr.manage',
+  'kot.read',
+  'kot.order',
+  'kot.prepare',
+  'kot.cancel',
+  'kot.deliver',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -102,6 +114,13 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
     'payment.collect',
     'invoice.issue',
     'reports.read',
+    'menu.read',
+    'menu.availability',
+    'room_qr.manage',
+    'kot.read',
+    'kot.order',
+    'kot.cancel',
+    'kot.deliver',
   ]),
   front_desk: new Set<Permission>([
     'rates.read',
@@ -118,6 +137,9 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
     ...FOLIO_POSTING,
     'payment.collect',
     'invoice.issue',
+    'menu.read',
+    'kot.read',
+    'kot.order',
   ]),
   hk_supervisor: new Set<Permission>([
     'reservation.read',
@@ -143,6 +165,7 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
     'payment_provider.manage',
     'night_audit.run',
     'reports.read',
+    'menu.read',
   ]),
   night_auditor: new Set<Permission>([
     'rates.read',
@@ -160,6 +183,8 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
     'accounting.read',
     'night_audit.run',
     'reports.read',
+    'menu.read',
+    'kot.read',
   ]),
   revenue_manager: new Set<Permission>(['rates.read', 'rates.manage', 'guest.read', 'reservation.read', 'reports.read']),
   read_only: new Set<Permission>([
@@ -170,7 +195,12 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
     'folio.read',
     'accounting.read',
     'reports.read',
+    'menu.read',
+    'kot.read',
   ]),
+  // Kitchen and service staff see orders and the menu only: the order carries the room and guest name
+  kitchen_staff: new Set<Permission>(['menu.read', 'menu.availability', 'kot.read', 'kot.prepare', 'kot.cancel']),
+  waiter: new Set<Permission>(['menu.read', 'kot.read', 'kot.order', 'kot.deliver']),
 };
 
 /** Permissions a role holds only for records assigned to the user ("own" in PRD §3). Services filter by owner. */

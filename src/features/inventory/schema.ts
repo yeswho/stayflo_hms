@@ -51,7 +51,7 @@ export const roomType = pgTable(
     maxChildren: smallint('max_children').default(0).notNull(),
     sort: integer('sort').default(0).notNull(),
     isActive: boolean('is_active').default(true).notNull(),
-    importBatchId: uuid('import_batch_id'), // FK to import_batch arrives with Unit 5.1
+    importBatchId: uuid('import_batch_id'), // FK to import_batch arrives with Unit 6.1
     ...timestamps,
   },
   t => [
