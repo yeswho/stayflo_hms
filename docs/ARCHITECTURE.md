@@ -1189,6 +1189,24 @@ sequenceDiagram
   - RLS isolation and no-DELETE/UPDATE checks for `guest_access_attempt`;
   - UI: verification errors, cart, estimate and payload, sold-out marking, order list and cancel.
 
+*As built (Unit 5.6), kitchen display:*
+- **No schema change.** The status columns and freeze triggers from 5.4 carry it.
+- **Service** (`restaurant/service/kitchen.ts`):
+  - `startOrder` (placed → preparing, `preparing_at`), `markReady` (preparing → ready, `ready_at`) and `cancelOrder` (placed, preparing or ready → cancelled, with `cancelled_at`, `cancelled_by` and a 3–200 character reason) are each one conditional `UPDATE … WHERE status IN (expected)`.
+  - Zero rows → `NOT_FOUND`, or `CONFLICT` with `fieldErrors.status = [current status]`, so of two cooks pressing at once exactly one wins.
+  - Audits `kitchen_order.started`, `.ready` and `.cancelled` (the reason in `reason`). Cancelling posts nothing, because nothing is billed before delivery.
+- **Actions:** `kitchen_order.start` and `kitchen_order.ready` (`kot.prepare`), and `kitchen_order.cancel` (`kot.cancel`). All are idempotent, so a network retry replays the first answer. The plan's names were `kot.start` and `kot.ready`; they are named like `kitchen_order.place` instead.
+- **Query:** `getKitchenBoard(ctx)` returns every placed, preparing or ready ticket of the property, of any business date, oldest first. Each has room number, guest name snapshot, note, lines, and an estimate (the slowest dish's *current* `avg_prep_minutes`; there is no prep-time snapshot). It also returns `now` from the database, so elapsed times don't depend on the tablet's clock.
+- **UI** (`KitchenBoard`, page `/dashboard/[propertySlug]/kitchen`, nav "Kitchen" for `kot.read`):
+  - three lanes, refreshed with `router.refresh()` every 5 s;
+  - new tickets are found by comparing ids across refreshes (derived state, no effect), marked "New", counted in `document.title`, and chime through Web Audio once sound is turned on; touching or typing on the board acknowledges them;
+  - a ticket past its estimate turns **Overdue Amber**, a new token `--overdue` (DESIGN.md, `.impeccable/design.json`) that means only that;
+  - keyboard: arrows, Enter and C, handled only while a ticket itself has focus;
+  - cancel is inline with a required reason.
+- **Tests:**
+  - integration (`kitchen.int.test.ts`): the full path with timestamps, audit and board contents; out-of-order moves; two concurrent starts give one success; idempotent replay; unknown ticket; reason validation; cancel from new and from ready, then the ticket is frozen and off the board; roles (waiter and front desk can't, the front office manager can only cancel);
+  - UI: lanes, late state, buttons and keyboard, cancel reason, someone else moved it first, the new-ticket mark and title, read-only.
+
 ### 7.2 CSV / Excel bulk migration & rollback
 
 ```mermaid

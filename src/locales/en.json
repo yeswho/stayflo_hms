@@ -175,7 +175,8 @@
     "night_audit": "Night audit",
     "reports": "Reports",
     "menu": "Menu",
-    "room_qr": "Room QR codes"
+    "room_qr": "Room QR codes",
+    "kitchen": "Kitchen"
   },
   "PropertyOverviewPage": {
     "description": "Today's arrivals, departures and guests in the house."
@@ -2301,5 +2302,37 @@
     "status_delivered": "Delivered",
     "status_cancelled": "Cancelled",
     "cancelled_because": "Cancelled: {reason}"
+  },
+  "KitchenPage": {
+    "title_bar": "Kitchen",
+    "title_bar_description": "Room-service tickets from guests and staff, oldest first. Updates every few seconds.",
+    "shortcuts": "Arrow keys move between tickets · Enter moves a ticket on · C cancels it",
+    "sound_off": "Turn on sound",
+    "sound_on": "Sound on",
+    "lane_placed": "New",
+    "lane_preparing": "Preparing",
+    "lane_ready": "Ready for pickup",
+    "empty_placed": "No new orders. New tickets appear here with a chime.",
+    "empty_preparing": "Nothing cooking.",
+    "empty_ready": "Nothing waiting for pickup.",
+    "kot": "KOT {no}",
+    "room": "Room {room}",
+    "elapsed": "{minutes} min",
+    "of_estimate": "of {minutes}",
+    "late": "Past its estimate",
+    "new": "New",
+    "by_guest": "Guest QR",
+    "order_note": "Order note: {note}",
+    "start": "Start",
+    "ready": "Ready",
+    "waiting": "Waiting for the waiter",
+    "cancel": "Cancel",
+    "reason": "Why cancel KOT {no}?",
+    "reason_hint": "For example: out of chicken",
+    "cancel_confirm": "Cancel order",
+    "keep": "Keep",
+    "error_reason": "Give a reason of at least 3 characters.",
+    "error_moved": "KOT {no} was already moved on. The board now shows where it is.",
+    "error_generic": "That didn't work. Try again."
   }
 }

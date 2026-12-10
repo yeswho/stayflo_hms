@@ -10,6 +10,7 @@ colors:
   pencil-grey: "#71717a"
   margin-tint: "#f4f4f5"
   correction-red: "oklch(0.577 0.245 27.325)"
+  overdue-amber: "oklch(0.555 0.163 48.998)"
 typography:
   headline:
     fontFamily: "ui-sans-serif, system-ui, sans-serif"
@@ -132,6 +133,7 @@ A monochrome register with one red pen.
 
 ### Tertiary
 - **Correction Red**: errors and validation, destructive actions, and (from the folio units) balances due. Nothing else.
+- **Overdue Amber** (`--overdue`): a kitchen ticket that has run past its preparation estimate (Unit 5.6). Text and a 1px edge only, never a fill. Nothing else.
 
 ### Named Rules
 **The One Red Pen Rule.** Colour is a signal, never a decoration. Before adding a hue, name the state it means. If no state is named, the answer is ink or grey.

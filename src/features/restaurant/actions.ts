@@ -1,7 +1,8 @@
 'use server';
 
 import { action } from '@/server/action';
-import { CreateMenuCategoryInput, CreateMenuItemInput, PlaceKitchenOrderInput, RotateRoomQrInput, SetAvailabilityInput, SetMenuActiveInput, UpdateMenuCategoryInput, UpdateMenuItemInput } from './model';
+import { CancelKitchenOrderInput, CreateMenuCategoryInput, CreateMenuItemInput, KitchenOrderRef, PlaceKitchenOrderInput, RotateRoomQrInput, SetAvailabilityInput, SetMenuActiveInput, UpdateMenuCategoryInput, UpdateMenuItemInput } from './model';
+import * as kitchen from './service/kitchen';
 import * as menu from './service/menu';
 import * as orders from './service/orders';
 import * as qr from './service/qr';
@@ -56,4 +57,22 @@ export const rotateRoomQr = action(
 export const placeKitchenOrder = action(
   { name: 'kitchen_order.place', scope: 'property', permission: 'kot.order', idempotent: true, input: PlaceKitchenOrderInput },
   ({ ctx, tx, input, audit }) => orders.placeStaffOrder(ctx, tx, input, audit),
+);
+
+// The kitchen display (/dashboard/[propertySlug]/kitchen, Unit 5.6). Idempotent, so a network retry replays
+// the first answer instead of meeting the ticket's new status.
+
+export const startKitchenOrder = action(
+  { name: 'kitchen_order.start', scope: 'property', permission: 'kot.prepare', idempotent: true, input: KitchenOrderRef },
+  ({ ctx, tx, input, audit }) => kitchen.startOrder(ctx, tx, input.orderId, audit),
+);
+
+export const markKitchenOrderReady = action(
+  { name: 'kitchen_order.ready', scope: 'property', permission: 'kot.prepare', idempotent: true, input: KitchenOrderRef },
+  ({ ctx, tx, input, audit }) => kitchen.markReady(ctx, tx, input.orderId, audit),
+);
+
+export const cancelKitchenOrder = action(
+  { name: 'kitchen_order.cancel', scope: 'property', permission: 'kot.cancel', idempotent: true, input: CancelKitchenOrderInput },
+  ({ ctx, tx, input, audit }) => kitchen.cancelOrder(ctx, tx, input, audit),
 );

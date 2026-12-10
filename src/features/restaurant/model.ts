@@ -91,3 +91,9 @@ export const GuestOrderInput = PlaceKitchenOrderInput.omit({ reservationId: true
 
 /** A guest cancels their own order, only while the kitchen hasn't started it. */
 export const GuestCancelInput = z.object({ orderId: z.uuid() });
+
+/** A kitchen ticket to move on (start cooking, mark ready). */
+export const KitchenOrderRef = z.object({ orderId: z.uuid() });
+
+/** The kitchen cancels a ticket that isn't delivered yet; the reason is kept and shown to staff. */
+export const CancelKitchenOrderInput = z.object({ orderId: z.uuid(), reason: z.string().trim().min(3).max(200) });

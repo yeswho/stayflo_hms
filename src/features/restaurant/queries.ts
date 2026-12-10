@@ -1,6 +1,6 @@
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { chargeTaxesIn } from '@/features/accounting';
 import { chargeCode, property, room, roomType } from '@/models/Schema';
 import { withAnonymous, withTenant } from '@/server/db';
@@ -259,4 +259,68 @@ export async function getGuestSession(token: string): Promise<{ verified: boolea
   }
   const orders = await withTenant(stay, tx => ordersOfStay(tx, stay, stay.reservationId));
   return { verified: true, orders: orders.map(order => ({ ...order, cancelReason: null })) };
+}
+
+/** An open ticket as the kitchen display shows it (Unit 5.6). */
+export type KitchenTicket = {
+  id: string;
+  kotNo: number;
+  businessDate: string;
+  status: 'placed' | 'preparing' | 'ready';
+  source: 'guest_qr' | 'staff';
+  roomNumber: string;
+  guestName: string;
+  note: string;
+  placedAt: string;
+  /** The order's estimate: its slowest dish's current prep time, in minutes. */
+  estimateMinutes: number;
+  items: { name: string; quantity: number; note: string }[];
+};
+
+/**
+ * Every ticket the kitchen still has to cook or hand over, oldest first, whatever its business date (a
+ * ticket from before night audit stays until it is delivered or cancelled). `now` is the database clock,
+ * so elapsed times don't depend on the tablet's clock.
+ */
+export function getKitchenBoard(ctx: TenantContext): Promise<{ now: string; tickets: KitchenTicket[] }> {
+  return withTenant(ctx, async (tx) => {
+    const orders = await tx
+      .select({
+        id: kitchenOrder.id,
+        kotNo: kitchenOrder.kotNo,
+        businessDate: kitchenOrder.businessDate,
+        status: kitchenOrder.status,
+        source: kitchenOrder.source,
+        roomNumber: room.number,
+        guestName: kitchenOrder.guestName,
+        note: kitchenOrder.note,
+        placedAt: kitchenOrder.placedAt,
+      })
+      .from(kitchenOrder)
+      .innerJoin(room, and(eq(room.orgId, kitchenOrder.orgId), eq(room.id, kitchenOrder.roomId)))
+      .where(and(eq(kitchenOrder.orgId, ctx.orgId), eq(kitchenOrder.propertyId, ctx.propertyId), inArray(kitchenOrder.status, ['placed', 'preparing', 'ready'])))
+      .orderBy(asc(kitchenOrder.placedAt), asc(kitchenOrder.kotNo));
+    const lines = orders.length === 0
+      ? []
+      : await tx
+          .select({ orderId: kitchenOrderItem.orderId, name: kitchenOrderItem.name, quantity: kitchenOrderItem.quantity, note: kitchenOrderItem.note, prep: menuItem.avgPrepMinutes })
+          .from(kitchenOrderItem)
+          .innerJoin(menuItem, and(eq(menuItem.orgId, kitchenOrderItem.orgId), eq(menuItem.id, kitchenOrderItem.menuItemId)))
+          .where(and(eq(kitchenOrderItem.orgId, ctx.orgId), inArray(kitchenOrderItem.orderId, orders.map(o => o.id))))
+          .orderBy(asc(kitchenOrderItem.name), asc(kitchenOrderItem.id));
+    const [clock] = await tx.execute(sql`select now() as now`).then(result => (result as unknown as { rows: { now: Date | string }[] }).rows);
+    return {
+      now: new Date(clock!.now).toISOString(),
+      tickets: orders.map((order) => {
+        const own = lines.filter(line => line.orderId === order.id);
+        return {
+          ...order,
+          status: order.status as KitchenTicket['status'],
+          placedAt: order.placedAt.toISOString(),
+          estimateMinutes: Math.max(0, ...own.map(line => line.prep)),
+          items: own.map(line => ({ name: line.name, quantity: line.quantity, note: line.note })),
+        };
+      }),
+    };
+  });
 }

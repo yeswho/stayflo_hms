@@ -444,6 +444,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 5.4 · **Covers:** FR-20.5
 - **Build:** Page `/dashboard/[propertySlug]/kitchen` (`kot.read`): lanes for placed, preparing and ready; each ticket shows the KOT number, room, guest name, items with quantities and notes, and elapsed time against the order's estimate (the longest item prep time), turning to the warning colour when late. Refresh every 5 s; a new KOT plays a short sound (enabled by a first tap) and shows a count in the tab title. Keyboard: arrows to move between tickets, Enter to advance, `C` to cancel. Actions `kot.start`, `kot.ready` (`kot.prepare`) and `kot.cancel` (reason required), all conditional on the expected status.
 - **Tests:** legal and illegal transitions (including two cooks advancing one ticket), cancel needs a reason, a waiter can't advance tickets, UI (lanes, late state, alert after a new order).
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 5.6)". No migration. Actions are named `kitchen_order.start`, `kitchen_order.ready` and `kitchen_order.cancel`. The estimate uses current menu prep times. Elapsed time uses the database clock. New colour token `--overdue` (Overdue Amber) for late tickets only.
 - **Done when:** the gate passes.
 
 ### Unit 5.7 — Waiter delivery & folio posting

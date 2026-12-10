@@ -175,7 +175,8 @@
     "night_audit": "रात्रि लेखापरीक्षण",
     "reports": "प्रतिवेदन",
     "menu": "मेनु",
-    "room_qr": "कोठाका QR कोड"
+    "room_qr": "कोठाका QR कोड",
+    "kitchen": "भान्सा"
   },
   "PropertyOverviewPage": {
     "description": "आजका आगमन, प्रस्थान र होटलमा रहेका पाहुना।"
@@ -2301,5 +2302,37 @@
     "status_delivered": "पुर्‍याइयो",
     "status_cancelled": "रद्द",
     "cancelled_because": "रद्द: {reason}"
+  },
+  "KitchenPage": {
+    "title_bar": "भान्सा",
+    "title_bar_description": "पाहुना र कर्मचारीका रुम-सर्भिस टिकट, पुरानो पहिले। केही सेकेन्डमा आफैँ अद्यावधिक हुन्छ।",
+    "shortcuts": "एरो कीले टिकटबीच सर्नुहोस् · Enter ले टिकट अगाडि बढाउँछ · C ले रद्द गर्छ",
+    "sound_off": "आवाज खोल्नुहोस्",
+    "sound_on": "आवाज खुला छ",
+    "lane_placed": "नयाँ",
+    "lane_preparing": "पाक्दै",
+    "lane_ready": "लैजान तयार",
+    "empty_placed": "नयाँ अर्डर छैन। नयाँ टिकट घण्टीसहित यहाँ देखिन्छ।",
+    "empty_preparing": "केही पाकिरहेको छैन।",
+    "empty_ready": "लैजान केही बाँकी छैन।",
+    "kot": "KOT {no}",
+    "room": "कोठा {room}",
+    "elapsed": "{minutes} मिनेट",
+    "of_estimate": "/ {minutes}",
+    "late": "अनुमानभन्दा ढिलो",
+    "new": "नयाँ",
+    "by_guest": "पाहुना QR",
+    "order_note": "अर्डर टिप्पणी: {note}",
+    "start": "सुरु गर्नुहोस्",
+    "ready": "तयार",
+    "waiting": "वेटरको पर्खाइमा",
+    "cancel": "रद्द",
+    "reason": "KOT {no} किन रद्द गर्ने?",
+    "reason_hint": "जस्तै: कुखुरा सकियो",
+    "cancel_confirm": "अर्डर रद्द गर्नुहोस्",
+    "keep": "राख्नुहोस्",
+    "error_reason": "कम्तीमा ३ अक्षरको कारण दिनुहोस्।",
+    "error_moved": "KOT {no} पहिले नै अगाडि बढिसकेको छ। बोर्डमा अहिलेको अवस्था देखिन्छ।",
+    "error_generic": "भएन। फेरि प्रयास गर्नुहोस्।"
   }
 }
