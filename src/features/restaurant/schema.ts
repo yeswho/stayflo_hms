@@ -207,3 +207,29 @@ export const kitchenOrderItem = pgTable(
     check('kitchen_order_item_note', sql`length(${t.note}) <= 200`),
   ],
 );
+
+export const guestAttemptKindEnum = pgEnum('guest_attempt_kind', ['verify', 'order']);
+
+/**
+ * One guest try from a room QR code (ADR-026): a last-name verification or an order. The rate limit counts
+ * these in a sliding window per room and per address (`restaurant/model.ts` GUEST_LIMITS). `ip_hash` is an
+ * HMAC of the address, never the address. Pruned after 7 days (Unit 5.7).
+ */
+export const guestAccessAttempt = pgTable(
+  'guest_access_attempt',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    roomId: uuid('room_id').notNull(),
+    ipHash: text('ip_hash').notNull(),
+    kind: guestAttemptKindEnum('kind').notNull(),
+    ok: boolean('ok').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ name: 'guest_access_attempt_room_fk', columns: [t.orgId, t.propertyId, t.roomId], foreignColumns: [room.orgId, room.propertyId, room.id] }),
+    index('guest_access_attempt_room_idx').on(t.propertyId, t.roomId, t.createdAt),
+    index('guest_access_attempt_ip_idx').on(t.propertyId, t.ipHash, t.createdAt),
+  ],
+);

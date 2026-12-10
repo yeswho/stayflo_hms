@@ -69,3 +69,25 @@ export const PlaceKitchenOrderInput = z.object({
   note: z.string().trim().max(300).default(''),
 });
 export type PlaceKitchenOrderData = z.infer<typeof PlaceKitchenOrderInput>;
+
+/**
+ * Guest QR limits (ARCHITECTURE §7.4), counted in Postgres over `guest_access_attempt`. Starting values:
+ * tune them with real traffic. Windows are in minutes.
+ */
+export const GUEST_LIMITS = {
+  /** Wrong last names per room. */
+  verifyPerRoom: { max: 5, minutes: 15 },
+  /** Wrong last names from one address, across rooms (someone walking the corridor's codes). */
+  verifyPerAddress: { max: 20, minutes: 60 },
+  /** Orders per room. */
+  ordersPerRoom: { max: 10, minutes: 60 },
+} as const;
+
+/** The primary guest's last name, typed by the guest (FR-20.4). */
+export const VerifyGuestInput = z.object({ lastName: z.string().trim().min(1).max(100) });
+
+/** A guest's own order from the room QR page: the same lines as a staff order, the stay from the session. */
+export const GuestOrderInput = PlaceKitchenOrderInput.omit({ reservationId: true });
+
+/** A guest cancels their own order, only while the kitchen hasn't started it. */
+export const GuestCancelInput = z.object({ orderId: z.uuid() });

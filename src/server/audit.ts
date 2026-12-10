@@ -57,3 +57,25 @@ export async function recordSystemAudit(tx: DbExecutor, scope: { orgId: string; 
     requestId: crypto.randomUUID(),
   });
 }
+
+/** Who a guest action runs as (ADR-026): the stay, never a person's account. */
+export type GuestActor = { orgId: string; propertyId: string; userId: string; requestId: string };
+
+/** Appends an audit row for a hotel guest acting through a room QR code (actor `guest`, `guest:<reservation>`). */
+export async function recordGuestAudit(tx: DbExecutor, actor: GuestActor, entry: AuditEntry): Promise<void> {
+  await tx.insert(auditLog).values({
+    orgId: actor.orgId,
+    propertyId: actor.propertyId,
+    actorUserId: actor.userId,
+    actorType: 'guest',
+    impersonatorUserId: null,
+    action: entry.action,
+    outcome: entry.outcome ?? 'succeeded',
+    entityType: entry.entityType ?? null,
+    entityId: entry.entityId ?? null,
+    before: entry.before ?? null,
+    after: entry.after ?? null,
+    reason: entry.reason ?? null,
+    requestId: actor.requestId,
+  });
+}

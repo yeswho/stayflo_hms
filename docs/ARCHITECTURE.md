@@ -162,7 +162,7 @@ Pipeline order in `action()` (`src/server/action.ts`, Unit 0.4):
 `ActionResult.error.message` is an English fallback. The UI shows a translated message per `code`.
 
 - **`scope`** is `'org'` (group-level, e.g. guests and staff), `'property'`, or `'platform'` (super-admin, under `/admin`).
-- **Errors.** Services throw a typed `DomainError`. Codes so far (`src/server/errors.ts`): `VALIDATION_ERROR`, `UNAUTHENTICATED`, `NO_ORGANIZATION`, `FORBIDDEN`, `NOT_FOUND`, `TENANT_CHANGED`, `IDEMPOTENCY_KEY_REUSED`, `CONFLICT`, `CONSTRAINT_VIOLATION`, `APPEND_ONLY`, `INTERNAL`. Later units add `NO_AVAILABILITY`, `VERSION_CONFLICT` and `ROOM_CONFLICT` (Units 2.2–2.4), and `PERIOD_CLOSED`, `LIMIT_REACHED`. `action()` maps them to `ActionResult`. Postgres errors are translated in one place: `23505` and `23P01` become `CONFLICT`, `23514` and `23503` become `CONSTRAINT_VIOLATION`, `SF001` (append-only trigger) becomes `APPEND_ONLY`. More specific mappings by constraint name (e.g. the `room_assignment` exclusion → `ROOM_CONFLICT`) arrive with their tables. `40001`/`40P01` trigger up to 3 attempts with jittered backoff. Unknown errors go to Sentry, and the user sees a generic error with a request ID.
+- **Errors.** Services throw a typed `DomainError`. Codes so far (`src/server/errors.ts`): `RATE_LIMITED` (guest pages, Unit 5.5), `VALIDATION_ERROR`, `UNAUTHENTICATED`, `NO_ORGANIZATION`, `FORBIDDEN`, `NOT_FOUND`, `TENANT_CHANGED`, `IDEMPOTENCY_KEY_REUSED`, `CONFLICT`, `CONSTRAINT_VIOLATION`, `APPEND_ONLY`, `INTERNAL`. Later units add `NO_AVAILABILITY`, `VERSION_CONFLICT` and `ROOM_CONFLICT` (Units 2.2–2.4), and `PERIOD_CLOSED`, `LIMIT_REACHED`. `action()` maps them to `ActionResult`. Postgres errors are translated in one place: `23505` and `23P01` become `CONFLICT`, `23514` and `23503` become `CONSTRAINT_VIOLATION`, `SF001` (append-only trigger) becomes `APPEND_ONLY`. More specific mappings by constraint name (e.g. the `room_assignment` exclusion → `ROOM_CONFLICT`) arrive with their tables. `40001`/`40P01` trigger up to 3 attempts with jittered backoff. Unknown errors go to Sentry, and the user sees a generic error with a request ID.
 - **Idempotency.** Mutations with `idempotent: true` require an `idempotencyKey`: a client-generated UUID per form submission, stored in `idempotency_key(org_id, key, user_id, action, response, created_at)`. A replay returns the stored response, which protects against double-clicks and network retries.
 - **Reads** use `queries.ts` functions called from RSC. They go through the same `requireTenant()` and `withTenant()` path. No `useEffect` fetching for primary data.
 - **Guest actions** (room QR ordering, PRD M20) can't use `action()`, because guests have no Clerk session. They use `guestAction()` (`src/server/guest-action.ts`), which replaces steps 1–2 with the room token, guest verification and a rate limit, and keeps Zod, idempotency, `withTenant`, audit and outbox (§7.4, ADR-026).
@@ -1157,6 +1157,37 @@ sequenceDiagram
   - real Postgres (`orders.pg.test.ts`): 21 concurrent orders, one rolled back, give exactly 1–20;
   - RLS isolation and no-DELETE checks for the three tables;
   - UI: building and sending an order, search, sold-out handling, the reservation panel.
+
+*As built (Unit 5.5), guest QR self-ordering:*
+- **Migrations:** `0065_guest-ordering` adds `audit_actor_type` value `guest`, the `guest_attempt_kind` enum and `guest_access_attempt` (indexes per room and per `ip_hash`). `0066_guest-ordering-rls` adds RLS and grants S/I only: attempts are never changed, and the 7-day prune is the worker's (Unit 5.7).
+- **Kernel:**
+  - `guestAction({ name, input, idempotent, resolve })` (`src/server/guest-action.ts`): `resolve` (supplied by the feature) → Zod → idempotency (`idempotency_key`, user `guest:<reservation>`) → handler in `withTenant` → mandatory audit through `recordGuestAudit` (`actor_type = guest`). The kernel knows nothing about rooms.
+  - `toFailure` is shared with `action()`. New error code `RATE_LIMITED`, with `fieldErrors.retryAfter` in seconds.
+- **Session** (`restaurant/service/guest.ts`):
+  - `verifyGuestStay` (a plain server action, since it creates the session) compares the normalized last name: NFD, marks stripped, case and spaces folded; the first name when the last is empty.
+  - On success it sets `stayflo_guest` = `<reservation>.<expires>.<HMAC>`. The MAC covers token, reservation, room and expiry, so another room, another hotel, a forged reservation or a replaced code fails.
+  - The key is derived from `ENCRYPTION_KEY` (`HMAC(key, "stayflo.guest-session.v1")`); without one, guest ordering is unavailable.
+  - Expiry: the end of the departure day in hotel time, but at least 12 hours ahead, since the business date can lag the clock until night audit. The stay is what really ends access: every call re-resolves the token and requires a `checked_in` stay holding the room.
+  - Missing or invalid session → `UNAUTHENTICATED` (the page asks for the name). No orderable stay → `NOT_FOUND` (the neutral page).
+- **Rate limit** (`GUEST_LIMITS` in `model.ts`):
+  - wrong names: 5 per room per 15 min, and 20 per address per hour;
+  - orders: 10 per room per hour.
+  - Each verify try is committed before the answer, so refusals count.
+  - Deviation from the plan above: a verify refused *during* a lockout is not recorded, so a guest retrying doesn't extend their own lockout. A refused order is recorded with `ok = false`, which the order limit doesn't count.
+  - The address is the first `x-forwarded-for` entry, stored only as an HMAC. Behind a proxy that doesn't overwrite the header, the per-address limit can be dodged, but the per-room limit still holds.
+- **Orders:**
+  - `placeGuestOrder` (`kitchen_order.guest_place`, idempotent) reuses `placeOrder` with `source = guest_qr` and `placed_by = guest:<reservation>`, and records the order attempt in the same transaction.
+  - `cancelGuestOrder` (`kitchen_order.guest_cancel`) is one conditional UPDATE (`status = placed` and the session's own reservation); anything else → `CONFLICT`. The reason is a fixed "Cancelled by the guest".
+  - `getGuestSession(token)` gives the page `{ verified, orders }`. Staff cancel reasons are blanked for the guest.
+- **UI** (`GuestMenu`, now a client component):
+  - The read-only menu plus a "Order to your room" last-name card. After verification each dish gets Add / − qty +, with a per-dish kitchen note.
+  - The cart sits at the end, with order note, subtotal, an estimated service charge and VAT, and an estimated total. Taxes are computed per charge code in compound order with the folio's rounding; delivery posts the exact amounts.
+  - A fixed bar shows count, total and "Review order" while the cart is off screen.
+  - "Your orders" lists the stay's orders with guest-worded statuses. It refreshes every 20 s while one is open and has a Refresh button. "Cancel order" asks inline while the order is `placed`.
+- **Tests:**
+  - integration (`guest.int.test.ts`): name matching and the guest audit row; room lockout and recovery; address lockout per address; order without a session, idempotent retry and guest audit; sold-out dish and the eleventh order; the cookie ignored for another room, another hotel, a forged reservation, a replaced code and a checked-out stay; guest cancel only while placed, and only their own;
+  - RLS isolation and no-DELETE/UPDATE checks for `guest_access_attempt`;
+  - UI: verification errors, cart, estimate and payload, sold-out marking, order list and cancel.
 
 ### 7.2 CSV / Excel bulk migration & rollback
 

@@ -2,11 +2,13 @@ import type { PlaceKitchenOrderData } from '../model';
 import type { OrderingStay } from './stay';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
+import type { GuestContext } from '@/server/guest-action';
 import type { TenantContext } from '@/server/tenant';
 import { and, asc, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import { DomainError } from '@/server/errors';
 import { toDecimalString } from '@/utils/money';
 import { kitchenOrder, kitchenOrderItem, kotSequence, menuCategory, menuItem } from '../schema';
+import { recordGuestOrder } from './guest';
 import { orderingStay } from './stay';
 import 'server-only';
 
@@ -132,4 +134,49 @@ export function openOrdersFor(tx: DbExecutor, scope: Scope, reservationId: strin
       notInArray(kitchenOrder.status, ['delivered', 'cancelled']),
     ))
     .orderBy(asc(kitchenOrder.placedAt));
+}
+
+/** A guest's own order from the room QR page (Unit 5.5): the stay comes from the verified session. */
+export async function placeGuestOrder(ctx: GuestContext, tx: DbExecutor, input: Pick<PlaceKitchenOrderData, 'items' | 'note'>, audit: Audit) {
+  const stay = await orderingStay(tx, ctx, ctx.businessDate, { reservationId: ctx.reservationId });
+  if (!stay || stay.roomId !== ctx.roomId) {
+    throw new DomainError('NOT_FOUND', 'Ordering isn\'t available for this room.', { fieldErrors: { token: ['unavailable'] } });
+  }
+  const placed = await placeOrder(tx, ctx, stay, { items: input.items, note: input.note, source: 'guest_qr', placedBy: ctx.userId });
+  await recordGuestOrder(tx, ctx);
+  const money = (minor: bigint) => toDecimalString(minor, ctx.currency);
+  await audit({
+    action: 'kitchen_order.placed',
+    entityType: 'kitchen_order',
+    entityId: placed.id,
+    after: {
+      kotNo: placed.kotNo,
+      businessDate: ctx.businessDate,
+      reservationId: stay.reservationId,
+      room: stay.roomNumber,
+      items: placed.lines.map(line => ({ name: line.name, quantity: line.quantity, unitPrice: money(line.unitPriceMinor), note: line.note || undefined })),
+      total: money(placed.totalMinor),
+    },
+  });
+  return { id: placed.id, kotNo: placed.kotNo };
+}
+
+/** A guest cancels their own order, only while it is still `placed` (the kitchen hasn't started it). */
+export async function cancelGuestOrder(ctx: GuestContext, tx: DbExecutor, orderId: string, audit: Audit) {
+  const [row] = await tx
+    .update(kitchenOrder)
+    .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy: ctx.userId, cancelReason: 'Cancelled by the guest' })
+    .where(and(
+      eq(kitchenOrder.orgId, ctx.orgId),
+      eq(kitchenOrder.propertyId, ctx.propertyId),
+      eq(kitchenOrder.id, orderId),
+      eq(kitchenOrder.reservationId, ctx.reservationId),
+      eq(kitchenOrder.status, 'placed'),
+    ))
+    .returning({ id: kitchenOrder.id, kotNo: kitchenOrder.kotNo });
+  if (!row) {
+    throw new DomainError('CONFLICT', 'The kitchen has already started this order.', { fieldErrors: { orderId: ['not_placed'] } });
+  }
+  await audit({ action: 'kitchen_order.cancelled', entityType: 'kitchen_order', entityId: row.id, before: { status: 'placed' }, after: { status: 'cancelled', kotNo: row.kotNo, reason: 'guest' } });
+  return { id: row.id };
 }

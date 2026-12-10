@@ -5,6 +5,7 @@ import { chargeTaxesIn } from '@/features/accounting';
 import { chargeCode, property, room, roomType } from '@/models/Schema';
 import { withAnonymous, withTenant } from '@/server/db';
 import { kitchenOrder, kitchenOrderItem, menuCategory, menuItem, roomQr } from './schema';
+import { hasGuestSession, resolveGuestStay } from './service/guest';
 import { resolveRoomQr } from './service/qr';
 import { orderingStay } from './service/stay';
 import 'server-only';
@@ -88,7 +89,7 @@ export function getRoomQrSheet(ctx: TenantContext): Promise<RoomQrView[]> {
 }
 
 /** A tax a charge code adds to (or includes in) its prices, as the guest menu states it. */
-export type GuestTaxView = { name: string; rateBps: number | null; inclusive: boolean };
+export type GuestTaxView = { name: string; rateBps: number | null; inclusive: boolean; order: number };
 type OrderMenuItemView = {
   id: string;
   categoryId: string;
@@ -178,7 +179,7 @@ export async function getGuestMenu(token: string): Promise<GuestMenu | null> {
         .filter(tax => (tax.validFrom === null || tax.validFrom <= today) && (tax.validTo === null || today < tax.validTo))
         .sort((a, b) => a.compoundOrder - b.compoundOrder || a.code.localeCompare(b.code))
         .filter(tax => !seen.has(tax.taxCodeId) && seen.add(tax.taxCodeId))
-        .map(tax => ({ name: tax.name, rateBps: tax.kind === 'percent' ? tax.rateBps : null, inclusive: tax.inclusive }));
+        .map(tax => ({ name: tax.name, rateBps: tax.kind === 'percent' ? tax.rateBps : null, inclusive: tax.inclusive, order: tax.compoundOrder }));
     }
     return { propertyName: place.name, roomNumber: stay.roomNumber, currency: place.currency, ...menu, taxes };
   });
@@ -207,36 +208,55 @@ export type StayOrderView = {
 
 /** Every room-service order of a reservation, newest first, with its lines (snapshots, not today's menu). */
 export function getStayOrders(ctx: TenantContext, reservationId: string): Promise<StayOrderView[]> {
-  return withTenant(ctx, async (tx) => {
-    const orders = await tx
-      .select({
-        id: kitchenOrder.id,
-        kotNo: kitchenOrder.kotNo,
-        businessDate: kitchenOrder.businessDate,
-        status: kitchenOrder.status,
-        source: kitchenOrder.source,
-        placedAt: kitchenOrder.placedAt,
-        note: kitchenOrder.note,
-        cancelReason: kitchenOrder.cancelReason,
-      })
-      .from(kitchenOrder)
-      .where(and(eq(kitchenOrder.orgId, ctx.orgId), eq(kitchenOrder.propertyId, ctx.propertyId), eq(kitchenOrder.reservationId, reservationId)))
-      .orderBy(desc(kitchenOrder.placedAt), desc(kitchenOrder.kotNo));
-    const lines = orders.length === 0
-      ? []
-      : await tx
-          .select({ orderId: kitchenOrderItem.orderId, name: kitchenOrderItem.name, quantity: kitchenOrderItem.quantity, unitPriceMinor: kitchenOrderItem.unitPriceMinor, note: kitchenOrderItem.note })
-          .from(kitchenOrderItem)
-          .where(and(eq(kitchenOrderItem.orgId, ctx.orgId), inArray(kitchenOrderItem.orderId, orders.map(o => o.id))))
-          .orderBy(asc(kitchenOrderItem.name));
-    return orders.map((order) => {
-      const own = lines.filter(line => line.orderId === order.id);
-      return {
-        ...order,
-        placedAt: order.placedAt.toISOString(),
-        items: own.map(line => ({ name: line.name, quantity: line.quantity, unitPriceMinor: String(line.unitPriceMinor), note: line.note })),
-        totalMinor: String(own.reduce((sum, line) => sum + line.unitPriceMinor * BigInt(line.quantity), 0n)),
-      };
-    });
+  return withTenant(ctx, tx => ordersOfStay(tx, ctx, reservationId));
+}
+
+async function ordersOfStay(tx: DbExecutor, ctx: Scope, reservationId: string): Promise<StayOrderView[]> {
+  const orders = await tx
+    .select({
+      id: kitchenOrder.id,
+      kotNo: kitchenOrder.kotNo,
+      businessDate: kitchenOrder.businessDate,
+      status: kitchenOrder.status,
+      source: kitchenOrder.source,
+      placedAt: kitchenOrder.placedAt,
+      note: kitchenOrder.note,
+      cancelReason: kitchenOrder.cancelReason,
+    })
+    .from(kitchenOrder)
+    .where(and(eq(kitchenOrder.orgId, ctx.orgId), eq(kitchenOrder.propertyId, ctx.propertyId), eq(kitchenOrder.reservationId, reservationId)))
+    .orderBy(desc(kitchenOrder.placedAt), desc(kitchenOrder.kotNo));
+  const lines = orders.length === 0
+    ? []
+    : await tx
+        .select({ orderId: kitchenOrderItem.orderId, name: kitchenOrderItem.name, quantity: kitchenOrderItem.quantity, unitPriceMinor: kitchenOrderItem.unitPriceMinor, note: kitchenOrderItem.note })
+        .from(kitchenOrderItem)
+        .where(and(eq(kitchenOrderItem.orgId, ctx.orgId), inArray(kitchenOrderItem.orderId, orders.map(o => o.id))))
+        .orderBy(asc(kitchenOrderItem.name));
+  return orders.map((order) => {
+    const own = lines.filter(line => line.orderId === order.id);
+    return {
+      ...order,
+      placedAt: order.placedAt.toISOString(),
+      items: own.map(line => ({ name: line.name, quantity: line.quantity, unitPriceMinor: String(line.unitPriceMinor), note: line.note })),
+      totalMinor: String(own.reduce((sum, line) => sum + line.unitPriceMinor * BigInt(line.quantity), 0n)),
+    };
   });
+}
+
+/**
+ * The guest's side of the room page (Unit 5.5): whether this browser has verified the stay, and if so the
+ * stay's orders. Null when the code can't order (the page then shows the unavailable notice). Staff cancel
+ * reasons stay internal: a guest sees only that an order was cancelled.
+ */
+export async function getGuestSession(token: string): Promise<{ verified: boolean; orders: StayOrderView[] } | null> {
+  const stay = await resolveGuestStay(token);
+  if (!stay) {
+    return null;
+  }
+  if (!await hasGuestSession(token, stay)) {
+    return { verified: false, orders: [] };
+  }
+  const orders = await withTenant(stay, tx => ordersOfStay(tx, stay, stay.reservationId));
+  return { verified: true, orders: orders.map(order => ({ ...order, cancelReason: null })) };
 }

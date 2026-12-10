@@ -19,3 +19,9 @@ export type MenuActions = {
   updateItem: PropertyAction;
   setItemActive: PropertyAction;
 };
+
+/** A guest QR call (Unit 5.5): the room token stands in for the property; no Clerk session. */
+export type GuestAction = (call: { token: string; input: unknown; idempotencyKey?: string }) => Promise<ActionResult<unknown>>;
+
+/** What the room page gives a guest: verify the stay, order, and cancel an order still waiting. */
+export type GuestActions = { verify: GuestAction; place: GuestAction; cancel: GuestAction };

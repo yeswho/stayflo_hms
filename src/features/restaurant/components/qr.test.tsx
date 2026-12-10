@@ -15,8 +15,8 @@ vi.mock('@/libs/I18nNavigation', () => ({
 }));
 
 const TOKEN = 'a'.repeat(43);
-const sc = { name: 'Service charge', rateBps: 1000, inclusive: false };
-const vat = { name: 'VAT', rateBps: 1300, inclusive: false };
+const sc = { name: 'Service charge', rateBps: 1000, inclusive: false, order: 1 };
+const vat = { name: 'VAT', rateBps: 1300, inclusive: false, order: 2 };
 const menu: GuestMenuData = {
   propertyName: 'Lakeside Pokhara',
   roomNumber: '204',
@@ -32,7 +32,7 @@ const menu: GuestMenuData = {
 function renderMenu(locale: 'en' | 'ne', data: GuestMenuData = menu) {
   render(
     <NextIntlClientProvider locale={locale} messages={locale === 'ne' ? ne : en}>
-      <GuestMenu menu={data} token={TOKEN} locale={locale} />
+      <GuestMenu menu={data} token={TOKEN} locale={locale} ordering={{ verified: false, orders: [], actions: { verify: vi.fn(), place: vi.fn(), cancel: vi.fn() } }} />
     </NextIntlClientProvider>,
   );
 }

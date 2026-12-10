@@ -173,7 +173,7 @@ async function findStoredResult(ctx: OrgContext | TenantContext, actionName: str
   return { found: true, data: row.response } as const;
 }
 
-function toFailure(error: unknown, actionName: string, requestId: string | undefined): ActionResult<never> {
+export function toFailure(error: unknown, actionName: string, requestId: string | undefined): ActionResult<never> {
   const known = error instanceof DomainError ? error : translatePgError(error);
   if (known) {
     return {

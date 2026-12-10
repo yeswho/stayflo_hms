@@ -15,6 +15,8 @@ export type ErrorCode
     | 'NO_AVAILABILITY'
     | 'VERSION_CONFLICT'
     | 'ROOM_CONFLICT'
+    /** Too many tries from a public page (guest QR, ADR-026); `fieldErrors.retryAfter` holds seconds. */
+    | 'RATE_LIMITED'
     | 'INTERNAL';
 
 export class DomainError extends Error {

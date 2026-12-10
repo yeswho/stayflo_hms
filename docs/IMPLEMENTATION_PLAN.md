@@ -437,6 +437,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 5.3, 5.4 · **Covers:** FR-20.4, ADR-026
 - **Build:** Migration adding `guest` to `audit_actor_type`. Schema `guest_access_attempt`. `src/server/guest-action.ts` (`guestAction()`: token → cookie or verification → rate limit → Zod → idempotency → `withTenant` guest context → audit → outbox). Last-name verification and the signed cookie (key from `KeyringEnv`; expires with the stay). Guest flow on `/r/[token]`: verify once, cart with quantities and notes, estimated total with taxes, submit, then order status (placed, preparing, ready, delivered) with refresh, and cancel while `placed`. `RATE_LIMITED` error code with a retry time, translated.
 - **Tests:** wrong name, lockout after the limit and recovery after the window, cookie for another room or a checked-out stay is ignored, token from another tenant, idempotent submit, audit row with `actor_type = guest`, guest cancel only while `placed`, guest UI.
+- *As built:* see ARCHITECTURE §7.1 "As built (Unit 5.5)". Migrations `0065`, `0066`. Actions `verifyGuestStay`, `kitchen_order.guest_place` and `kitchen_order.guest_cancel`. The cookie expiry has a 12-hour floor because the business date can lag the clock. A verify refused during a lockout isn't recorded. The estimated total is computed in the browser.
 - **Done when:** the gate passes.
 
 ### Unit 5.6 — Kitchen display (KDS)
