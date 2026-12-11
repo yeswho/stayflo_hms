@@ -7,6 +7,7 @@ export * from '../features/folio/schema';
 export * from '../features/frontdesk/schema';
 export * from '../features/guests/schema';
 export * from '../features/housekeeping/schema';
+export * from '../features/imports/schema';
 export * from '../features/inventory/schema';
 export * from '../features/invoicing/schema';
 export * from '../features/maintenance/schema';

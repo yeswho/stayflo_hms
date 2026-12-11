@@ -1,5 +1,6 @@
 import type { JobHandler } from '@/server/jobs';
 import type { Topic, TopicPayload } from '@/server/topics';
+import { parseImport } from '@/features/imports';
 import { materializeAll, materializeProperty } from '@/features/inventory';
 import { renderInvoicePdf } from '@/features/invoicing';
 import { runAuditStep, runScheduledAudit, tickAudits } from '@/features/night-audit';
@@ -24,5 +25,6 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'night_audit.tick': tickAudits,
   'night_audit.scheduled': runScheduledAudit,
   'report.export': renderReportExport,
+  'import.parse': parseImport,
   'restaurant.prune_guest_attempts': pruneGuestAttempts,
 };

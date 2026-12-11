@@ -1,4 +1,4 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { loadStorageConfig } from '@/libs/StorageEnv';
 import 'server-only';
@@ -14,6 +14,8 @@ export const UPLOAD_KINDS = {
   invoice_pdf: { types: { 'application/pdf': 'pdf' }, maxBytes: 5 * 1024 * 1024 },
   /** Report exports (Unit 4.11), written by the worker, named after the export id. */
   report_export: { types: { 'text/csv': 'csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' }, maxBytes: 20 * 1024 * 1024 },
+  /** Data migration files (FR-15.1, Unit 6.1): uploaded by the browser, read by the import worker. */
+  import_file: { types: { 'text/csv': 'csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' }, maxBytes: 20 * 1024 * 1024 },
 } as const;
 export type UploadKind = keyof typeof UPLOAD_KINDS;
 
@@ -21,11 +23,12 @@ export type UploadKind = keyof typeof UPLOAD_KINDS;
 const UPLOAD_TTL_SECONDS = 5 * 60;
 const DOWNLOAD_TTL_SECONDS = 60;
 
-type Scope = { orgId: string; propertyId: string };
+/** A property's files, or (propertyId null) the group's own, such as a guest import. */
+type Scope = { orgId: string; propertyId: string | null };
 
-/** The key prefix of a property's files of one kind: `org/{orgId}/property/{propertyId}/id_scan/`. */
+/** The key prefix of a scope's files of one kind: `org/{orgId}/property/{propertyId}/id_scan/`, or `org/{orgId}/import_file/`. */
 export function keyPrefix(scope: Scope, kind: UploadKind) {
-  return `org/${scope.orgId}/property/${scope.propertyId}/${kind}/`;
+  return scope.propertyId === null ? `org/${scope.orgId}/${kind}/` : `org/${scope.orgId}/property/${scope.propertyId}/${kind}/`;
 }
 
 /** A new, unguessable key for an upload of `contentType`; null when the type isn't allowed for the kind. */
@@ -94,4 +97,34 @@ export async function putObject(scope: Scope, kind: UploadKind, key: string, bod
     throw new Error('Store refused: storage not configured, or a key or size out of bounds');
   }
   await target.client.send(new PutObjectCommand({ Bucket: target.name, Key: key, Body: body, ContentType: contentType }));
+}
+
+/** The size of one of the scope's stored files, or null when there is no such object (an upload that never finished). */
+export async function objectSize(scope: Scope, kind: UploadKind, key: string): Promise<number | null> {
+  const target = bucket();
+  if (!target || !isOwnKey(scope, kind, key)) {
+    throw new Error('Lookup refused: storage not configured, or a key outside the scope');
+  }
+  try {
+    const head = await target.client.send(new HeadObjectCommand({ Bucket: target.name, Key: key }));
+    return head.ContentLength ?? null;
+  } catch (error) {
+    if (error instanceof Error && (error.name === 'NotFound' || error.name === 'NoSuchKey')) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/** Reads one of the scope's files (the import worker), refusing anything over the kind's size limit. */
+export async function getObjectBytes(scope: Scope, kind: UploadKind, key: string): Promise<Uint8Array> {
+  const target = bucket();
+  if (!target || !isOwnKey(scope, kind, key)) {
+    throw new Error('Read refused: storage not configured, or a key outside the scope');
+  }
+  const object = await target.client.send(new GetObjectCommand({ Bucket: target.name, Key: key }));
+  if (!object.Body || (object.ContentLength ?? 0) > UPLOAD_KINDS[kind].maxBytes) {
+    throw new Error('Read refused: empty or oversized object');
+  }
+  return object.Body.transformToByteArray();
 }

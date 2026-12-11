@@ -106,6 +106,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
         // Guests sit under Operations when there is a property to work in
         ...(ctx ? [] : guests),
         ...item(can(org, 'staff.manage'), '/dashboard/staff', t('staff'), 'staff'),
+        ...item(can(org, 'import.manage'), '/dashboard/imports', t('imports'), 'imports'),
         ...item(true, '/dashboard/organization-profile/organization-members', t('members'), 'members'),
         ...item(true, '/dashboard/organization-profile', t('organization_settings'), 'organization'),
       ],

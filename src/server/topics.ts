@@ -102,6 +102,12 @@ export const TOPICS = {
     payload: z.object({ propertyId: z.uuid(), exportId: z.uuid() }),
     attempts: 3,
   },
+  /** Reads an uploaded import file into staged rows (Unit 6.1, tenant job). */
+  'import.parse': {
+    queue: 'imports',
+    payload: z.object({ batchId: z.uuid() }),
+    attempts: 3,
+  },
 } as const satisfies Record<string, TopicDefinition>;
 
 export type Topic = keyof typeof TOPICS;

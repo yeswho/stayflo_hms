@@ -17,6 +17,7 @@ import {
   ConciergeBell,
   CreditCard,
   DoorOpen,
+  FileUp,
   Layers,
   LayoutDashboard,
   ListChecks,
@@ -77,6 +78,7 @@ const ICONS = {
   'settings': Settings,
   'properties': Building2,
   'staff': UserCog,
+  'imports': FileUp,
   'members': UsersRound,
   'organization': Building,
 } satisfies Record<string, LucideIcon>;

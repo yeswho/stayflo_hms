@@ -26,3 +26,18 @@ export const TICKET_TONE: Record<'placed' | 'preparing' | 'ready' | 'delivered' 
   delivered: 'neutral',
   cancelled: 'neutral',
 };
+
+/** Import batches (Unit 6.1): blue while the engine works, green once data landed, red when it gave up. */
+export const IMPORT_TONE: Record<'uploaded' | 'parsing' | 'parsed' | 'validating' | 'validated' | 'committing' | 'committed' | 'rolling_back' | 'rolled_back' | 'failed' | 'discarded', Tone> = {
+  uploaded: 'info',
+  parsing: 'info',
+  parsed: 'info',
+  validating: 'info',
+  validated: 'info',
+  committing: 'warn',
+  committed: 'ok',
+  rolling_back: 'warn',
+  rolled_back: 'neutral',
+  failed: 'danger',
+  discarded: 'neutral',
+};

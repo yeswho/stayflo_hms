@@ -583,8 +583,8 @@ Enum changes in this phase: `property_role` gains `kitchen_staff` and `waiter` (
 | Table | Key columns | Constraints & indexes |
 |---|---|---|
 | `import_template` | `org`, `id`, `entity rooms/guests/reservations/menu_items`, `name`, `mapping jsonb` (source column → target field + transforms) | `unique(org, entity, name)` |
-| `import_batch` | `org`, `prop null`, `id`, `entity`, `status uploaded/parsing/parsed/validating/validated/committing/committed/rolling_back/rolled_back/failed`, `file_key`, `file_name`, `template_id`, `mapping jsonb`, `counts jsonb`, `error`, `created_by` | One active (non-terminal) batch per `(prop, entity)` |
-| `import_row` | `batch_id`, `row_no`, `raw jsonb`, `mapped jsonb`, `status pending/valid/invalid/committed/skipped/rolled_back`, `errors jsonb`, `target_id null` | PK `(batch_id, row_no)`. Index `(batch_id, status)`. |
+| `import_batch` | `org`, `prop null`, `id`, `entity rooms/guests/reservations/menu_items`, `status uploaded/parsing/parsed/validating/validated/committing/committed/rolling_back/rolled_back/failed/discarded`, `file_key`, `file_name`, `file_format csv/xlsx`, `file_bytes`, `template_id`, `mapping jsonb`, `columns jsonb` (headings as parsed), `counts jsonb`, `error` (a code), `created_by`, `created_at`, `updated_at` | `prop` is null exactly for guests (CHECK). `error` is set exactly when `failed` (CHECK). One active batch per `(org, entity, prop)`: a partial unique index on `(org_id, entity, coalesce(property_id::text, ''))` where the status isn't `committed/rolled_back/failed/discarded`, so guests hold one slot per org. Never deleted (grants SELECT, INSERT, UPDATE). `discarded` (Unit 6.1) ends a batch the user dropped before anything was written. |
+| `import_row` | `org`, `batch_id`, `row_no`, `raw jsonb` (cells as text, in `columns` order), `mapped jsonb`, `status pending/valid/invalid/committed/skipped/rolled_back`, `errors jsonb`, `target_id null` | PK `(batch_id, row_no)`; `row_no` is the spreadsheet row (header = 1, so ≥ 2). FK `(org, batch_id)` → `import_batch(org, id)` ON DELETE CASCADE. Index `(batch_id, status)`. Staging data: grants include DELETE, because a re-parse or a discard replaces the rows. |
 
 ### 6.4 Database-enforced invariants (summary)
 
@@ -1252,6 +1252,13 @@ flowchart TD
   RB -->|"yes"| BL["Rollback blocked<br/>report of blocking rows"]
 ```
 
+- **Upload and parse** (Unit 6.1):
+  - The page lives at `/dashboard/imports` (group level). The browser asks `requestImportUpload` for a key and a five-minute PUT URL signed for the exact type and size (≤ 20 MB), uploads straight to S3, then calls `import.create`. That action checks the key is the scope's, checks the object is there at the announced size (HEAD), takes the `(prop, entity)` slot and emits `import.parse`.
+  - Keys: `org/{org}/property/{prop}/import_file/{uuid}.csv|xlsx`, and `org/{org}/import_file/…` for guests, which have no property.
+  - Permission: `import.manage` on the batch's property, or on any property for guests; org admins always.
+  - The `import.parse` job reads the object and stages every data row in the job's one transaction (inserts of 1,000), so a retried job starts clean. CSV: the encoding comes from the byte order mark (UTF-8, UTF-16), else UTF-8 if valid, else Windows-1252; the delimiter (comma, tab, semicolon, pipe) is the one the header line uses most. XLSX: the first worksheet, cells as the text the user sees (dates `YYYY-MM-DD`, formula results, rich text). Blank rows are skipped and counted; rows keep their spreadsheet numbers.
+  - A file the engine can't read ends the batch `failed` with a code: `empty`, `unreadable`, `too_many_rows` (> 50,000), `too_many_columns` (> 200), `file_missing`, `storage`. Outages throw, and the job is retried.
+  - Discarding deletes the staged rows; the uploaded object is left for the bucket's lifecycle rule to expire.
 - **Commits use domain services**, not raw inserts. So imported reservations pass the same inventory and exclusion constraints, and conflicts surface as row errors.
 - **Idempotency:** each chunk job key is `import:{batch}:{chunkNo}`. Committed rows store `target_id`, so a retried chunk skips them.
 - **Rollback safety:** a reference check runs under `SELECT … FOR UPDATE` on the batch's target rows, and the delete happens in the same tx. Historical folios and ledger imports are out of MVP scope.
