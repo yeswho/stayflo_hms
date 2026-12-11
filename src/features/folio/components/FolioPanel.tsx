@@ -778,7 +778,7 @@ function PostChargeForm(props: Props & { window: FolioWindow; submissionKey: str
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" disabled={form.pending || props.charges.length === 0}>{form.pending ? t('posting') : t('post')}</Button>
+        <Button type="submit" pending={form.pending} disabled={props.charges.length === 0}>{form.pending ? t('posting') : t('post')}</Button>
       </SheetFooter>
     </form>
   );
@@ -833,7 +833,7 @@ function ReverseForm(props: Props & { posting: PostingView; total: string; submi
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" disabled={form.pending}>{form.pending ? t('reversing') : t('confirm_reverse')}</Button>
+        <Button type="submit" pending={form.pending}>{form.pending ? t('reversing') : t('confirm_reverse')}</Button>
       </SheetFooter>
     </form>
   );
@@ -890,7 +890,7 @@ function AddWindowForm(props: { property: PropertyRef; reservationId: string; ad
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" disabled={form.pending}>{form.pending ? t('saving') : t('confirm_window')}</Button>
+        <Button type="submit" pending={form.pending}>{form.pending ? t('saving') : t('confirm_window')}</Button>
       </SheetFooter>
     </form>
   );
@@ -982,7 +982,7 @@ function MoveForm(props: Props & { from: FolioWindow; postings: PostingView[]; t
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" disabled={form.pending}>{form.pending ? t('moving') : t('confirm_move', { count: props.postings.length })}</Button>
+        <Button type="submit" pending={form.pending}>{form.pending ? t('moving') : t('confirm_move', { count: props.postings.length })}</Button>
       </SheetFooter>
     </form>
   );

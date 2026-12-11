@@ -176,8 +176,8 @@ export function RestrictionsForm(props: {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 border-t px-5 py-4">
-        <Button type="submit" disabled={form.pending}>{t('submit_restrictions')}</Button>
-        <Button type="button" variant="outline" className="ml-auto" disabled={form.pending} onClick={() => submit(true)}>
+        <Button type="submit" pending={form.pending}>{t('submit_restrictions')}</Button>
+        <Button type="button" variant="outline" className="ml-auto" pending={form.pending} onClick={() => submit(true)}>
           {t('clear_restrictions')}
         </Button>
         {form.message && (

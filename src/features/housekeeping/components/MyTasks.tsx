@@ -5,6 +5,8 @@ import type { ActionCall, ActionResult } from '@/server/action';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { textareaClass } from '@/components/form/fieldProps';
+import { StatusBadge } from '@/components/StatusBadge';
+import { HK_TONE } from '@/components/statusTones';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useRouter } from '@/libs/I18nNavigation';
@@ -98,12 +100,7 @@ export function MyTasks(props: {
                 </div>
                 <p className="text-sm">
                   {task.floor && <span className="mr-3">{t('floor', { floor: task.floor })}</span>}
-                  <span className={cn(task.hkStatus === 'dirty' && open && `
-                    font-semibold
-                  `)}
-                  >
-                    {statusWord[task.hkStatus]}
-                  </span>
+                  <StatusBadge tone={HK_TONE[task.hkStatus]}>{statusWord[task.hkStatus]}</StatusBadge>
                   <span className="ml-3 num text-xs text-muted-foreground">{task.roomTypeCode}</span>
                 </p>
                 {task.guestIn && open && <p className="text-sm text-destructive">{t('guest_in')}</p>}
@@ -116,14 +113,14 @@ export function MyTasks(props: {
                         type="button"
                         variant="outline"
                         className="h-11 flex-1"
-                        disabled={pending === task.id}
+                        pending={pending === task.id}
                         onClick={() => run(task, 'start')}
                       >
                         {t('start')}
                         <span className="sr-only">{` ${task.roomNumber}`}</span>
                       </Button>
                     )}
-                    <Button type="button" className="h-11 flex-1" disabled={pending === task.id || task.guestIn} onClick={() => run(task, 'finish')}>
+                    <Button type="button" className="h-11 flex-1" pending={pending === task.id} disabled={task.guestIn} onClick={() => run(task, 'finish')}>
                       {t('done')}
                       <span className="sr-only">{` ${task.roomNumber}`}</span>
                     </Button>
@@ -208,7 +205,7 @@ function IssueForm(props: { task: TaskRow; property: PropertyRef; reportIssue: P
         {error && <p id="issue-error" className="text-xs text-destructive">{error}</p>}
       </div>
       <SheetFooter className="border-t px-5 py-4">
-        <Button type="submit" className="h-11" disabled={saving}>{saving ? t('saving') : t('report_send')}</Button>
+        <Button type="submit" className="h-11" pending={saving}>{saving ? t('saving') : t('report_send')}</Button>
       </SheetFooter>
     </form>
   );

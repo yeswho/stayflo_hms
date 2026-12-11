@@ -39,7 +39,7 @@ function SheetOverlay({
       data-slot="sheet-overlay"
       className={cn(
         `
-          fixed inset-0 z-50 bg-foreground/20
+          fixed inset-0 z-50 bg-scrim
           data-[state=closed]:animate-out data-[state=closed]:duration-200
           data-[state=closed]:fade-out-0
           data-[state=open]:animate-in data-[state=open]:duration-300
@@ -69,8 +69,7 @@ function SheetContent({
         data-slot="sheet-content"
         className={cn(
           `
-            fixed z-50 flex flex-col gap-4 bg-card
-            ease-[cubic-bezier(0.32,0.72,0,1)]
+            fixed z-50 flex flex-col gap-4 bg-card ease-drawer
             data-[state=closed]:animate-out data-[state=closed]:duration-200
             data-[state=open]:animate-in data-[state=open]:duration-300
             motion-reduce:data-[state=closed]:fade-out-0

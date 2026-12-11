@@ -2,9 +2,13 @@
 
 import type { BoardRoom } from '../queries';
 import type { ActionCall, ActionResult } from '@/server/action';
+import { BedDouble } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { selectClass } from '@/components/form/fieldProps';
+import { StatusBadge } from '@/components/StatusBadge';
+import { HK_TONE } from '@/components/statusTones';
 import { Button } from '@/components/ui/button';
 import { Link, useRouter } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
@@ -124,19 +128,16 @@ export function StatusBoard(props: {
 
       {shown.length === 0
         ? (
-            <p className="
-              rounded-md border border-dashed bg-card px-4 py-6 text-sm
-              text-muted-foreground
-            "
-            >
-              {rooms.length === 0 ? t('no_rooms') : t('no_match')}
-            </p>
+            <EmptyState icon={BedDouble} title={rooms.length === 0 ? t('no_rooms') : t('no_match')} />
           )
         : (
             <div className="overflow-x-auto rounded-md border bg-card">
               <table className="w-full text-sm">
                 <caption className="sr-only">{t('caption')}</caption>
-                <thead className="border-b text-xs text-muted-foreground">
+                <thead className="
+                  border-b bg-muted/40 text-xs text-muted-foreground
+                "
+                >
                   <tr>
                     <th
                       scope="col"
@@ -234,12 +235,12 @@ export function StatusBoard(props: {
                           {r.floor ?? '–'}
                         </td>
                         {/* Status in words; Dirty in ink weight, as on the tape chart */}
-                        <td className={cn(`
+                        <td className="
                           px-4 py-2
                           max-sm:px-2
-                        `, r.hkStatus === 'dirty' && `font-semibold`)}
+                        "
                         >
-                          {statusWord[r.hkStatus]}
+                          <StatusBadge tone={HK_TONE[r.hkStatus]}>{statusWord[r.hkStatus]}</StatusBadge>
                         </td>
                         <td className="
                           px-4 py-2
@@ -314,7 +315,7 @@ export function StatusBoard(props: {
                                 size="sm"
                                 variant="outline"
                                 className={n > 0 ? 'max-sm:hidden' : undefined}
-                                disabled={pending === r.id}
+                                pending={pending === r.id}
                                 onClick={() => move(r, to)}
                               >
                                 {moveWord[to]}
@@ -327,7 +328,7 @@ export function StatusBoard(props: {
                             "
                             >
                               {allowed.includes('dirty') && (
-                                <Button type="button" size="sm" variant="ghost" disabled={pending === r.id} onClick={() => move(r, 'dirty')}>
+                                <Button type="button" size="sm" variant="ghost" pending={pending === r.id} onClick={() => move(r, 'dirty')}>
                                   {moveWord.dirty}
                                   <span className="sr-only">{` ${r.number}`}</span>
                                 </Button>

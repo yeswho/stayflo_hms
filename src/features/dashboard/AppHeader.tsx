@@ -1,0 +1,65 @@
+import { UserButton } from '@clerk/nextjs';
+import { useLocale } from 'next-intl';
+import { LocaleSwitcher } from '@/components/LocaleSwitcher';
+import { Separator } from '@/components/ui/separator';
+import { Link } from '@/libs/I18nNavigation';
+import { Logo } from '@/templates/Logo';
+import { getI18nPath } from '@/utils/Helpers';
+import { OrganizationMenu } from './OrganizationMenu';
+import { SlashIcon } from './SlashIcon';
+import { ThemeSwitcher } from './ThemeSwitcher';
+
+/**
+ * The app's one top bar: the StayFlo mark, organization and property switchers, then (in a property)
+ * the business date; on the right the theme, language and user menus. The shell passes its drawer button
+ * as `leading` and the business date as `status`.
+ */
+export function AppHeader(props: {
+  propertySwitcher: React.ReactNode;
+  leading?: React.ReactNode;
+  status?: React.ReactNode;
+}) {
+  const locale = useLocale();
+  return (
+    <header className="
+      sticky top-0 z-40 h-14 border-b bg-background
+      print:hidden
+    "
+    >
+      <div className="
+        flex h-full items-center gap-2 px-3
+        sm:px-4
+      "
+      >
+        {props.leading}
+        <Link
+          href="/dashboard"
+          className="
+            shrink-0 rounded-md outline-none
+            focus-visible:ring-2 focus-visible:ring-ring
+            max-sm:hidden
+          "
+          aria-label="StayFlo"
+        >
+          <Logo isTextHidden />
+        </Link>
+        <SlashIcon />
+        <OrganizationMenu />
+        <SlashIcon />
+        {props.propertySwitcher}
+        <div className="ml-auto flex items-center gap-1">
+          {props.status}
+          <ThemeSwitcher />
+          <LocaleSwitcher />
+          <Separator orientation="vertical" className="mx-1 h-4" />
+          <UserButton
+            userProfileMode="navigation"
+            userProfileUrl={getI18nPath('/dashboard/user-profile', locale)}
+            afterSwitchSessionUrl="/dashboard"
+            appearance={{ elements: { rootBox: 'px-1.5 py-1' } }}
+          />
+        </div>
+      </div>
+    </header>
+  );
+}

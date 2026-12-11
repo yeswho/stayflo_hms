@@ -19,9 +19,10 @@ export type SwitcherProperty = { id: string; slug: string; name: string };
  * Header menu for switching between the properties the user can open (PRD FR-1.4). The current
  * property comes from the URL, so two tabs can show two properties (ADR-022).
  */
-export function PropertySwitcher(props: { properties: SwitcherProperty[] }) {
+export function PropertySwitcher(props: { properties: SwitcherProperty[]; homeSlug?: string }) {
   const params = useParams<{ propertySlug?: string }>();
-  return <PropertySwitcherMenu properties={props.properties} currentSlug={params?.propertySlug} />;
+  // On organization pages, the property the sidebar's links point at
+  return <PropertySwitcherMenu properties={props.properties} currentSlug={params?.propertySlug ?? props.homeSlug} />;
 }
 
 export function PropertySwitcherMenu(props: { properties: SwitcherProperty[]; currentSlug?: string }) {

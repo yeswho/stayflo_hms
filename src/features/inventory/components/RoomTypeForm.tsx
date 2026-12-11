@@ -100,7 +100,7 @@ export function RoomTypeForm(props: {
       </div>
 
       <div className="flex items-center gap-3 border-t px-5 py-4">
-        <Button type="submit" disabled={form.pending}>{props.initial ? t('save') : t('create_type')}</Button>
+        <Button type="submit" pending={form.pending}>{props.initial ? t('save') : t('create_type')}</Button>
         {props.footer}
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
       </div>

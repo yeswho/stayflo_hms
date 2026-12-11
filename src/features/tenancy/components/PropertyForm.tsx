@@ -229,7 +229,7 @@ export function PropertyForm(props: {
 
       {!props.readOnly && (
         <div className="flex items-center gap-4">
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" pending={pending}>
             {props.mode === 'create' ? t('create_button') : t('save_button')}
           </Button>
           {status && (

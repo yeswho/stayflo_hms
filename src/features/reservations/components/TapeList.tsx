@@ -50,7 +50,7 @@ export function TapeList(props: { chart: TapeChart; propertySlug: string }) {
     <div className="overflow-x-auto rounded-md border bg-card">
       <table className="w-full text-sm">
         <caption className="sr-only">{t('list_caption', { from: formatAd(props.chart.start, locale), to: formatAd(props.chart.days.at(-1)!, locale) })}</caption>
-        <thead className="border-b text-xs text-muted-foreground">
+        <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
           <tr>
             <th scope="col" className="px-3 py-2 text-left font-medium">{t('column_room')}</th>
             <th scope="col" className="px-3 py-2 text-left font-medium">{t('column_guest')}</th>

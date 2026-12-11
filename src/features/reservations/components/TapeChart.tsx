@@ -471,7 +471,7 @@ export function TapeChart(props: { chart: TapeChartData; property: PropertyRef; 
             type="button"
             variant="outline"
             size="sm"
-            disabled={saving}
+            pending={saving}
             onClick={() => startSaving(async () => {
               setNotice(null);
               const result = await props.tools.autoAssign({ ...props.property, input: { date: autoDate }, idempotencyKey: crypto.randomUUID() });

@@ -1,6 +1,6 @@
 import { UserProfile } from '@clerk/nextjs';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { getI18nPath } from '@/utils/Helpers';
 
 export default async function UserProfilePage(props: {
@@ -15,7 +15,7 @@ export default async function UserProfilePage(props: {
 
   return (
     <>
-      <TitleBar
+      <PageHeader
         title={t('title_bar')}
         description={t('title_bar_description')}
       />

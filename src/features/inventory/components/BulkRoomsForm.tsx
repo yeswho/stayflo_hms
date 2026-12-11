@@ -95,7 +95,7 @@ export function BulkRoomsForm(props: {
       </div>
 
       <div className="flex items-center gap-3 border-t px-5 py-4">
-        <Button type="submit" disabled={form.pending}>
+        <Button type="submit" pending={form.pending}>
           {numbers.length > 0 ? t('bulk_submit_count', { count: numbers.length }) : t('bulk_submit')}
         </Button>
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}

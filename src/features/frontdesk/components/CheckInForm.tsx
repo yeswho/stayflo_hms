@@ -322,7 +322,7 @@ export function CheckInForm(props: {
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" disabled={form.pending || uploading || !chosen || blocked}>
+        <Button type="submit" pending={form.pending || uploading} disabled={!chosen || blocked}>
           {form.pending ? t('saving') : chosen ? t('submit', { room: chosen.number }) : t('submit_none')}
         </Button>
       </SheetFooter>

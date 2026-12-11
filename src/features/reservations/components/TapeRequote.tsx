@@ -93,7 +93,8 @@ export function TapeRequote(props: {
           <Button
             type="button"
             className="flex-1"
-            disabled={saving || !preview?.ok}
+            pending={saving}
+            disabled={!preview?.ok}
             onClick={() => startSaving(async () => {
               setError(null);
               const result = await props.modify({ ...props.property, input, idempotencyKey: props.submissionKey });

@@ -2,10 +2,10 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import * as z from 'zod';
+import { PageHeader } from '@/components/PageHeader';
 import { postJournal } from '@/features/accounting/actions';
 import { TrialBalance } from '@/features/accounting/components/TrialBalance';
 import { getTrialBalance } from '@/features/accounting/queries';
-import { TitleBar } from '@/features/dashboard/TitleBar';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
 
@@ -36,7 +36,7 @@ export default async function TrialBalancePage(props: TrialBalancePageProps) {
 
   return (
     <>
-      <TitleBar title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
       <TrialBalance
         data={await getTrialBalance(ctx, date)}
         businessDate={ctx.businessDate}

@@ -159,4 +159,28 @@ describe('AvailabilityPanel', () => {
 
     await expect.element(page.getByText('Nothing to quote')).toBeInTheDocument();
   });
+
+  it('says why nothing can be booked when the plans have no prices for the nights', async () => {
+    const unpriced = (id: string, code: string) => ({ id, code, name: code, mealPlan: 'EP' as const, taxInclusive: false, quote: {
+      ok: false as const,
+      problems: [{ reason: 'no_price' as const, night: '2026-12-08' }, { reason: 'no_price' as const, night: '2026-12-09' }],
+      nights: [],
+    } });
+    await renderPanel({
+      result: { ok: true, nights: 2, currency: 'NPR', types: [{ ...result.types[0]!, plans: [unpriced(BAR, 'BAR'), unpriced(CORP, 'CORP')] }] },
+      unpriced: <p>Set prices first</p>,
+      onSelect: vi.fn(),
+    });
+
+    await expect.element(page.getByText('Set prices first')).toBeInTheDocument();
+    await expect.element(page.getByText('DLX', { exact: true })).toBeInTheDocument();
+    expect(page.getByRole('button', { name: /^Select/ }).elements()).toHaveLength(0);
+  });
+
+  it('keeps the notice away while any plan can be sold', async () => {
+    await renderPanel({ unpriced: <p>Set prices first</p> });
+
+    await expect.element(page.getByText('Deluxe Double')).toBeInTheDocument();
+    expect(page.getByText('Set prices first').elements()).toHaveLength(0);
+  });
 });

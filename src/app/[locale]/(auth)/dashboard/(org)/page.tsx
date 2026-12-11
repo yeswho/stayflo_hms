@@ -1,9 +1,9 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
 import { Can } from '@/components/Can';
+import { PageHeader } from '@/components/PageHeader';
 import { buttonVariants } from '@/components/ui/buttonVariants';
 import { PageMessage } from '@/features/dashboard/PageMessage';
-import { TitleBar } from '@/features/dashboard/TitleBar';
 import { getAccessibleProperties } from '@/features/tenancy/queries';
 import { Link, redirect } from '@/libs/I18nNavigation';
 import { decodeLastProperty, LAST_PROPERTY_COOKIE } from '@/libs/PropertyRouting';
@@ -38,7 +38,7 @@ export default async function DashboardIndexPage(props: {
 
   return (
     <>
-      <TitleBar
+      <PageHeader
         title={t('title_bar')}
         description={t('title_bar_description')}
       />

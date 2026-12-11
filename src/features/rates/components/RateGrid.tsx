@@ -211,7 +211,7 @@ export function RateGrid(props: {
     <div className="overflow-x-auto rounded-md border bg-card">
       <table className="w-full text-sm" onKeyDown={moveFocus}>
         <caption className="sr-only">{t('grid_caption', { plan: grid.plan?.code ?? '' })}</caption>
-        <thead className="border-b">
+        <thead className="border-b bg-muted/40">
           <tr>
             <th
               scope="col"

@@ -87,7 +87,7 @@ describe('FrontDeskBoard (Unit 2.8)', () => {
 
     await expect.element(departures.getByRole('button', { name: 'Check out Bikash Rai' })).toBeVisible();
     await expect.element(departures.getByRole('row', { name: /Guest 5/ })).toHaveTextContent('Checked out');
-    await expect.element(page.getByText('No guests staying tonight.')).toBeVisible();
+    await expect.element(page.getByText('No guests in house')).toBeVisible();
 
     const counts = page.getByRole('table', { name: /Rooms by housekeeping status/ });
 

@@ -181,7 +181,7 @@ export function GatewayCollectForm(props: {
           <p role="status" className={said ? '' : 'sr-only'}>{said}</p>
         </div>
         <SheetFooter className="border-t px-5 py-4">
-          <Button type="button" variant={watching ? 'outline' : 'default'} disabled={check.pending} onClick={() => check.run(created.id, status => status === 'succeeded' && props.onPaid(created.amountMinor))}>
+          <Button type="button" variant={watching ? 'outline' : 'default'} pending={check.pending} onClick={() => check.run(created.id, status => status === 'succeeded' && props.onPaid(created.amountMinor))}>
             {check.pending ? t('gateway_checking') : t('gateway_check')}
           </Button>
         </SheetFooter>
@@ -217,7 +217,7 @@ export function GatewayCollectForm(props: {
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" disabled={form.pending}>{form.pending ? t('gateway_creating') : t(`${provider}_create`)}</Button>
+        <Button type="submit" pending={form.pending}>{form.pending ? t('gateway_creating') : t(`${provider}_create`)}</Button>
       </SheetFooter>
     </form>
   );
@@ -288,7 +288,7 @@ export function IntentList(props: {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    disabled={check.pending}
+                    pending={check.pending}
                     aria-label={t('gateway_check_aria', { provider: t(`method_${intent.provider}`), amount: formatMoney(BigInt(intent.amountMinor), props.currency, locale) })}
                     onClick={() => {
                       setChecking(intent.id);

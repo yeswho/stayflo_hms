@@ -34,7 +34,7 @@ export function RoomTypesTable(props: {
     <div className="overflow-x-auto rounded-md border bg-card">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{t('types_title')}</caption>
-        <thead className="border-b">
+        <thead className="border-b bg-muted/40">
           <tr>
             <th scope="col" className={th}>{t('column_code')}</th>
             <th scope="col" className={cn(th, 'w-full')}>{t('column_name')}</th>
@@ -109,7 +109,7 @@ export function RoomsByTypeTable(props: {
     <div className="overflow-x-auto rounded-md border bg-card">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{t('rooms_title')}</caption>
-        <thead className="border-b">
+        <thead className="border-b bg-muted/40">
           <tr>
             <th scope="col" className={th}>{t('column_number')}</th>
             <th scope="col" className={th}>{t('column_floor')}</th>

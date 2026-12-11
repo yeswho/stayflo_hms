@@ -78,7 +78,7 @@ export function TrialBalance(props: {
           "
         >
           <p>{t.rich('waiting', { count: data.waiting.postings, date: () => <DualDate date={data.waiting.from!} calendar={props.calendar} /> })}</p>
-          {props.post && <Button type="button" size="sm" disabled={pending} onClick={post}>{pending ? t('posting') : t('post')}</Button>}
+          {props.post && <Button type="button" size="sm" pending={pending} onClick={post}>{pending ? t('posting') : t('post')}</Button>}
         </div>
       )}
       <p role="status" className={said ? 'text-sm' : 'sr-only'}>{said}</p>
@@ -86,7 +86,10 @@ export function TrialBalance(props: {
       <div className="overflow-x-auto rounded-lg border bg-card">
         <table className="w-full text-sm">
           <caption className="sr-only">{t('caption', { date: data.asOf })}</caption>
-          <thead className="border-b text-left text-xs text-muted-foreground">
+          <thead className="
+            border-b bg-muted/40 text-left text-xs text-muted-foreground
+          "
+          >
             <tr>
               <th
                 scope="col"

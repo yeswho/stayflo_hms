@@ -2,8 +2,10 @@
 
 import type { KitchenTicket } from '../queries';
 import type { PropertyAction, PropertyRef } from './types';
+import { ConciergeBell } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { useRouter } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
@@ -90,13 +92,7 @@ export function WaiterList(props: {
 
       {tickets.length === 0
         ? (
-            <p className="
-              rounded-md border border-dashed px-4 py-8 text-sm
-              text-muted-foreground
-            "
-            >
-              {t('empty')}
-            </p>
+            <EmptyState icon={ConciergeBell} title={t('empty')} />
           )
         : (
             <ul className="space-y-3">
@@ -155,7 +151,7 @@ export function WaiterList(props: {
                       </ul>
                       {ticket.note && <p className="mt-3 border-t pt-2 text-sm">{t('order_note', { note: ticket.note })}</p>}
                       {props.canDeliver && (
-                        <Button type="button" size="lg" className="mt-4 w-full" disabled={busy === ticket.id} onClick={() => deliver(ticket)}>
+                        <Button type="button" size="lg" className="mt-4 w-full" pending={busy === ticket.id} onClick={() => deliver(ticket)}>
                           {busy === ticket.id ? t('delivering') : t('deliver', { room: ticket.roomNumber })}
                         </Button>
                       )}

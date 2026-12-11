@@ -48,8 +48,9 @@ export function RegistrationCard(props: { card: RegistrationCardData; calendar: 
   };
 
   return (
+    // Always ink on white, in dark mode too: it is signed on paper (`.paper`, DESIGN.md)
     <article className="
-      mx-auto max-w-3xl space-y-6 rounded-md border bg-card p-8
+      mx-auto max-w-3xl space-y-6 rounded-md border paper bg-card p-8
       print:max-w-none print:rounded-none print:border-0 print:p-0
     "
     >

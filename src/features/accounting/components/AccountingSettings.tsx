@@ -154,7 +154,7 @@ export function AccountingSettings(props: Props) {
         <div className="overflow-x-auto rounded-md border bg-card">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">{t('charges_title')}</caption>
-            <thead className="border-b">
+            <thead className="border-b bg-muted/40">
               <tr>
                 <th scope="col" className={th}>{t('col_code')}</th>
                 <th scope="col" className={cn(th, 'w-1/4')}>{t('col_name')}</th>
@@ -229,7 +229,7 @@ export function AccountingSettings(props: Props) {
         <div className="overflow-x-auto rounded-md border bg-card">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">{t('taxes_title')}</caption>
-            <thead className="border-b">
+            <thead className="border-b bg-muted/40">
               <tr>
                 <th scope="col" className={th}>{t('col_code')}</th>
                 <th scope="col" className={cn(th, 'w-1/4')}>{t('col_name')}</th>
@@ -323,7 +323,7 @@ export function AccountingSettings(props: Props) {
         <div className="overflow-x-auto rounded-md border bg-card">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">{t('accounts_title')}</caption>
-            <thead className="border-b">
+            <thead className="border-b bg-muted/40">
               <tr>
                 <th scope="col" className={th}>{t('col_code')}</th>
                 <th scope="col" className={cn(th, 'w-full')}>{t('col_name')}</th>
@@ -401,7 +401,7 @@ function SeedButton(props: Props & { onDone: () => void }) {
   };
   return (
     <>
-      <Button size="sm" disabled={pending} onClick={seed}>{t('seed')}</Button>
+      <Button size="sm" pending={pending} onClick={seed}>{t('seed')}</Button>
       {failed && <p role="alert" className="text-destructive">{t('error_generic')}</p>}
     </>
   );
@@ -446,7 +446,7 @@ function SheetForm(props: { title: string; description: string; submit: string; 
       <div className="flex-1 space-y-4 px-5 py-4">{props.children}</div>
       <SheetFooter className="border-t px-5 py-4">
         {props.message && <p role="alert" className="text-sm text-destructive">{props.message}</p>}
-        <Button type="submit" disabled={props.pending}>{props.pending ? t('saving') : props.submit}</Button>
+        <Button type="submit" pending={props.pending}>{props.pending ? t('saving') : props.submit}</Button>
       </SheetFooter>
     </form>
   );

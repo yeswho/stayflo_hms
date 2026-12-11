@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import {
   bulkAddRooms,
   createRoom,
@@ -37,7 +37,7 @@ export default async function RoomsPage(props: RoomsPageProps) {
 
   return (
     <>
-      <TitleBar title={t('title_bar')} description={canEdit ? t('title_bar_description') : t('read_only_description')} />
+      <PageHeader title={t('title_bar')} description={canEdit ? t('title_bar_description') : t('read_only_description')} />
       <RoomsManager
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         types={types}

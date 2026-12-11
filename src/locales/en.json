@@ -72,13 +72,7 @@
   },
   "DashboardLayout": {
     "meta_title": "StayFlo Dashboard",
-    "meta_description": "Manage your hotels with StayFlo.",
-    "home": "Home",
-    "staff": "Staff",
-    "members": "Members",
-    "settings": "Settings",
-    "properties": "Properties",
-    "guests": "Guests"
+    "meta_description": "Manage your hotels with StayFlo."
   },
   "DashboardIndexPage": {
     "title_bar": "Dashboard",
@@ -153,34 +147,48 @@
   },
   "PropertyLayout": {
     "business_date": "Business date",
-    "overview": "Overview",
-    "settings": "Settings",
-    "rooms": "Rooms",
+    "settings": "Property settings",
+    "rooms": "Rooms & types",
     "inventory": "Inventory",
     "rate_plans": "Rate plans",
-    "rates": "Rates",
+    "rates": "Rate grid",
     "availability": "Availability",
     "new_booking": "New booking",
     "room_blocks": "Room blocks",
     "tape_chart": "Tape chart",
     "walk_in": "Walk-in",
-    "housekeeping": "Housekeeping",
+    "housekeeping": "Room board",
     "hk_tasks": "HK tasks",
     "my_tasks": "My tasks",
     "maintenance": "Maintenance",
     "house_accounts": "House accounts",
     "accounting": "Accounting",
-    "payment_gateways": "Payment gateways",
+    "payment_gateways": "Payments",
     "trial_balance": "Trial balance",
     "night_audit": "Night audit",
     "reports": "Reports",
     "menu": "Menu",
     "room_qr": "Room QR codes",
-    "kitchen": "Kitchen",
-    "waiter": "Waiter"
+    "kitchen": "Kitchen display",
+    "waiter": "Waiter delivery",
+    "group_operations": "Operations",
+    "group_rates": "Inventory & rates",
+    "group_housekeeping": "Housekeeping & maintenance",
+    "group_restaurant": "Restaurant & kitchen",
+    "group_finance": "Finance & audit",
+    "group_settings": "Settings",
+    "group_organization": "Organization",
+    "front_desk": "Front desk",
+    "guests": "Guests",
+    "properties": "All properties",
+    "staff": "Staff",
+    "skip_to_content": "Skip to content",
+    "members": "Members",
+    "organization_settings": "Organization settings"
   },
   "PropertyOverviewPage": {
-    "description": "Today's arrivals, departures and guests in the house."
+    "description": "Today's arrivals, departures and guests in the house.",
+    "title": "Front desk"
   },
   "PropertySettingsPage": {
     "title_bar": "Property settings",
@@ -621,7 +629,9 @@
     "legend": "Per night is the average over the stay. Rooms left is the lowest count across the nights.",
     "empty_title": "Nothing to quote yet",
     "empty_body": "Add <rooms>room types and rooms</rooms> and an active <plans>rate plan</plans> with prices first.",
-    "selected": "Selected"
+    "selected": "Selected",
+    "unpriced_title": "No prices for these nights",
+    "unpriced_body": "A plan can be booked only when every night of the stay has a price. Set prices in the <grid>rate grid</grid>."
   },
   "Guests": {
     "title_bar": "Guests",
@@ -1194,9 +1204,9 @@
     "arrivals": "Arrivals",
     "departures": "Departures",
     "in_house": "In house",
-    "arrivals_empty": "No arrivals today.",
-    "departures_empty": "No departures today.",
-    "in_house_empty": "No guests staying tonight.",
+    "arrivals_empty": "No arrivals today",
+    "departures_empty": "No departures today",
+    "in_house_empty": "No guests in house",
     "col_room": "Room",
     "col_guest": "Guest",
     "col_stay": "Stay",
@@ -1210,7 +1220,18 @@
     "assign": "{count, plural, one {Assign # room} other {Assign # rooms}}",
     "assigning": "Assigning…",
     "assigned": "{assigned, plural, =0 {No rooms were free to assign.} one {Assigned # room.} other {Assigned # rooms.}}{left, plural, =0 {} one { # arrival still needs a room.} other { # arrivals still need a room.}}",
-    "error_assign": "Rooms couldn't be assigned. Try again."
+    "error_assign": "Rooms couldn't be assigned. Try again.",
+    "kpi_label": "Today at a glance",
+    "kpi_to_arrive": "{count, plural, =0 {All checked in} one {# still to check in} other {# still to check in}}",
+    "kpi_to_leave": "{count, plural, =0 {All checked out} one {# still to check out} other {# still to check out}}",
+    "kpi_occupied": "{count, plural, one {# room occupied} other {# rooms occupied}}",
+    "kpi_occupancy": "Occupancy",
+    "kpi_available": "{count, plural, =0 {No vacant room ready} one {# vacant room ready} other {# vacant rooms ready}}",
+    "arrivals_empty_hint": "Bookings arriving on this business date appear here, ready to check in.",
+    "departures_empty_hint": "Guests due out on this business date appear here to check out.",
+    "in_house_empty_hint": "Checked-in guests staying tonight appear here.",
+    "new_booking": "New booking",
+    "walk_in": "Walk-in"
   },
   "Housekeeping": {
     "title_bar": "Housekeeping",
@@ -2217,7 +2238,11 @@
     "qr_label": "QR code for room {number}",
     "scan_line": "Scan for the room-service menu",
     "empty_title": "No rooms yet",
-    "empty_body": "Add rooms under Rooms. Each new room gets its code automatically."
+    "empty_body": "Add rooms under Rooms. Each new room gets its code automatically.",
+    "local_title": "These codes only work on this computer",
+    "local_body": "They point at {address}, which a guest's phone can't open. Open this page through your public address (in development, your ngrok URL) or set NEXT_PUBLIC_APP_URL before printing.",
+    "off_title": "Guests can't order yet",
+    "off_body": "Guest ordering needs ENCRYPTION_KEY in the server's environment, to sign the guest's session after they confirm their last name. Add it and restart the server."
   },
   "GuestMenu": {
     "meta_title": "Room service",
@@ -2363,5 +2388,19 @@
     "error_delivered": "KOT {kot} was already marked delivered by someone else.",
     "error_moved": "KOT {kot} has changed since this list loaded. The list now shows where it is.",
     "error_generic": "That didn't work. Try again."
+  },
+  "ThemeSwitcher": {
+    "button_label": "Change theme",
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "WorkspaceNav": {
+    "label": "Property",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar",
+    "open_menu": "Open menu",
+    "loading": "Loading…"
   }
 }

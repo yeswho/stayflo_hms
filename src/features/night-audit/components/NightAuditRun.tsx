@@ -152,7 +152,7 @@ export function NightAuditRun(props: Props) {
                 sm:w-auto
               "
               >
-                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={retry}>{t('retry')}</Button>
+                <Button type="button" size="sm" variant="outline" pending={busy} onClick={retry}>{t('retry')}</Button>
               </div>
             )}
             {st.status === 'failed' && st.error && (

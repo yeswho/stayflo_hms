@@ -11,6 +11,11 @@ colors:
   margin-tint: "#f4f4f5"
   correction-red: "oklch(0.577 0.245 27.325)"
   overdue-amber: "oklch(0.555 0.163 48.998)"
+  signal-ok: "#15803d"
+  signal-info: "#1d4ed8"
+  signal-warn: "#b45309"
+  night-field: "#09090b"
+  night-sheet: "#111113"
 typography:
   headline:
     fontFamily: "ui-sans-serif, system-ui, sans-serif"
@@ -114,7 +119,8 @@ Density is a feature. Tables are tight and scannable, numbers line up in tabular
 - 1px ruled lines instead of shadows or nested cards
 - Tabular monospace for every room number, code, price, date and document number
 - Dense, keyboard-first ledger tables; create and edit in a right-hand side sheet
-- Motion only where it explains a change of place (the sheet), never on keyboard actions
+- Motion only where it explains a change of place (the sheet, the sidebar folding) or answers a press, never on keyboard actions
+- Light by day, calibrated zinc by night: the same ledger in two inks, chosen by the user or the system
 
 ## Colors
 
@@ -135,8 +141,26 @@ A monochrome register with one red pen.
 - **Correction Red**: errors and validation, destructive actions, and (from the folio units) balances due. Nothing else.
 - **Overdue Amber** (`--overdue`): a kitchen ticket that has run past its preparation estimate (Unit 5.6). Text and a 1px edge only, never a fill. Nothing else.
 
+### Signal Tones
+Four tones carry record states, so a dirty room, a cooking ticket and a no-show read the same way on every screen. Each is used as text and a dot at full strength, and as a fill only at 10% (`StatusBadge`, `StatusDot`; the map is `src/components/statusTones.ts`).
+- **Signal Green** (`--signal-ok`): ready. An inspected room, a guest in house, a ticket ready for pickup.
+- **Signal Blue** (`--signal-info`): expected. A clean room not yet inspected, a confirmed stay, a new ticket.
+- **Signal Amber** (`--signal-warn`): needs work. A dirty or pick-up room, a ticket cooking.
+- **Correction Red** (`--signal-danger`): blocked. Out of order, a no-show, anything refused.
+- Neutral (Margin Tint with Pencil Grey): finished or void. Checked out, cancelled, delivered.
+
+Overdue Amber stays its own token: it means late, not a state.
+
+### Night Shift (dark mode)
+The staff app follows the user's choice of Light, Dark or System (`next-themes`, the `dark` class on `html`, set before first paint). Dark is calibrated zinc, never navy and never glowing:
+- **Night Field** `#09090b` behind everything; **Night Sheet** `#111113` for tables, cards and the sidebar; popovers and side sheets one step lighter at `#18181b`.
+- Hairlines are zinc-800 at 80%; ink becomes `#fafafa`, so the primary button inverts to a white fill.
+- Signal tones lift to their 400 steps so they hold contrast on Night Sheet.
+- Dark applies on screen only: printing from a dark session still prints ink on white. A `.paper` subtree (the registration card, room QR sheets) stays on paper in dark mode too, and QR codes are always black modules on white.
+- Public pages (marketing, sign-in, the guest QR menu) are always light.
+
 ### Named Rules
-**The One Red Pen Rule.** Colour is a signal, never a decoration. Before adding a hue, name the state it means. If no state is named, the answer is ink or grey.
+**The One Red Pen Rule.** Colour is a signal, never a decoration. Before adding a hue, name the state it means, and use one of the Signal Tones for it. If no state is named, the answer is ink or grey.
 
 **The Token-Only Rule.** Colours are defined only as tokens in `src/styles/global.css`. Components use semantic utilities (`bg-card`, `text-muted-foreground`, `border`), never literal hex.
 
@@ -148,7 +172,7 @@ A monochrome register with one red pen.
 **Character:** a neutral system sans for words, so the UI feels native on every front-desk machine, and a monospace with tabular figures for every number a person compares down a column.
 
 ### Hierarchy
-- **Headline** (600, 1.5rem): the page title (`h1` in `TitleBar`), once per page.
+- **Headline** (600, 1.5rem, -0.025em tracking; 1.25rem on phones): the page title (`h1` in `PageHeader`), once per page.
 - **Title** (600, 1rem): section headings such as "Room types" and "Rooms", with the count beside them in Pencil Grey figures.
 - **Body** (400, 0.875rem): table cells, form text and messages. The working size of the whole PMS.
 - **Label** (500, 0.75rem): column headers, group rows, hints and field errors.
@@ -161,13 +185,17 @@ A monochrome register with one red pen.
 
 ## Layout
 
-Pages sit in a centred `max-w-7xl` column with 12px gutters, on the Paper Field. A page is a short stack: the title bar, then sections 40px apart. Each section is a header row (a Title on the left, actions on the right, wrapping on narrow screens) above one ruled table. Table cells are 12px by 8px. Sheets use 20px padding, with form fields 20px apart and paired fields side by side on a 12px gap.
+**The workspace shell.** Inside a property, one 56px header runs across the top: the StayFlo mark, the organization and property switchers, the business date pill (AD · BS, tabular), then theme, language and user menus. Under it, a 240px sidebar lists the pages the user may open in six groups (Operations; Inventory & rates; Housekeeping & maintenance; Restaurant & kitchen; Finance & audit; Settings) plus Organization (all properties, staff, members, organization settings). It folds to a 56px icon rail (remembered in a cookie) and becomes a left drawer below 1024px, where the drawer also shows the business date. The current page's link takes Margin Tint and medium weight; a link being opened shows a spinner in place of its icon. Each page then has exactly one `PageHeader` (title, a one-line description, the page's own actions on the right). The property name is never repeated in a page title.
+
+Organization pages (properties, guests, staff, members, organization settings) use the same shell: the sidebar stays, its property links pointing at the property the user last worked in, and the Organization group lists those pages. With no property yet, only the Organization group shows.
+
+Pages sit in a column up to 1400px wide with 16–24px gutters, on the Paper Field. A page is a short stack: the title bar, then sections 40px apart. Each section is a header row (a Title on the left, actions on the right, wrapping on narrow screens) above one ruled table. Table cells are 12px by 8px. Sheets use 20px padding, with form fields 20px apart and paired fields side by side on a 12px gap.
 
 Responsive behaviour is subtractive: on phones, tables drop secondary columns (`max-sm:hidden`) rather than reflowing into cards, and the side sheet becomes full width. Front-desk work targets 1024px and up; housekeeping views target 360px and up.
 
 ## Elevation & Depth
 
-Flat. Hierarchy comes from tone and lines: Sheet White on Paper Field, divided by Ruled Line. The only layer that rises above the page is the side sheet. It sits over a 20% ink scrim and has no shadow; its edge is a ruled line.
+Flat. Hierarchy comes from tone and lines: Sheet White on Paper Field, divided by Ruled Line. The only layer that rises above the page is the side sheet. It sits over a scrim (20% ink by day, 60% black by night, `--scrim`) and has no shadow; its edge is a ruled line.
 
 ### Named Rules
 **The Ruled-Not-Raised Rule.** Separate with a 1px Ruled Line, never a shadow and never a card inside a card. If two things need separating, rule a line between them.
@@ -233,6 +261,28 @@ Exact and unhurried: flat controls, crisp focus, instant feedback.
 - **Errors:** the input takes a Correction Red border, and the message appears under it in Label Correction Red until it is fixed or cancelled.
 - **Saved:** the new figure shows at once. The save is announced in a screen-reader status, without a visible line that would move the grid under the cursor.
 
+### Page Header
+`PageHeader`: the page's `h1` in Headline, a Pencil Grey description under it (at most 75ch), and the page's own actions right-aligned on the same baseline, wrapping under the title on narrow screens. Hidden in print.
+
+### Stat Strip
+Up to four headline figures for a working page (the front desk's arrivals, departures, in house and occupancy), as one ruled strip of equal cells: a Label, the figure in `num` at 1.5rem semibold, and one line of context. No cards, no colour, no icons.
+
+### Status Badge and Dot
+A state as a word on a 10% tint of its Signal Tone, led by a 6px dot, 20px tall. In legends and count tables the dot sits alone beside the word. Room housekeeping status, reservation status and kitchen ticket status all use it.
+
+### Empty State
+`EmptyState`: a dashed Ruled Line box on Sheet White, centred: a 36px ruled tile holding the section's icon, a Body 500 title ("No arrivals today"), a Pencil Grey sentence saying what will appear here, and when the user can act, the action that puts something there (New booking, Walk-in).
+
+### Loading
+- **Pages:** the moment a sidebar link is pressed, the link's icon turns into a spinner and the content area shows a skeleton of the usual page (header, a figure strip, a ruled table) until the page arrives.
+- **Buttons:** `Button`'s `pending` disables it and shows a spinner before the label, which stays so the width holds. When several buttons share one busy flag, only the one pressed spins.
+- **Skeletons** pulse gently in Margin Tint and stand still under reduced motion.
+
+### Motion
+- Press feedback on the shared `Button`: scale to 0.98 in 60ms, released over 160ms on a strong ease-out (`--ease-out`, `cubic-bezier(0.23, 1, 0.32, 1)`). Tape-chart bars and grid cells don't move, because they are dragged or typed into.
+- Colour changes (hover, the current link, row hover) take 150ms. The sidebar folds in 200ms.
+- The side sheet keeps its drawer curve. Nothing bounces, nothing enters on scroll, and with reduced motion everything is instant.
+
 ### Status Line
 A single always-present `role=status` line above the page content confirms what just happened ("12 rooms added."). It takes no space while empty, and it is never a toast that slides in.
 
@@ -243,13 +293,15 @@ A single always-present `role=status` line above the page content confirms what 
 - **Do** separate surfaces with 1px Ruled Lines (#e4e4e7) and keep tables at Sheet White on the Paper Field.
 - **Do** create and edit records in the right-hand side sheet, keeping the ledger in view.
 - **Do** deactivate rather than delete, and show inactive records in Pencil Grey with an "Inactive" badge.
-- **Do** write empty states that teach the first step ("Add a range like 101–120 in one step").
+- **Do** write empty states that teach the first step ("Add a range like 101–120 in one step"), with `EmptyState` and its action.
+- **Do** check every new screen in both Light and Dark.
 - **Do** show every message in the user's language; never surface English server text in `ne`.
 
 ### Don't:
 - **Don't** use shadows, gradients or nested cards on staff screens.
-- **Don't** introduce a hue without naming the state it means (The One Red Pen Rule).
+- **Don't** introduce a hue without naming the state it means (The One Red Pen Rule); reuse a Signal Tone rather than adding one.
+- **Don't** hard-code `bg-white` or `text-black`; only `.paper` printables and QR codes are pinned to white.
 - **Don't** put kicker or eyebrow labels above headings.
-- **Don't** animate keyboard-triggered actions or add decorative motion; the side sheet is the only moving surface.
+- **Don't** animate keyboard-triggered actions or add decorative motion; only the side sheet, the folding sidebar and button presses move.
 - **Don't** use modal dialogs for routine create and edit; confirm only actions that can't be undone.
 - **Don't** reflow tables into cards on mobile; hide secondary columns instead.

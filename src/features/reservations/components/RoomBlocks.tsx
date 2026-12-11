@@ -1,8 +1,10 @@
 'use client';
 
 import type { PropertyAction, PropertyRef, RoomBlockRow } from './types';
+import { CalendarX2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { Field } from '@/components/form/Field';
 import { describedBy, selectClass, textareaClass } from '@/components/form/fieldProps';
 import { useActionForm } from '@/components/form/useActionForm';
@@ -63,19 +65,16 @@ export function RoomBlocks(props: {
 
       {props.blocks.length === 0
         ? (
-            <p className="
-              rounded-md border border-dashed bg-card px-4 py-6 text-sm
-              text-muted-foreground
-            "
-            >
-              {t('empty')}
-            </p>
+            <EmptyState icon={CalendarX2} title={t('empty')} />
           )
         : (
             <div className="overflow-x-auto rounded-md border bg-card">
               <table className="w-full text-sm">
                 <caption className="sr-only">{t('caption')}</caption>
-                <thead className="border-b text-xs text-muted-foreground">
+                <thead className="
+                  border-b bg-muted/40 text-xs text-muted-foreground
+                "
+                >
                   <tr>
                     <th scope="col" className="px-4 py-2 text-left font-medium">{t('room')}</th>
                     <th scope="col" className="px-4 py-2 text-left font-medium">{t('type')}</th>
@@ -240,7 +239,7 @@ function BlockForm(props: Parameters<typeof RoomBlocks>[0] & { submissionKey: st
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" disabled={form.pending || !room}>{form.pending ? t('saving') : t('submit')}</Button>
+        <Button type="submit" pending={form.pending} disabled={!room}>{form.pending ? t('saving') : t('submit')}</Button>
       </SheetFooter>
     </form>
   );

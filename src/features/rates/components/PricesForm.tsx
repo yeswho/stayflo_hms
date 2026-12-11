@@ -225,7 +225,7 @@ export function PricesForm(props: {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 border-t px-5 py-4">
-        <Button type="submit" disabled={form.pending}>
+        <Button type="submit" pending={form.pending}>
           {cells > 0 ? t('submit_prices', { count: cells }) : t('submit')}
         </Button>
         {form.message && (

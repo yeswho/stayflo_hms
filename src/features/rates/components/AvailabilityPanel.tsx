@@ -41,6 +41,8 @@ export function AvailabilityPanel(props: {
   empty?: React.ReactNode;
   /** The arrival can't change (a walk-in arrives on the business date, Unit 2.7). */
   arrivalFixed?: boolean;
+  /** Shown above the results when no plan can be sold because nights have no price in the rate grid. */
+  unpriced?: React.ReactNode;
 }) {
   const t = useTranslations('AvailabilityPage');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
@@ -215,11 +217,20 @@ export function AvailabilityPanel(props: {
 
       {result?.ok && (result.types.length === 0 || result.types.every(type => type.plans.length === 0)) && props.empty}
 
+      {result?.ok
+        && result.types.some(type => type.plans.length > 0)
+        && result.types.every(type => type.plans.every(plan => !plan.quote.ok))
+        && result.types.some(type => type.plans.some(plan => !plan.quote.ok && plan.quote.problems.some(p => p.reason === 'no_price')))
+        && props.unpriced}
+
       {result?.ok && result.types.length > 0 && result.types.some(type => type.plans.length > 0) && (
         <div className="overflow-x-auto rounded-md border bg-card">
           <table className="w-full text-sm">
             <caption className="sr-only">{t('results_caption', { nights: result.nights })}</caption>
-            <thead className="border-b text-xs text-muted-foreground">
+            <thead className="
+              border-b bg-muted/40 text-xs text-muted-foreground
+            "
+            >
               <tr>
                 <th scope="col" className="px-3 py-2 text-left font-medium">{t('column_plan')}</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">{t('column_per_night', { currency })}</th>

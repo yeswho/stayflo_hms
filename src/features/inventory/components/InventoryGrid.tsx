@@ -21,7 +21,7 @@ export function InventoryGrid(props: { grid: InventoryGridData; businessDate: st
     <div className="overflow-x-auto rounded-md border bg-card">
       <table className="w-full text-sm">
         <caption className="sr-only">{t('grid_caption')}</caption>
-        <thead className="border-b">
+        <thead className="border-b bg-muted/40">
           <tr>
             <th
               scope="col"

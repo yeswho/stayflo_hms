@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { PropertyFormValues } from '@/features/tenancy/components/propertyFormValues';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { updatePropertySettings } from '@/features/tenancy/actions';
 import { PropertySettingsForm } from '@/features/tenancy/components/PropertySettingsForm';
 import { getPropertySettings } from '@/features/tenancy/queries';
@@ -49,7 +49,7 @@ export default async function PropertySettingsPage(props: SettingsPageProps) {
 
   return (
     <>
-      <TitleBar title={t('title_bar')} description={canEdit ? t('title_bar_description') : t('read_only_description')} />
+      <PageHeader title={t('title_bar')} description={canEdit ? t('title_bar_description') : t('read_only_description')} />
       <PropertySettingsForm
         propertySlug={ctx.propertySlug}
         propertyId={ctx.propertyId}

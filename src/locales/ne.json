@@ -72,13 +72,7 @@
   },
   "DashboardLayout": {
     "meta_title": "StayFlo ड्यासबोर्ड",
-    "meta_description": "StayFlo मार्फत आफ्ना होटलहरू व्यवस्थापन गर्नुहोस्।",
-    "home": "गृहपृष्ठ",
-    "staff": "कर्मचारी",
-    "members": "सदस्यहरू",
-    "settings": "सेटिङ",
-    "properties": "होटलहरू",
-    "guests": "पाहुनाहरू"
+    "meta_description": "StayFlo मार्फत आफ्ना होटलहरू व्यवस्थापन गर्नुहोस्।"
   },
   "DashboardIndexPage": {
     "title_bar": "ड्यासबोर्ड",
@@ -153,34 +147,48 @@
   },
   "PropertyLayout": {
     "business_date": "व्यावसायिक मिति",
-    "overview": "सारांश",
-    "settings": "सेटिङ",
-    "rooms": "कोठाहरू",
+    "settings": "होटल सेटिङ",
+    "rooms": "कोठा र प्रकार",
     "inventory": "इन्भेन्टरी",
     "rate_plans": "दर योजनाहरू",
-    "rates": "दरहरू",
+    "rates": "दर तालिका",
     "availability": "उपलब्धता",
     "new_booking": "नयाँ बुकिङ",
     "room_blocks": "कोठा रोक",
     "tape_chart": "टेप चार्ट",
     "walk_in": "वाक-इन",
-    "housekeeping": "हाउसकिपिङ",
+    "housekeeping": "कोठा बोर्ड",
     "hk_tasks": "हाउसकिपिङ काम",
     "my_tasks": "मेरा काम",
     "maintenance": "मर्मत",
     "house_accounts": "हाउस खाताहरू",
     "accounting": "लेखा",
-    "payment_gateways": "भुक्तानी गेटवे",
+    "payment_gateways": "भुक्तानी",
     "trial_balance": "ट्रायल ब्यालेन्स",
     "night_audit": "रात्रि लेखापरीक्षण",
     "reports": "प्रतिवेदन",
     "menu": "मेनु",
     "room_qr": "कोठाका QR कोड",
-    "kitchen": "भान्सा",
-    "waiter": "वेटर"
+    "kitchen": "भान्सा डिस्प्ले",
+    "waiter": "वेटर डेलिभरी",
+    "group_operations": "सञ्चालन",
+    "group_rates": "इन्भेन्टरी र दर",
+    "group_housekeeping": "हाउसकिपिङ र मर्मत",
+    "group_restaurant": "रेस्टुरेन्ट र भान्सा",
+    "group_finance": "वित्त र अडिट",
+    "group_settings": "सेटिङ",
+    "group_organization": "संस्था",
+    "front_desk": "फ्रन्ट डेस्क",
+    "guests": "पाहुनाहरू",
+    "properties": "सबै होटल",
+    "staff": "कर्मचारी",
+    "skip_to_content": "मुख्य भागमा जानुहोस्",
+    "members": "सदस्यहरू",
+    "organization_settings": "संस्था सेटिङ"
   },
   "PropertyOverviewPage": {
-    "description": "आजका आगमन, प्रस्थान र होटलमा रहेका पाहुना।"
+    "description": "आजका आगमन, प्रस्थान र होटलमा रहेका पाहुना।",
+    "title": "फ्रन्ट डेस्क"
   },
   "PropertySettingsPage": {
     "title_bar": "होटल सेटिङ",
@@ -621,7 +629,9 @@
     "legend": "प्रति रात बसाइभरिको औसत हो। बाँकी कोठा रातहरूमध्ये सबैभन्दा कम संख्या हो।",
     "empty_title": "अहिले मूल्य दिन केही छैन",
     "empty_body": "पहिले <rooms>कोठाका प्रकार र कोठा</rooms> तथा मूल्यसहितको सक्रिय <plans>दर योजना</plans> थप्नुहोस्।",
-    "selected": "छानिएको"
+    "selected": "छानिएको",
+    "unpriced_title": "यी रातहरूको मूल्य छैन",
+    "unpriced_body": "बसाइको हरेक रातको मूल्य भएपछि मात्र प्लान बुक गर्न सकिन्छ। <grid>रेट ग्रिड</grid>मा मूल्य राख्नुहोस्।"
   },
   "Guests": {
     "title_bar": "पाहुनाहरू",
@@ -1140,7 +1150,7 @@
     "error_balance_manager": "फोलियोमा अझै {amount} बाँकी छ। चुक्ता गर्नुहोस्, वा बाँकी रहँदै चेक आउट गर्न तल टिक लगाउनुहोस्।",
     "leave_balance": "{amount} बाँकी राखेर चेक आउट गर्नुहोस्",
     "leave_balance_hint": "बाँकी रकम फोलियोमै रहन्छ र चेक आउट लगमा राखिन्छ।",
-    "error_kitchen_orders": "रुम-सर्भिस अर्डर KOT {tickets} अझै पुर्‍याइएको छैन। चेक-आउट गर्नुअघि पुर्‍याउनुहोस् वा रद्द गर्नुहोस्।"
+    "error_kitchen_orders": "{count, plural, other {रुम-सर्भिस अर्डर KOT {tickets} अझै पुर्‍याइएको छैन। चेक-आउट गर्नुअघि पुर्‍याउनुहोस् वा रद्द गर्नुहोस्।}}"
   },
   "RegistrationCard": {
     "title": "दर्ता कार्ड",
@@ -1194,9 +1204,9 @@
     "arrivals": "आगमन",
     "departures": "प्रस्थान",
     "in_house": "होटलमा",
-    "arrivals_empty": "आज कुनै आगमन छैन।",
-    "departures_empty": "आज कुनै प्रस्थान छैन।",
-    "in_house_empty": "आज राति बस्ने पाहुना छैनन्।",
+    "arrivals_empty": "आज कुनै आगमन छैन",
+    "departures_empty": "आज कुनै प्रस्थान छैन",
+    "in_house_empty": "होटलमा कुनै पाहुना छैनन्",
     "col_room": "कोठा",
     "col_guest": "पाहुना",
     "col_stay": "बसाइ",
@@ -1210,7 +1220,18 @@
     "assign": "{count, plural, other {# कोठा तोक्नुहोस्}}",
     "assigning": "तोक्दै…",
     "assigned": "{assigned, plural, =0 {तोक्न कुनै कोठा खाली थिएन।} other {# कोठा तोकियो।}}{left, plural, =0 {} other { # आगमनलाई अझै कोठा चाहिन्छ।}}",
-    "error_assign": "कोठा तोक्न सकिएन। फेरि प्रयास गर्नुहोस्।"
+    "error_assign": "कोठा तोक्न सकिएन। फेरि प्रयास गर्नुहोस्।",
+    "kpi_label": "आजको झलक",
+    "kpi_to_arrive": "{count, plural, =0 {सबै चेक-इन भए} other {# चेक-इन गर्न बाँकी}}",
+    "kpi_to_leave": "{count, plural, =0 {सबै चेक-आउट भए} other {# चेक-आउट गर्न बाँकी}}",
+    "kpi_occupied": "{count, plural, other {# कोठामा पाहुना}}",
+    "kpi_occupancy": "अकुपेन्सी",
+    "kpi_available": "{count, plural, =0 {खाली तयार कोठा छैन} other {# खाली कोठा तयार}}",
+    "arrivals_empty_hint": "यो व्यावसायिक मितिमा आउने बुकिङ चेक-इनका लागि यहाँ देखिन्छन्।",
+    "departures_empty_hint": "यो व्यावसायिक मितिमा जाने पाहुना चेक-आउटका लागि यहाँ देखिन्छन्।",
+    "in_house_empty_hint": "आज राति बस्ने चेक-इन भएका पाहुना यहाँ देखिन्छन्।",
+    "new_booking": "नयाँ बुकिङ",
+    "walk_in": "वाक-इन"
   },
   "Housekeeping": {
     "title_bar": "हाउसकिपिङ",
@@ -2217,7 +2238,11 @@
     "qr_label": "कोठा {number} को QR कोड",
     "scan_line": "रुम-सर्भिस मेनुका लागि स्क्यान गर्नुहोस्",
     "empty_title": "कोठा अझै छैनन्",
-    "empty_body": "कोठा पृष्ठमा कोठा थप्नुहोस्। हरेक नयाँ कोठाले आफैँ कोड पाउँछ।"
+    "empty_body": "कोठा पृष्ठमा कोठा थप्नुहोस्। हरेक नयाँ कोठाले आफैँ कोड पाउँछ।",
+    "local_title": "यी कोडहरू यही कम्प्युटरमा मात्र चल्छन्",
+    "local_body": "यिनले {address} देखाउँछन्, जुन पाहुनाको फोनले खोल्न सक्दैन। प्रिन्ट गर्नुअघि यो पेज सार्वजनिक ठेगानाबाट खोल्नुहोस् (डेभलपमेन्टमा ngrok URL) वा NEXT_PUBLIC_APP_URL राख्नुहोस्।",
+    "off_title": "पाहुनाले अझै अर्डर गर्न सक्दैनन्",
+    "off_body": "पाहुनाको अर्डरका लागि सर्भरमा ENCRYPTION_KEY चाहिन्छ, जसले थर पुष्टि गरेपछिको सत्रमा हस्ताक्षर गर्छ। यो राखेर सर्भर फेरि सुरु गर्नुहोस्।"
   },
   "GuestMenu": {
     "meta_title": "रुम सर्भिस",
@@ -2363,5 +2388,19 @@
     "error_delivered": "KOT {kot} अरू कसैले पहिले नै पुर्‍याइयो भनिसक्नुभयो।",
     "error_moved": "यो सूची खुलेपछि KOT {kot} परिवर्तन भयो। अहिलेको अवस्था सूचीमा देखिन्छ।",
     "error_generic": "भएन। फेरि प्रयास गर्नुहोस्।"
+  },
+  "ThemeSwitcher": {
+    "button_label": "थिम बदल्नुहोस्",
+    "label": "थिम",
+    "light": "उज्यालो",
+    "dark": "अँध्यारो",
+    "system": "प्रणाली अनुसार"
+  },
+  "WorkspaceNav": {
+    "label": "होटल",
+    "collapse": "साइडबार साँघुरो पार्नुहोस्",
+    "expand": "साइडबार फैलाउनुहोस्",
+    "open_menu": "मेनु खोल्नुहोस्",
+    "loading": "लोड हुँदैछ…"
   }
 }

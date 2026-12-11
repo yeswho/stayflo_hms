@@ -5,6 +5,8 @@ import type { PropertyAction, PropertyRef } from './types';
 import { Minus, Plus } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { createContext, use, useState, useTransition } from 'react';
+import { StatusBadge } from '@/components/StatusBadge';
+import { TICKET_TONE } from '@/components/statusTones';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -269,13 +271,11 @@ function OrderForm(props: Ordering & { stay: RoomServiceStay; submissionKey: str
         </div>
         <p className="-mt-2 text-xs text-muted-foreground">{t('before_taxes')}</p>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <Button type="submit" className="w-full" disabled={pending || count === 0}>{t('send')}</Button>
+        <Button type="submit" className="w-full" pending={pending} disabled={count === 0}>{t('send')}</Button>
       </div>
     </form>
   );
 }
-
-const OPEN = new Set(['placed', 'preparing', 'ready']);
 
 /**
  * The reservation's room service: its orders (newest first) with status and total, and the button to order
@@ -314,12 +314,7 @@ export function RoomServicePanel(props: { stay: RoomServiceStay; orders: StayOrd
                 >
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="num font-medium">{t('kot', { no: digits(order.kotNo) })}</span>
-                    <Badge
-                      variant={OPEN.has(order.status) ? 'default' : 'outline'}
-                      className="font-normal"
-                    >
-                      {t(`status_${order.status}`)}
-                    </Badge>
+                    <StatusBadge tone={TICKET_TONE[order.status]}>{t(`status_${order.status}`)}</StatusBadge>
                     {order.source === 'guest_qr' && (
                       <span className="text-xs text-muted-foreground">
                         {t('by_guest')}

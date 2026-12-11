@@ -34,7 +34,7 @@ export function MenuCategoriesTable(props: {
     <div className="overflow-x-auto rounded-md border bg-card">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{t('categories_title')}</caption>
-        <thead className="border-b">
+        <thead className="border-b bg-muted/40">
           <tr>
             <th scope="col" className={cn(th, 'w-1/3')}>{t('column_name')}</th>
             <th scope="col" className={cn(th, wide, 'w-full')}>{t('column_name_ne')}</th>
@@ -111,7 +111,7 @@ export function MenuItemsTable(props: {
     <div className="overflow-x-auto rounded-md border bg-card">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{t('items_title')}</caption>
-        <thead className="border-b">
+        <thead className="border-b bg-muted/40">
           <tr>
             <th scope="col" className={cn(th, 'w-full')}>{t('column_item')}</th>
             <th scope="col" className={cn(th, wide, 'whitespace-nowrap')}>{t('column_code')}</th>
@@ -203,7 +203,7 @@ export function MenuItemsTable(props: {
                         variant="ghost"
                         size="sm"
                         className={cn(quiet, 'whitespace-nowrap')}
-                        disabled={props.busy}
+                        pending={props.busy}
                         aria-label={t(item.isAvailable ? 'mark_sold_out_label' : 'mark_available_label', { name: item.name })}
                         onClick={() => props.onAvailability!(item, !item.isAvailable)}
                       >

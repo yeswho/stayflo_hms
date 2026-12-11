@@ -9,6 +9,9 @@ const baseConfig: NextConfig = {
   devIndicators: {
     position: 'bottom-right',
   },
+  // Dev only: lets an ngrok tunnel load the dev server's HMR and dev assets (testing on a phone,
+  // webhooks). Free ngrok hosts change per session, hence the wildcards. Ignored by `next start`.
+  allowedDevOrigins: ['*.ngrok-free.dev', '*.ngrok-free.app', '*.ngrok.app'],
   poweredByHeader: false,
   reactStrictMode: true,
   reactCompiler: process.env.NODE_ENV === 'production', // Keep the development environment fast

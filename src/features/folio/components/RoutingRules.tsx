@@ -246,7 +246,7 @@ function RuleForm(props: Props & { addRule: PropertyAction; targets: FolioWindow
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" disabled={form.pending}>{form.pending ? t('saving') : t('confirm_rule')}</Button>
+        <Button type="submit" pending={form.pending}>{form.pending ? t('saving') : t('confirm_rule')}</Button>
       </SheetFooter>
     </form>
   );

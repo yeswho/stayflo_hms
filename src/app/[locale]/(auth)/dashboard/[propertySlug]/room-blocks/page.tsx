@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { createRoomBlock, removeRoomBlock } from '@/features/reservations/actions';
 import { RoomBlocks } from '@/features/reservations/components/RoomBlocks';
 import { getBlockableRooms, getRoomBlocks } from '@/features/reservations/queries';
@@ -34,7 +34,7 @@ export default async function RoomBlocksPage(props: RoomBlocksPageProps) {
 
   return (
     <>
-      <TitleBar title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
       <RoomBlocks
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         blocks={blocks}

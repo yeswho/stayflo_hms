@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { postCharge, recordPayment, refundPayment, reversePosting, transferPostings } from '@/features/folio/actions';
 import { FolioPanel } from '@/features/folio/components/FolioPanel';
 import { getFolios, getPostableCharges } from '@/features/folio/queries';
@@ -41,7 +41,7 @@ export default async function HouseAccountPage(props: HouseAccountPageProps) {
 
   return (
     <>
-      <TitleBar title={account.payeeName} description={t('detail_description')} />
+      <PageHeader title={account.payeeName} description={t('detail_description')} />
       <Link
         href={`/dashboard/${ctx.propertySlug}/house-accounts`}
         className="

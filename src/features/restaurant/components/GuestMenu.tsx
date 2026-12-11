@@ -412,7 +412,7 @@ export function GuestMenu(props: { menu: GuestMenuData; token: string; locale: L
                       {error}
                     </p>
                   )}
-                  <Button type="button" size="lg" className="mt-4 w-full" disabled={pending} onClick={send}>{pending ? t('sending') : t('place_order')}</Button>
+                  <Button type="button" size="lg" className="mt-4 w-full" pending={pending} onClick={send}>{pending ? t('sending') : t('place_order')}</Button>
                 </section>
               )}
 
@@ -499,7 +499,7 @@ function VerifyStay(props: { token: string; verify: GuestAction; digits: (n: num
             {error}
           </p>
         )}
-        <Button type="submit" size="lg" className="w-full" disabled={pending || name.trim() === ''}>{pending ? t('checking') : t('verify_submit')}</Button>
+        <Button type="submit" size="lg" className="w-full" pending={pending} disabled={name.trim() === ''}>{pending ? t('checking') : t('verify_submit')}</Button>
       </form>
     </section>
   );
@@ -549,7 +549,7 @@ function OrderList(props: { orders: StayOrderView[]; token: string; cancel: Gues
               ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <span className="text-sm">{t('cancel_confirm')}</span>
-                    <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => cancel(order.id)}>{t('cancel_yes')}</Button>
+                    <Button type="button" size="sm" variant="destructive" pending={pending} onClick={() => cancel(order.id)}>{t('cancel_yes')}</Button>
                     <Button type="button" size="sm" variant="ghost" onClick={() => setConfirming(null)}>{t('cancel_keep')}</Button>
                   </div>
                 )

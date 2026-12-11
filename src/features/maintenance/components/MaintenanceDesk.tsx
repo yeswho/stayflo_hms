@@ -2,8 +2,10 @@
 
 import type { StaffMember, TicketView } from '../queries';
 import type { ActionCall, ActionResult } from '@/server/action';
+import { Wrench } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { Field } from '@/components/form/Field';
 import { describedBy, selectClass, textareaClass } from '@/components/form/fieldProps';
 import { useActionForm } from '@/components/form/useActionForm';
@@ -108,7 +110,7 @@ export function MaintenanceDesk(props: {
   const buttons = (ticket: TicketView) => props.can.manage && (
     <div className="flex flex-wrap gap-1">
       {MOVES[ticket.status].map((to, n) => (
-        <Button key={to} type="button" size="sm" variant={n === 0 ? 'outline' : 'ghost'} disabled={pending === ticket.id} aria-label={`${moveWord[to]}: ${ticket.title}`} onClick={() => move(ticket, to)}>
+        <Button key={to} type="button" size="sm" variant={n === 0 ? 'outline' : 'ghost'} pending={pending === ticket.id} aria-label={`${moveWord[to]}: ${ticket.title}`} onClick={() => move(ticket, to)}>
           {moveWord[to]}
         </Button>
       ))}
@@ -226,19 +228,16 @@ export function MaintenanceDesk(props: {
           )
         : listed.length === 0
           ? (
-              <p className="
-                rounded-md border border-dashed bg-card px-4 py-6 text-sm
-                text-muted-foreground
-              "
-              >
-                {t('empty')}
-              </p>
+              <EmptyState icon={Wrench} title={t('empty')} />
             )
           : (
               <div className="overflow-x-auto rounded-md border bg-card">
                 <table className="w-full min-w-3xl text-sm">
                   <caption className="sr-only">{t('caption')}</caption>
-                  <thead className="border-b text-xs text-muted-foreground">
+                  <thead className="
+                    border-b bg-muted/40 text-xs text-muted-foreground
+                  "
+                  >
                     <tr>
                       <th
                         scope="col"
@@ -477,7 +476,7 @@ function TicketForm(props: Parameters<typeof MaintenanceDesk>[0] & { ticket?: Ti
             {form.message ?? blockError}
           </p>
         )}
-        <Button type="submit" disabled={form.pending}>{form.pending ? t('saving') : editing ? t('save') : t('create')}</Button>
+        <Button type="submit" pending={form.pending}>{form.pending ? t('saving') : editing ? t('save') : t('create')}</Button>
       </SheetFooter>
     </form>
   );

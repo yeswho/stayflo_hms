@@ -1,8 +1,10 @@
 'use client';
 
 import type { GuestActions, GuestLookup, GuestRow } from './types';
+import { Users } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Link, useRouter } from '@/libs/I18nNavigation';
@@ -70,19 +72,16 @@ export function GuestsWorkspace(props: {
 
       {props.rows.length === 0
         ? (
-            <div className="
-              rounded-md border border-dashed bg-card px-5 py-8 text-sm
-            "
-            >
-              <p className="font-medium">{props.query ? t('empty_search_title') : t('empty_title')}</p>
-              <p className="mt-1 text-muted-foreground">{props.query ? t('empty_search_body') : t('empty_body')}</p>
-            </div>
+            <EmptyState icon={Users} title={props.query ? t('empty_search_title') : t('empty_title')} description={props.query ? t('empty_search_body') : t('empty_body')} />
           )
         : (
             <div className="overflow-x-auto rounded-md border bg-card">
               <table className="w-full text-sm">
                 <caption className="sr-only">{t('table_caption')}</caption>
-                <thead className="border-b text-xs text-muted-foreground">
+                <thead className="
+                  border-b bg-muted/40 text-xs text-muted-foreground
+                "
+                >
                   <tr>
                     <th scope="col" className="px-3 py-2 text-left font-medium">{t('column_name')}</th>
                     <th scope="col" className="px-3 py-2 text-left font-medium">{t('column_phone')}</th>

@@ -1,8 +1,10 @@
 'use client';
 
 import type { PropertyAction, PropertyRef, RatePlanActions, RatePlanRow } from './types';
+import { Tags } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RatePlanForm } from './RatePlanForm';
@@ -83,13 +85,7 @@ export function RatePlansWorkspace(props: {
         </div>
         {plans.length === 0
           ? (
-              <div className="
-                rounded-md border border-dashed bg-card px-5 py-8 text-sm
-              "
-              >
-                <p className="font-medium">{t('empty_title')}</p>
-                <p className="mt-1 text-muted-foreground">{actions ? t('empty_body') : t('empty_read_only')}</p>
-              </div>
+              <EmptyState icon={Tags} title={t('empty_title')} description={actions ? t('empty_body') : t('empty_read_only')} />
             )
           : <RatePlansTable plans={plans} currency={props.currency} onEdit={actions && open} />}
       </section>
@@ -123,7 +119,7 @@ export function RatePlansWorkspace(props: {
                 onSubmit={input => panel ? call(actions.updateRatePlan, { ...input, id: panel.id }) : call(actions.createRatePlan, input)}
                 onSaved={() => done(panel ? t('notice_saved') : t('notice_created'))}
                 footer={panel && (
-                  <Button type="button" variant="outline" className="ml-auto" disabled={toggling} onClick={() => toggleActive(panel)}>
+                  <Button type="button" variant="outline" className="ml-auto" pending={toggling} onClick={() => toggleActive(panel)}>
                     {panel.isActive ? t('deactivate') : t('reactivate')}
                   </Button>
                 )}

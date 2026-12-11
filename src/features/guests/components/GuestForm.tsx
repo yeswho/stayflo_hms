@@ -198,7 +198,7 @@ export function GuestForm(props: {
                 </li>
               ))}
             </ul>
-            <Button type="button" size="sm" variant="outline" disabled={form.pending} onClick={() => form.submit(payload(true))}>
+            <Button type="button" size="sm" variant="outline" pending={form.pending} onClick={() => form.submit(payload(true))}>
               {t('create_anyway')}
             </Button>
           </div>
@@ -262,7 +262,7 @@ export function GuestForm(props: {
           {props.canSeePii && !pii && (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">{t('pii_edit_hint')}</p>
-              <Button type="button" size="sm" variant="outline" disabled={revealing} onClick={showPii}>{t('show_pii_to_edit')}</Button>
+              <Button type="button" size="sm" variant="outline" pending={revealing} onClick={showPii}>{t('show_pii_to_edit')}</Button>
               {revealError && (
                 <p
                   role="alert"
@@ -281,7 +281,7 @@ export function GuestForm(props: {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 border-t px-5 py-4">
-        <Button type="submit" disabled={form.pending}>{editing ? t('save') : t('create')}</Button>
+        <Button type="submit" pending={form.pending}>{editing ? t('save') : t('create')}</Button>
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
       </div>
     </form>

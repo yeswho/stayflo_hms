@@ -3,6 +3,8 @@
 import type { ReservationDetail } from './types';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
 import { useLocale, useTranslations } from 'next-intl';
+import { StatusBadge } from '@/components/StatusBadge';
+import { STAY_TONE } from '@/components/statusTones';
 import { formatPhone } from '@/features/guests';
 import { Link } from '@/libs/I18nNavigation';
 import { daysBetween } from '@/utils/BusinessDate';
@@ -68,7 +70,7 @@ export function ReservationView(props: { reservation: NonNullable<ReservationDet
     <div className="space-y-8">
       <div className="space-y-1 text-sm">
         <p>
-          <span className="font-medium">{statuses[r.status]}</span>
+          <StatusBadge tone={STAY_TONE[r.status]}>{statuses[r.status]}</StatusBadge>
           {r.endedOn && <span className="ml-2 num">{date(r.endedOn)}</span>}
           <span className="ml-3 text-muted-foreground">{t('booked_on', { date: date(r.bookedOn) })}</span>
         </p>
@@ -179,7 +181,10 @@ export function ReservationView(props: { reservation: NonNullable<ReservationDet
           <div className="rounded-md border bg-card">
             <table className="w-full text-sm">
               <caption className="sr-only">{t('nights_caption')}</caption>
-              <thead className="border-b text-xs text-muted-foreground">
+              <thead className="
+                border-b bg-muted/40 text-xs text-muted-foreground
+              "
+              >
                 <tr>
                   <th scope="col" className="px-4 py-2 text-left font-medium">{t('night')}</th>
                   <th scope="col" className="px-4 py-2 text-right font-medium">{t('price')}</th>

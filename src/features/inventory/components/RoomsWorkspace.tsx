@@ -1,8 +1,10 @@
 'use client';
 
 import type { PropertyAction, PropertyRef, RoomActions, RoomRow, RoomTypeRow } from './types';
+import { BedDouble, Layers } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { BulkRoomsForm } from './BulkRoomsForm';
@@ -81,7 +83,7 @@ export function RoomsWorkspace(props: {
       type="button"
       variant="outline"
       className="ml-auto"
-      disabled={toggling}
+      pending={toggling}
       onClick={() => toggleActive(kind, item.id, !item.isActive)}
     >
       {item.isActive ? t('deactivate') : t('reactivate')}
@@ -110,13 +112,7 @@ export function RoomsWorkspace(props: {
           </div>
           {props.types.length === 0
             ? (
-                <div className="
-                  rounded-md border border-dashed bg-card px-5 py-8 text-sm
-                "
-                >
-                  <p className="font-medium">{t('empty_types_title')}</p>
-                  <p className="mt-1 text-muted-foreground">{actions ? t('empty_types_body') : t('empty_types_read_only')}</p>
-                </div>
+                <EmptyState icon={Layers} title={t('empty_types_title')} description={actions ? t('empty_types_body') : t('empty_types_read_only')} />
               )
             : <RoomTypesTable types={props.types} roomCounts={roomCounts} onEdit={actions && (type => open({ kind: 'type', type }))} />}
         </section>
@@ -142,13 +138,7 @@ export function RoomsWorkspace(props: {
             </div>
             {props.rooms.length === 0
               ? (
-                  <div className="
-                    rounded-md border border-dashed bg-card px-5 py-8 text-sm
-                  "
-                  >
-                    <p className="font-medium">{t('empty_rooms_title')}</p>
-                    <p className="mt-1 text-muted-foreground">{actions ? t('empty_rooms_body') : t('empty_rooms_read_only')}</p>
-                  </div>
+                  <EmptyState icon={BedDouble} title={t('empty_rooms_title')} description={actions ? t('empty_rooms_body') : t('empty_rooms_read_only')} />
                 )
               : <RoomsByTypeTable types={props.types} rooms={props.rooms} onEdit={actions && (room => open({ kind: 'room', room }))} />}
           </section>

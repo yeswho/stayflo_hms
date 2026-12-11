@@ -57,7 +57,7 @@ function useExplain() {
 function Footer(props: { pending: boolean; label: string; message: string | null; extra?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3 border-t px-5 py-4">
-      <Button type="submit" disabled={props.pending}>{props.label}</Button>
+      <Button type="submit" pending={props.pending}>{props.label}</Button>
       {props.extra}
       {props.message && <p role="alert" className="text-sm text-destructive">{props.message}</p>}
     </div>

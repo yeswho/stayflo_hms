@@ -135,7 +135,7 @@ export function GuestProfile(props: { guest: GuestDetail; actions?: GuestActions
           id="g-documents"
           title={t('section_documents')}
           action={guest.canSeePii && anyPii && !pii && props.revealPii && (
-            <Button size="sm" variant="outline" disabled={revealing} onClick={reveal}>{t('show_pii')}</Button>
+            <Button size="sm" variant="outline" pending={revealing} onClick={reveal}>{t('show_pii')}</Button>
           )}
         >
           <Row label={t('field_id_doc_type')}>{guest.idDocType ? docLabels[guest.idDocType] : none}</Row>

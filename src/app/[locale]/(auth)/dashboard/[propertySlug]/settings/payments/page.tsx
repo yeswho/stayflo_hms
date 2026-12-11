@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { saveGateway } from '@/features/payments/actions';
 import { GatewaySettings } from '@/features/payments/components/GatewaySettings';
 import { getGatewaySettings } from '@/features/payments/queries';
@@ -34,7 +34,7 @@ export default async function PaymentsSettingsPage(props: PaymentsPageProps) {
 
   return (
     <>
-      <TitleBar title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
       <div className="space-y-6">
         <GatewaySettings provider="khalti" settings={settings.khalti} property={property} save={saveGateway} />
         <GatewaySettings provider="fonepay" settings={settings.fonepay} property={property} save={saveGateway} notifyUrl={notifyUrl} />

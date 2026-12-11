@@ -61,7 +61,7 @@ export function RatePlansTable(props: {
     <div className="overflow-x-auto rounded-md border bg-card">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{t('plans_title')}</caption>
-        <thead className="border-b">
+        <thead className="border-b bg-muted/40">
           <tr>
             <th scope="col" className={th}>{t('column_code')}</th>
             <th scope="col" className={cn(th, 'w-full min-w-36')}>{t('column_name')}</th>

@@ -14,6 +14,7 @@ import { WalkInPanel } from '@/features/frontdesk/components/WalkInPanel';
 import { formatPhone } from '@/features/guests';
 import { GuestForm } from '@/features/guests/components/GuestForm';
 import { GuestPicker } from '@/features/guests/components/GuestPicker';
+import { NothingToQuote, UnpricedNotice } from '@/features/rates/components/AvailabilityManager';
 import { AvailabilityPanel } from '@/features/rates/components/AvailabilityPanel';
 import { BookingForm } from '@/features/reservations/components/BookingForm';
 import { useRouter } from '@/libs/I18nNavigation';
@@ -97,6 +98,8 @@ export function BookingWorkspace(props: {
           calendar={props.calendar}
           onSearch={next => search(next)}
           arrivalFixed={Boolean(props.walkIn)}
+          empty={<NothingToQuote base={`/dashboard/${props.property.propertySlug}`} />}
+          unpriced={<UnpricedNotice base={`/dashboard/${props.property.propertySlug}`} />}
           onSelect={(choice) => {
             setSelected(choice);
             setBookingKey(crypto.randomUUID());

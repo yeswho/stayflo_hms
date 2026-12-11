@@ -3,8 +3,13 @@
 import type { FrontDeskBoard as Board, BoardStay } from '../queries';
 import type { PropertyAction, PropertyRef, RequestUpload, RoomOption } from './types';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
+import { BedDouble, CalendarPlus, DoorOpen, LogIn, LogOut } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
+import { EmptyState } from '@/components/EmptyState';
+import { StatStrip } from '@/components/StatStrip';
+import { StatusBadge, StatusDot } from '@/components/StatusBadge';
+import { HK_TONE } from '@/components/statusTones';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Link, useRouter } from '@/libs/I18nNavigation';
@@ -36,6 +41,8 @@ export function FrontDeskBoard(props: {
   requestUpload: RequestUpload | null;
   /** Extra row buttons for in-house stays, by reservation id (the restaurant's "Room service", Unit 5.4). */
   tools?: Record<string, React.ReactNode>;
+  /** Where an empty arrivals list sends the desk, when the user may book (absent: no button). */
+  links?: { newBooking?: string; walkIn?: string };
 }) {
   const t = useTranslations('FrontDeskBoard');
   const tf = useTranslations('FrontDesk');
@@ -85,14 +92,14 @@ export function FrontDeskBoard(props: {
     }
     const notReady = s.status === 'confirmed' && (!READY.has(s.room.hkStatus) || s.room.outOfService);
     return (
-      <>
+      <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="num font-medium">{s.room.number}</span>
         {notReady && (
-          <span className="ml-2 text-xs text-destructive">
+          <StatusBadge tone={s.room.outOfService ? 'danger' : HK_TONE[s.room.hkStatus]}>
             {s.room.outOfService ? tf('state_out_of_service') : tf(`hk_${s.room.hkStatus}`)}
-          </span>
+          </StatusBadge>
         )}
-      </>
+      </span>
     );
   };
   const guestCell = (s: BoardStay) => (
@@ -125,12 +132,36 @@ export function FrontDeskBoard(props: {
     </span>
   );
 
+  const r = board.rooms;
+  const occupied = Object.values(r.hk).reduce((sum, row) => sum + row.occupied, 0);
+  const sellable = Math.max(0, r.total - r.outOfOrder);
+  const vacantReady = r.hk.inspected.vacant + r.hk.clean.vacant;
+  const toArrive = board.arrivals.filter(s => s.status === 'confirmed').length;
+  const toLeave = board.departures.filter(s => s.status === 'checked_in').length;
+  const occupancy = sellable === 0 ? 0 : Math.round((occupied / sellable) * 100);
+
   return (
-    <div className="space-y-4">
-      <p role="status" className={notice ? 'text-sm' : 'sr-only'}>{notice}</p>
+    <div className="space-y-6">
+      <StatStrip
+        label={t('kpi_label')}
+        stats={[
+          { label: t('arrivals'), value: board.arrivals.length, hint: t('kpi_to_arrive', { count: toArrive }) },
+          { label: t('departures'), value: board.departures.length, hint: t('kpi_to_leave', { count: toLeave }) },
+          { label: t('in_house'), value: board.inHouse.length, hint: t('kpi_occupied', { count: occupied }) },
+          { label: t('kpi_occupancy'), value: `${occupancy}%`, hint: t('kpi_available', { count: vacantReady }) },
+        ]}
+      />
+      <p
+        role="status"
+        className={notice
+          ? `rounded-md border bg-card px-4 py-2.5 text-sm`
+          : `sr-only`}
+      >
+        {notice}
+      </p>
       <div className="
-        grid grid-cols-[minmax(0,1fr)] gap-8
-        lg:grid-cols-[minmax(0,1fr)_16rem]
+        grid grid-cols-[minmax(0,1fr)] gap-6
+        xl:grid-cols-[minmax(0,1fr)_18rem]
       "
       >
         <div className="space-y-8">
@@ -138,19 +169,45 @@ export function FrontDeskBoard(props: {
             id="arrivals"
             title={t('arrivals')}
             count={board.arrivals.length}
-            empty={t('arrivals_empty')}
+            empty={(
+              <EmptyState
+                icon={LogIn}
+                title={t('arrivals_empty')}
+                description={t('arrivals_empty_hint')}
+                action={(props.links?.newBooking || props.links?.walkIn) && (
+                  <>
+                    {props.links.newBooking && (
+                      <Button asChild size="sm">
+                        <Link href={props.links.newBooking}>
+                          <CalendarPlus aria-hidden="true" />
+                          {t('new_booking')}
+                        </Link>
+                      </Button>
+                    )}
+                    {props.links.walkIn && (
+                      <Button asChild size="sm" variant="outline">
+                        <Link href={props.links.walkIn}>
+                          <DoorOpen aria-hidden="true" />
+                          {t('walk_in')}
+                        </Link>
+                      </Button>
+                    )}
+                  </>
+                )}
+              />
+            )}
             stays={board.arrivals}
             headers={[t('col_room'), t('col_guest'), t('col_stay')]}
             cells={s => ({ room: roomCell(s), guest: guestCell(s), stay: nightsCell(s) })}
             tools={props.can.assign && unassigned > 0 && (
-              <Button type="button" size="sm" variant="outline" disabled={assigning} onClick={assign}>
+              <Button type="button" size="sm" variant="outline" pending={assigning} onClick={assign}>
                 {assigning ? t('assigning') : t('assign', { count: unassigned })}
               </Button>
             )}
             action={s => s.status === 'checked_in'
-              ? <span className="text-xs text-muted-foreground">{t('arrived')}</span>
+              ? <StatusBadge tone="ok">{t('arrived')}</StatusBadge>
               : props.can.checkIn && (
-                <Button type="button" size="sm" disabled={loadingId === s.id} onClick={() => startCheckIn(s)}>
+                <Button type="button" size="sm" pending={loadingId === s.id} onClick={() => startCheckIn(s)}>
                   {loadingId === s.id ? tf('rooms_loading') : tf('check_in')}
                   <span className="sr-only">{` ${s.guest.name}`}</span>
                 </Button>
@@ -161,7 +218,7 @@ export function FrontDeskBoard(props: {
             id="departures"
             title={t('departures')}
             count={board.departures.length}
-            empty={t('departures_empty')}
+            empty={<EmptyState icon={LogOut} title={t('departures_empty')} description={t('departures_empty_hint')} />}
             stays={board.departures}
             headers={[t('col_room'), t('col_guest'), t('col_stay')]}
             cells={s => ({
@@ -172,7 +229,7 @@ export function FrontDeskBoard(props: {
                 : nightsCell(s),
             })}
             action={s => s.status === 'checked_out'
-              ? <span className="text-xs text-muted-foreground">{t('left')}</span>
+              ? <StatusBadge tone="neutral">{t('left')}</StatusBadge>
               : (
                   <span className="inline-flex gap-2">
                     {props.tools?.[s.id]}
@@ -190,7 +247,7 @@ export function FrontDeskBoard(props: {
             id="in-house"
             title={t('in_house')}
             count={board.inHouse.length}
-            empty={t('in_house_empty')}
+            empty={<EmptyState icon={BedDouble} title={t('in_house_empty')} description={t('in_house_empty_hint')} />}
             stays={board.inHouse}
             headers={[t('col_room'), t('col_guest'), t('col_stay')]}
             cells={s => ({ room: roomCell(s), guest: guestCell(s), stay: nightsCell(s) })}
@@ -256,42 +313,70 @@ function RoomCounts(props: { rooms: Board['rooms'] }) {
   const rows = (['inspected', 'clean', 'dirty', 'pickup'] as const).map(status => ({ status, ...r.hk[status] }));
   const vacant = rows.reduce((sum, row) => sum + row.vacant, 0);
   const occupied = rows.reduce((sum, row) => sum + row.occupied, 0);
+  const counted = vacant + occupied;
 
   return (
-    <section aria-labelledby="rooms-heading">
-      <h2 id="rooms-heading" className="mb-2 text-sm font-medium">
-        {t('rooms')}
-        <span className="ml-2 num font-normal text-muted-foreground">{r.total}</span>
-      </h2>
-      <div className="overflow-x-auto rounded-md border bg-card">
-        <table className="w-full text-sm">
-          <caption className="sr-only">{t('rooms_caption')}</caption>
-          <thead className="border-b text-xs text-muted-foreground">
-            <tr>
-              <th scope="col" className="px-3 py-2 text-left font-medium">{t('col_status')}</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">{t('vacant')}</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">{t('occupied')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(row => (
-              <tr key={row.status} className="border-b">
-                <th scope="row" className="px-3 py-1.5 text-left font-normal">{tf(`hk_${row.status}`)}</th>
-                <td className="px-3 py-1.5 text-right num">{row.vacant}</td>
-                <td className="px-3 py-1.5 text-right num">{row.occupied}</td>
-              </tr>
-            ))}
-            <tr className="border-b font-medium">
-              <th scope="row" className="px-3 py-1.5 text-left font-medium">{t('total')}</th>
-              <td className="px-3 py-1.5 text-right num">{vacant}</td>
-              <td className="px-3 py-1.5 text-right num">{occupied}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p className="px-3 py-2 text-xs text-muted-foreground">
-          {t('blocked', { ooo: r.outOfOrder, oos: r.outOfService })}
-        </p>
+    <section
+      aria-labelledby="rooms-heading"
+      className="self-start rounded-lg border bg-card"
+    >
+      <div className="flex items-baseline justify-between border-b px-4 py-3">
+        <h2 id="rooms-heading" className="text-sm font-semibold">{t('rooms')}</h2>
+        <span className="num text-sm text-muted-foreground">{r.total}</span>
       </div>
+      {counted > 0 && (
+        <div
+          aria-hidden="true"
+          className="
+            mx-4 mt-4 flex h-1.5 gap-px overflow-hidden rounded-full bg-muted
+          "
+        >
+          {rows.filter(row => row.vacant + row.occupied > 0).map(row => (
+            <StatusDot
+              key={row.status}
+              tone={HK_TONE[row.status]}
+              className="h-full rounded-none"
+              style={{ width: `${((row.vacant + row.occupied) / counted) * 100}%` }}
+            />
+          ))}
+        </div>
+      )}
+      <table className="mt-2 w-full text-sm">
+        <caption className="sr-only">{t('rooms_caption')}</caption>
+        <thead className="text-xs text-muted-foreground">
+          <tr>
+            <th scope="col" className="px-4 py-2 text-left font-medium">{t('col_status')}</th>
+            <th scope="col" className="p-2 text-right font-medium">{t('vacant')}</th>
+            <th scope="col" className="px-4 py-2 text-right font-medium">{t('occupied')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(row => (
+            <tr key={row.status}>
+              <th scope="row" className="px-4 py-1.5 text-left font-normal">
+                <span className="inline-flex items-center gap-2">
+                  <StatusDot tone={HK_TONE[row.status]} />
+                  {tf(`hk_${row.status}`)}
+                </span>
+              </th>
+              <td className="px-2 py-1.5 text-right num">{row.vacant}</td>
+              <td className="px-4 py-1.5 text-right num">{row.occupied}</td>
+            </tr>
+          ))}
+          <tr className="border-t font-medium">
+            <th scope="row" className="px-4 py-2 text-left font-medium">{t('total')}</th>
+            <td className="p-2 text-right num">{vacant}</td>
+            <td className="px-4 py-2 text-right num">{occupied}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="
+        flex items-center gap-2 border-t px-4 py-3 text-xs text-muted-foreground
+      "
+      >
+        <StatusDot tone={r.outOfOrder > 0 ? 'danger' : 'neutral'} />
+        {t('blocked', { ooo: r.outOfOrder, oos: r.outOfService })}
+      </p>
     </section>
   );
 }
@@ -300,7 +385,7 @@ function StayList(props: {
   id: string;
   title: string;
   count: number;
-  empty: string;
+  empty: React.ReactNode;
   stays: BoardStay[];
   headers: [string, string, string];
   cells: (stay: BoardStay) => { room: React.ReactNode; guest: React.ReactNode; stay: React.ReactNode };
@@ -311,24 +396,16 @@ function StayList(props: {
   return (
     <section aria-labelledby={`${props.id}-heading`}>
       <div className="mb-2 flex min-h-8 items-center justify-between gap-3">
-        <h2 id={`${props.id}-heading`} className="text-sm font-medium">
+        <h2 id={`${props.id}-heading`} className="text-sm font-semibold">
           {props.title}
           <span className="ml-2 num font-normal text-muted-foreground">{props.count}</span>
         </h2>
         {props.tools}
       </div>
       {props.stays.length === 0
-        ? (
-            <p className="
-              rounded-md border border-dashed bg-card p-4 text-sm
-              text-muted-foreground
-            "
-            >
-              {props.empty}
-            </p>
-          )
+        ? props.empty
         : (
-            <div className="overflow-x-auto rounded-md border bg-card">
+            <div className="overflow-x-auto rounded-lg border bg-card">
               <table className="w-full min-w-136 table-fixed text-sm">
                 <colgroup>
                   <col className="w-28" />
@@ -337,7 +414,10 @@ function StayList(props: {
                   <col className="w-32" />
                 </colgroup>
                 <caption className="sr-only">{props.title}</caption>
-                <thead className="border-b text-xs text-muted-foreground">
+                <thead className="
+                  border-b bg-muted/40 text-xs text-muted-foreground
+                "
+                >
                   <tr>
                     {props.headers.map(h => (
                       <th
@@ -362,8 +442,9 @@ function StayList(props: {
                       <tr
                         key={s.id}
                         className="
-                          border-b
+                          border-b transition-colors duration-150
                           last:border-0
+                          hover:bg-accent/50
                         "
                       >
                         <td className="px-3 py-2 whitespace-nowrap">{room}</td>

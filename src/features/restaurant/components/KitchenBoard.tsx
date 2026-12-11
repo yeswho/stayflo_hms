@@ -306,7 +306,7 @@ export function KitchenBoard(props: {
                                             </span>
                                           )
                                         : props.can.prepare && (
-                                          <Button type="button" disabled={busy === ticket.id} onClick={() => advance(ticket)}>
+                                          <Button type="button" pending={busy === ticket.id} onClick={() => advance(ticket)}>
                                             {ticket.status === 'placed' ? t('start') : t('ready')}
                                           </Button>
                                         )}
@@ -359,7 +359,7 @@ function CancelForm(props: { ticket: KitchenTicket; busy: boolean; digits: (n: n
       <label htmlFor={id} className="text-sm font-medium">{t('reason', { no: props.digits(props.ticket.kotNo) })}</label>
       <Input id={id} autoFocus maxLength={200} autoComplete="off" placeholder={t('reason_hint')} value={reason} onChange={event => setReason(event.target.value)} />
       <div className="flex gap-2">
-        <Button type="submit" variant="destructive" size="sm" disabled={props.busy || reason.trim().length < 3}>{t('cancel_confirm')}</Button>
+        <Button type="submit" variant="destructive" size="sm" pending={props.busy} disabled={reason.trim().length < 3}>{t('cancel_confirm')}</Button>
         <Button type="button" variant="ghost" size="sm" onClick={props.onKeep}>{t('keep')}</Button>
       </div>
     </form>

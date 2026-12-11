@@ -343,7 +343,7 @@ function ModifyForm(props: Parameters<typeof ReservationActions>[0] & { submissi
           >
             {reviewing ? t('reviewing') : t('review')}
           </Button>
-          <Button type="submit" className="flex-1" disabled={form.pending || !preview?.ok}>
+          <Button type="submit" className="flex-1" pending={form.pending} disabled={!preview?.ok}>
             {form.pending ? t('saving') : t('save')}
           </Button>
         </div>
@@ -426,7 +426,7 @@ function EndForm(props: Parameters<typeof ReservationActions>[0] & { kind: 'canc
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={props.onClose}>{cancel ? t('keep') : t('back')}</Button>
-          <Button type="submit" variant="destructive" className="flex-1" disabled={form.pending}>
+          <Button type="submit" variant="destructive" className="flex-1" pending={form.pending}>
             {form.pending ? t('saving') : cancel ? t('confirm_cancel') : t('confirm_no_show')}
           </Button>
         </div>
@@ -489,7 +489,7 @@ function DepartureForm(props: Parameters<typeof ReservationActions>[0] & { submi
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" disabled={form.pending || departure === r.departure || !departure}>
+        <Button type="submit" pending={form.pending} disabled={departure === r.departure || !departure}>
           {form.pending ? t('saving') : t('departure_save')}
         </Button>
       </SheetFooter>

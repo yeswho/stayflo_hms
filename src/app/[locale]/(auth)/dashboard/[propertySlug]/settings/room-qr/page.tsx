@@ -1,13 +1,14 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { rotateRoomQr } from '@/features/restaurant/actions';
 import { RoomQrManager } from '@/features/restaurant/components/RoomQrSheet';
 import { getRoomQrSheet } from '@/features/restaurant/queries';
+import { loadKeyring } from '@/libs/KeyringEnv';
+import { publicOrigin } from '@/server/origin';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
-import { getBaseUrl } from '@/utils/Helpers';
 
 type RoomQrPageProps = { params: Promise<{ locale: string; propertySlug: string }> };
 
@@ -36,13 +37,16 @@ export default async function RoomQrPage(props: RoomQrPageProps) {
   return (
     <>
       <div className="print:hidden">
-        <TitleBar title={t('title_bar')} description={t('title_bar_description')} />
+        <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
       </div>
       <RoomQrManager
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         propertyName={ctx.propertyName}
         rooms={rooms}
-        menuUrlBase={`${getBaseUrl()}/r/`}
+        // The address this page was opened on (an ngrok tunnel in development), or NEXT_PUBLIC_APP_URL when set
+        menuUrlBase={`${await publicOrigin()}/r/`}
+        // Guest sessions are signed with a key derived from ENCRYPTION_KEY: without it no guest can order
+        orderingOff={loadKeyring() === null}
         scanLine={{ en: en('scan_line'), ne: ne('scan_line') }}
         rotate={rotateRoomQr}
       />

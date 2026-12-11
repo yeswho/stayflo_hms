@@ -12,10 +12,15 @@
       "pencil-grey": { "role": "neutral", "displayName": "Pencil Grey", "canonical": "#71717a", "tonalRamp": ["#18181b", "#27272a", "#3f3f46", "#52525b", "#71717a", "#a1a1aa", "#d4d4d8", "#f4f4f5"] },
       "margin-tint": { "role": "neutral", "displayName": "Margin Tint", "canonical": "#f4f4f5", "tonalRamp": ["#71717a", "#a1a1aa", "#d4d4d8", "#e4e4e7", "#f4f4f5", "#fafafa", "#fdfdfd", "#ffffff"] },
       "correction-red": { "role": "tertiary", "displayName": "Correction Red", "canonical": "oklch(0.577 0.245 27.325)", "tonalRamp": ["oklch(0.25 0.09 27)", "oklch(0.35 0.13 27)", "oklch(0.45 0.18 27)", "oklch(0.577 0.245 27.325)", "oklch(0.66 0.2 25)", "oklch(0.76 0.13 22)", "oklch(0.86 0.07 20)", "oklch(0.95 0.025 18)"] },
-      "overdue-amber": { "role": "tertiary", "displayName": "Overdue Amber", "canonical": "oklch(0.555 0.163 48.998)", "tonalRamp": ["oklch(0.3 0.08 49)", "oklch(0.4 0.12 49)", "oklch(0.48 0.14 49)", "oklch(0.555 0.163 48.998)", "oklch(0.67 0.17 60)", "oklch(0.77 0.15 70)", "oklch(0.87 0.09 80)", "oklch(0.96 0.03 85)"] }
+      "overdue-amber": { "role": "tertiary", "displayName": "Overdue Amber", "canonical": "oklch(0.555 0.163 48.998)", "tonalRamp": ["oklch(0.3 0.08 49)", "oklch(0.4 0.12 49)", "oklch(0.48 0.14 49)", "oklch(0.555 0.163 48.998)", "oklch(0.67 0.17 60)", "oklch(0.77 0.15 70)", "oklch(0.87 0.09 80)", "oklch(0.96 0.03 85)"] },
+      "signal-ok": { "role": "tertiary", "displayName": "Signal Green", "canonical": "#15803d", "tonalRamp": ["#14532d", "#166534", "#15803d", "#16a34a", "#22c55e", "#4ade80", "#bbf7d0", "#f0fdf4"] },
+      "signal-info": { "role": "tertiary", "displayName": "Signal Blue", "canonical": "#1d4ed8", "tonalRamp": ["#1e3a8a", "#1e40af", "#1d4ed8", "#2563eb", "#3b82f6", "#7aa7ff", "#bfdbfe", "#eff6ff"] },
+      "signal-warn": { "role": "tertiary", "displayName": "Signal Amber", "canonical": "#b45309", "tonalRamp": ["#78350f", "#92400e", "#b45309", "#d97706", "#f59e0b", "#fbbf24", "#fde68a", "#fffbeb"] },
+      "night-field": { "role": "neutral", "displayName": "Night Field", "canonical": "#09090b", "tonalRamp": ["#09090b", "#111113", "#18181b", "#1f1f23", "#27272a", "#3f3f46", "#a1a1aa", "#fafafa"] },
+      "night-sheet": { "role": "neutral", "displayName": "Night Sheet", "canonical": "#111113", "tonalRamp": ["#09090b", "#111113", "#18181b", "#1f1f23", "#27272a", "#3f3f46", "#a1a1aa", "#fafafa"] }
     },
     "typographyMeta": {
-      "headline": { "displayName": "Headline", "purpose": "Page title (h1 in TitleBar), once per page." },
+      "headline": { "displayName": "Headline", "purpose": "Page title (h1 in PageHeader), once per page." },
       "title": { "displayName": "Title", "purpose": "Section headings above each ledger table." },
       "body": { "displayName": "Body", "purpose": "Table cells, form text, messages; the PMS working size." },
       "label": { "displayName": "Label", "purpose": "Column headers, group rows, hints, field errors." },

@@ -208,7 +208,7 @@ export function CheckOutForm(props: {
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={props.onClose}>{t('back')}</Button>
-          <Button type="submit" className="flex-1" disabled={form.pending}>{form.pending ? t('saving') : t('confirm_check_out')}</Button>
+          <Button type="submit" className="flex-1" pending={form.pending}>{form.pending ? t('saving') : t('confirm_check_out')}</Button>
         </div>
       </SheetFooter>
     </form>

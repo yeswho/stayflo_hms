@@ -2,8 +2,10 @@
 
 import type { PropertyAction, PropertyRef, RateGridActions, RateGridData } from './types';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
+import { Table2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { formatAd } from '@/utils/nepali-date';
@@ -88,11 +90,7 @@ export function RateGridWorkspace(props: {
 
   if (!plan || grid.types.length === 0) {
     return (
-      <div className="rounded-md border border-dashed bg-card px-5 py-8 text-sm">
-        <p className="font-medium">{plan ? t('empty_types_title') : t('empty_plans_title')}</p>
-        <p className="mt-1 text-muted-foreground">{plan ? t('empty_types_body') : t('empty_plans_body')}</p>
-        <p className="mt-3">{plan ? props.links.rooms : props.links.ratePlans}</p>
-      </div>
+      <EmptyState icon={Table2} title={plan ? t('empty_types_title') : t('empty_plans_title')} description={plan ? t('empty_types_body') : t('empty_plans_body')} action={plan ? props.links.rooms : props.links.ratePlans} />
     );
   }
 

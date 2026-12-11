@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import type { AvailabilityQuery } from '@/features/rates/components/AvailabilityPanel';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { horizonEnd } from '@/features/inventory';
 import { searchAvailability } from '@/features/rates/availability';
 import { AvailabilityManager } from '@/features/rates/components/AvailabilityManager';
@@ -47,7 +47,7 @@ export default async function AvailabilityPage(props: AvailabilityPageProps) {
 
   return (
     <>
-      <TitleBar title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
       {!parsed.success && <p className="mb-4 text-sm">{t('invalid_url')}</p>}
       <AvailabilityManager
         propertySlug={ctx.propertySlug}

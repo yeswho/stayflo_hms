@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { createGuest, revealGuestPii, updateGuest } from '@/features/guests/actions';
 import { GuestProfile } from '@/features/guests/components/GuestProfile';
 import { getGuest } from '@/features/guests/queries';
@@ -54,7 +54,7 @@ export default async function GuestPage(props: GuestPageProps) {
       >
         {t('back_to_guests')}
       </Link>
-      <TitleBar title={`${guest.firstName} ${guest.lastName}`.trim()} description={t('profile_description')} />
+      <PageHeader title={`${guest.firstName} ${guest.lastName}`.trim()} description={t('profile_description')} />
       <GuestProfile
         guest={guest}
         actions={can(ctx, 'guest.manage') ? { createGuest, updateGuest, revealGuestPii } : undefined}

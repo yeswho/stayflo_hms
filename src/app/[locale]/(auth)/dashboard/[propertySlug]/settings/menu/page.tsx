@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import {
   createMenuCategory,
   createMenuItem,
@@ -39,7 +39,7 @@ export default async function MenuPage(props: MenuPageProps) {
 
   return (
     <>
-      <TitleBar
+      <PageHeader
         title={t('title_bar')}
         description={canEdit ? t('title_bar_description') : can(ctx, 'menu.availability') ? t('availability_description') : t('read_only_description')}
       />

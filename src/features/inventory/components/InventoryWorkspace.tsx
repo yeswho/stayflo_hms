@@ -2,8 +2,10 @@
 
 import type { InventoryGridData, PropertyAction, PropertyRef } from './types';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
+import { Layers } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { InventoryGrid } from './InventoryGrid';
@@ -36,13 +38,7 @@ export function InventoryWorkspace(props: {
 
       {grid.types.length === 0
         ? (
-            <div className="
-              rounded-md border border-dashed bg-card px-5 py-8 text-sm
-            "
-            >
-              <p className="font-medium">{t('empty_title')}</p>
-              <p className="mt-1 text-muted-foreground">{t('empty_body')}</p>
-            </div>
+            <EmptyState icon={Layers} title={t('empty_title')} description={t('empty_body')} />
           )
         : (
             <section aria-labelledby="inventory-heading" className="space-y-3">

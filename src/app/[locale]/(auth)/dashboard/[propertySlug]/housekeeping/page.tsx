@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { StatusBoard } from '@/features/housekeeping/components/StatusBoard';
 import { getHousekeepers, getRoomStatusBoard } from '@/features/housekeeping/queries';
 import { setHkStatus } from '@/features/inventory/actions';
@@ -34,7 +34,7 @@ export default async function HousekeepingPage(props: HousekeepingPageProps) {
 
   return (
     <>
-      <TitleBar title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
       <StatusBoard
         rooms={await getRoomStatusBoard(ctx)}
         housekeepers={await getHousekeepers(ctx)}

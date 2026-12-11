@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { setPrices, setRestrictions } from '@/features/rates/actions';
 import { RateGridManager } from '@/features/rates/components/RateGridManager';
 import { getRateGrid, GRID_WINDOWS, latestRateGridStart, rateGridStart } from '@/features/rates/queries';
@@ -40,7 +40,7 @@ export default async function RatesPage(props: RatesPageProps) {
 
   return (
     <>
-      <TitleBar title={t('title_bar')} description={canEdit ? t('title_bar_description') : t('read_only_description')} />
+      <PageHeader title={t('title_bar')} description={canEdit ? t('title_bar_description') : t('read_only_description')} />
       <RateGridManager
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         grid={grid}

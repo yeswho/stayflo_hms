@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { cancelKitchenOrder, markKitchenOrderReady, startKitchenOrder } from '@/features/restaurant/actions';
 import { KitchenBoard } from '@/features/restaurant/components/KitchenBoard';
 import { getKitchenBoard } from '@/features/restaurant/queries';
@@ -32,7 +32,7 @@ export default async function KitchenPage(props: KitchenPageProps) {
 
   return (
     <>
-      <TitleBar title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
       <KitchenBoard
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         board={board}

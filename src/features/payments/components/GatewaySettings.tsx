@@ -154,7 +154,7 @@ export function GatewaySettings(props: {
 
         {!readOnly && (
           <div className="flex items-center gap-3">
-            <Button type="submit" disabled={form.pending}>{form.pending ? t('saving') : t('save')}</Button>
+            <Button type="submit" pending={form.pending}>{form.pending ? t('saving') : t('save')}</Button>
             <p role="status" className="text-sm text-muted-foreground">{saved ? t('saved') : ''}</p>
           </div>
         )}

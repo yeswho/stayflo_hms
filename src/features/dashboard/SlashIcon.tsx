@@ -1,7 +1,7 @@
 export const SlashIcon = () => (
   <svg
     className="
-      size-8 stroke-muted-foreground
+      size-5 shrink-0 stroke-input
       max-sm:hidden
     "
     xmlns="http://www.w3.org/2000/svg"

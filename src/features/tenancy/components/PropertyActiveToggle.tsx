@@ -43,7 +43,7 @@ export function PropertyActiveToggle(props: {
   return (
     <span className="inline-flex items-center gap-2">
       {confirming && <span className="text-xs text-muted-foreground">{t('deactivate_confirm', { name: props.propertyName })}</span>}
-      <Button type="button" size="sm" variant={confirming ? 'destructive' : 'outline'} disabled={pending} onClick={toggle}>
+      <Button type="button" size="sm" variant={confirming ? 'destructive' : 'outline'} pending={pending} onClick={toggle}>
         {confirming ? t('deactivate_confirm_button') : props.isActive ? t('deactivate') : t('reactivate')}
       </Button>
       {confirming && (

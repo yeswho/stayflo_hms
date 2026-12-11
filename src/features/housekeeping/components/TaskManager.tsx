@@ -2,8 +2,10 @@
 
 import type { Housekeeper, TaskRow } from '../queries';
 import type { ActionCall, ActionResult } from '@/server/action';
+import { ClipboardList } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { selectClass } from '@/components/form/fieldProps';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -77,7 +79,7 @@ export function TaskManager(props: {
             type="button"
             size="sm"
             variant={props.tasks.length === 0 ? 'default' : 'outline'}
-            disabled={busy}
+            pending={busy}
             onClick={() => call(props.actions.generate, { date: props.businessDate }, (d) => {
               const created = (d as { created: number }).created;
               return created === 0 ? t('generated_none') : t('generated', { count: created });
@@ -111,7 +113,8 @@ export function TaskManager(props: {
                 <Button
                   type="button"
                   size="sm"
-                  disabled={busy || onShift.length === 0 || props.tasks.length === 0}
+                  pending={busy}
+                  disabled={onShift.length === 0 || props.tasks.length === 0}
                   onClick={() => call(props.actions.autoSplit, { date: props.businessDate, userIds: props.housekeepers.map(h => h.userId).filter(id => onShift.includes(id)) }, () => t('split_done'))}
                 >
                   {t('split', { count: onShift.length })}
@@ -143,19 +146,16 @@ export function TaskManager(props: {
         </div>
         {shown.length === 0
           ? (
-              <p className="
-                rounded-md border border-dashed bg-card px-4 py-6 text-sm
-                text-muted-foreground
-              "
-              >
-                {props.tasks.length === 0 ? t('empty') : t('no_match')}
-              </p>
+              <EmptyState icon={ClipboardList} title={props.tasks.length === 0 ? t('empty') : t('no_match')} />
             )
           : (
               <div className="overflow-x-auto rounded-md border bg-card">
                 <table className="w-full min-w-160 text-sm">
                   <caption className="sr-only">{t('caption')}</caption>
-                  <thead className="border-b text-xs text-muted-foreground">
+                  <thead className="
+                    border-b bg-muted/40 text-xs text-muted-foreground
+                  "
+                  >
                     <tr>
                       <th
                         scope="col"
@@ -283,7 +283,7 @@ export function TaskManager(props: {
                                       value={skipping.reason}
                                       onChange={event => setSkipping({ id: task.id, reason: event.target.value })}
                                     />
-                                    <Button type="submit" size="sm" variant="outline" disabled={busy}>{t('skip_confirm')}</Button>
+                                    <Button type="submit" size="sm" variant="outline" pending={busy}>{t('skip_confirm')}</Button>
                                   </form>
                                 )
                               : (

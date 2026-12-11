@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { blockTicketRoom, createTicket, setTicketStatus, updateTicket } from '@/features/maintenance/actions';
 import { MaintenanceDesk } from '@/features/maintenance/components/MaintenanceDesk';
 import { getPropertyStaff, getTicketRooms, getTickets } from '@/features/maintenance/queries';
@@ -30,7 +30,7 @@ export default async function MaintenancePage(props: MaintenancePageProps) {
 
   return (
     <>
-      <TitleBar title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
       <MaintenanceDesk
         tickets={tickets}
         rooms={rooms}

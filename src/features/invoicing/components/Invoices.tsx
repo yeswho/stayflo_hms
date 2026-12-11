@@ -86,8 +86,8 @@ export function Invoices(props: Props) {
       {props.can.creditNote && props.actions.creditNote && inv.series === 'invoice' && !inv.related && (
         <Button type="button" size="sm" variant="ghost" aria-label={t('credit_note_aria', { number: inv.number })} onClick={() => open({ mode: 'credit', invoice: inv })}>{t('credit_note')}</Button>
       )}
-      <Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={t('print_aria', { number: inv.number })} onClick={() => print(inv, false)}>{t('print')}</Button>
-      <Button type="button" size="sm" variant="ghost" disabled={busy || !inv.pdfReady} title={inv.pdfReady ? undefined : t('pdf_pending')} aria-label={inv.pdfReady ? t('pdf_aria', { number: inv.number }) : t('pdf_pending_aria', { number: inv.number })} onClick={() => print(inv, true)}>{t('pdf')}</Button>
+      <Button type="button" size="sm" variant="ghost" pending={busy} aria-label={t('print_aria', { number: inv.number })} onClick={() => print(inv, false)}>{t('print')}</Button>
+      <Button type="button" size="sm" variant="ghost" pending={busy} disabled={!inv.pdfReady} title={inv.pdfReady ? undefined : t('pdf_pending')} aria-label={inv.pdfReady ? t('pdf_aria', { number: inv.number }) : t('pdf_pending_aria', { number: inv.number })} onClick={() => print(inv, true)}>{t('pdf')}</Button>
     </div>
   );
 
@@ -297,7 +297,7 @@ function IssueForm(props: Props & { issue: PropertyAction; submissionKey: string
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" disabled={form.pending}>{form.pending ? t('issuing') : t('confirm_issue')}</Button>
+        <Button type="submit" pending={form.pending}>{form.pending ? t('issuing') : t('confirm_issue')}</Button>
       </SheetFooter>
     </form>
   );
@@ -344,7 +344,7 @@ function CreditNoteForm(props: Props & { invoice: InvoiceRow; creditNote: Proper
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" variant="destructive" disabled={form.pending}>{form.pending ? t('issuing') : t('confirm_credit')}</Button>
+        <Button type="submit" variant="destructive" pending={form.pending}>{form.pending ? t('issuing') : t('confirm_credit')}</Button>
       </SheetFooter>
     </form>
   );

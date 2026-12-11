@@ -1,8 +1,10 @@
 'use client';
 
 import type { MenuActions, MenuCategoryView, MenuChargeCodeView, MenuItemView, PropertyAction, PropertyRef } from './types';
+import { BookOpenText } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useRouter } from '@/libs/I18nNavigation';
@@ -95,7 +97,7 @@ export function MenuWorkspace(props: Props & { onChanged: () => void }) {
   };
 
   const activeToggle = (kind: 'category' | 'item', record: { id: string; isActive: boolean }) => (
-    <Button type="button" variant="outline" className="ml-auto" disabled={busy} onClick={() => toggleActive(kind, record.id, !record.isActive)}>
+    <Button type="button" variant="outline" className="ml-auto" pending={busy} onClick={() => toggleActive(kind, record.id, !record.isActive)}>
       {record.isActive ? t('deactivate') : t('reactivate')}
     </Button>
   );
@@ -105,10 +107,7 @@ export function MenuWorkspace(props: Props & { onChanged: () => void }) {
     : panel?.item ? t('edit_item_title', { name: panel.item.name }) : t('new_item_title');
 
   const empty = (heading: string, body: string) => (
-    <div className="rounded-md border border-dashed bg-card px-5 py-8 text-sm">
-      <p className="font-medium">{heading}</p>
-      <p className="mt-1 text-muted-foreground">{body}</p>
-    </div>
+    <EmptyState icon={BookOpenText} title={heading} description={body} />
   );
 
   return (

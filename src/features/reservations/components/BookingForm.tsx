@@ -249,7 +249,7 @@ export function BookingForm(props: {
       )}
 
       <div className="space-y-2 border-t pt-4">
-        <Button type="submit" className="w-full" disabled={form.pending || missing !== null} aria-describedby={missing ? 'b-missing' : undefined}>
+        <Button type="submit" className="w-full" pending={form.pending} disabled={missing !== null} aria-describedby={missing ? 'b-missing' : undefined}>
           {form.pending ? t('booking') : t('book')}
         </Button>
         {missing && <p id="b-missing" className="text-xs text-muted-foreground">{missing}</p>}

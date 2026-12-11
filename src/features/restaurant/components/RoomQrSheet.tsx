@@ -2,8 +2,10 @@
 
 import type { RoomQrView } from '../queries';
 import type { PropertyAction, PropertyRef } from './types';
+import { QrCode as QrIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState, useTransition } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { QrCode } from '@/components/qr/QrCode';
 import { Button } from '@/components/ui/button';
 import { useRouter } from '@/libs/I18nNavigation';
@@ -18,6 +20,8 @@ type Props = {
   /** What the printed card tells the guest, in English and Nepali whatever the staff member's language. */
   scanLine: { en: string; ne: string };
   rotate: PropertyAction;
+  /** ENCRYPTION_KEY isn't set, so guests can't confirm their stay and order. */
+  orderingOff?: boolean;
 };
 
 /**
@@ -69,12 +73,19 @@ export function RoomQrSheet(props: Props & { onChanged: () => void }) {
     });
   };
 
+  // A phone can't open localhost or a private address: the printed card would lead nowhere
+  const host = (() => {
+    try {
+      return new URL(props.menuUrlBase).hostname;
+    } catch {
+      return '';
+    }
+  })();
+  const localOnly = host === 'localhost' || host.endsWith('.local') || /^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.0\.0\.0|\[?::1\]?$)/.test(host);
+
   if (props.rooms.length === 0) {
     return (
-      <div className="rounded-md border border-dashed bg-card px-5 py-8 text-sm">
-        <p className="font-medium">{t('empty_title')}</p>
-        <p className="mt-1 text-muted-foreground">{t('empty_body')}</p>
-      </div>
+      <EmptyState icon={QrIcon} title={t('empty_title')} description={t('empty_body')} />
     );
   }
 
@@ -88,6 +99,34 @@ export function RoomQrSheet(props: Props & { onChanged: () => void }) {
         <p className="text-sm text-muted-foreground">{t('room_count', { count: props.rooms.length })}</p>
         <Button size="sm" onClick={() => print(null)}>{t('print_all')}</Button>
       </div>
+      {props.orderingOff && (
+        <div
+          role="note"
+          className="
+            mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-4
+            py-3 text-sm
+            print:hidden
+          "
+        >
+          <p className="font-medium">{t('off_title')}</p>
+          <p className="mt-0.5 text-muted-foreground">{t('off_body')}</p>
+        </div>
+      )}
+      {localOnly && (
+        <div
+          role="note"
+          className="
+            mb-4 rounded-md border border-signal-warn/40 bg-signal-warn/10 px-4
+            py-3 text-sm
+            print:hidden
+          "
+        >
+          <p className="font-medium">{t('local_title')}</p>
+          <p className="mt-0.5 text-muted-foreground">
+            {t('local_body', { address: props.menuUrlBase.replace(/\/r\/$/, '') })}
+          </p>
+        </div>
+      )}
       <p
         role="status"
         className={notice
@@ -113,7 +152,8 @@ export function RoomQrSheet(props: Props & { onChanged: () => void }) {
       <ul
         aria-label={t('cards_label')}
         className="
-          grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4
+          grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4 rounded-lg
+          paper p-4
           print:grid-cols-2 print:gap-6
         "
       >
@@ -181,8 +221,8 @@ export function RoomQrSheet(props: Props & { onChanged: () => void }) {
                       >
                         <p className="text-xs">{t('confirm_body')}</p>
                         <div className="flex gap-2">
-                          <Button size="sm" variant="destructive" disabled={busy} onClick={() => replace(room)}>{t('replace_confirm')}</Button>
-                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirming(null)}>{t('keep')}</Button>
+                          <Button size="sm" variant="destructive" pending={busy} onClick={() => replace(room)}>{t('replace_confirm')}</Button>
+                          <Button size="sm" variant="ghost" pending={busy} onClick={() => setConfirming(null)}>{t('keep')}</Button>
                         </div>
                       </div>
                     )

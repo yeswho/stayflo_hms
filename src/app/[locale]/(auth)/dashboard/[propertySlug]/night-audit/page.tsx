@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { acknowledgePrechecks, retryAudit, startAudit } from '@/features/night-audit/actions';
 import { NightAuditPrechecks } from '@/features/night-audit/components/NightAuditPrechecks';
 import { getNightAudit } from '@/features/night-audit/queries';
@@ -29,7 +29,7 @@ export default async function NightAuditPage(props: NightAuditPageProps) {
 
   return (
     <>
-      <TitleBar title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
       <NightAuditPrechecks
         data={await getNightAudit(ctx)}
         currency={ctx.currency}

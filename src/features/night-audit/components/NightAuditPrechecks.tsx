@@ -155,7 +155,7 @@ export function NightAuditPrechecks(props: Props) {
             {outstanding > 0 ? t('outstanding', { count: outstanding }) : t('all_clear')}
           </p>
           {props.start && dayStatus === 'open' && (
-            <Button type="button" disabled={busy || outstanding > 0 || confirming} onClick={() => setConfirming(true)}>{t('start')}</Button>
+            <Button type="button" pending={busy} disabled={outstanding > 0 || confirming} onClick={() => setConfirming(true)}>{t('start')}</Button>
           )}
         </div>
       </div>
@@ -173,8 +173,8 @@ export function NightAuditPrechecks(props: Props) {
         >
           <p className="max-w-prose flex-1">{t('start_confirm', { date: formatAd(props.data.businessDate, locale) })}</p>
           <div className="flex gap-2">
-            <Button type="button" autoFocus disabled={busy} onClick={start}>{t('start_confirm_button')}</Button>
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>{t('cancel')}</Button>
+            <Button type="button" autoFocus pending={busy} onClick={start}>{t('start_confirm_button')}</Button>
+            <Button type="button" variant="ghost" pending={busy} onClick={() => setConfirming(false)}>{t('cancel')}</Button>
           </div>
         </div>
       )}
@@ -203,7 +203,7 @@ export function NightAuditPrechecks(props: Props) {
                 </span>
               </h2>
               {canAcknowledge && open.length > 1 && (
-                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => acknowledge(check, open.map(row => row.id))}>
+                <Button type="button" size="sm" variant="outline" pending={busy} onClick={() => acknowledge(check, open.map(row => row.id))}>
                   {t('acknowledge_all', { count: open.length })}
                 </Button>
               )}
@@ -258,7 +258,7 @@ export function NightAuditPrechecks(props: Props) {
                                 </span>
                               )
                             : canAcknowledge && (
-                              <Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={t('acknowledge_aria', { item: row.title })} onClick={() => acknowledge(check, [row.id])}>
+                              <Button type="button" size="sm" variant="ghost" pending={busy} aria-label={t('acknowledge_aria', { item: row.title })} onClick={() => acknowledge(check, [row.id])}>
                                 {t('acknowledge')}
                               </Button>
                             )}

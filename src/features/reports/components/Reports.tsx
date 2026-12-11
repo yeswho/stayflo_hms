@@ -164,8 +164,8 @@ export function Reports(props: Props) {
           <Button type="submit" variant="outline">{t('show')}</Button>
         </form>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" disabled={busy || !props.data.canExport} onClick={() => requestExport('csv')}>{t('export_csv')}</Button>
-          <Button type="button" variant="outline" disabled={busy || !props.data.canExport} onClick={() => requestExport('xlsx')}>{t('export_xlsx')}</Button>
+          <Button type="button" variant="outline" pending={busy} disabled={!props.data.canExport} onClick={() => requestExport('csv')}>{t('export_csv')}</Button>
+          <Button type="button" variant="outline" pending={busy} disabled={!props.data.canExport} onClick={() => requestExport('xlsx')}>{t('export_xlsx')}</Button>
         </div>
       </div>
 
@@ -300,7 +300,7 @@ export function Reports(props: Props) {
                       {t(`status_${item.status}`)}
                     </span>
                     {item.status === 'succeeded' && (
-                      <Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={t('download_aria', { report: name(item.report), range: range(item.from, item.to) })} onClick={() => download(item.id)}>
+                      <Button type="button" size="sm" variant="ghost" pending={busy} aria-label={t('download_aria', { report: name(item.report), range: range(item.from, item.to) })} onClick={() => download(item.id)}>
                         {t('download')}
                       </Button>
                     )}

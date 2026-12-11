@@ -159,7 +159,7 @@ export function RoomForm(props: {
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" disabled={form.pending || !chosen}>
+        <Button type="submit" pending={form.pending} disabled={!chosen}>
           {form.pending ? t('saving') : chosen ? t('submit', { room: chosen.number }) : t('submit_none')}
         </Button>
       </SheetFooter>

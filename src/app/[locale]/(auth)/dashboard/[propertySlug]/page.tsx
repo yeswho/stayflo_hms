@@ -1,5 +1,5 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { checkIn, checkOut, requestIdScanUpload } from '@/features/frontdesk/actions';
 import { FrontDeskBoard } from '@/features/frontdesk/components/FrontDeskBoard';
 import { getFrontDeskBoard } from '@/features/frontdesk/queries';
@@ -31,7 +31,7 @@ export default async function PropertyOverviewPage(props: {
 
   return (
     <>
-      <TitleBar title={ctx.propertyName} description={t('description')} />
+      <PageHeader title={t('title')} description={t('description')} />
       {board && (
         <RoomServiceProvider property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }} currency={ctx.currency} menu={ordering.length > 0 ? await getOrderMenu(ctx) : { categories: [], items: [] }} place={placeKitchenOrder}>
           <FrontDeskBoard
@@ -50,6 +50,10 @@ export default async function PropertyOverviewPage(props: {
             actions={{ checkIn, checkOut, autoAssign: autoAssignRooms, lookupRooms: lookupStayRooms }}
             requestUpload={storageConfigured() ? requestIdScanUpload : null}
             tools={tools}
+            links={{
+              newBooking: can(ctx, 'reservation.create') ? `/dashboard/${ctx.propertySlug}/reservations/new` : undefined,
+              walkIn: can(ctx, 'frontdesk.checkin') && can(ctx, 'reservation.create') && can(ctx, 'room.assign') ? `/dashboard/${ctx.propertySlug}/walk-in` : undefined,
+            }}
           />
         </RoomServiceProvider>
       )}

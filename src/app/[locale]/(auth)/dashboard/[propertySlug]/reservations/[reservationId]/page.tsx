@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
-import { TitleBar } from '@/features/dashboard/TitleBar';
+import { PageHeader } from '@/components/PageHeader';
 import { addRoutingRule, addWindow, postCharge, recordPayment, refundPayment, removeRoutingRule, reversePosting, transferPostings } from '@/features/folio/actions';
 import { FolioPanel } from '@/features/folio/components/FolioPanel';
 import { getFolios, getPostableCharges, getRoutingRules } from '@/features/folio/queries';
@@ -74,7 +74,7 @@ export default async function ReservationPage(props: ReservationPageProps) {
 
   return (
     <>
-      <TitleBar
+      <PageHeader
         title={<span className="num">{reservation.confirmationNo}</span>}
         description={t('title_bar_description', { guest: `${reservation.guest.firstName} ${reservation.guest.lastName}`.trim() })}
       />

@@ -2,6 +2,8 @@
 
 import type { GuestStay } from '../queries';
 import { useLocale, useTranslations } from 'next-intl';
+import { StatusBadge } from '@/components/StatusBadge';
+import { STAY_TONE } from '@/components/statusTones';
 import { Link } from '@/libs/I18nNavigation';
 import { formatAd } from '@/utils/nepali-date';
 
@@ -33,7 +35,7 @@ export function GuestStays(props: { stays: GuestStay[] }) {
     <div className="overflow-x-auto rounded-md border bg-card">
       <table className="w-full text-sm">
         <caption className="sr-only">{t('stays_caption')}</caption>
-        <thead className="border-b text-xs text-muted-foreground">
+        <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
           <tr>
             <th scope="col" className="px-4 py-2 text-left font-medium">{t('stay_dates')}</th>
             <th scope="col" className="px-4 py-2 text-left font-medium">{t('stay_property')}</th>
@@ -68,7 +70,7 @@ export function GuestStays(props: { stays: GuestStay[] }) {
               </th>
               <td className="px-4 py-2">{stay.propertyName}</td>
               <td className="px-4 py-2 num">{stay.roomTypeCode}</td>
-              <td className="px-4 py-2">{statuses[stay.status]}</td>
+              <td className="px-4 py-2"><StatusBadge tone={STAY_TONE[stay.status as keyof typeof STAY_TONE] ?? 'neutral'}>{statuses[stay.status]}</StatusBadge></td>
             </tr>
           ))}
         </tbody>

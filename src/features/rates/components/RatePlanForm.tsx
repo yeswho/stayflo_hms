@@ -344,7 +344,7 @@ export function RatePlanForm(props: {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 border-t px-5 py-4">
-        <Button type="submit" disabled={form.pending}>{props.initial ? t('save') : t('create')}</Button>
+        <Button type="submit" pending={form.pending}>{props.initial ? t('save') : t('create')}</Button>
         {props.footer}
         {form.message && (
           <p
