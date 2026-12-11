@@ -1,3 +1,4 @@
+import type { ImportMapping } from './fields';
 import type { ImportEntity } from './model';
 import type { OrgContext } from '@/server/tenant';
 import { and, asc, desc, eq } from 'drizzle-orm';
@@ -5,13 +6,13 @@ import { property } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { can, canOnProperty } from '@/server/rbac';
 import { storageConfigured } from '@/server/storage';
-import { importBatch, importRow } from './schema';
+import { importBatch, importRow, importTemplate } from './schema';
 import { mayImport } from './service/batches';
 import 'server-only';
 
-// Reads for /dashboard/imports (Unit 6.1). A user sees the batches of the scopes they may import into.
+// Reads for /dashboard/imports (Units 6.1–6.2). A user sees the batches of the scopes they may import into.
 
-/** How many staged rows the detail page shows before mapping exists (Unit 6.2 maps the first 20 too). */
+/** How many staged rows the detail page shows, and the column mapper previews. */
 const PREVIEW_ROWS = 20;
 
 export type ImportBatchView = {
@@ -64,11 +65,16 @@ export function listImports(ctx: OrgContext): Promise<ImportBatchView[]> {
   });
 }
 
-/** One batch, its column headings and its first staged rows; null when missing or not this user's to see. */
+export type ImportTemplateView = { id: string; name: string; mapping: ImportMapping };
+
+/**
+ * One batch, its column headings and first staged rows, its mapping, the property's currency (prices are
+ * read in it) and the group's templates for its kind; null when missing or not this user's to see.
+ */
 export function getImport(ctx: OrgContext, batchId: string) {
   return withTenant(ctx, async (tx) => {
     const [row] = await tx
-      .select({ ...columns, columns: importBatch.columns })
+      .select({ ...columns, columns: importBatch.columns, mapping: importBatch.mapping, templateId: importBatch.templateId, currency: property.currency })
       .from(importBatch)
       .leftJoin(property, and(eq(property.orgId, importBatch.orgId), eq(property.id, importBatch.propertyId)))
       .where(and(eq(importBatch.orgId, ctx.orgId), eq(importBatch.id, batchId)));
@@ -81,8 +87,21 @@ export function getImport(ctx: OrgContext, batchId: string) {
       .where(and(eq(importRow.orgId, ctx.orgId), eq(importRow.batchId, batchId)))
       .orderBy(asc(importRow.rowNo))
       .limit(PREVIEW_ROWS);
-    const { columns: headings, ...batch } = row;
-    return { batch: view(batch), columns: headings ?? [], preview };
+    const templates = await tx
+      .select({ id: importTemplate.id, name: importTemplate.name, mapping: importTemplate.mapping })
+      .from(importTemplate)
+      .where(and(eq(importTemplate.orgId, ctx.orgId), eq(importTemplate.entity, row.entity)))
+      .orderBy(asc(importTemplate.name));
+    const { columns: headings, mapping, templateId, currency, ...batch } = row;
+    return {
+      batch: view(batch),
+      columns: headings ?? [],
+      preview,
+      mapping: mapping as ImportMapping | null,
+      templateId,
+      currency,
+      templates: templates as ImportTemplateView[],
+    };
   });
 }
 

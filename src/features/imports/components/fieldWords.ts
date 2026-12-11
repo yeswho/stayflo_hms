@@ -1,0 +1,91 @@
+'use client';
+
+import type { CellError, DateFormat } from '../fields';
+import { useTranslations } from 'next-intl';
+
+/** The mapper's words for fields, cell errors and date formats. Literal keys, so the i18n check sees each. */
+export function useFieldWords() {
+  const t = useTranslations('ImportFields');
+  const labels: Record<string, string> = {
+    room_number: t('room_number'),
+    room_type_code: t('room_type_code'),
+    room_type_name: t('room_type_name'),
+    floor: t('floor'),
+    features: t('features'),
+    base_occupancy: t('base_occupancy'),
+    max_occupancy: t('max_occupancy'),
+    max_adults: t('max_adults'),
+    max_children: t('max_children'),
+    full_name: t('full_name'),
+    first_name: t('first_name'),
+    last_name: t('last_name'),
+    email: t('email'),
+    phone: t('phone'),
+    nationality: t('nationality'),
+    dob: t('dob'),
+    id_doc_type: t('id_doc_type'),
+    id_doc_number: t('id_doc_number'),
+    passport_no: t('passport_no'),
+    address_line: t('address_line'),
+    city: t('city'),
+    address_country: t('address_country'),
+    company: t('company'),
+    notes: t('notes'),
+    vip: t('vip'),
+    marketing_consent: t('marketing_consent'),
+    arrival: t('arrival'),
+    departure: t('departure'),
+    nights: t('nights'),
+    guest_name: t('guest_name'),
+    guest_first_name: t('guest_first_name'),
+    guest_last_name: t('guest_last_name'),
+    guest_email: t('guest_email'),
+    guest_phone: t('guest_phone'),
+    guest_nationality: t('guest_nationality'),
+    rate_plan_code: t('rate_plan_code'),
+    nightly_rate: t('nightly_rate'),
+    adults: t('adults'),
+    children: t('children'),
+    external_ref: t('external_ref'),
+    special_requests: t('special_requests'),
+    category: t('category'),
+    name: t('name'),
+    charge_code: t('charge_code'),
+    price: t('price'),
+    name_ne: t('name_ne'),
+    description: t('description'),
+    description_ne: t('description_ne'),
+    avg_prep_minutes: t('avg_prep_minutes'),
+    is_veg: t('is_veg'),
+    code: t('code'),
+  };
+  const errors: Record<CellError, string> = {
+    required: t('error_required'),
+    too_long: t('error_too_long'),
+    bad_code: t('error_bad_code'),
+    bad_email: t('error_bad_email'),
+    bad_phone: t('error_bad_phone'),
+    bad_date: t('error_bad_date'),
+    bad_number: t('error_bad_number'),
+    out_of_range: t('error_out_of_range'),
+    bad_price: t('error_bad_price'),
+    price_decimals: t('error_price_decimals'),
+    bad_yes_no: t('error_bad_yes_no'),
+    bad_country: t('error_bad_country'),
+    bad_choice: t('error_bad_choice'),
+    too_many: t('error_too_many'),
+  };
+  const formats: Record<DateFormat, string> = {
+    ymd: t('format_ymd'),
+    dmy: t('format_dmy'),
+    mdy: t('format_mdy'),
+    bs: t('format_bs'),
+  };
+  return {
+    label: (key: string) => labels[key] ?? key,
+    error: (code: CellError) => errors[code],
+    format: (format: DateFormat) => formats[format],
+    yes: t('yes'),
+    no: t('no'),
+  };
+}

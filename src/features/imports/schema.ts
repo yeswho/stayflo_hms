@@ -1,7 +1,7 @@
 // Data migration engine (FR-15, ARCHITECTURE §6.3 "Imports", §7.2, ADR-019; Unit 6.1). Imported by drizzle-kit
 // through src/models/Schema.ts, so only relative or package imports here.
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { check, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { property } from '../tenancy/schema';
 
 /** What a batch imports. Guests are group-shared, so a guest batch has no property. */
@@ -28,6 +28,30 @@ export const importBatchStatusEnum = pgEnum('import_batch_status', [
 ]);
 export const importRowStatusEnum = pgEnum('import_row_status', ['pending', 'valid', 'invalid', 'committed', 'skipped', 'rolled_back']);
 
+/**
+ * A saved column mapping (Unit 6.2): which heading of a file feeds which field, with its options, so the next
+ * export from the same old system maps in one click. Group-wide per entity; names are unique case-insensitively.
+ */
+export const importTemplate = pgTable(
+  'import_template',
+  {
+    orgId: text('org_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    entity: importEntityEnum('entity').notNull(),
+    name: text('name').notNull(),
+    /** `{ field: { column: heading, format? } }`, the same shape as `import_batch.mapping` (model `ImportMapping`). */
+    mapping: jsonb('mapping').$type<Record<string, { column: string; format?: string }>>().notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    unique('import_template_org_id_unique').on(t.orgId, t.id),
+    uniqueIndex('import_template_name_unique').on(t.orgId, t.entity, sql`lower(${t.name})`),
+    check('import_template_name', sql`length(${t.name}) between 1 and 80`),
+  ],
+);
+
 /** One uploaded file being imported. The file itself stays in S3 (`file_key`); its rows are staged in import_row. */
 export const importBatch = pgTable(
   'import_batch',
@@ -43,9 +67,10 @@ export const importBatch = pgTable(
     fileName: text('file_name').notNull(),
     fileFormat: importFileFormatEnum('file_format').notNull(),
     fileBytes: integer('file_bytes').notNull(),
-    /** Set by column mapping (Unit 6.2); its FK to import_template arrives with that table. */
+    /** The template the mapping was last applied from or saved as, if any (Unit 6.2). */
     templateId: uuid('template_id'),
-    mapping: jsonb('mapping'),
+    /** Which column feeds which field (Unit 6.2), as in import_template.mapping; null until mapped. */
+    mapping: jsonb('mapping').$type<Record<string, { column: string; format?: string }>>(),
     /** The file's column headings in order, as parsed (blank or repeated ones get a "Column N" name). */
     columns: jsonb('columns').$type<string[]>(),
     /** Row counts by stage, e.g. `{ "rows": 812, "skippedEmpty": 3 }` once parsed. */
@@ -58,6 +83,7 @@ export const importBatch = pgTable(
   },
   t => [
     foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    foreignKey({ columns: [t.orgId, t.templateId], foreignColumns: [importTemplate.orgId, importTemplate.id] }),
     unique('import_batch_org_id_unique').on(t.orgId, t.id),
     index('import_batch_org_created_idx').on(t.orgId, t.createdAt),
     check('import_batch_property_scope', sql`(${t.entity} = 'guests') = (${t.propertyId} is null)`),

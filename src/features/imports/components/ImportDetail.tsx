@@ -1,6 +1,7 @@
 'use client';
 
-import type { ImportBatchView } from '../queries';
+import type { ImportMapping } from '../fields';
+import type { ImportBatchView, ImportTemplateView } from '../queries';
 import type { ActionCall, ActionResult } from '@/server/action';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -10,7 +11,8 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { IMPORT_TONE } from '@/components/statusTones';
 import { Button } from '@/components/ui/button';
 import { Link, useRouter } from '@/libs/I18nNavigation';
-import { DISCARDABLE_STATUSES } from '../model';
+import { DISCARDABLE_STATUSES, MAPPABLE_STATUSES } from '../model';
+import { ColumnMapper } from './ColumnMapper';
 import { isWorking, useImportWords, useRefreshWhile } from './importWords';
 
 type OrgAction = (call: ActionCall<'org'>) => Promise<ActionResult<unknown>>;
@@ -19,13 +21,18 @@ export type ImportDetailData = {
   batch: ImportBatchView;
   columns: string[];
   preview: { rowNo: number; cells: string[] }[];
+  mapping: ImportMapping | null;
+  templateId: string | null;
+  currency: string | null;
+  templates: ImportTemplateView[];
 };
 
 /**
- * One import (Unit 6.1): where it stands, what the file held, and its first rows as read. While the worker
- * reads the file the page refreshes by itself; a file it couldn't read says why and what to do.
+ * One import (Units 6.1–6.2): where it stands and what the file held. While the worker reads the file the
+ * page refreshes by itself; a file it couldn't read says why and what to do. A read file has its columns
+ * matched to fields here; other stages show the file's first rows as read.
  */
-export function ImportDetail(props: { detail: ImportDetailData; timezone: string; discard: OrgAction }) {
+export function ImportDetail(props: { detail: ImportDetailData; timezone: string; discard: OrgAction; saveMapping: OrgAction; saveTemplate: OrgAction }) {
   const t = useTranslations('Imports');
   const words = useImportWords(props.timezone);
   const router = useRouter();
@@ -44,6 +51,7 @@ export function ImportDetail(props: { detail: ImportDetailData; timezone: string
     storage: t('storage_body'),
   };
   const discardable = (DISCARDABLE_STATUSES as readonly string[]).includes(batch.status);
+  const mappable = (MAPPABLE_STATUSES as readonly string[]).includes(batch.status) && columns.length > 0;
 
   const discard = async () => {
     setPending(true);
@@ -173,15 +181,26 @@ export function ImportDetail(props: { detail: ImportDetailData; timezone: string
         </p>
       )}
 
-      {preview.length > 0 && (
+      {mappable && (
+        <ColumnMapper
+          batchId={batch.id}
+          entity={batch.entity}
+          columns={columns}
+          preview={preview}
+          currency={props.detail.currency}
+          mapping={props.detail.mapping}
+          templateId={props.detail.templateId}
+          templates={props.detail.templates}
+          save={props.saveMapping}
+          saveTemplate={props.saveTemplate}
+        />
+      )}
+
+      {!mappable && preview.length > 0 && (
         <section aria-labelledby="preview-heading" className="space-y-3">
           <div>
             <h2 id="preview-heading" className="text-base font-semibold">{t('preview_title')}</h2>
-            <p className="text-sm text-muted-foreground">
-              {batch.status === 'parsed'
-                ? t('parsed_body', { shown: words.count(preview.length), rows: words.count(batch.rows ?? preview.length) })
-                : t('preview_body', { shown: words.count(preview.length) })}
-            </p>
+            <p className="text-sm text-muted-foreground">{t('preview_body', { shown: words.count(preview.length) })}</p>
           </div>
           <div className="overflow-x-auto rounded-lg border bg-card">
             <table className="w-full text-sm">

@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { MappingSchema } from './fields';
 
 // Data migration batches (FR-15.1, Unit 6.1): what can be imported, from which files, and the inputs of the
 // upload and batch actions. Shared by the imports page, the actions and the service.
@@ -54,3 +55,14 @@ export type CreateImportData = z.output<typeof CreateImportInput>;
 
 export const DiscardImportInput = z.object({ batchId: z.uuid() });
 export type DiscardImportData = z.output<typeof DiscardImportInput>;
+
+/** Batches whose columns may be (re)mapped: read, and not yet importing. Re-mapping a checked batch unchecks it. */
+export const MAPPABLE_STATUSES = ['parsed', 'validated'] as const;
+
+/** Saves which column feeds which field (Unit 6.2), with the template it came from, if any. */
+export const SaveMappingInput = z.object({ batchId: z.uuid(), mapping: MappingSchema, templateId: z.uuid().nullable() });
+export type SaveMappingData = z.output<typeof SaveMappingInput>;
+
+/** Saves a mapping as a named template for the group, replacing one of the same name. */
+export const SaveTemplateInput = z.object({ entity: z.enum(IMPORT_ENTITIES), name: z.string().trim().min(1).max(80), mapping: MappingSchema });
+export type SaveTemplateData = z.output<typeof SaveTemplateInput>;

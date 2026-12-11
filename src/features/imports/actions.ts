@@ -3,8 +3,9 @@
 import { action } from '@/server/action';
 import { newObjectKey, presignUpload, storageConfigured } from '@/server/storage';
 import { requireOrgContext } from '@/server/tenant';
-import { CreateImportInput, DiscardImportInput, ImportUploadInput } from './model';
+import { CreateImportInput, DiscardImportInput, ImportUploadInput, SaveMappingInput, SaveTemplateInput } from './model';
 import { discardImport as dropBatch, mayImport, createImport as openBatch } from './service/batches';
+import { saveMapping, saveTemplate } from './service/mapping';
 
 // Data migration (/dashboard/imports, Unit 6.1): import.manage (PRD §3), checked again per property.
 
@@ -37,4 +38,14 @@ export const createImport = action(
 export const discardImport = action(
   { name: 'import.discard', scope: 'org', permission: 'import.manage', input: DiscardImportInput },
   ({ ctx, tx, input, audit }) => dropBatch(ctx, tx, input, audit),
+);
+
+export const saveImportMapping = action(
+  { name: 'import.map', scope: 'org', permission: 'import.manage', input: SaveMappingInput },
+  ({ ctx, tx, input, audit }) => saveMapping(ctx, tx, input, audit),
+);
+
+export const saveImportTemplate = action(
+  { name: 'import.template.save', scope: 'org', permission: 'import.manage', input: SaveTemplateInput },
+  ({ ctx, tx, input, audit }) => saveTemplate(ctx, tx, input, audit),
 );

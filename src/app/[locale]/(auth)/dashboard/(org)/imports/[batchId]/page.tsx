@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import * as z from 'zod';
-import { discardImport } from '@/features/imports/actions';
+import { discardImport, saveImportMapping, saveImportTemplate } from '@/features/imports/actions';
 import { ImportDetail } from '@/features/imports/components/ImportDetail';
 import { getImport, importTargets } from '@/features/imports/queries';
 import { can } from '@/server/rbac';
@@ -16,7 +16,7 @@ export async function generateMetadata(props: ImportPageProps): Promise<Metadata
   return { title: t('title_bar') };
 }
 
-/** One import batch (Unit 6.1). Another org's batch, or one outside the user's properties, is a 404. */
+/** One import batch (Units 6.1–6.2). Another org's batch, or one outside the user's properties, is a 404. */
 export default async function ImportPage(props: ImportPageProps) {
   const { locale, batchId } = await props.params;
   setRequestLocale(locale);
@@ -29,5 +29,5 @@ export default async function ImportPage(props: ImportPageProps) {
     notFound();
   }
 
-  return <ImportDetail detail={detail} timezone={timezone} discard={discardImport} />;
+  return <ImportDetail detail={detail} timezone={timezone} discard={discardImport} saveMapping={saveImportMapping} saveTemplate={saveImportTemplate} />;
 }

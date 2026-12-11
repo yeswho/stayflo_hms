@@ -1,4 +1,4 @@
-import type { ImportBatchView } from '../queries';
+import type { ImportBatchView, ImportTemplateView } from '../queries';
 import type { ImportDetailData } from './ImportDetail';
 import type { ImportTargets } from './ImportsWorkspace';
 import { NextIntlClientProvider } from 'next-intl';
@@ -172,25 +172,29 @@ describe('import detail (Unit 6.1)', () => {
     batch: batch(extra),
     columns: ['Room', 'Type', 'Floor'],
     preview: [{ rowNo: 2, cells: ['101', 'DLX', '1'] }, { rowNo: 4, cells: ['102', 'DLX', ''] }].slice(0, rows),
+    mapping: null,
+    templateId: null,
+    currency: 'NPR',
+    templates: [],
   });
   const renderDetail = (data: ImportDetailData, discard = vi.fn(async () => ({ ok: true as const, data: { batchId: BATCH } }))) => {
     render(
       <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kathmandu">
-        <ImportDetail detail={data} timezone="Asia/Kathmandu" discard={discard} />
+        <ImportDetail detail={data} timezone="Asia/Kathmandu" discard={discard} saveMapping={vi.fn()} saveTemplate={vi.fn()} />
       </NextIntlClientProvider>,
     );
     return discard;
   };
 
-  it('shows the batch\'s facts and its first rows with sheet row numbers', async () => {
-    renderDetail(detail());
+  it('shows the batch\'s facts and, past mapping, its first rows with sheet row numbers', async () => {
+    renderDetail(detail({ status: 'validating' }));
 
     await expect.element(page.getByRole('heading', { level: 1, name: 'rooms-from-old-pms.csv' })).toBeInTheDocument();
     await expect.element(page.getByText('Rooms & room types · Kathmandu Thamel')).toBeInTheDocument();
     await expect.element(page.getByText('Blank rows skipped')).toBeInTheDocument();
     await expect.element(page.getByRole('columnheader', { name: 'Floor' })).toBeInTheDocument();
     await expect.element(page.getByRole('rowheader', { name: '4' })).toBeInTheDocument();
-    await expect.element(page.getByText(/The first 2 of 812 rows/)).toBeInTheDocument();
+    await expect.element(page.getByText('The first 2 rows, as read from the file.')).toBeInTheDocument();
   });
 
   it('says why a file failed', async () => {
@@ -218,5 +222,115 @@ describe('import detail (Unit 6.1)', () => {
     await vi.waitFor(() => expect(discard).toHaveBeenCalledWith({ input: { batchId: BATCH } }));
 
     expect(refresh).toHaveBeenCalled();
+  });
+});
+
+describe('column mapping (Unit 6.2)', () => {
+  type Detail = ImportDetailData;
+  const ok = (data: unknown) => vi.fn(async (_call: unknown) => ({ ok: true as const, data }));
+  const renderMapper = (data: Omit<Partial<Detail>, 'batch'> & { batch?: Partial<ImportBatchView> }, actions: { save?: ReturnType<typeof ok>; saveTemplate?: ReturnType<typeof ok> } = {}) => {
+    const save = actions.save ?? ok({ batchId: BATCH });
+    const saveTemplate = actions.saveTemplate ?? ok({ templateId: '00000000-0000-4000-8000-0000000000c1', replaced: false });
+    const { batch: batchExtra, ...rest } = data;
+    render(
+      <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kathmandu">
+        <ImportDetail
+          detail={{ batch: batch(batchExtra), columns: ['Room', 'Type', 'Floor'], preview: [{ rowNo: 2, cells: ['101', 'dlx', '1'] }, { rowNo: 3, cells: ['10 2', 'DLX', ''] }], mapping: null, templateId: null, currency: 'NPR', templates: [], ...rest }}
+          timezone="Asia/Kathmandu"
+          discard={vi.fn()}
+          saveMapping={save}
+          saveTemplate={saveTemplate}
+        />
+      </NextIntlClientProvider>,
+    );
+    return { save, saveTemplate };
+  };
+
+  it('starts from the headings\' suggestions, previews the rows as they will read, and saves', async () => {
+    const { save } = renderMapper({});
+
+    await expect.element(page.getByLabelText('Room number')).toHaveValue('Room');
+    await expect.element(page.getByLabelText('Room type code')).toHaveValue('Type');
+    await expect.element(page.getByLabelText('Max adults')).toHaveValue('');
+    await expect.element(page.getByText('Every required field is matched.')).toBeInTheDocument();
+    // Codes come out uppercased; a room number with a space can't be read, and says so
+    await expect.element(page.getByRole('row', { name: /^2 101 DLX 1$/ })).toBeInTheDocument();
+    await expect.element(page.getByTitle('Only letters, digits and hyphens').last()).toHaveTextContent('10 2');
+    await expect.element(page.getByText(/1 row has cells StayFlo can't read/)).toBeInTheDocument();
+
+    await page.getByRole('button', { name: 'Save mapping' }).click();
+
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith({
+      input: { batchId: BATCH, templateId: null, mapping: { room_number: { column: 'Room' }, room_type_code: { column: 'Type' }, floor: { column: 'Floor' } } },
+    }));
+
+    await expect.element(page.getByText('Mapping saved.')).toBeInTheDocument();
+  });
+
+  it('won\'t save with a required field unmatched, and says which', async () => {
+    const { save } = renderMapper({});
+
+    await page.getByLabelText('Room type code').selectOptions('');
+
+    await expect.element(page.getByText('1 required field still to match.')).toBeInTheDocument();
+    await expect.element(page.getByText('Not imported: Type')).toBeInTheDocument();
+
+    await page.getByRole('button', { name: 'Save mapping' }).click();
+
+    await expect.element(page.getByLabelText('Room type code')).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(page.getByText('Match a column for this field.')).toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('reads BS dates as AD, and the format can be changed', async () => {
+    renderMapper({
+      batch: { entity: 'reservations' },
+      columns: ['Guest', 'Check-in', 'Nights', 'Type'],
+      preview: [{ rowNo: 2, cells: ['Sita Sharma', '2081-04-01', '3', 'DLX'] }],
+    });
+
+    await expect.element(page.getByLabelText('Arrival: date format')).toHaveValue('bs');
+    await expect.element(page.getByRole('cell', { name: '2024-07-16' }).first()).toBeInTheDocument();
+    await expect.element(page.getByRole('cell', { name: /^Sita\W+Sharma$/ }).first()).toBeInTheDocument();
+
+    await page.getByLabelText('Arrival: date format').selectOptions('ymd');
+
+    await expect.element(page.getByRole('cell', { name: '2081-04-01' }).first()).toBeInTheDocument();
+  });
+
+  it('prices are read in the property\'s currency, and too many decimals is an error', async () => {
+    renderMapper({
+      batch: { entity: 'menu_items' },
+      columns: ['Item', 'Category', 'Charge code', 'Price'],
+      preview: [{ rowNo: 2, cells: ['Momo', 'Mains', 'food', '450.50'] }, { rowNo: 3, cells: ['Tea', 'Drinks', 'bev', '12.345'] }],
+    });
+
+    await expect.element(page.getByText('In NPR')).toBeInTheDocument();
+    await expect.element(page.getByRole('cell', { name: 'NPR 450.50' }).first()).toBeInTheDocument();
+    await expect.element(page.getByTitle('Too many decimals for the currency')).toHaveTextContent('12.345');
+  });
+
+  it('applies a template by heading, and saves the mapping as one', async () => {
+    const templates: ImportTemplateView[] = [{ id: '00000000-0000-4000-8000-0000000000c9', name: 'Old PMS', mapping: { room_number: { column: 'Room' }, floor: { column: 'Level' } } }];
+    const { saveTemplate } = renderMapper({ templates });
+
+    await page.getByLabelText('Template').selectOptions('Old PMS');
+    await page.getByRole('button', { name: 'Apply' }).click();
+
+    await expect.element(page.getByRole('status').first()).toHaveTextContent('Applied “Old PMS”. One of its columns isn\'t in this file.');
+    await expect.element(page.getByLabelText('Room type code')).toHaveValue('');
+    await expect.element(page.getByLabelText('Floor', { exact: true })).toHaveValue('');
+
+    await page.getByLabelText('Room type code').selectOptions('Type');
+    await page.getByRole('button', { name: 'Save as template' }).click();
+    await page.getByLabelText('Template name').fill('old pms');
+
+    await expect.element(page.getByText('A template with this name exists; saving replaces it.')).toBeInTheDocument();
+
+    await page.getByRole('button', { name: 'Replace template' }).click();
+
+    await vi.waitFor(() => expect(saveTemplate).toHaveBeenCalledWith({ input: { entity: 'rooms', name: 'old pms', mapping: { room_number: { column: 'Room' }, room_type_code: { column: 'Type' } } } }));
+
+    await expect.element(page.getByText('Saved as template “old pms”.')).toBeInTheDocument();
   });
 });
