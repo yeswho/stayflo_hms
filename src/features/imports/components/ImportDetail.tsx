@@ -2,6 +2,7 @@
 
 import type { ImportMapping } from '../fields';
 import type { ImportBatchView, ImportTemplateView } from '../queries';
+import type { ImportReportData } from './ImportReport';
 import type { ActionCall, ActionResult } from '@/server/action';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -13,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Link, useRouter } from '@/libs/I18nNavigation';
 import { DISCARDABLE_STATUSES, MAPPABLE_STATUSES } from '../model';
 import { ColumnMapper } from './ColumnMapper';
+import { ImportReport } from './ImportReport';
 import { isWorking, useImportWords, useRefreshWhile } from './importWords';
 
 type OrgAction = (call: ActionCall<'org'>) => Promise<ActionResult<unknown>>;
@@ -32,7 +34,17 @@ export type ImportDetailData = {
  * page refreshes by itself; a file it couldn't read says why and what to do. A read file has its columns
  * matched to fields here; other stages show the file's first rows as read.
  */
-export function ImportDetail(props: { detail: ImportDetailData; timezone: string; discard: OrgAction; saveMapping: OrgAction; saveTemplate: OrgAction }) {
+export function ImportDetail(props: {
+  detail: ImportDetailData;
+  /** The checked rows' page, once the batch is validated (Unit 6.3). */
+  report: ImportReportData | null;
+  timezone: string;
+  discard: OrgAction;
+  saveMapping: OrgAction;
+  saveTemplate: OrgAction;
+  validate: OrgAction;
+  problemsFile: (batchId: string) => Promise<{ fileName: string; csv: string } | null>;
+}) {
   const t = useTranslations('Imports');
   const words = useImportWords(props.timezone);
   const router = useRouter();
@@ -52,6 +64,21 @@ export function ImportDetail(props: { detail: ImportDetailData; timezone: string
   };
   const discardable = (DISCARDABLE_STATUSES as readonly string[]).includes(batch.status);
   const mappable = (MAPPABLE_STATUSES as readonly string[]).includes(batch.status) && columns.length > 0;
+  const mapper = (
+    <ColumnMapper
+      batchId={batch.id}
+      entity={batch.entity}
+      columns={columns}
+      preview={preview}
+      currency={props.detail.currency}
+      mapping={props.detail.mapping}
+      templateId={props.detail.templateId}
+      templates={props.detail.templates}
+      save={props.saveMapping}
+      saveTemplate={props.saveTemplate}
+      validate={props.validate}
+    />
+  );
 
   const discard = async () => {
     setPending(true);
@@ -153,8 +180,8 @@ export function ImportDetail(props: { detail: ImportDetailData; timezone: string
             "
           />
           <div>
-            <p className="font-medium">{t('reading_title')}</p>
-            <p className="mt-0.5 text-muted-foreground">{t('reading_body')}</p>
+            <p className="font-medium">{batch.status === 'validating' ? t('checking_title') : t('reading_title')}</p>
+            <p className="mt-0.5 text-muted-foreground">{batch.status === 'validating' ? t('checking_body') : t('reading_body')}</p>
           </div>
         </div>
       )}
@@ -181,20 +208,35 @@ export function ImportDetail(props: { detail: ImportDetailData; timezone: string
         </p>
       )}
 
-      {mappable && (
-        <ColumnMapper
-          batchId={batch.id}
-          entity={batch.entity}
+      {batch.status === 'validated' && props.report && props.detail.mapping && (
+        <ImportReport
+          batch={batch}
           columns={columns}
-          preview={preview}
-          currency={props.detail.currency}
           mapping={props.detail.mapping}
-          templateId={props.detail.templateId}
-          templates={props.detail.templates}
-          save={props.saveMapping}
-          saveTemplate={props.saveTemplate}
+          currency={props.detail.currency}
+          report={props.report}
+          timezone={props.timezone}
+          validate={props.validate}
+          problemsFile={props.problemsFile}
         />
       )}
+
+      {mappable && (batch.status === 'validated'
+        ? (
+            <details className="group mt-8 border-t pt-4">
+              <summary className="
+                cursor-pointer text-sm font-medium text-muted-foreground
+                hover:text-foreground
+                focus-visible:outline-2 focus-visible:outline-offset-2
+                focus-visible:outline-ring
+              "
+              >
+                {t('change_mapping')}
+              </summary>
+              <div className="mt-4">{mapper}</div>
+            </details>
+          )
+        : mapper)}
 
       {!mappable && preview.length > 0 && (
         <section aria-labelledby="preview-heading" className="space-y-3">

@@ -1,9 +1,9 @@
 'use client';
 
-import type { CellError, DateFormat } from '../fields';
+import type { DateFormat, RowProblem } from '../fields';
 import { useTranslations } from 'next-intl';
 
-/** The mapper's words for fields, cell errors and date formats. Literal keys, so the i18n check sees each. */
+/** The import pages' words for fields, row problems and date formats. Literal keys, so the i18n check sees each. */
 export function useFieldWords() {
   const t = useTranslations('ImportFields');
   const labels: Record<string, string> = {
@@ -59,7 +59,7 @@ export function useFieldWords() {
     is_veg: t('is_veg'),
     code: t('code'),
   };
-  const errors: Record<CellError, string> = {
+  const problems: Record<RowProblem, string> = {
     required: t('error_required'),
     too_long: t('error_too_long'),
     bad_code: t('error_bad_code'),
@@ -74,6 +74,27 @@ export function useFieldWords() {
     bad_country: t('error_bad_country'),
     bad_choice: t('error_bad_choice'),
     too_many: t('error_too_many'),
+    duplicate_in_file: t('error_duplicate_in_file'),
+    room_exists: t('error_room_exists'),
+    unknown_room_type: t('error_unknown_room_type'),
+    room_type_conflict: t('error_room_type_conflict'),
+    occupancy: t('error_occupancy'),
+    past_arrival: t('error_past_arrival'),
+    departure_before_arrival: t('error_departure_before_arrival'),
+    stay_too_long: t('error_stay_too_long'),
+    beyond_horizon: t('error_beyond_horizon'),
+    unknown_rate_plan: t('error_unknown_rate_plan'),
+    no_rate_plan: t('error_no_rate_plan'),
+    unknown_room: t('error_unknown_room'),
+    room_type_mismatch: t('error_room_type_mismatch'),
+    room_overlap: t('error_room_overlap'),
+    room_taken: t('error_room_taken'),
+    no_availability: t('error_no_availability'),
+    unknown_charge_code: t('error_unknown_charge_code'),
+    not_fnb: t('error_not_fnb'),
+    code_exists: t('error_code_exists'),
+    existing_guest: t('warning_existing_guest'),
+    duplicate_guest_in_file: t('warning_duplicate_guest_in_file'),
   };
   const formats: Record<DateFormat, string> = {
     ymd: t('format_ymd'),
@@ -83,7 +104,7 @@ export function useFieldWords() {
   };
   return {
     label: (key: string) => labels[key] ?? key,
-    error: (code: CellError) => errors[code],
+    problem: (code: string) => problems[code as RowProblem] ?? code,
     format: (format: DateFormat) => formats[format],
     yes: t('yes'),
     no: t('no'),

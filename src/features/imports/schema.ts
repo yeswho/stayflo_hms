@@ -104,9 +104,13 @@ export const importRow = pgTable(
     batchId: uuid('batch_id').notNull(),
     rowNo: integer('row_no').notNull(),
     raw: jsonb('raw').$type<string[]>().notNull(),
-    mapped: jsonb('mapped'),
+    /** The row's values through the batch's mapping, as validated (Unit 6.3): what a commit writes. */
+    mapped: jsonb('mapped').$type<Record<string, unknown>>(),
     status: importRowStatusEnum('status').default('pending').notNull(),
-    errors: jsonb('errors'),
+    /** Why the row can't be imported, by field: `{ price: 'price_decimals' }` (Unit 6.3). */
+    errors: jsonb('errors').$type<Record<string, string>>(),
+    /** What the user should know but doesn't block it, by field: `{ email: 'existing_guest' }` (Unit 6.3). */
+    warnings: jsonb('warnings').$type<Record<string, string>>(),
     targetId: uuid('target_id'),
   },
   t => [

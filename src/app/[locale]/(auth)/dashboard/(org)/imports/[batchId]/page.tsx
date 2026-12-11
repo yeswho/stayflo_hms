@@ -2,13 +2,16 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import * as z from 'zod';
-import { discardImport, saveImportMapping, saveImportTemplate } from '@/features/imports/actions';
+import { discardImport, importProblemsFile, saveImportMapping, saveImportTemplate, validateImport } from '@/features/imports/actions';
 import { ImportDetail } from '@/features/imports/components/ImportDetail';
-import { getImport, importTargets } from '@/features/imports/queries';
+import { getImport, importReport, importTargets, REPORT_FILTERS } from '@/features/imports/queries';
 import { can } from '@/server/rbac';
 import { requireOrgContext } from '@/server/tenant';
 
-type ImportPageProps = { params: Promise<{ locale: string; batchId: string }> };
+type ImportPageProps = {
+  params: Promise<{ locale: string; batchId: string }>;
+  searchParams: Promise<{ show?: string; page?: string }>;
+};
 
 export async function generateMetadata(props: ImportPageProps): Promise<Metadata> {
   const { locale } = await props.params;
@@ -16,7 +19,7 @@ export async function generateMetadata(props: ImportPageProps): Promise<Metadata
   return { title: t('title_bar') };
 }
 
-/** One import batch (Units 6.1–6.2). Another org's batch, or one outside the user's properties, is a 404. */
+/** One import batch (Units 6.1–6.3); a checked one lists its rows by `?show=` and `?page=`. Another org's batch, or one outside the user's properties, is a 404. */
 export default async function ImportPage(props: ImportPageProps) {
   const { locale, batchId } = await props.params;
   setRequestLocale(locale);
@@ -29,5 +32,21 @@ export default async function ImportPage(props: ImportPageProps) {
     notFound();
   }
 
-  return <ImportDetail detail={detail} timezone={timezone} discard={discardImport} saveMapping={saveImportMapping} saveTemplate={saveImportTemplate} />;
+  const query = await props.searchParams;
+  const filter = REPORT_FILTERS.find(item => item === query.show) ?? 'all';
+  const page = Number.parseInt(query.page ?? '1', 10);
+  const report = detail.batch.status === 'validated' ? await importReport(ctx, batchId, filter, Number.isFinite(page) ? page : 1) : null;
+
+  return (
+    <ImportDetail
+      detail={detail}
+      report={report}
+      timezone={timezone}
+      discard={discardImport}
+      saveMapping={saveImportMapping}
+      saveTemplate={saveImportTemplate}
+      validate={validateImport}
+      problemsFile={importProblemsFile}
+    />
+  );
 }

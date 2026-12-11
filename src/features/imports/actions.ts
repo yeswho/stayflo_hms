@@ -1,11 +1,15 @@
 'use server';
 
+import { getTranslations } from 'next-intl/server';
+import * as z from 'zod';
 import { action } from '@/server/action';
 import { newObjectKey, presignUpload, storageConfigured } from '@/server/storage';
 import { requireOrgContext } from '@/server/tenant';
-import { CreateImportInput, DiscardImportInput, ImportUploadInput, SaveMappingInput, SaveTemplateInput } from './model';
+import { CreateImportInput, DiscardImportInput, ImportUploadInput, SaveMappingInput, SaveTemplateInput, ValidateImportInput } from './model';
+import { importProblemRows } from './queries';
 import { discardImport as dropBatch, mayImport, createImport as openBatch } from './service/batches';
-import { saveMapping, saveTemplate } from './service/mapping';
+import { saveMapping, saveTemplate, startValidation } from './service/mapping';
+import { problemsCsv, problemsFileName } from './service/problems';
 
 // Data migration (/dashboard/imports, Unit 6.1): import.manage (PRD §3), checked again per property.
 
@@ -49,3 +53,41 @@ export const saveImportTemplate = action(
   { name: 'import.template.save', scope: 'org', permission: 'import.manage', input: SaveTemplateInput },
   ({ ctx, tx, input, audit }) => saveTemplate(ctx, tx, input, audit),
 );
+
+export const validateImport = action(
+  { name: 'import.validate', scope: 'org', permission: 'import.manage', input: ValidateImportInput },
+  ({ ctx, tx, input, audit }) => startValidation(ctx, tx, input, audit),
+);
+
+/**
+ * The problems file of a checked batch (Unit 6.3), in the user's language: its rows that won't be imported
+ * or carry a warning, with the reasons. Read-only, so not an `action()`; null when not this user's to see.
+ */
+export async function importProblemsFile(batchId: unknown): Promise<{ fileName: string; csv: string } | null> {
+  const id = z.uuid().safeParse(batchId);
+  if (!id.success) {
+    return null;
+  }
+  let ctx;
+  try {
+    ctx = await requireOrgContext();
+  } catch {
+    return null;
+  }
+  const data = await importProblemRows(ctx, id.data);
+  if (!data) {
+    return null;
+  }
+  const t = await getTranslations('ImportFields');
+  const ti = await getTranslations('Imports');
+  // Keys built from stored codes, each also used literally by the page's words (fieldWords.ts)
+  const word = (key: string) => (t.has(key as never) ? t(key as never) : key);
+  const csv = problemsCsv(data.columns, data.rows, {
+    row: ti('col_row'),
+    problems: ti('csv_problems'),
+    warning: ti('csv_warning'),
+    label: word,
+    problem: code => (t.has(`error_${code}` as never) ? word(`error_${code}`) : word(`warning_${code}`)),
+  });
+  return { fileName: problemsFileName(data.fileName), csv };
+}

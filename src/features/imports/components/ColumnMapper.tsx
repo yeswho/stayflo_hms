@@ -1,20 +1,19 @@
 'use client';
 
-import type { DateFormat, ImportField, ImportMapping, SplitName } from '../fields';
+import type { DateFormat, ImportField, ImportMapping } from '../fields';
 import type { ImportEntity } from '../model';
 import type { ImportTemplateView } from '../queries';
 import type { ActionCall, ActionResult } from '@/server/action';
-import { CircleAlert } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { describedBy, selectClass } from '@/components/form/fieldProps';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useRouter } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
-import { formatMoney } from '@/utils/money';
 import { checkMapping, DATE_FORMATS, IMPORT_FIELDS, mapRow, ONE_OF, suggestDateFormat } from '../fields';
 import { suggestMapping } from '../suggest';
+import { CellProblem, CellValue } from './CellValue';
 import { useFieldWords } from './fieldWords';
 
 type OrgAction = (call: ActionCall<'org'>) => Promise<ActionResult<unknown>>;
@@ -32,6 +31,8 @@ export type ColumnMapperProps = {
   templates: ImportTemplateView[];
   save: OrgAction;
   saveTemplate: OrgAction;
+  /** Queues the check of every row (Unit 6.3), offered once the mapping is saved. */
+  validate: OrgAction;
 };
 
 const SAMPLE_CHARS = 24;
@@ -44,7 +45,6 @@ const SAMPLE_CHARS = 24;
 export function ColumnMapper(props: ColumnMapperProps) {
   const t = useTranslations('Imports');
   const words = useFieldWords();
-  const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const router = useRouter();
   const fields = IMPORT_FIELDS[props.entity];
   const samples = props.preview.map(row => row.cells);
@@ -54,6 +54,7 @@ export function ColumnMapper(props: ColumnMapperProps) {
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const [chosen, setChosen] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
@@ -113,6 +114,19 @@ export function ColumnMapper(props: ColumnMapperProps) {
     setNotice(t('template_applied', { name: template.name, missing: Object.keys(template.mapping).length - Object.keys(fitted).length }));
   };
 
+  const check = async () => {
+    setChecking(true);
+    setFailure(null);
+    const result = await props.validate({ input: { batchId: props.batchId } });
+    if (result.ok) {
+      // Stays pending: the page refreshes into the checking state
+      router.refresh();
+      return;
+    }
+    setChecking(false);
+    setFailure(result.error.code === 'FORBIDDEN' ? t('error_pii') : result.error.code === 'CONFLICT' ? t('error_map_late') : t('error_generic'));
+  };
+
   const save = async () => {
     if (missingCount > 0) {
       setErrors(Object.fromEntries(Object.entries(missing).map(([key, codes]) => [key, codes[0]!])));
@@ -158,53 +172,6 @@ export function ColumnMapper(props: ColumnMapperProps) {
     setNotice(t('template_saved', { name }));
     router.refresh();
   };
-
-  const display = (field: ImportField, value: unknown): React.ReactNode => {
-    if (value === null || value === undefined) {
-      return <span className="text-muted-foreground">–</span>;
-    }
-    switch (field.type) {
-      case 'name': {
-        const name = value as SplitName;
-        return (
-          <>
-            {name.first}
-            {name.last && (
-              <>
-                <span aria-hidden="true" className="text-muted-foreground"> / </span>
-                <span className="sr-only">, </span>
-                {name.last}
-              </>
-            )}
-          </>
-        );
-      }
-      case 'money':
-        return <span className="num">{formatMoney(BigInt(value as string), props.currency ?? 'NPR', locale)}</span>;
-      case 'bool':
-        return value ? words.yes : words.no;
-      case 'list':
-        return (value as string[]).join(', ');
-      case 'date':
-      case 'int':
-      case 'code':
-        return <span className="num">{String(value)}</span>;
-      default:
-        return String(value);
-    }
-  };
-
-  /** A cell that can't be read: what the file holds, marked, with the reason for screen readers and on hover. */
-  const problem = (raw: string, reason: string) => (
-    <span
-      title={reason}
-      className="inline-flex items-center gap-1 text-destructive"
-    >
-      <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
-      {raw || reason}
-      {raw && <span className="sr-only">{` (${reason})`}</span>}
-    </span>
-  );
 
   const requirement = (field: ImportField) => {
     if (field.required) {
@@ -379,8 +346,8 @@ export function ColumnMapper(props: ColumnMapperProps) {
                   </td>
                   <td className="max-w-64 truncate px-3 py-2">
                     {map && first && (firstError
-                      ? problem(first.cells[props.columns.indexOf(map.column)] ?? '', words.error(firstError))
-                      : display(field, first.values[field.key]))}
+                      ? <CellProblem raw={first.cells[props.columns.indexOf(map.column)] ?? ''} reason={words.problem(firstError)} />
+                      : <CellValue field={field} value={first.values[field.key]} currency={props.currency} />)}
                   </td>
                 </tr>
               );
@@ -451,8 +418,8 @@ export function ColumnMapper(props: ColumnMapperProps) {
                           "
                         >
                           {error
-                            ? problem(row.cells[props.columns.indexOf(mapping[field.key]!.column)] ?? '', words.error(error))
-                            : display(field, row.values[field.key])}
+                            ? <CellProblem raw={row.cells[props.columns.indexOf(mapping[field.key]!.column)] ?? ''} reason={words.problem(error)} />
+                            : <CellValue field={field} value={row.values[field.key]} currency={props.currency} />}
                         </td>
                       );
                     })}
@@ -479,7 +446,8 @@ export function ColumnMapper(props: ColumnMapperProps) {
         </div>
         <div className="flex items-center gap-3">
           <p role="status" className="text-sm text-muted-foreground">{saved && !pending ? t('mapping_saved') : ''}</p>
-          <Button type="button" pending={pending} onClick={() => void save()}>{t('save_mapping')}</Button>
+          <Button type="button" variant={saved ? 'outline' : 'default'} pending={pending} disabled={checking} onClick={() => void save()}>{t('save_mapping')}</Button>
+          {saved && <Button type="button" pending={checking} disabled={pending} onClick={() => void check()}>{t('check_rows')}</Button>}
         </div>
       </div>
       {failure && <p role="alert" className="text-sm text-destructive">{failure}</p>}

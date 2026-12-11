@@ -108,6 +108,12 @@ export const TOPICS = {
     payload: z.object({ batchId: z.uuid() }),
     attempts: 3,
   },
+  /** Checks every staged row of a mapped batch (Unit 6.3, tenant job). */
+  'import.validate': {
+    queue: 'imports',
+    payload: z.object({ batchId: z.uuid() }),
+    attempts: 3,
+  },
 } as const satisfies Record<string, TopicDefinition>;
 
 export type Topic = keyof typeof TOPICS;

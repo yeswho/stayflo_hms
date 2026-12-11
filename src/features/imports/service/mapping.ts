@@ -1,13 +1,17 @@
-import type { SaveMappingData, SaveTemplateData } from '../model';
+import type { ImportMapping } from '../fields';
+import type { SaveMappingData, SaveTemplateData, ValidateImportData } from '../model';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { OrgContext } from '@/server/tenant';
 import { and, eq, sql } from 'drizzle-orm';
 import { DomainError } from '@/server/errors';
-import { checkMapping } from '../fields';
+import { emit } from '@/server/outbox';
+import { can } from '@/server/rbac';
+import { checkMapping, IMPORT_FIELDS } from '../fields';
 import { MAPPABLE_STATUSES } from '../model';
 import { importBatch, importTemplate } from '../schema';
 import { mayImport } from './batches';
+import { resetRows } from './validate';
 import 'server-only';
 
 // Column mapping and templates (FR-15.2, ARCHITECTURE §7.2, Unit 6.2). A batch's mapping says which heading
@@ -16,12 +20,15 @@ import 'server-only';
 
 type Audit = (entry: AuditEntry) => Promise<void>;
 
+/** A batch's counts as the parse left them, without a previous check's. */
+const parsedCounts = (counts: Record<string, number>) => ({ rows: counts.rows ?? 0, skippedEmpty: counts.skippedEmpty ?? 0 });
+
 const fieldErrors = (errors: Record<string, string[]>) => new DomainError('VALIDATION_ERROR', 'Some fields aren\'t matched correctly.', { fieldErrors: errors });
 
 /** Saves a parsed batch's mapping. It must cover every required field with a column of this file. */
 export async function saveMapping(ctx: OrgContext, tx: DbExecutor, input: SaveMappingData, audit: Audit) {
   const [batch] = await tx
-    .select({ id: importBatch.id, propertyId: importBatch.propertyId, entity: importBatch.entity, status: importBatch.status, columns: importBatch.columns, mapping: importBatch.mapping })
+    .select({ id: importBatch.id, propertyId: importBatch.propertyId, entity: importBatch.entity, status: importBatch.status, columns: importBatch.columns, mapping: importBatch.mapping, counts: importBatch.counts })
     .from(importBatch)
     .where(and(eq(importBatch.orgId, ctx.orgId), eq(importBatch.id, input.batchId)))
     .for('update');
@@ -46,8 +53,9 @@ export async function saveMapping(ctx: OrgContext, tx: DbExecutor, input: SaveMa
   }
   await tx
     .update(importBatch)
-    .set({ mapping, templateId: input.templateId, status: 'parsed', updatedAt: new Date() })
+    .set({ mapping, templateId: input.templateId, status: 'parsed', counts: parsedCounts(batch.counts), updatedAt: new Date() })
     .where(eq(importBatch.id, batch.id));
+  await resetRows(tx, ctx.orgId, batch.id);
   await audit({ action: 'import.map', entityType: 'import_batch', entityId: batch.id, before: { mapping: batch.mapping, status: batch.status }, after: { mapping, templateId: input.templateId } });
   return { batchId: batch.id };
 }
@@ -80,4 +88,32 @@ export async function saveTemplate(ctx: OrgContext, tx: DbExecutor, input: SaveT
     .returning({ id: importTemplate.id });
   await audit({ action: 'import.template.save', entityType: 'import_template', entityId: row!.id, after: { entity: input.entity, name: input.name, mapping } });
   return { templateId: row!.id, replaced: false };
+}
+
+/**
+ * Queues the check of every row (`import.validate`) for a mapped batch, read or checked before. Personal ID
+ * numbers are imported only by someone who may see them (`guest.pii.read`).
+ */
+export async function startValidation(ctx: OrgContext, tx: DbExecutor, input: ValidateImportData, audit: Audit) {
+  const [batch] = await tx
+    .select({ id: importBatch.id, propertyId: importBatch.propertyId, entity: importBatch.entity, status: importBatch.status, mapping: importBatch.mapping, counts: importBatch.counts })
+    .from(importBatch)
+    .where(and(eq(importBatch.orgId, ctx.orgId), eq(importBatch.id, input.batchId)))
+    .for('update');
+  if (!batch || !mayImport(ctx, batch.propertyId)) {
+    throw new DomainError('NOT_FOUND', 'There is no such import.');
+  }
+  if (!(MAPPABLE_STATUSES as readonly string[]).includes(batch.status) || !batch.mapping) {
+    throw new DomainError('CONFLICT', 'Match the columns first.', { fieldErrors: { batchId: [batch.mapping ? batch.status : 'unmapped'] } });
+  }
+  const mapping = batch.mapping as ImportMapping;
+  const pii = IMPORT_FIELDS[batch.entity].filter(field => field.pii && mapping[field.key]).map(field => field.key);
+  if (pii.length > 0 && !can(ctx, 'guest.pii.read')) {
+    throw new DomainError('FORBIDDEN', 'You can\'t import ID document numbers.', { fieldErrors: Object.fromEntries(pii.map(key => [key, ['pii']])) });
+  }
+  await resetRows(tx, ctx.orgId, batch.id);
+  await tx.update(importBatch).set({ status: 'validating', counts: parsedCounts(batch.counts), updatedAt: new Date() }).where(eq(importBatch.id, batch.id));
+  await emit(tx, 'import.validate', { batchId: batch.id });
+  await audit({ action: 'import.validate', entityType: 'import_batch', entityId: batch.id, before: { status: batch.status }, after: { status: 'validating' } });
+  return { batchId: batch.id };
 }

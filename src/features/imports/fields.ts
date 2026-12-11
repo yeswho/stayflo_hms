@@ -141,7 +141,17 @@ export const MappingSchema = z.record(
 );
 
 /** Why a cell can't be read; the mapper and the error file (Unit 6.3) translate it. */
-export type CellError = 'required' | 'too_long' | 'bad_code' | 'bad_email' | 'bad_phone' | 'bad_date' | 'bad_number' | 'out_of_range' | 'bad_price' | 'price_decimals' | 'bad_yes_no' | 'bad_country' | 'bad_choice' | 'too_many';
+type CellError = 'required' | 'too_long' | 'bad_code' | 'bad_email' | 'bad_phone' | 'bad_date' | 'bad_number' | 'out_of_range' | 'bad_price' | 'price_decimals' | 'bad_yes_no' | 'bad_country' | 'bad_choice' | 'too_many';
+
+/** Why a row can't be imported once checked against the file and the hotel's data (Unit 6.3). */
+export type CheckError
+  = | 'duplicate_in_file' | 'room_exists' | 'unknown_room_type' | 'room_type_conflict' | 'occupancy'
+    | 'past_arrival' | 'departure_before_arrival' | 'stay_too_long' | 'beyond_horizon' | 'unknown_rate_plan' | 'no_rate_plan'
+    | 'unknown_room' | 'room_type_mismatch' | 'room_overlap' | 'room_taken' | 'no_availability'
+    | 'unknown_charge_code' | 'not_fnb' | 'code_exists';
+/** What a checked row should tell the user without stopping it: the guest it will be linked to. */
+export type CheckWarning = 'existing_guest' | 'duplicate_guest_in_file';
+export type RowProblem = CellError | CheckError | CheckWarning;
 
 export type SplitName = { first: string; last: string };
 type Converted = { ok: true; value: unknown } | { ok: false; error: CellError };

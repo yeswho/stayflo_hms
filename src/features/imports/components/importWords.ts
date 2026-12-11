@@ -39,7 +39,8 @@ export function useImportWords(timezone: string) {
 }
 
 /** Batches the engine is still working on by itself: the page reloads its data until they move on. */
-export const isWorking = (status: ImportBatchView['status']) => status === 'uploaded' || status === 'parsing';
+/** The worker has the batch: reading its file or checking its rows. */
+export const isWorking = (status: ImportBatchView['status']) => status === 'uploaded' || status === 'parsing' || status === 'validating';
 
 /** Refreshes the server data every two seconds while `active`, so a batch's new status appears by itself. */
 export function useRefreshWhile(active: boolean) {

@@ -1,7 +1,7 @@
 import type { ImportMapping } from './fields';
 import type { ImportEntity } from './model';
 import type { OrgContext } from '@/server/tenant';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, or } from 'drizzle-orm';
 import { property } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { can, canOnProperty } from '@/server/rbac';
@@ -27,6 +27,8 @@ export type ImportBatchView = {
   rows: number | null;
   skippedEmpty: number | null;
   error: string | null;
+  /** Every count the batch has: rows and skippedEmpty once read; valid, invalid, warnings and what will be created once checked. */
+  counts: Record<string, number>;
   createdAt: string;
   updatedAt: string;
 };
@@ -48,7 +50,7 @@ const columns = {
 
 function view(row: { counts: Record<string, number> | null; createdAt: Date; updatedAt: Date } & Omit<ImportBatchView, 'rows' | 'skippedEmpty' | 'createdAt' | 'updatedAt'>): ImportBatchView {
   const { counts, ...rest } = row;
-  return { ...rest, rows: counts?.rows ?? null, skippedEmpty: counts?.skippedEmpty ?? null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+  return { ...rest, counts: counts ?? {}, rows: counts?.rows ?? null, skippedEmpty: counts?.skippedEmpty ?? null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 
 /** The 100 newest batches this user may see, newest first. */
@@ -120,5 +122,75 @@ export function importTargets(ctx: OrgContext) {
       guests: can(ctx, 'import.manage'),
       storage: storageConfigured(),
     };
+  });
+}
+
+export const REPORT_FILTERS = ['all', 'invalid', 'warnings'] as const;
+export type ReportFilter = (typeof REPORT_FILTERS)[number];
+const REPORT_PAGE = 50;
+
+export type ReportRow = {
+  rowNo: number;
+  cells: string[];
+  values: Record<string, unknown>;
+  errors: Record<string, string>;
+  warnings: Record<string, string>;
+};
+
+const filterOf = (filter: ReportFilter) => filter === 'invalid'
+  ? eq(importRow.status, 'invalid')
+  : filter === 'warnings' ? and(eq(importRow.status, 'valid'), isNotNull(importRow.warnings)) : undefined;
+
+/**
+ * One page of a checked batch's rows (Unit 6.3): all of them, those that won't be imported, or those with
+ * a warning, in sheet order. Null when the batch is missing or not this user's to see.
+ */
+export function importReport(ctx: OrgContext, batchId: string, filter: ReportFilter, page: number) {
+  return withTenant(ctx, async (tx) => {
+    const [batch] = await tx
+      .select({ propertyId: importBatch.propertyId })
+      .from(importBatch)
+      .where(and(eq(importBatch.orgId, ctx.orgId), eq(importBatch.id, batchId)));
+    if (!batch || !mayImport(ctx, batch.propertyId)) {
+      return null;
+    }
+    const where = and(eq(importRow.orgId, ctx.orgId), eq(importRow.batchId, batchId), filterOf(filter));
+    const [{ total } = { total: 0 }] = await tx.select({ total: count() }).from(importRow).where(where);
+    const pages = Math.max(1, Math.ceil(total / REPORT_PAGE));
+    const current = Math.min(Math.max(1, page), pages);
+    const rows = await tx
+      .select({ rowNo: importRow.rowNo, cells: importRow.raw, values: importRow.mapped, errors: importRow.errors, warnings: importRow.warnings })
+      .from(importRow)
+      .where(where)
+      .orderBy(asc(importRow.rowNo))
+      .limit(REPORT_PAGE)
+      .offset((current - 1) * REPORT_PAGE);
+    return {
+      filter,
+      page: current,
+      pages,
+      total,
+      first: total === 0 ? 0 : (current - 1) * REPORT_PAGE + 1,
+      rows: rows.map(row => ({ rowNo: row.rowNo, cells: row.cells, values: row.values ?? {}, errors: row.errors ?? {}, warnings: row.warnings ?? {} })) as ReportRow[],
+    };
+  });
+}
+
+/** Every row of a checked batch that won't be imported or has a warning, for the problems file. */
+export function importProblemRows(ctx: OrgContext, batchId: string) {
+  return withTenant(ctx, async (tx) => {
+    const [batch] = await tx
+      .select({ propertyId: importBatch.propertyId, entity: importBatch.entity, fileName: importBatch.fileName, columns: importBatch.columns, status: importBatch.status })
+      .from(importBatch)
+      .where(and(eq(importBatch.orgId, ctx.orgId), eq(importBatch.id, batchId)));
+    if (!batch || !mayImport(ctx, batch.propertyId) || batch.status !== 'validated') {
+      return null;
+    }
+    const rows = await tx
+      .select({ rowNo: importRow.rowNo, cells: importRow.raw, errors: importRow.errors, warnings: importRow.warnings })
+      .from(importRow)
+      .where(and(eq(importRow.orgId, ctx.orgId), eq(importRow.batchId, batchId), or(eq(importRow.status, 'invalid'), isNotNull(importRow.warnings))))
+      .orderBy(asc(importRow.rowNo));
+    return { entity: batch.entity, fileName: batch.fileName, columns: batch.columns ?? [], rows };
   });
 }

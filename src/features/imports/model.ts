@@ -66,3 +66,7 @@ export type SaveMappingData = z.output<typeof SaveMappingInput>;
 /** Saves a mapping as a named template for the group, replacing one of the same name. */
 export const SaveTemplateInput = z.object({ entity: z.enum(IMPORT_ENTITIES), name: z.string().trim().min(1).max(80), mapping: MappingSchema });
 export type SaveTemplateData = z.output<typeof SaveTemplateInput>;
+
+/** Checks every row of a mapped batch against the file and the hotel's data (Unit 6.3). */
+export const ValidateImportInput = z.object({ batchId: z.uuid() });
+export type ValidateImportData = z.output<typeof ValidateImportInput>;
