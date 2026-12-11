@@ -4,63 +4,97 @@
     "meta_description": "StayFlo is a cloud hotel management system for front desk, housekeeping, folios, payments, invoicing and night audit, built for hotels in Nepal."
   },
   "Navbar": {
-    "sign_in": "Sign in",
-    "sign_up": "Sign up",
+    "skip": "Skip to content",
+    "nav_label": "Home page",
     "product": "Product",
-    "pricing": "Pricing",
-    "docs": "Docs",
-    "blog": "Blog",
-    "about": "About"
+    "nepal": "Made for Nepal",
+    "faq": "Questions",
+    "sign_in": "Sign in",
+    "sign_up": "Set up your hotel"
   },
   "LocaleSwitcher": {
     "button_label": "Change language"
   },
   "Hero": {
-    "banner": "Built for hotels in Nepal",
-    "title": "Run every property from <important>one hotel management system</important>.",
-    "description": "Reservations, tape chart, front desk, housekeeping, folios, payments, VAT invoices and night audit for independent hotels and hotel groups.",
-    "primary_button": "Get started",
-    "secondary_button": "Sign in"
+    "title": "The hotel management system made for Nepal",
+    "description": "Reservations, front desk, housekeeping, folios, VAT invoices and night audit for one hotel or a whole group, with Bikram Sambat dates and rupees built in.",
+    "primary_button": "Set up your hotel",
+    "secondary_button": "Sign in",
+    "frame_label": "The StayFlo tape chart: rooms down the side, nights across, each stay a bar.",
+    "frame_title": "Tape chart",
+    "frame_business_date": "Business date",
+    "frame_room": "Room",
+    "frame_in_house": "In house",
+    "frame_confirmed": "Confirmed",
+    "frame_out_of_order": "Out of order"
   },
   "Features": {
-    "section_subtitle": "Features",
-    "section_title": "Everything your front office and back office need",
-    "section_description": "One system for every property in your group, with staff roles and permissions per property.",
-    "feature1_title": "Reservations & tape chart",
-    "feature1_description": "Book by room type, assign rooms on a visual tape chart and never double-book a room.",
-    "feature2_title": "Front desk",
-    "feature2_description": "Fast check-in and check-out, guest registration and walk-ins from one dashboard.",
-    "feature3_title": "Housekeeping",
-    "feature3_description": "Live room status, daily task assignment and a mobile view for attendants.",
-    "feature4_title": "Folios & payments",
-    "feature4_description": "Split folios, Khalti and Fonepay QR payments, cash and card terminal records.",
-    "feature5_title": "VAT invoices & night audit",
-    "feature5_description": "Sequential VAT invoices, service charge and VAT, and an auditable nightly close.",
-    "feature6_title": "Multi-property groups",
-    "feature6_description": "Shared guest profiles, group reporting and staff access per property."
+    "title": "Every desk of the hotel in one system",
+    "description": "Each staff member sees the screens their role allows, at the properties you give them.",
+    "tape_title": "Tape chart",
+    "tape_description": "Rooms down, nights across. Drag a stay to another room; the database refuses a double booking.",
+    "frontdesk_title": "Front desk",
+    "frontdesk_description": "Check-in, check-out and walk-ins, with the registration card, passport and visa kept on the guest.",
+    "housekeeping_title": "Housekeeping",
+    "housekeeping_description": "A live room status board for supervisors and a one-tap phone view for attendants.",
+    "folio_title": "Folios and payments",
+    "folio_description": "Split a bill into windows, route charges to a company, and take cash, card, Khalti or Fonepay.",
+    "audit_title": "Night audit and invoices",
+    "audit_description": "Post room nights, close the business date and issue VAT invoices numbered without gaps.",
+    "kitchen_title": "Room service and kitchen",
+    "kitchen_description": "Guests order from a QR code in the room, the kitchen gets the ticket, and delivery bills the folio.",
+    "specimen_hk_dirty": "Dirty",
+    "specimen_hk_clean": "Clean",
+    "specimen_hk_inspected": "Inspected",
+    "specimen_window": "Window 2 · Company",
+    "specimen_ready": "Ready",
+    "specimen_checkin": "Check in"
+  },
+  "Nepal": {
+    "title": "Nepali dates, rupees and taxes, built in",
+    "today": "Today",
+    "fiscal_year": "Fiscal year {year}",
+    "point_dates": "Bikram Sambat beside AD on every screen, invoice and registration card.",
+    "point_money": "Rupees grouped in lakh and crore, in English or Nepali digits.",
+    "point_tax": "Service charge and VAT worked out for you; corrections are credit notes, never voids.",
+    "point_payments": "Khalti and Fonepay QR alongside cash and card.",
+    "point_language": "The whole interface in Nepali, chosen by each staff member.",
+    "folio_label": "A room service charge on the folio of room 204, with service charge and VAT.",
+    "folio_title": "Folio · Room 204",
+    "line_food": "Room service",
+    "line_service": "Service charge 10%",
+    "line_vat": "VAT 13%",
+    "line_total": "Total"
+  },
+  "Integrity": {
+    "title": "Rules the database enforces, not only the app",
+    "description": "If a screen, an import or two clerks at once get something wrong, PostgreSQL refuses the write.",
+    "overbooking_title": "No overbooking",
+    "overbooking_description": "A room type can't sell past the allowance you set, even when two bookings land at the same moment.",
+    "rooms_title": "No room given twice",
+    "rooms_description": "Two stays can never hold the same room on the same night.",
+    "ledger_title": "A ledger nobody rewrites",
+    "ledger_description": "Charges and payments are never edited or deleted. A mistake is put right by a visible reversal.",
+    "tenancy_title": "Each hotel group kept apart",
+    "tenancy_description": "Row-level security keeps every group's guests, rooms and money out of reach of every other."
   },
   "FAQ": {
+    "title": "Questions from hotel owners",
     "multi_property_question": "Can I manage several hotels with one account?",
     "multi_property_answer": "Yes. One StayFlo account covers your hotel group, and each staff member gets access only to the properties and roles you grant.",
     "nepal_question": "Does StayFlo support Nepali requirements?",
     "nepal_answer": "StayFlo supports NPR, service charge and VAT, Bikram Sambat dates, the Nepali fiscal year, and local payment methods such as Khalti and Fonepay.",
     "migration_question": "Can I bring my existing data?",
-    "migration_answer": "Yes. Import rooms, guests and future reservations from CSV or Excel files, review the results before committing, and roll back an import if needed."
+    "migration_answer": "Yes. Import rooms, guests, future reservations and your menu from CSV or Excel files, review the results before committing, and roll back an import if needed."
   },
   "CTA": {
-    "title": "Ready to simplify your hotel operations?",
-    "description": "Set up your first property in minutes.",
-    "button_text": "Get started"
+    "title": "Start with one hotel and add the rest later",
+    "description": "Create your group, add a property and its rooms, then invite your staff by role.",
+    "button_text": "Set up your hotel"
   },
   "Footer": {
-    "product": "Product",
-    "docs": "Docs",
-    "blog": "Blog",
-    "community": "Community",
-    "company": "Company",
-    "terms_of_service": "Terms Of Service",
-    "privacy_policy": "Privacy Policy",
-    "footer_text": "© {year} {name}. All rights reserved."
+    "nav_label": "Footer",
+    "footer_text": "© {year} {name}"
   },
   "SignIn": {
     "meta_title": "Sign in",

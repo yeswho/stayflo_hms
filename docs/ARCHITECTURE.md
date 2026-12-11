@@ -271,7 +271,7 @@ sequenceDiagram
 ```text
 src/
 ├── app/[locale]/
-│   ├── (marketing)/                     # public landing (Unit 7.5)
+│   ├── (marketing)/                     # public landing: sections in src/templates, follows the theme (Unit 7.5 adds pricing)
 │   ├── (guest)/r/[token]/               # public guest QR menu and ordering (no Clerk; ADR-026)
 │   ├── (auth)/
 │   │   ├── dashboard/                   # group-level pages: properties, staff, guests, imports, billing

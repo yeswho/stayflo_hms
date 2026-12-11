@@ -1,138 +1,122 @@
-import { useTranslations } from 'next-intl';
-import { Background } from '@/components/Background';
-import { FeatureCard } from '@/features/landing/FeatureCard';
-import { Section } from '@/features/landing/Section';
+import { ArrowRight } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { StatusBadge } from '@/components/StatusBadge';
+import { HK_TONE, TICKET_TONE } from '@/components/statusTones';
+import { adToBs, formatBs, toDevanagariDigits } from '@/utils/nepali-date';
+import { addDays, sectionHeading } from './landing';
+import { Wrap } from './Wrap';
 
-export const Features = () => {
+const MODULES = ['tape', 'frontdesk', 'housekeeping', 'folio', 'audit', 'kitchen'] as const;
+
+const chip = 'num rounded-md border bg-background px-1.5 py-0.5 text-xs';
+
+/**
+ * The modules as one ruled sheet (the app's own tile pattern), each led by a fragment of its real screen
+ * rather than an icon.
+ */
+export const Features = (props: { today: string }) => {
   const t = useTranslations('Features');
+  const locale = useLocale() === 'ne' ? 'ne' : 'en';
+  const digits = (text: string) => (locale === 'ne' ? toDevanagariDigits(text) : text);
+  const arrow = (
+    <ArrowRight
+      aria-hidden="true"
+      className="size-3.5 text-muted-foreground"
+    />
+  );
 
-  return (
-    <Background>
-      <Section
-        subtitle={t('section_subtitle')}
-        title={t('section_title')}
-        description={t('section_description')}
-      >
-        <div className="
-          grid grid-cols-1 gap-x-3 gap-y-8
-          md:grid-cols-3
+  const specimen: Record<(typeof MODULES)[number], React.ReactNode> = {
+    tape: (
+      <>
+        <span className={chip}>{digits('101')}</span>
+        {arrow}
+        <span className={chip}>{digits('204')}</span>
+      </>
+    ),
+    frontdesk: (
+      <>
+        <span className={chip}>{digits('204')}</span>
+        <span className="
+          rounded-md bg-primary px-2 py-0.5 text-xs font-medium
+          text-primary-foreground
         "
         >
-          <FeatureCard
-            icon={(
-              <svg
-                className="stroke-primary-foreground stroke-2"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M0 0h24v24H0z" stroke="none" />
-                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3M12 12l8-4.5M12 12v9M12 12L4 7.5" />
-              </svg>
-            )}
-            title={t('feature1_title')}
-          >
-            {t('feature1_description')}
-          </FeatureCard>
+          {t('specimen_checkin')}
+        </span>
+      </>
+    ),
+    housekeeping: (
+      <>
+        <StatusBadge tone={HK_TONE.dirty}>{t('specimen_hk_dirty')}</StatusBadge>
+        {arrow}
+        <StatusBadge tone={HK_TONE.clean}>{t('specimen_hk_clean')}</StatusBadge>
+        {arrow}
+        <StatusBadge tone={HK_TONE.inspected}>{t('specimen_hk_inspected')}</StatusBadge>
+      </>
+    ),
+    folio: (
+      <span className="flex overflow-hidden rounded-md border text-xs">
+        <span className="px-2 py-0.5 text-muted-foreground">{digits('1')}</span>
+        <span className="border-l bg-background px-2 py-0.5 font-medium">{t('specimen_window')}</span>
+      </span>
+    ),
+    audit: (
+      <>
+        <span className={chip}>{formatBs(adToBs(props.today), { locale })}</span>
+        {arrow}
+        <span className={chip}>{formatBs(adToBs(addDays(props.today, 1)), { locale })}</span>
+      </>
+    ),
+    kitchen: (
+      <>
+        <span className={chip}>
+          KOT
+          {' '}
+          {digits('014')}
+        </span>
+        <StatusBadge tone={TICKET_TONE.ready}>{t('specimen_ready')}</StatusBadge>
+      </>
+    ),
+  };
 
-          <FeatureCard
-            icon={(
-              <svg
-                className="stroke-primary-foreground stroke-2"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M0 0h24v24H0z" stroke="none" />
-                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3M12 12l8-4.5M12 12v9M12 12L4 7.5" />
-              </svg>
-            )}
-            title={t('feature2_title')}
-          >
-            {t('feature2_description')}
-          </FeatureCard>
-
-          <FeatureCard
-            icon={(
-              <svg
-                className="stroke-primary-foreground stroke-2"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M0 0h24v24H0z" stroke="none" />
-                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3M12 12l8-4.5M12 12v9M12 12L4 7.5" />
-              </svg>
-            )}
-            title={t('feature3_title')}
-          >
-            {t('feature3_description')}
-          </FeatureCard>
-
-          <FeatureCard
-            icon={(
-              <svg
-                className="stroke-primary-foreground stroke-2"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M0 0h24v24H0z" stroke="none" />
-                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3M12 12l8-4.5M12 12v9M12 12L4 7.5" />
-              </svg>
-            )}
-            title={t('feature4_title')}
-          >
-            {t('feature4_description')}
-          </FeatureCard>
-
-          <FeatureCard
-            icon={(
-              <svg
-                className="stroke-primary-foreground stroke-2"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M0 0h24v24H0z" stroke="none" />
-                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3M12 12l8-4.5M12 12v9M12 12L4 7.5" />
-              </svg>
-            )}
-            title={t('feature5_title')}
-          >
-            {t('feature5_description')}
-          </FeatureCard>
-
-          <FeatureCard
-            icon={(
-              <svg
-                className="stroke-primary-foreground stroke-2"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M0 0h24v24H0z" stroke="none" />
-                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3M12 12l8-4.5M12 12v9M12 12L4 7.5" />
-              </svg>
-            )}
-            title={t('feature6_title')}
-          >
-            {t('feature6_description')}
-          </FeatureCard>
+  return (
+    <section id="product" className="scroll-mt-14 border-b">
+      <Wrap className="
+        py-20
+        sm:py-28
+      "
+      >
+        <div className="max-w-2xl">
+          <h2 className={sectionHeading}>{t('title')}</h2>
+          <p className="mt-4 text-lg text-pretty text-muted-foreground">{t('description')}</p>
         </div>
-      </Section>
-    </Background>
+        <ul className="
+          mt-12 grid gap-px overflow-hidden rounded-xl border bg-border
+          sm:grid-cols-2
+          lg:grid-cols-3
+        "
+        >
+          {MODULES.map(id => (
+            <li
+              key={id}
+              className="
+                flex flex-col bg-card p-6 transition-colors
+                hover:bg-accent/40
+                sm:p-7
+              "
+            >
+              <div
+                aria-hidden="true"
+                className="flex h-7 flex-wrap items-center gap-1.5"
+              >
+                {specimen[id]}
+              </div>
+              <h3 className="mt-8 font-medium">{t(`${id}_title`)}</h3>
+              <p className="mt-2 text-sm/6 text-pretty text-muted-foreground">{t(`${id}_description`)}</p>
+            </li>
+          ))}
+        </ul>
+      </Wrap>
+    </section>
   );
 };

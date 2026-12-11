@@ -1,13 +1,13 @@
 import { UserButton } from '@clerk/nextjs';
 import { useLocale } from 'next-intl';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
+import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 import { Separator } from '@/components/ui/separator';
 import { Link } from '@/libs/I18nNavigation';
 import { Logo } from '@/templates/Logo';
 import { getI18nPath } from '@/utils/Helpers';
 import { OrganizationMenu } from './OrganizationMenu';
 import { SlashIcon } from './SlashIcon';
-import { ThemeSwitcher } from './ThemeSwitcher';
 
 /**
  * The app's one top bar: the StayFlo mark, organization and property switchers, then (in a property)

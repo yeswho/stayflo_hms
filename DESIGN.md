@@ -136,6 +136,7 @@ A monochrome register with one red pen.
 - **Field Edge**: the slightly firmer border of input fields, so editable cells read as editable.
 - **Pencil Grey**: secondary text such as column headers, hints, features lists, inactive rows and quiet row actions. Passes AA on both Paper Field and Sheet White.
 - **Margin Tint**: hover and selected rows, group header rows, and outline-button hover.
+- **Ink Band** (`--band`, home page only): the one inverted section, ink in light and Night Sheet in dark, with its own foreground and muted grey. It holds what the database guarantees; nothing else on any surface is inverted.
 
 ### Tertiary
 - **Correction Red**: errors and validation, destructive actions, and (from the folio units) balances due. Nothing else.
@@ -157,7 +158,7 @@ The staff app follows the user's choice of Light, Dark or System (`next-themes`,
 - Hairlines are zinc-800 at 80%; ink becomes `#fafafa`, so the primary button inverts to a white fill.
 - Signal tones lift to their 400 steps so they hold contrast on Night Sheet.
 - Dark applies on screen only: printing from a dark session still prints ink on white. A `.paper` subtree (the registration card, room QR sheets) stays on paper in dark mode too, and QR codes are always black modules on white.
-- Public pages (marketing, sign-in, the guest QR menu) are always light.
+- The StayFlo home page follows the theme too, with the same switch in its top bar. Sign-in and the guest QR menu are always light: Clerk's forms and a guest's phone have no switch.
 
 ### Named Rules
 **The One Red Pen Rule.** Colour is a signal, never a decoration. Before adding a hue, name the state it means, and use one of the Signal Tones for it. If no state is named, the answer is ink or grey.
@@ -282,6 +283,7 @@ A state as a word on a 10% tint of its Signal Tone, led by a 6px dot, 20px tall.
 - Press feedback on the shared `Button`: scale to 0.98 in 60ms, released over 160ms on a strong ease-out (`--ease-out`, `cubic-bezier(0.23, 1, 0.32, 1)`). Tape-chart bars and grid cells don't move, because they are dragged or typed into.
 - Colour changes (hover, the current link, row hover) take 150ms. The sidebar folds in 200ms.
 - The side sheet keeps its drawer curve. Nothing bounces, nothing enters on scroll, and with reduced motion everything is instant.
+- The home page's hero arrives once on load (`arrive`: opacity, a 10px lift and a 4px blur clearing over 700ms, each part 80ms after the last). It is the marketing surface's one authored moment; staff screens never use it. Don't name a keyframe `enter`: tw-animate-css owns it, and every popover and side sheet runs on it.
 
 ### Status Line
 A single always-present `role=status` line above the page content confirms what just happened ("12 rooms added."). It takes no space while empty, and it is never a toast that slides in.

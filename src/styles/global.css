@@ -35,6 +35,9 @@
   --color-signal-warn: var(--signal-warn);
   --color-signal-danger: var(--signal-danger);
   --color-scrim: var(--scrim);
+  --color-band: var(--band);
+  --color-band-foreground: var(--band-foreground);
+  --color-band-muted: var(--band-muted);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
@@ -82,6 +85,10 @@
   --input: #d4d4d8; /* Field Edge */
   --ring: #18181b;
   --scrim: rgb(24 24 27 / 20%); /* behind side sheets */
+  /* Ink Band: the home page's one inverted section (what the database guarantees) */
+  --band: #18181b;
+  --band-foreground: #fafafa;
+  --band-muted: #a1a1aa; /* 6.4:1 on the band */
   --sidebar: #ffffff;
   --sidebar-foreground: #3f3f46;
   --sidebar-accent: #f4f4f5;
@@ -120,6 +127,9 @@
     --input: #3f3f46;
     --ring: #d4d4d8;
     --scrim: rgb(0 0 0 / 60%);
+    --band: #111113; /* at night the band is a raised sheet, not a white slab */
+    --band-foreground: #fafafa;
+    --band-muted: #a1a1aa;
     --sidebar: #111113;
     --sidebar-foreground: #d4d4d8;
     --sidebar-accent: #1f1f23;
@@ -197,4 +207,22 @@
 
 @utility tape-hatch {
   background-image: repeating-linear-gradient(135deg, var(--border) 0 3px, transparent 3px 7px);
+}
+
+/* Home page (marketing): the hero arrives once on load, materialising (opacity, a little lift and blur
+   clearing) with a strong ease-out, each part a beat after the last (--arrive-delay). It never runs on
+   scroll. Under reduced motion everything is simply there. Not named `enter`: tw-animate-css owns that
+   keyframe, and every popover and side sheet runs on it. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(4px);
+  }
+}
+
+@utility arrive {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: arrive 700ms var(--ease-out) var(--arrive-delay, 0ms) both;
+  }
 }

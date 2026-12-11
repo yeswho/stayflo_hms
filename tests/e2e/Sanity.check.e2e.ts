@@ -12,7 +12,7 @@ test.describe('Sanity', () => {
     test('should display the homepage', async ({ page }) => {
       await page.goto('/');
 
-      await expect(page.getByText('Run every property from')).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'The hotel management system made for Nepal' })).toBeVisible();
     });
   });
 });
