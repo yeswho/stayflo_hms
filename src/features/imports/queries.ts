@@ -1,11 +1,13 @@
 import type { ImportMapping } from './fields';
 import type { ImportEntity } from './model';
+import type { ImportBlocker } from './schema';
 import type { OrgContext } from '@/server/tenant';
-import { and, asc, count, desc, eq, isNotNull, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, ne, or } from 'drizzle-orm';
 import { property } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { can, canOnProperty } from '@/server/rbac';
 import { storageConfigured } from '@/server/storage';
+import { REPORT_STATUSES } from './model';
 import { importBatch, importRow, importTemplate } from './schema';
 import { mayImport } from './service/batches';
 import 'server-only';
@@ -29,6 +31,8 @@ export type ImportBatchView = {
   error: string | null;
   /** Every count the batch has: rows and skippedEmpty once read; valid, invalid, warnings and what will be created once checked. */
   counts: Record<string, number>;
+  /** What stopped the last rollback (Unit 6.4); empty when nothing did. */
+  blockers: ImportBlocker[];
   createdAt: string;
   updatedAt: string;
 };
@@ -43,14 +47,15 @@ const columns = {
   fileFormat: importBatch.fileFormat,
   fileBytes: importBatch.fileBytes,
   counts: importBatch.counts,
+  blockers: importBatch.blockers,
   error: importBatch.error,
   createdAt: importBatch.createdAt,
   updatedAt: importBatch.updatedAt,
 };
 
-function view(row: { counts: Record<string, number> | null; createdAt: Date; updatedAt: Date } & Omit<ImportBatchView, 'rows' | 'skippedEmpty' | 'createdAt' | 'updatedAt'>): ImportBatchView {
-  const { counts, ...rest } = row;
-  return { ...rest, counts: counts ?? {}, rows: counts?.rows ?? null, skippedEmpty: counts?.skippedEmpty ?? null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+function view(row: { counts: Record<string, number> | null; blockers: ImportBlocker[] | null; createdAt: Date; updatedAt: Date } & Omit<ImportBatchView, 'rows' | 'skippedEmpty' | 'blockers' | 'createdAt' | 'updatedAt'>): ImportBatchView {
+  const { counts, blockers, ...rest } = row;
+  return { ...rest, counts: counts ?? {}, blockers: blockers ?? [], rows: counts?.rows ?? null, skippedEmpty: counts?.skippedEmpty ?? null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 
 /** The 100 newest batches this user may see, newest first. */
@@ -131,6 +136,8 @@ const REPORT_PAGE = 50;
 
 export type ReportRow = {
   rowNo: number;
+  /** valid or invalid once checked; committed, skipped (linked to an existing record) or rolled_back after (Unit 6.4). */
+  status: typeof importRow.$inferSelect.status;
   cells: string[];
   values: Record<string, unknown>;
   errors: Record<string, string>;
@@ -139,7 +146,7 @@ export type ReportRow = {
 
 const filterOf = (filter: ReportFilter) => filter === 'invalid'
   ? eq(importRow.status, 'invalid')
-  : filter === 'warnings' ? and(eq(importRow.status, 'valid'), isNotNull(importRow.warnings)) : undefined;
+  : filter === 'warnings' ? and(ne(importRow.status, 'invalid'), isNotNull(importRow.warnings)) : undefined;
 
 /**
  * One page of a checked batch's rows (Unit 6.3): all of them, those that won't be imported, or those with
@@ -159,7 +166,7 @@ export function importReport(ctx: OrgContext, batchId: string, filter: ReportFil
     const pages = Math.max(1, Math.ceil(total / REPORT_PAGE));
     const current = Math.min(Math.max(1, page), pages);
     const rows = await tx
-      .select({ rowNo: importRow.rowNo, cells: importRow.raw, values: importRow.mapped, errors: importRow.errors, warnings: importRow.warnings })
+      .select({ rowNo: importRow.rowNo, status: importRow.status, cells: importRow.raw, values: importRow.mapped, errors: importRow.errors, warnings: importRow.warnings })
       .from(importRow)
       .where(where)
       .orderBy(asc(importRow.rowNo))
@@ -171,7 +178,7 @@ export function importReport(ctx: OrgContext, batchId: string, filter: ReportFil
       pages,
       total,
       first: total === 0 ? 0 : (current - 1) * REPORT_PAGE + 1,
-      rows: rows.map(row => ({ rowNo: row.rowNo, cells: row.cells, values: row.values ?? {}, errors: row.errors ?? {}, warnings: row.warnings ?? {} })) as ReportRow[],
+      rows: rows.map(row => ({ rowNo: row.rowNo, status: row.status, cells: row.cells, values: row.values ?? {}, errors: row.errors ?? {}, warnings: row.warnings ?? {} })) as ReportRow[],
     };
   });
 }
@@ -183,7 +190,7 @@ export function importProblemRows(ctx: OrgContext, batchId: string) {
       .select({ propertyId: importBatch.propertyId, entity: importBatch.entity, fileName: importBatch.fileName, columns: importBatch.columns, status: importBatch.status })
       .from(importBatch)
       .where(and(eq(importBatch.orgId, ctx.orgId), eq(importBatch.id, batchId)));
-    if (!batch || !mayImport(ctx, batch.propertyId) || batch.status !== 'validated') {
+    if (!batch || !mayImport(ctx, batch.propertyId) || !(REPORT_STATUSES as readonly string[]).includes(batch.status)) {
       return null;
     }
     const rows = await tx

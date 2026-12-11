@@ -58,6 +58,8 @@ export function useFieldWords() {
     avg_prep_minutes: t('avg_prep_minutes'),
     is_veg: t('is_veg'),
     code: t('code'),
+    // A problem with the whole row, not one cell (a row refused when committed, Unit 6.4)
+    _row: t('whole_row'),
   };
   const problems: Record<RowProblem, string> = {
     required: t('error_required'),
@@ -93,6 +95,12 @@ export function useFieldWords() {
     unknown_charge_code: t('error_unknown_charge_code'),
     not_fnb: t('error_not_fnb'),
     code_exists: t('error_code_exists'),
+    rate_restricted: t('error_rate_restricted'),
+    no_price: t('error_no_price'),
+    commit_conflict: t('error_commit_conflict'),
+    commit_invalid: t('error_commit_invalid'),
+    commit_forbidden: t('error_commit_forbidden'),
+    commit_failed: t('error_commit_failed'),
     existing_guest: t('warning_existing_guest'),
     duplicate_guest_in_file: t('warning_duplicate_guest_in_file'),
   };

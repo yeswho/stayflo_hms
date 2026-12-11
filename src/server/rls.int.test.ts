@@ -298,15 +298,18 @@ describe('tenant isolation with RLS', () => {
     // INSERT on organization is granted (property creation before the Clerk webhook), but only for the session's own org
     expect(await pgCode(asTenant(ORG_A, tx => tx.insert(organization).values({ id: 'org_new', name: 'x', clerkUpdatedAt: 0 })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(businessDay)))).toBe('42501');
-    // Rooms and room types are deactivated, never deleted
-    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(room)))).toBe('42501');
-    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(roomType)))).toBe('42501');
-    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(roomTypeInventory)))).toBe('42501');
+
+    // Rooms and room types are deactivated, guests kept, reservations cancelled: never deleted. Only an
+    // import rollback may delete them (Unit 6.4), and the restrictive policy lets it reach imported rows only
+    const deletes = async (fn: Parameters<typeof tenantTransaction<unknown[]>>[2]) => (await asTenant(ORG_A, fn)).length;
+
+    expect(await deletes(tx => tx.delete(room).returning({ id: room.id }))).toBe(0);
+    expect(await deletes(tx => tx.delete(roomType).returning({ id: roomType.id }))).toBe(0);
+    expect(await deletes(tx => tx.delete(roomTypeInventory).returning({ id: roomTypeInventory.roomTypeId }))).toBe(0);
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(ratePlan)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(ratePrice)))).toBe('42501');
-    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(guest)))).toBe('42501');
-    // Reservations are cancelled, never deleted; a booking's nights and folios go with it
-    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(reservation)))).toBe('42501');
+    expect(await deletes(tx => tx.delete(guest).returning({ id: guest.id }))).toBe(0);
+    expect(await deletes(tx => tx.delete(reservation).returning({ id: reservation.id }))).toBe(0);
 
     // Unposted nights can be deleted (a modification redoes them, Unit 2.3); a posted night can't
     const [roomPosting] = await systemTransaction(t.db, tx => tx.select({ id: folioPosting.id }).from(folioPosting).where(and(eq(folioPosting.orgId, ORG_A), eq(folioPosting.kind, 'charge'))));
@@ -316,10 +319,10 @@ describe('tenant isolation with RLS', () => {
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(reservationNight).set({ amountMinor: 1n })))).toBe('SF001');
     // ...and its posting is set once (Unit 4.10)
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(reservationNight).set({ postedPostingId: null })))).toBe('SF001');
-    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(folio)))).toBe('42501');
+    expect(await deletes(tx => tx.delete(folio).returning({ id: folio.id }))).toBe(0);
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(confirmationSequence)))).toBe('42501');
-    // Room holds are released, never deleted
-    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(roomAssignment)))).toBe('42501');
+    // Room holds are released, never deleted (but an imported reservation's, on rollback)
+    expect(await deletes(tx => tx.delete(roomAssignment).returning({ id: roomAssignment.id }))).toBe(0);
     // A registration is the stay's police-reporting record: never deleted
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(registration)))).toBe('42501');
     // The room status log is history: append-only
@@ -345,9 +348,9 @@ describe('tenant isolation with RLS', () => {
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(reportExport)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(importBatch)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(importTemplate)))).toBe('42501');
-    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(menuItem)))).toBe('42501');
-    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(menuCategory)))).toBe('42501');
-    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(roomQr)))).toBe('42501');
+    expect(await deletes(tx => tx.delete(menuItem).returning({ id: menuItem.id }))).toBe(0);
+    expect(await deletes(tx => tx.delete(menuCategory).returning({ id: menuCategory.id }))).toBe(0);
+    expect(await deletes(tx => tx.delete(roomQr).returning({ id: roomQr.roomId }))).toBe(0);
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(kotSequence)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(guestAccessAttempt)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(guestAccessAttempt).set({ ok: true })))).toBe('42501');

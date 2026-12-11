@@ -5,9 +5,10 @@ import * as z from 'zod';
 import { action } from '@/server/action';
 import { newObjectKey, presignUpload, storageConfigured } from '@/server/storage';
 import { requireOrgContext } from '@/server/tenant';
-import { CreateImportInput, DiscardImportInput, ImportUploadInput, SaveMappingInput, SaveTemplateInput, ValidateImportInput } from './model';
+import { BatchActionInput, CreateImportInput, DiscardImportInput, ImportUploadInput, SaveMappingInput, SaveTemplateInput, ValidateImportInput } from './model';
 import { importProblemRows } from './queries';
 import { discardImport as dropBatch, mayImport, createImport as openBatch } from './service/batches';
+import { startCommit, startRollback } from './service/commit';
 import { saveMapping, saveTemplate, startValidation } from './service/mapping';
 import { problemsCsv, problemsFileName } from './service/problems';
 
@@ -59,6 +60,18 @@ export const validateImport = action(
   ({ ctx, tx, input, audit }) => startValidation(ctx, tx, input, audit),
 );
 
+/** Imports a checked batch's ready rows, in the background (FR-15.4, Unit 6.4). */
+export const commitImportBatch = action(
+  { name: 'import.commit', scope: 'org', permission: 'import.manage', input: BatchActionInput },
+  ({ ctx, tx, input, audit }) => startCommit(ctx, tx, input, audit),
+);
+
+/** Removes everything a batch created, unless it has been used since (FR-15.5, Unit 6.4). */
+export const rollbackImportBatch = action(
+  { name: 'import.rollback', scope: 'org', permission: 'import.manage', input: BatchActionInput },
+  ({ ctx, tx, input, audit }) => startRollback(ctx, tx, input, audit),
+);
+
 /**
  * The problems file of a checked batch (Unit 6.3), in the user's language: its rows that won't be imported
  * or carry a warning, with the reasons. Read-only, so not an `action()`; null when not this user's to see.
@@ -86,7 +99,7 @@ export async function importProblemsFile(batchId: unknown): Promise<{ fileName: 
     row: ti('col_row'),
     problems: ti('csv_problems'),
     warning: ti('csv_warning'),
-    label: word,
+    label: key => word(key === '_row' ? 'whole_row' : key),
     problem: code => (t.has(`error_${code}` as never) ? word(`error_${code}`) : word(`warning_${code}`)),
   });
   return { fileName: problemsFileName(data.fileName), csv };

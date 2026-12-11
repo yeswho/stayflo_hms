@@ -58,6 +58,8 @@ export type DiscardImportData = z.output<typeof DiscardImportInput>;
 
 /** Batches whose columns may be (re)mapped: read, and not yet importing. Re-mapping a checked batch unchecks it. */
 export const MAPPABLE_STATUSES = ['parsed', 'validated'] as const;
+/** Batches whose rows have verdicts to report: checked, imported (with what failed) or rolled back. */
+export const REPORT_STATUSES = ['validated', 'committed', 'rolled_back'] as const;
 
 /** Saves which column feeds which field (Unit 6.2), with the template it came from, if any. */
 export const SaveMappingInput = z.object({ batchId: z.uuid(), mapping: MappingSchema, templateId: z.uuid().nullable() });
@@ -70,3 +72,6 @@ export type SaveTemplateData = z.output<typeof SaveTemplateInput>;
 /** Checks every row of a mapped batch against the file and the hotel's data (Unit 6.3). */
 export const ValidateImportInput = z.object({ batchId: z.uuid() });
 export type ValidateImportData = z.output<typeof ValidateImportInput>;
+
+/** Commit a checked batch, or roll a committed one back (Unit 6.4). */
+export const BatchActionInput = z.object({ batchId: z.uuid() });

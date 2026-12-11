@@ -12,7 +12,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { IMPORT_TONE } from '@/components/statusTones';
 import { Button } from '@/components/ui/button';
 import { Link, useRouter } from '@/libs/I18nNavigation';
-import { DISCARDABLE_STATUSES, MAPPABLE_STATUSES } from '../model';
+import { DISCARDABLE_STATUSES, MAPPABLE_STATUSES, REPORT_STATUSES } from '../model';
 import { ColumnMapper } from './ColumnMapper';
 import { ImportReport } from './ImportReport';
 import { isWorking, useImportWords, useRefreshWhile } from './importWords';
@@ -43,6 +43,8 @@ export function ImportDetail(props: {
   saveMapping: OrgAction;
   saveTemplate: OrgAction;
   validate: OrgAction;
+  commit: OrgAction;
+  rollback: OrgAction;
   problemsFile: (batchId: string) => Promise<{ fileName: string; csv: string } | null>;
 }) {
   const t = useTranslations('Imports');
@@ -62,6 +64,14 @@ export function ImportDetail(props: {
     file_missing: t('error_file_missing'),
     storage: t('storage_body'),
   };
+  const done = (batch.counts.committed ?? 0) + (batch.counts.linked ?? 0) + (batch.counts.failed ?? 0);
+  const working = batch.status === 'validating'
+    ? { title: t('checking_title'), body: t('checking_body') }
+    : batch.status === 'committing'
+      ? { title: t('committing_title'), body: t('committing_body') }
+      : batch.status === 'rolling_back'
+        ? { title: t('rolling_back_title'), body: t('rolling_back_body') }
+        : { title: t('reading_title'), body: t('reading_body') };
   const discardable = (DISCARDABLE_STATUSES as readonly string[]).includes(batch.status);
   const mappable = (MAPPABLE_STATUSES as readonly string[]).includes(batch.status) && columns.length > 0;
   const mapper = (
@@ -180,8 +190,13 @@ export function ImportDetail(props: {
             "
           />
           <div>
-            <p className="font-medium">{batch.status === 'validating' ? t('checking_title') : t('reading_title')}</p>
-            <p className="mt-0.5 text-muted-foreground">{batch.status === 'validating' ? t('checking_body') : t('reading_body')}</p>
+            <p className="font-medium">{working.title}</p>
+            <p className="mt-0.5 text-muted-foreground">{working.body}</p>
+            {batch.status === 'committing' && (
+              <p className="mt-1 num text-muted-foreground">
+                {t('committing_progress', { done: words.count(done), total: words.count(batch.counts.valid ?? 0) })}
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -208,7 +223,7 @@ export function ImportDetail(props: {
         </p>
       )}
 
-      {batch.status === 'validated' && props.report && props.detail.mapping && (
+      {(REPORT_STATUSES as readonly string[]).includes(batch.status) && props.report && props.detail.mapping && (
         <ImportReport
           batch={batch}
           columns={columns}
@@ -217,6 +232,8 @@ export function ImportDetail(props: {
           report={props.report}
           timezone={props.timezone}
           validate={props.validate}
+          commit={props.commit}
+          rollback={props.rollback}
           problemsFile={props.problemsFile}
         />
       )}

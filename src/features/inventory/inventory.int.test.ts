@@ -319,9 +319,10 @@ describe('room type inventory (Unit 1.2)', () => {
     });
   });
 
-  it('keeps inventory rows from being deleted by the app role', async () => {
+  it('keeps inventory rows from being deleted by the app role, except an imported room type\'s (Unit 6.4)', async () => {
     const id = await newType('DLX');
+    const deleted = await tenantTransaction(db(), { orgId: ORG }, tx => tx.execute(sql`delete from room_type_inventory where room_type_id = ${id}::uuid returning 1`));
 
-    expect(await pgCode(tenantTransaction(db(), { orgId: ORG }, tx => tx.execute(sql`delete from room_type_inventory where room_type_id = ${id}::uuid`)))).toBe('42501');
+    expect((deleted as unknown as { rows: unknown[] }).rows).toEqual([]);
   });
 });

@@ -47,11 +47,14 @@ async function assertNameFree(ctx: TenantContext, tx: DbExecutor, name: string, 
   }
 }
 
-export async function createCategory(ctx: TenantContext, tx: DbExecutor, input: CreateMenuCategoryData, audit: Audit) {
+/** `tag`: what an import (Unit 6.4) passes so a rollback can find what it created. */
+export type ImportTag = { importBatchId?: string };
+
+export async function createCategory(ctx: TenantContext, tx: DbExecutor, input: CreateMenuCategoryData, audit: Audit, tag: ImportTag = {}) {
   await assertNameFree(ctx, tx, input.name);
   const [created] = await tx
     .insert(menuCategory)
-    .values({ ...input, orgId: ctx.orgId, propertyId: ctx.propertyId })
+    .values({ ...input, orgId: ctx.orgId, propertyId: ctx.propertyId, importBatchId: tag.importBatchId ?? null })
     .returning({ id: menuCategory.id });
   await audit({ action: 'menu_category.created', entityType: 'menu_category', entityId: created!.id, after: input });
   return { id: created!.id };
@@ -157,11 +160,11 @@ async function checkItem(ctx: TenantContext, tx: DbExecutor, input: CreateMenuIt
   return { ...fields, priceMinor: priceMinor(ctx, price) };
 }
 
-export async function createItem(ctx: TenantContext, tx: DbExecutor, input: CreateMenuItemData, audit: Audit) {
+export async function createItem(ctx: TenantContext, tx: DbExecutor, input: CreateMenuItemData, audit: Audit, tag: ImportTag = {}) {
   const values = await checkItem(ctx, tx, input);
   const [created] = await tx
     .insert(menuItem)
-    .values({ ...values, currency: ctx.currency, orgId: ctx.orgId, propertyId: ctx.propertyId })
+    .values({ ...values, currency: ctx.currency, orgId: ctx.orgId, propertyId: ctx.propertyId, importBatchId: tag.importBatchId ?? null })
     .returning({ id: menuItem.id });
   await audit({ action: 'menu_item.created', entityType: 'menu_item', entityId: created!.id, after: { ...input, currency: ctx.currency } });
   return { id: created!.id };

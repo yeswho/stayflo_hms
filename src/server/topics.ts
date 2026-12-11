@@ -114,6 +114,18 @@ export const TOPICS = {
     payload: z.object({ batchId: z.uuid() }),
     attempts: 3,
   },
+  /** Commits one chunk of a checked batch's valid rows, then queues the next (Unit 6.4, tenant job). */
+  'import.commit': {
+    queue: 'imports',
+    payload: z.object({ batchId: z.uuid(), chunk: z.number().int().min(0) }),
+    attempts: 3,
+  },
+  /** Rolls a committed batch back, or records what blocks it (Unit 6.4, tenant job). */
+  'import.rollback': {
+    queue: 'imports',
+    payload: z.object({ batchId: z.uuid() }),
+    attempts: 3,
+  },
 } as const satisfies Record<string, TopicDefinition>;
 
 export type Topic = keyof typeof TOPICS;

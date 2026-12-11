@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import * as z from 'zod';
-import { discardImport, importProblemsFile, saveImportMapping, saveImportTemplate, validateImport } from '@/features/imports/actions';
+import { commitImportBatch, discardImport, importProblemsFile, rollbackImportBatch, saveImportMapping, saveImportTemplate, validateImport } from '@/features/imports/actions';
 import { ImportDetail } from '@/features/imports/components/ImportDetail';
+import { REPORT_STATUSES } from '@/features/imports/model';
 import { getImport, importReport, importTargets, REPORT_FILTERS } from '@/features/imports/queries';
 import { can } from '@/server/rbac';
 import { requireOrgContext } from '@/server/tenant';
@@ -19,7 +20,7 @@ export async function generateMetadata(props: ImportPageProps): Promise<Metadata
   return { title: t('title_bar') };
 }
 
-/** One import batch (Units 6.1–6.3); a checked one lists its rows by `?show=` and `?page=`. Another org's batch, or one outside the user's properties, is a 404. */
+/** One import batch (Units 6.1–6.4); a checked one lists its rows by `?show=` and `?page=`. Another org's batch, or one outside the user's properties, is a 404. */
 export default async function ImportPage(props: ImportPageProps) {
   const { locale, batchId } = await props.params;
   setRequestLocale(locale);
@@ -35,7 +36,7 @@ export default async function ImportPage(props: ImportPageProps) {
   const query = await props.searchParams;
   const filter = REPORT_FILTERS.find(item => item === query.show) ?? 'all';
   const page = Number.parseInt(query.page ?? '1', 10);
-  const report = detail.batch.status === 'validated' ? await importReport(ctx, batchId, filter, Number.isFinite(page) ? page : 1) : null;
+  const report = (REPORT_STATUSES as readonly string[]).includes(detail.batch.status) ? await importReport(ctx, batchId, filter, Number.isFinite(page) ? page : 1) : null;
 
   return (
     <ImportDetail
@@ -46,6 +47,8 @@ export default async function ImportPage(props: ImportPageProps) {
       saveMapping={saveImportMapping}
       saveTemplate={saveImportTemplate}
       validate={validateImport}
+      commit={commitImportBatch}
+      rollback={rollbackImportBatch}
       problemsFile={importProblemsFile}
     />
   );

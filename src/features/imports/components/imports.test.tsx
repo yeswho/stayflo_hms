@@ -35,6 +35,7 @@ const batch = (extra: Partial<ImportBatchView> = {}): ImportBatchView => ({
   skippedEmpty: 3,
   error: null,
   counts: { rows: 812, skippedEmpty: 3 },
+  blockers: [],
   createdAt: '2026-12-08T04:15:00.000Z',
   updatedAt: '2026-12-08T04:15:04.000Z',
   ...extra,
@@ -181,7 +182,7 @@ describe('import detail (Unit 6.1)', () => {
   const renderDetail = (data: ImportDetailData, discard = vi.fn(async () => ({ ok: true as const, data: { batchId: BATCH } }))) => {
     render(
       <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kathmandu">
-        <ImportDetail detail={data} report={null} timezone="Asia/Kathmandu" discard={discard} saveMapping={vi.fn()} saveTemplate={vi.fn()} validate={vi.fn()} problemsFile={vi.fn()} />
+        <ImportDetail detail={data} report={null} timezone="Asia/Kathmandu" discard={discard} saveMapping={vi.fn()} saveTemplate={vi.fn()} validate={vi.fn()} commit={vi.fn()} rollback={vi.fn()} problemsFile={vi.fn()} />
       </NextIntlClientProvider>,
     );
     return discard;
@@ -243,6 +244,8 @@ describe('column mapping (Unit 6.2)', () => {
           saveTemplate={saveTemplate}
           validate={actions.validate ?? ok({ batchId: BATCH })}
           report={null}
+          commit={vi.fn()}
+          rollback={vi.fn()}
           problemsFile={vi.fn()}
         />
       </NextIntlClientProvider>,
@@ -342,8 +345,8 @@ describe('column mapping (Unit 6.2)', () => {
 describe('check and report (Unit 6.3)', () => {
   const menuMapping = { name: { column: 'Item' }, price: { column: 'Price' }, code: { column: 'Code' } };
   const reportRows: ReportRow[] = [
-    { rowNo: 2, cells: ['Momo', '450.50', 'MOMO-C'], values: { name: 'Momo', price: '45050', code: 'MOMO-C' }, errors: {}, warnings: {} },
-    { rowNo: 4, cells: ['Sekuwa', '12.345', 'MOMO-C'], values: { name: 'Sekuwa', code: 'MOMO-C' }, errors: { price: 'price_decimals', code: 'duplicate_in_file' }, warnings: {} },
+    { rowNo: 2, status: 'valid', cells: ['Momo', '450.50', 'MOMO-C'], values: { name: 'Momo', price: '45050', code: 'MOMO-C' }, errors: {}, warnings: {} },
+    { rowNo: 4, status: 'invalid', cells: ['Sekuwa', '12.345', 'MOMO-C'], values: { name: 'Sekuwa', code: 'MOMO-C' }, errors: { price: 'price_decimals', code: 'duplicate_in_file' }, warnings: {} },
   ];
   const checked = (extra: Partial<Parameters<typeof ImportDetail>[0]> = {}) => {
     const validate = vi.fn(async (_call: unknown) => ({ ok: true as const, data: { batchId: BATCH } }));
@@ -358,6 +361,8 @@ describe('check and report (Unit 6.3)', () => {
           saveMapping={vi.fn()}
           saveTemplate={vi.fn()}
           validate={validate}
+          commit={vi.fn()}
+          rollback={vi.fn()}
           problemsFile={problemsFile}
           {...extra}
         />
@@ -378,6 +383,8 @@ describe('check and report (Unit 6.3)', () => {
           saveMapping={vi.fn()}
           saveTemplate={vi.fn()}
           validate={validate}
+          commit={vi.fn()}
+          rollback={vi.fn()}
           problemsFile={vi.fn()}
         />
       </NextIntlClientProvider>,
@@ -393,7 +400,7 @@ describe('check and report (Unit 6.3)', () => {
   it('shows the checking state while the worker has the batch', async () => {
     render(
       <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kathmandu">
-        <ImportDetail detail={{ batch: batch({ status: 'validating' }), columns: [], preview: [], mapping: null, templateId: null, currency: 'NPR', templates: [] }} report={null} timezone="Asia/Kathmandu" discard={vi.fn()} saveMapping={vi.fn()} saveTemplate={vi.fn()} validate={vi.fn()} problemsFile={vi.fn()} />
+        <ImportDetail detail={{ batch: batch({ status: 'validating' }), columns: [], preview: [], mapping: null, templateId: null, currency: 'NPR', templates: [] }} report={null} timezone="Asia/Kathmandu" discard={vi.fn()} saveMapping={vi.fn()} saveTemplate={vi.fn()} validate={vi.fn()} commit={vi.fn()} rollback={vi.fn()} problemsFile={vi.fn()} />
       </NextIntlClientProvider>,
     );
 
@@ -429,5 +436,65 @@ describe('check and report (Unit 6.3)', () => {
 
     await vi.waitFor(() => expect(validate).toHaveBeenCalledWith({ input: { batchId: BATCH } }));
     createObjectURL.mockRestore();
+  });
+
+  it('imports the ready rows from the check results', async () => {
+    const commit = vi.fn(async (_call: unknown) => ({ ok: true as const, data: { batchId: BATCH } }));
+    checked({ commit });
+
+    await page.getByRole('button', { name: 'Import 2 rows' }).click();
+
+    await vi.waitFor(() => expect(commit).toHaveBeenCalledWith({ input: { batchId: BATCH } }));
+
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('shows progress while rows import', async () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kathmandu">
+        <ImportDetail detail={{ batch: batch({ status: 'committing', counts: { rows: 812, valid: 800, committed: 200, linked: 0, failed: 0 } }), columns: [], preview: [], mapping: null, templateId: null, currency: 'NPR', templates: [] }} report={null} timezone="Asia/Kathmandu" discard={vi.fn()} saveMapping={vi.fn()} saveTemplate={vi.fn()} validate={vi.fn()} commit={vi.fn()} rollback={vi.fn()} problemsFile={vi.fn()} />
+      </NextIntlClientProvider>,
+    );
+
+    await expect.element(page.getByRole('status')).toHaveTextContent('Importing rows…');
+    await expect.element(page.getByText('200 of 800 rows done')).toBeInTheDocument();
+  });
+
+  it('reports what was imported, asks before rolling back, and lists what blocked the last rollback', async () => {
+    const rollback = vi.fn(async (_call: unknown) => ({ ok: true as const, data: { batchId: BATCH } }));
+    checked({
+      rollback,
+      detail: {
+        batch: batch({
+          entity: 'menu_items',
+          status: 'committed',
+          counts: { rows: 3, valid: 2, invalid: 1, warnings: 0, committed: 2, linked: 0, failed: 0 },
+          blockers: [{ kind: 'menu_item', id: 'i1', label: 'Momo', reason: 'item_ordered', rowNo: 2 }],
+        }),
+        columns: ['Item', 'Price', 'Code'],
+        preview: [],
+        mapping: menuMapping,
+        templateId: null,
+        currency: 'NPR',
+        templates: [],
+      },
+      report: { filter: 'all', page: 1, pages: 1, total: 2, first: 1, rows: [{ ...reportRows[0]!, status: 'committed' }, reportRows[1]!] },
+    });
+
+    await expect.element(page.getByRole('heading', { name: 'Import results' })).toBeInTheDocument();
+    await expect.element(page.getByRole('cell', { name: 'Imported', exact: true })).toBeInTheDocument();
+    await expect.element(page.getByRole('cell', { name: 'Not imported' })).toBeInTheDocument();
+    await expect.element(page.getByRole('alert')).toHaveTextContent('Not rolled back: 1 record has been used since the import');
+    await expect.element(page.getByRole('alert')).toHaveTextContent('On a kitchen order');
+    await expect.element(page.getByRole('button', { name: 'Import 2 rows' })).not.toBeInTheDocument();
+
+    await page.getByRole('button', { name: 'Roll back import' }).click();
+
+    await expect.element(page.getByRole('alertdialog')).toHaveTextContent('Remove the 2 records this import created?');
+    await expect.element(page.getByRole('button', { name: 'Keep' })).toHaveFocus();
+
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Roll back import' }).click();
+
+    await vi.waitFor(() => expect(rollback).toHaveBeenCalledWith({ input: { batchId: BATCH } }));
   });
 });

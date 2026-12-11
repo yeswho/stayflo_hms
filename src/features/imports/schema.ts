@@ -52,6 +52,16 @@ export const importTemplate = pgTable(
   ],
 );
 
+export type ImportActor = {
+  userId: string;
+  orgRole: string | null;
+  impersonatorUserId: string | null;
+  grants: { propertyId: string; role: string }[];
+};
+
+/** Something the batch created that has been used since, so a rollback would lose real work. */
+export type ImportBlocker = { kind: string; id: string; label: string; reason: string; rowNo: number | null };
+
 /** One uploaded file being imported. The file itself stays in S3 (`file_key`); its rows are staged in import_row. */
 export const importBatch = pgTable(
   'import_batch',
@@ -77,6 +87,13 @@ export const importBatch = pgTable(
     counts: jsonb('counts').$type<Record<string, number>>().default({}).notNull(),
     /** Why a batch failed: a short code the UI translates (`too_many_rows`, `no_header`, `unreadable`, …). */
     error: text('error'),
+    /**
+     * Who commits or rolls the batch back (Unit 6.4), as the action saw them: the worker runs the domain
+     * services as this user, with these roles, so an import can do no more than its user could by hand.
+     */
+    actor: jsonb('actor').$type<ImportActor>(),
+    /** Why the last rollback was refused (Unit 6.4): what has been used since the import. Null otherwise. */
+    blockers: jsonb('blockers').$type<ImportBlocker[]>(),
     createdBy: text('created_by').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),

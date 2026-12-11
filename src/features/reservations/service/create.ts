@@ -33,7 +33,11 @@ async function nextConfirmationNo(tx: DbExecutor, ctx: TenantContext) {
   return `${row!.prefix}-${row!.value}`;
 }
 
-export async function createReservation(ctx: TenantContext, tx: DbExecutor, input: CreateReservationData, audit: Audit) {
+/**
+ * `imported`: the reservation comes from an import batch (Unit 6.4): its source is `import`, and it is tagged
+ * with the batch so a rollback can find it.
+ */
+export async function createReservation(ctx: TenantContext, tx: DbExecutor, input: CreateReservationData, audit: Audit, imported?: { batchId: string }) {
   if (input.override && !can(ctx, 'reservation.override_rate')) {
     throw new DomainError('FORBIDDEN', 'You can\'t override the rate.', { fieldErrors: { override: ['forbidden'] } });
   }
@@ -112,7 +116,8 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
     departure: input.departure,
     adults: input.adults,
     children: input.children,
-    source: input.source,
+    source: imported ? 'import' : input.source,
+    importBatchId: imported?.batchId ?? null,
     guarantee: input.guarantee,
     specialRequests: input.specialRequests,
     rateOverrideReason: input.override?.reason ?? null,
@@ -152,7 +157,7 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
       departure: input.departure,
       adults: input.adults,
       children: input.children,
-      source: input.source,
+      source: imported ? 'import' : input.source,
       total: toDecimalString(total, ctx.currency),
       overbooked: type.overbooking,
       ...(input.override && {

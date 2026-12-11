@@ -21,7 +21,7 @@ function boundaries({ rawDb = false, systemTx = false, txHelpers = false, featur
     ],
     patterns: [
       ...(featureApi
-        ? [{ group: ['@/features/*/*'], message: 'Inside a feature, import another feature only through its public API: @/features/<name>.' }]
+        ? [{ group: ['@/features/*/*', '!@/features/*/server'], message: 'Inside a feature, import another feature only through its public API: @/features/<name> (or @/features/<name>/server, its server-only API, when its index is shared with client UI).' }]
         : []),
       ...(txHelpers
         ? []

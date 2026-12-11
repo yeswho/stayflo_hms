@@ -512,6 +512,20 @@
       "when": 1796951724019,
       "tag": "0072_import-row-warnings",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796952674116,
+      "tag": "0073_import-commit",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796952674622,
+      "tag": "0074_import-rollback-deletes",
+      "breakpoints": true
     }
   ]
 }

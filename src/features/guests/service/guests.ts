@@ -43,7 +43,7 @@ function assertPiiAllowed(ctx: OrgContext, fields: PiiField[]) {
  * Creates a guest. When another profile has the same email or phone, nothing is created and CONFLICT
  * lists those profiles (FR-5.2), unless `ignoreDuplicates` says the user has seen them.
  */
-export async function createGuest(ctx: OrgContext, tx: DbExecutor, input: CreateGuestData, audit: Audit) {
+export async function createGuest(ctx: OrgContext, tx: DbExecutor, input: CreateGuestData, audit: Audit, tag: { importBatchId?: string } = {}) {
   const pii = piiGiven(input);
   assertPiiAllowed(ctx, pii);
 
@@ -76,6 +76,7 @@ export async function createGuest(ctx: OrgContext, tx: DbExecutor, input: Create
     passportNo: input.passportNo ?? null,
     visaNo: input.visaNo ?? null,
     createdBy: ctx.userId,
+    importBatchId: tag.importBatchId ?? null,
   }).returning({ id: guest.id });
 
   await audit({

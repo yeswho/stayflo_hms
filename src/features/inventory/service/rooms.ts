@@ -69,12 +69,15 @@ async function activeRoomType(ctx: TenantContext, tx: DbExecutor, id: string) {
   return type;
 }
 
-export async function createRoomType(ctx: TenantContext, tx: DbExecutor, input: CreateRoomTypeData, audit: Audit) {
+/** What an import (Unit 6.4) passes to tag what it creates, so a rollback can find it. */
+export type ImportTag = { importBatchId?: string };
+
+export async function createRoomType(ctx: TenantContext, tx: DbExecutor, input: CreateRoomTypeData, audit: Audit, tag: ImportTag = {}) {
   await assertCodeFree(ctx, tx, input.code);
 
   const [created] = await tx
     .insert(roomType)
-    .values({ ...input, orgId: ctx.orgId, propertyId: ctx.propertyId })
+    .values({ ...input, orgId: ctx.orgId, propertyId: ctx.propertyId, importBatchId: tag.importBatchId ?? null })
     .returning({ id: roomType.id });
   await ensureHorizon(tx, inventoryScope(ctx), [created!.id]);
 
@@ -151,13 +154,13 @@ export async function setRoomTypeActive(ctx: TenantContext, tx: DbExecutor, inpu
   return { id: input.id, active: input.active };
 }
 
-export async function createRoom(ctx: TenantContext, tx: DbExecutor, input: CreateRoomData, audit: Audit) {
+export async function createRoom(ctx: TenantContext, tx: DbExecutor, input: CreateRoomData, audit: Audit, tag: ImportTag = {}) {
   await activeRoomType(ctx, tx, input.roomTypeId);
   await assertNumbersFree(ctx, tx, [input.number], 'number');
 
   const [created] = await tx
     .insert(room)
-    .values({ ...input, orgId: ctx.orgId, propertyId: ctx.propertyId })
+    .values({ ...input, orgId: ctx.orgId, propertyId: ctx.propertyId, importBatchId: tag.importBatchId ?? null })
     .returning({ id: room.id });
   await recomputePhysical(tx, inventoryScope(ctx), [input.roomTypeId]);
 
