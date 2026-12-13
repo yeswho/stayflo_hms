@@ -28,6 +28,11 @@ const data: InvoiceDocumentData = {
 };
 
 describe('invoiceDocumentHtml (Unit 4.8)', () => {
+  // check:i18n skips this namespace (the labels are passed as one object, which it can't trace), so parity is checked here
+  it('has every label in Nepali that the English document has', () => {
+    expect(Object.keys(ne.InvoiceDocument).sort()).toEqual(Object.keys(en.InvoiceDocument).sort());
+  });
+
   it('shows what FR-13.1 requires', () => {
     const html = invoiceDocumentHtml(data, en.InvoiceDocument, 'en');
 

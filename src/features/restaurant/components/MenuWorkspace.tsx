@@ -71,7 +71,7 @@ export function MenuWorkspace(props: Props & { onChanged: () => void }) {
     startBusy(async () => {
       const result = await (kind === 'category' ? actions.setCategoryActive : actions.setItemActive)({ ...props.property, input: { id, active } });
       if (result.ok) {
-        done(t(active ? 'notice_reactivated' : 'notice_deactivated'));
+        done(active ? t('notice_reactivated') : t('notice_deactivated'));
         return;
       }
       const reason = result.error.fieldErrors?.id?.[0] ?? result.error.fieldErrors?.categoryId?.[0];
@@ -88,7 +88,7 @@ export function MenuWorkspace(props: Props & { onChanged: () => void }) {
     startBusy(async () => {
       const result = await props.setAvailability!({ ...props.property, input: { id: item.id, available } });
       if (result.ok) {
-        setNotice(t(available ? 'notice_available' : 'notice_sold_out', { name: item.name }));
+        setNotice(available ? t('notice_available', { name: item.name }) : t('notice_sold_out', { name: item.name }));
         props.onChanged();
         return;
       }
@@ -192,7 +192,7 @@ export function MenuWorkspace(props: Props & { onChanged: () => void }) {
                 <MenuCategoryForm
                   initial={panel.category}
                   onSubmit={input => panel.category ? call(actions.updateCategory, { ...input, id: panel.category.id }) : call(actions.createCategory, input)}
-                  onSaved={() => done(t(panel.category ? 'notice_saved' : 'notice_category_created'))}
+                  onSaved={() => done(panel.category ? t('notice_saved') : t('notice_category_created'))}
                   footer={panel.category && activeToggle('category', panel.category)}
                 />
               )}
@@ -203,7 +203,7 @@ export function MenuWorkspace(props: Props & { onChanged: () => void }) {
                   chargeCodes={props.chargeCodes}
                   currency={props.currency}
                   onSubmit={input => panel.item ? call(actions.updateItem, { ...input, id: panel.item.id }) : call(actions.createItem, input)}
-                  onSaved={() => done(t(panel.item ? 'notice_saved' : 'notice_item_created'))}
+                  onSaved={() => done(panel.item ? t('notice_saved') : t('notice_item_created'))}
                   footer={panel.item && activeToggle('item', panel.item)}
                 />
               )}

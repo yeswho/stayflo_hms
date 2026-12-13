@@ -204,7 +204,7 @@ export function MenuItemsTable(props: {
                         size="sm"
                         className={cn(quiet, 'whitespace-nowrap')}
                         pending={props.busy}
-                        aria-label={t(item.isAvailable ? 'mark_sold_out_label' : 'mark_available_label', { name: item.name })}
+                        aria-label={item.isAvailable ? t('mark_sold_out_label', { name: item.name }) : t('mark_available_label', { name: item.name })}
                         onClick={() => props.onAvailability!(item, !item.isAvailable)}
                       >
                         {item.isAvailable ? t('mark_sold_out') : t('mark_available')}

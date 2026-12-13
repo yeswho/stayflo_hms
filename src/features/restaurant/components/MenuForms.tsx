@@ -27,10 +27,10 @@ function useExplain() {
   const t = useTranslations('MenuPage');
   return (field: string, reason: string | undefined) => {
     if (reason === 'taken') {
-      return t(field === 'code' ? 'error_code_taken' : 'error_name_taken');
+      return field === 'code' ? t('error_code_taken') : t('error_name_taken');
     }
     if (reason === 'inactive') {
-      return t(field === 'chargeCodeId' ? 'error_charge_code_inactive' : 'error_category_inactive');
+      return field === 'chargeCodeId' ? t('error_charge_code_inactive') : t('error_category_inactive');
     }
     if (reason === 'not_fnb') {
       return t('error_not_fnb');

@@ -1215,7 +1215,7 @@
     "error_balance_manager": "फोलियोमा अझै {amount} बाँकी छ। चुक्ता गर्नुहोस्, वा बाँकी रहँदै चेक आउट गर्न तल टिक लगाउनुहोस्।",
     "leave_balance": "{amount} बाँकी राखेर चेक आउट गर्नुहोस्",
     "leave_balance_hint": "बाँकी रकम फोलियोमै रहन्छ र चेक आउट लगमा राखिन्छ।",
-    "error_kitchen_orders": "{count, plural, other {रुम-सर्भिस अर्डर KOT {tickets} अझै पुर्‍याइएको छैन। चेक-आउट गर्नुअघि पुर्‍याउनुहोस् वा रद्द गर्नुहोस्।}}"
+    "error_kitchen_orders": "{count, plural, one {रुम-सर्भिस अर्डर KOT {tickets}} other {रुम-सर्भिस अर्डरहरू KOT {tickets}}} अझै पुर्‍याइएको छैन। चेक-आउट गर्नुअघि {count, plural, one {यसलाई} other {तिनीहरूलाई}} पुर्‍याउनुहोस् वा रद्द गर्नुहोस्।"
   },
   "RegistrationCard": {
     "title": "दर्ता कार्ड",
