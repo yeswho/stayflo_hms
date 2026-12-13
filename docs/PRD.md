@@ -151,7 +151,7 @@ Acceptance criteria (AC) use Given / When / Then.
 
 ### M8 — Front desk
 - **FR-8.1** Dashboard: today's arrivals, departures, in-house guests, and room status counts for the property business date.
-- **FR-8.2** Check-in: confirm guest details, capture ID (scan upload), record foreign-guest fields (passport, visa, arrived from, next destination), assign or confirm the room (must be clean or inspected unless overridden), collect a deposit (optional), and print the registration card.
+- **FR-8.2** Check-in: confirm guest details, capture ID (scan upload; scans already saved on the guest's profile are shown, and opening one is audited), record foreign-guest fields (passport, visa, arrived from, next destination), assign or confirm the room (must be clean or inspected unless overridden), collect a deposit (optional), and print the registration card.
 - **FR-8.3** Walk-in: quick create plus check-in in one flow.
 - **FR-8.4** Check-out: review folios, settle balances, issue invoices, and mark the room dirty, which creates an HK departure task.
 - **FR-8.5** Early check-out and late check-out adjust nights and inventory accordingly.

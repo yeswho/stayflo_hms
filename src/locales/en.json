@@ -1173,6 +1173,7 @@
     "scans_heading": "ID scans",
     "scans_storage_title": "File storage isn't set up, so ID scans can't be uploaded",
     "scans_storage_body": "You can still check the guest in. A platform admin can set up storage under Admin › Storage.",
+    "scans_saved": "Saved on the guest's profile: {count, plural, one {# scan} other {# scans}}. Upload new ones only if the document has changed.",
     "scan_add": "Add a scan or photo",
     "scan_hint": "JPEG, PNG, WebP or PDF, up to 10 MB. At most 4.",
     "scan_uploading": "Uploading…",

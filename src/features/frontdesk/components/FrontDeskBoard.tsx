@@ -1,7 +1,7 @@
 'use client';
 
 import type { FrontDeskBoard as Board, BoardStay } from '../queries';
-import type { PropertyAction, PropertyRef, RequestUpload, RoomOption } from './types';
+import type { PropertyAction, PropertyRef, RequestUpload, RoomOption, SavedScans } from './types';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
 import { BedDouble, CalendarPlus, DoorOpen, LogIn, LogOut } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -39,6 +39,8 @@ export function FrontDeskBoard(props: {
     lookupRooms: (propertySlug: string, input: { reservationId: string; roomTypeId: string; departure: string }) => Promise<RoomOption[] | null>;
   };
   requestUpload: RequestUpload | null;
+  /** The guest profile's saved ID scans; null without `guest.pii.read`. */
+  savedScans: SavedScans | null;
   /** Extra row buttons for in-house stays, by reservation id (the restaurant's "Room service", Unit 5.4). */
   tools?: Record<string, React.ReactNode>;
   /** Where an empty arrivals list sends the desk, when the user may book (absent: no button). */
@@ -278,10 +280,11 @@ export function FrontDeskBoard(props: {
               title={tf('check_in_title', { number: open.stay.confirmationNo })}
               description={tf('check_in_description')}
               rooms={open.rooms}
-              guest={{ name: open.stay.guest.name, nationality: open.stay.guest.nationality, href: `/dashboard/guests/${open.stay.guest.id}` }}
+              guest={{ id: open.stay.guest.id, name: open.stay.guest.name, nationality: open.stay.guest.nationality, href: `/dashboard/guests/${open.stay.guest.id}` }}
               propertySlug={property.propertySlug}
               can={{ overrideRoom: props.can.overrideRoom, pii: props.can.pii }}
               requestUpload={props.requestUpload}
+              savedScans={props.savedScans}
               cardHref={`${base}/${open.stay.id}/registration`}
               submit={fields => props.actions.checkIn({ ...property, input: { reservationId: open.stay.id, version: open.stay.version, ...fields }, idempotencyKey: key })}
               onDone={data => done(tf('checked_in', { room: (data as { roomNumber: string }).roomNumber }))}

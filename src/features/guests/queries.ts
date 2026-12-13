@@ -122,3 +122,9 @@ export function getGuest(ctx: OrgContext, id: string): Promise<GuestDetail | nul
     };
   });
 }
+
+/** The storage references of a guest's saved ID scans (none for another group's guest). Opening one is audited. */
+export async function getGuestIdScanKeys(ctx: OrgContext, id: string): Promise<string[]> {
+  const [row] = await withTenant(ctx, tx => tx.select({ keys: guest.idScanKeys }).from(guest).where(and(eq(guest.orgId, ctx.orgId), eq(guest.id, id))));
+  return row?.keys ?? [];
+}

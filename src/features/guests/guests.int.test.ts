@@ -6,7 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { auditLog, guest, organization, orgMember, property, propertyMember, ratePlan, reservation, roomType } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
-import { createGuest, lookupGuests, openGuestIdScan, revealGuestPii, updateGuest } from './actions';
+import { createGuest, listGuestIdScans, lookupGuests, openGuestIdScan, revealGuestPii, updateGuest } from './actions';
 import { getGuest, searchGuests } from './queries';
 
 const h = vi.hoisted(() => ({
@@ -119,6 +119,9 @@ describe('guests (Unit 2.1)', () => {
     expect(await create({ idScanKeys: [scan(4), scan(4)] })).toMatchObject({ ok: false, error: { fieldErrors: { idScanKeys: ['invalid'] } } });
 
     expect(await revealGuestPii({ input: { id } })).toMatchObject({ ok: true, data: { idScanKeys: [scan(1)] } });
+    // Check-in lists what's on file without an audit entry; only opening one is audited
+    expect(await listGuestIdScans(id)).toEqual([scan(1)]);
+    expect(await listGuestIdScans('not-a-uuid')).toEqual([]);
     expect(await openGuestIdScan({ input: { id, key: scan(1) } })).toEqual({ ok: true, data: { url: `https://signed.test/${scan(1)}` } });
     expect(await openGuestIdScan({ input: { id, key: scan(9) } })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
     expect(await db().select().from(auditLog).where(eq(auditLog.action, 'guest.id_scan_viewed'))).toHaveLength(1);
@@ -137,6 +140,12 @@ describe('guests (Unit 2.1)', () => {
 
     expect(await edit({ idScanKeys: [] })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
     expect(await openGuestIdScan({ input: { id, key: scan(1) } })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(await listGuestIdScans(id)).toEqual([]);
+
+    // Another group's staff see nothing
+    as('user_front_desk', OTHER_ORG);
+
+    expect(await listGuestIdScans(id)).toEqual([]);
   });
 
   it('warns about a duplicate email or phone, and creates only once the warning is acknowledged', async () => {

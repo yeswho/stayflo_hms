@@ -1,6 +1,6 @@
 'use client';
 
-import type { PropertyAction, PropertyRef, RequestUpload, RoomOption } from './types';
+import type { PropertyAction, PropertyRef, RequestUpload, RoomOption, SavedScans } from './types';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,8 @@ export type WalkInTools = {
   lookupRooms: (propertySlug: string, input: { roomTypeId: string; departure: string }) => Promise<RoomOption[] | null>;
   walkIn: PropertyAction;
   requestUpload: RequestUpload | null;
+  /** The guest profile's saved ID scans; null without `guest.pii.read`. */
+  savedScans: SavedScans | null;
   can: { overrideRoom: boolean; pii: boolean };
 };
 
@@ -87,10 +89,11 @@ export function WalkInPanel(props: {
               title={t('walk_in_title', { guest: guest.name })}
               description={t('walk_in_description')}
               rooms={rooms}
-              guest={{ name: guest.name, nationality: guest.nationality, href: `/dashboard/guests/${guest.id}` }}
+              guest={{ id: guest.id, name: guest.name, nationality: guest.nationality, href: `/dashboard/guests/${guest.id}` }}
               propertySlug={props.property.propertySlug}
               can={props.tools.can}
               requestUpload={props.tools.requestUpload}
+              savedScans={props.tools.savedScans}
               cardHref={null}
               submit={fields => props.tools.walkIn({
                 ...props.property,

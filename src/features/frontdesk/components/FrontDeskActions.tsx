@@ -1,6 +1,6 @@
 'use client';
 
-import type { PropertyAction, PropertyRef, RequestUpload, RoomOption } from './types';
+import type { PropertyAction, PropertyRef, RequestUpload, RoomOption, SavedScans } from './types';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -39,6 +39,8 @@ export function FrontDeskActions(props: {
   rooms: RoomOption[];
   actions: { checkIn: PropertyAction; checkOut: PropertyAction };
   requestUpload: RequestUpload | null;
+  /** The guest profile's saved ID scans; null without `guest.pii.read`. */
+  savedScans: SavedScans | null;
 }) {
   const t = useTranslations('FrontDesk');
   const router = useRouter();
@@ -90,10 +92,11 @@ export function FrontDeskActions(props: {
               title={t('check_in_title', { number: s.confirmationNo })}
               description={t('check_in_description')}
               rooms={props.rooms}
-              guest={{ name: s.guest.name, nationality: s.guest.nationality, href: `/dashboard/guests/${s.guest.id}` }}
+              guest={{ id: s.guest.id, name: s.guest.name, nationality: s.guest.nationality, href: `/dashboard/guests/${s.guest.id}` }}
               propertySlug={props.property.propertySlug}
               can={{ overrideRoom: props.can.overrideRoom, pii: props.can.pii }}
               requestUpload={props.requestUpload}
+              savedScans={props.savedScans}
               cardHref={`${base}/registration`}
               submit={fields => props.actions.checkIn({ ...props.property, input: { reservationId: s.id, version: s.version, ...fields }, idempotencyKey: key })}
               onDone={data => done(t('checked_in', { room: (data as { roomNumber: string }).roomNumber }))}

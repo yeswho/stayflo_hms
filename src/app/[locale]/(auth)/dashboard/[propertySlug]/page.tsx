@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { checkIn, checkOut, requestIdScanUpload } from '@/features/frontdesk/actions';
 import { FrontDeskBoard } from '@/features/frontdesk/components/FrontDeskBoard';
 import { getFrontDeskBoard } from '@/features/frontdesk/queries';
+import { listGuestIdScans, openGuestIdScan } from '@/features/guests/actions';
 import { autoAssignRooms, lookupStayRooms } from '@/features/reservations/actions';
 import { placeKitchenOrder } from '@/features/restaurant/actions';
 import { RoomServiceButton, RoomServiceProvider } from '@/features/restaurant/components/RoomService';
@@ -49,6 +50,7 @@ export default async function PropertyOverviewPage(props: {
             }}
             actions={{ checkIn, checkOut, autoAssign: autoAssignRooms, lookupRooms: lookupStayRooms }}
             requestUpload={(await storageConfigured()) ? requestIdScanUpload : null}
+            savedScans={can(ctx, 'guest.pii.read') ? { list: listGuestIdScans, open: openGuestIdScan } : null}
             tools={tools}
             links={{
               newBooking: can(ctx, 'reservation.create') ? `/dashboard/${ctx.propertySlug}/reservations/new` : undefined,

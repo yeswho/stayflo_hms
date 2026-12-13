@@ -65,6 +65,7 @@ async function renderBoard(can: object = {}) {
       can={{ checkIn: true, checkOut: true, assign: true, overrideRoom: false, pii: false, settleWithBalance: false, ...can }}
       actions={actions}
       requestUpload={null}
+      savedScans={null}
     />,
   ));
   return actions;

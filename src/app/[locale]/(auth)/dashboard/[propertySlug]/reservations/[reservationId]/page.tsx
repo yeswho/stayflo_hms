@@ -10,6 +10,7 @@ import { checkIn, checkOut, openIdScan, requestIdScanUpload } from '@/features/f
 import { FrontDeskActions } from '@/features/frontdesk/components/FrontDeskActions';
 import { RegistrationPanel } from '@/features/frontdesk/components/RegistrationPanel';
 import { getRegistration } from '@/features/frontdesk/queries';
+import { listGuestIdScans, openGuestIdScan } from '@/features/guests/actions';
 import { issueCreditNote, issueInvoice, printInvoice } from '@/features/invoicing/actions';
 import { Invoices } from '@/features/invoicing/components/Invoices';
 import { getFolioInvoices } from '@/features/invoicing/queries';
@@ -101,6 +102,7 @@ export default async function ReservationPage(props: ReservationPageProps) {
         rooms={arrivingToday ? await getRoomChoices(ctx, reservation, reservation.arrival) : []}
         actions={{ checkIn, checkOut }}
         requestUpload={(await storageConfigured()) ? requestIdScanUpload : null}
+        savedScans={can(ctx, 'guest.pii.read') ? { list: listGuestIdScans, open: openGuestIdScan } : null}
       />
       <ReservationActions
         reservation={reservation}

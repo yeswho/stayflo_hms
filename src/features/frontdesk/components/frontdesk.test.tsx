@@ -22,7 +22,7 @@ const rooms: RoomOption[] = [
 ];
 const stay = { id: ID(4), version: 2, confirmationNo: 'POK-100001', status: 'confirmed', arrival: '2026-12-07', departure: '2026-12-09', guest: { id: ID(5), name: 'Asha Gurung', nationality: 'GB' } };
 
-async function renderDesk(extra: { stay?: object; can?: object; checkIn?: unknown; checkOut?: unknown; businessDate?: string; requestUpload?: unknown } = {}) {
+async function renderDesk(extra: { stay?: object; can?: object; checkIn?: unknown; checkOut?: unknown; businessDate?: string; requestUpload?: unknown; savedScans?: unknown } = {}) {
   const actions = {
     checkIn: extra.checkIn ?? vi.fn().mockResolvedValue({ ok: true, data: { id: ID(4), version: 3, roomNumber: '102' } }),
     checkOut: extra.checkOut ?? vi.fn().mockResolvedValue({ ok: true, data: { id: ID(4), version: 4, early: false } }),
@@ -37,12 +37,35 @@ async function renderDesk(extra: { stay?: object; can?: object; checkIn?: unknow
       rooms={rooms}
       actions={actions as never}
       requestUpload={(extra.requestUpload ?? null) as never}
+      savedScans={(extra.savedScans ?? null) as never}
     />,
   ));
   return actions as { checkIn: ReturnType<typeof vi.fn>; checkOut: ReturnType<typeof vi.fn> };
 }
 
 describe('FrontDeskActions (Unit 2.7)', () => {
+  it('shows the ID scans already on the guest\'s profile and opens one through the audited action', async () => {
+    const savedScans = {
+      list: vi.fn().mockResolvedValue(['org/o/id_scan/a.jpg', 'org/o/id_scan/b.jpg']),
+      open: vi.fn().mockResolvedValue({ ok: true, data: { url: 'https://files.test/a' } }),
+    };
+    const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
+    const popup = vi.spyOn(window, 'open').mockReturnValue(tab as never);
+    await renderDesk({ savedScans });
+    await page.getByRole('button', { name: 'Check in' }).click();
+
+    await expect.element(page.getByText(/Saved on the guest's profile: 2 scans/)).toBeVisible();
+    expect(savedScans.list).toHaveBeenCalledWith(ID(5));
+
+    await page.getByRole('button', { name: 'Scan 1' }).click();
+
+    await vi.waitFor(() => expect(tab.location.href).toBe('https://files.test/a'));
+
+    expect(savedScans.open).toHaveBeenCalledWith({ input: { id: ID(5), key: 'org/o/id_scan/a.jpg' } });
+
+    popup.mockRestore();
+  });
+
   it('checks today\'s arrival in to a clean room with the registration details', async () => {
     const actions = await renderDesk();
     await page.getByRole('button', { name: 'Check in' }).click();

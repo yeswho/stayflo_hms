@@ -1,11 +1,12 @@
 'use server';
 
+import * as z from 'zod';
 import { action } from '@/server/action';
 import { can } from '@/server/rbac';
 import { newObjectKey, presignUpload, storageConfigured, UPLOAD_KINDS } from '@/server/storage';
 import { requireOrgContext } from '@/server/tenant';
 import { CreateGuestInput, GuestIdInput, GuestIdScanUploadInput, OpenGuestIdScanInput, UpdateGuestInput } from './model';
-import { searchGuests } from './queries';
+import { getGuestIdScanKeys, searchGuests } from './queries';
 import * as guests from './service/guests';
 
 // Guests are group-level (/dashboard/guests): org-scoped actions. PII needs guest.pii.read (PRD §3).
@@ -65,4 +66,18 @@ export async function lookupGuests(query: string) {
     return [];
   }
   return (await searchGuests(ctx, { q: query.slice(0, 100), limit: 8 })).rows;
+}
+
+/**
+ * A guest's saved ID scans, for check-in to show what's already on file. A read, so not an `action()`: the
+ * references alone reveal nothing, and opening a scan goes through the audited `openGuestIdScan`. Returns []
+ * without `guest.pii.read`.
+ */
+export async function listGuestIdScans(guestId: string): Promise<string[]> {
+  const id = z.uuid().safeParse(guestId);
+  const ctx = await requireOrgContext();
+  if (!id.success || !can(ctx, 'guest.pii.read')) {
+    return [];
+  }
+  return getGuestIdScanKeys(ctx, id.data);
 }

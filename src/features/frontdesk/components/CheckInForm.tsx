@@ -1,10 +1,10 @@
 'use client';
 
 import type { CheckInFields } from '../model';
-import type { RequestUpload, RoomOption } from './types';
+import type { RequestUpload, RoomOption, SavedScans } from './types';
 import type { ActionResult } from '@/server/action';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Field } from '@/components/form/Field';
 import { describedBy } from '@/components/form/fieldProps';
 import { useActionForm } from '@/components/form/useActionForm';
@@ -35,11 +35,13 @@ export function CheckInForm(props: {
   description: string;
   /** Rooms of the stay's type; null while they load. */
   rooms: RoomOption[] | null;
-  guest: { name: string; nationality: string | null; href: string };
+  guest: { id: string; name: string; nationality: string | null; href: string };
   propertySlug: string;
   can: { overrideRoom: boolean; pii: boolean };
   /** ID scan uploads, when storage is configured. */
   requestUpload: RequestUpload | null;
+  /** The scans already on the guest's profile; null without `guest.pii.read`. */
+  savedScans: SavedScans | null;
   /** Where to print the registration card before the guest signs; none for a walk-in not yet booked. */
   cardHref: string | null;
   submit: (fields: CheckInFields) => Promise<ActionResult<unknown>>;
@@ -55,6 +57,39 @@ export function CheckInForm(props: {
   const [scans, setScans] = useState<Scan[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string[]>([]);
+  const [opening, setOpening] = useState<string | null>(null);
+  const [openError, setOpenError] = useState(false);
+  const savedScans = props.savedScans;
+  const guestId = props.guest.id;
+
+  // What's on file already: a returning guest's passport needn't be scanned again
+  useEffect(() => {
+    let live = true;
+    void savedScans?.list(guestId).then(keys => live && setSaved(keys), () => {});
+    return () => {
+      live = false;
+    };
+  }, [savedScans, guestId]);
+
+  const viewSaved = async (key: string) => {
+    if (!savedScans) {
+      return;
+    }
+    setOpenError(false);
+    setOpening(key);
+    // Open the tab now, while the click still counts as the user's, and point it at the link once signed
+    const tab = window.open('', '_blank');
+    const result = await savedScans.open({ input: { id: guestId, key } });
+    setOpening(null);
+    if (result.ok && tab) {
+      tab.opener = null;
+      tab.location.href = (result.data as { url: string }).url;
+    } else {
+      tab?.close();
+      setOpenError(true);
+    }
+  };
   const hk: Record<RoomOption['hkStatus'], string> = { clean: t('hk_clean'), dirty: t('hk_dirty'), inspected: t('hk_inspected'), pickup: t('hk_pickup') };
   // Only for a guest from abroad, or one whose nationality isn't on file
   const foreign = props.guest.nationality !== 'NP';
@@ -276,6 +311,21 @@ export function CheckInForm(props: {
             >
               <p className="font-medium">{t('scans_storage_title')}</p>
               <p className="mt-0.5 text-muted-foreground">{t('scans_storage_body')}</p>
+            </div>
+          )}
+          {saved.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-sm">{t('scans_saved', { count: saved.length })}</p>
+              <ul className="flex flex-wrap gap-2">
+                {saved.map((key, i) => (
+                  <li key={key}>
+                    <Button type="button" variant="outline" size="sm" pending={opening === key} onClick={() => void viewSaved(key)}>
+                      {opening === key ? t('scan_opening') : t('scan_open', { number: i + 1 })}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {openError && <p role="alert" className="text-xs text-destructive">{t('scan_open_failed')}</p>}
             </div>
           )}
           {scans.length > 0 && (
