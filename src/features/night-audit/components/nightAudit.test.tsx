@@ -20,6 +20,7 @@ const R2 = '00000000-0000-4000-8000-0000000000a2';
 const H1 = '00000000-0000-4000-8000-0000000000b1';
 const data = (extra: Partial<NightAuditView> = {}): NightAuditView => ({
   businessDate: '2026-12-07',
+  calendarDate: '2026-12-07',
   dayStatus: 'open',
   outstanding: 4,
   run: null,
@@ -128,6 +129,32 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
 
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ ...property, input: {} }));
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it('won\'t close a business date that hasn\'t begun, and says how to carry on', async () => {
+    const start = vi.fn();
+    await render(wrap(<NightAuditPrechecks data={data({ businessDate: '2026-12-15', calendarDate: '2026-12-13', outstanding: 0, checks: clear })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={start} retry={null} />));
+
+    await expect.element(page.getByText('15 Dec 2026 hasn\'t started yet here: today is 13 Dec 2026.')).toBeVisible();
+    await expect.element(page.getByText(/a day was closed early/)).toBeVisible();
+    expect(page.getByRole('button', { name: 'Start night audit' }).elements()).toHaveLength(0);
+  });
+
+  it('counts the days to catch up when the business date is behind', async () => {
+    await render(wrap(<NightAuditPrechecks data={data({ calendarDate: '2026-12-12', outstanding: 0, checks: clear })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={null} />));
+
+    await expect.element(page.getByText('The business date is 5 days behind the calendar. Run the audit once for each day to catch up.')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Start night audit' })).toBeEnabled();
+  });
+
+  it('explains a refusal for a date that hasn\'t begun', async () => {
+    const start = vi.fn().mockResolvedValue({ ok: false, error: { code: 'CONFLICT', message: 'x', fieldErrors: { businessDate: ['future', '2026-12-06'] } } });
+    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: clear })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={start} retry={null} />));
+
+    await page.getByRole('button', { name: 'Start night audit' }).click();
+    await page.getByRole('button', { name: 'Start the audit' }).click();
+
+    await expect.element(page.getByRole('alert')).toHaveTextContent('This business date hasn\'t started yet at the property (today is 6 Dec 2026), so it can\'t be closed.');
   });
 
   it('keeps start disabled while items are open', async () => {

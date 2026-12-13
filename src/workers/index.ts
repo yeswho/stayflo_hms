@@ -1,6 +1,6 @@
 import type { Job } from 'bullmq';
 import type { JobHandler } from '@/server/jobs';
-import type { QueueName, Topic } from '@/server/topics';
+import type { QueueName } from '@/server/topics';
 import type { DbExecutor } from '@/server/tx';
 import { createServer } from 'node:http';
 import { configureSync, getConsoleSink, getJsonLinesFormatter, getLogger } from '@logtape/logtape';
@@ -11,6 +11,7 @@ import { Redis } from 'ioredis';
 import { Pool } from 'pg';
 import { loadWorkerEnv } from '@/libs/WorkerEnv';
 import * as schema from '@/models/Schema';
+import { jobOptions, SCHEDULERS } from '@/server/schedulers';
 import { isTopic, QUEUES, TOPICS } from '@/server/topics';
 import { HANDLERS } from './registry';
 import { relayOnce } from './relay';
@@ -71,22 +72,12 @@ const workers = usedQueues.map((name) => {
   return worker;
 });
 
-// --- Schedulers (ARCHITECTURE §8). Upserted by id, so every replica may register them; BullMQ runs each
+// --- Schedulers (src/server/schedulers.ts). Upserted by id, so every replica may register them; BullMQ runs each
 // occurrence once. Each one only fans out: the work itself is queued through the outbox.
-const SCHEDULERS: { id: string; queue: QueueName; topic: Topic; pattern: string }[] = [
-  // 00:30 UTC (06:15 in Kathmandu); also once at startup, so a fresh deployment fills the horizon
-  { id: 'inventory.materialize:daily', queue: 'default', topic: 'inventory.materialize_all', pattern: '30 0 * * *' },
-  // Gateway intents a guest paid without coming back through the callback (Unit 4.5)
-  { id: 'payments.poll', queue: 'payments', topic: 'payments.poll', pattern: '*/2 * * * *' },
-  // Scheduled night audits: properties whose night_audit_time has passed, in their own time zone (Unit 4.11)
-  { id: 'night_audit.tick', queue: 'night-audit', topic: 'night_audit.tick', pattern: '* * * * *' },
-  // Guest QR attempts past their week (Unit 5.7); 21:00 UTC is 02:45 in Kathmandu
-  { id: 'restaurant.prune_guest_attempts:daily', queue: 'default', topic: 'restaurant.prune_guest_attempts', pattern: '0 21 * * *' },
-];
 const schedulersReady = Promise.all(SCHEDULERS.map(scheduler => queues[scheduler.queue].upsertJobScheduler(
   scheduler.id,
-  { pattern: scheduler.pattern, tz: 'UTC', immediately: true },
-  { name: scheduler.topic, data: { orgId: null, payload: {} }, opts: { attempts: TOPICS[scheduler.topic].attempts, backoff: { type: 'exponential', delay: 5_000 } } },
+  { pattern: scheduler.pattern, tz: scheduler.tz, immediately: true },
+  { name: scheduler.topic, data: { orgId: null, payload: {} }, opts: jobOptions(scheduler.topic) },
 ))).catch(error => log.error('Scheduler registration failed: {message}', { message: error instanceof Error ? error.message : String(error) }));
 
 // --- Outbox relay loop ---
@@ -104,13 +95,7 @@ const relayLoop = (async () => {
   while (state.running) {
     try {
       const { dispatched, failed } = await relayOnce(db, async (job) => {
-        await queues[job.queue].add(job.topic, { orgId: job.orgId, payload: job.payload }, {
-          jobId: job.id,
-          attempts: job.attempts,
-          backoff: { type: 'exponential', delay: 5_000 },
-          removeOnComplete: { age: 86_400 },
-          removeOnFail: { age: 7 * 86_400 },
-        });
+        await queues[job.queue].add(job.topic, { orgId: job.orgId, payload: job.payload }, { jobId: job.id, ...jobOptions(job.topic) });
       });
       if (dispatched + failed > 0) {
         log.debug('Relayed {dispatched}, failed {failed}', { dispatched, failed });

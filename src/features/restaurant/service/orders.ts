@@ -4,7 +4,7 @@ import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { GuestContext } from '@/server/guest-action';
 import type { TenantContext } from '@/server/tenant';
-import { and, asc, eq, inArray, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { DomainError } from '@/server/errors';
 import { toDecimalString } from '@/utils/money';
 import { kitchenOrder, kitchenOrderItem, kotSequence, menuCategory, menuItem } from '../schema';
@@ -117,23 +117,6 @@ export async function placeStaffOrder(ctx: TenantContext, tx: DbExecutor, input:
     },
   });
   return { id: placed.id, kotNo: placed.kotNo };
-}
-
-/**
- * Orders of a stay that are neither delivered nor cancelled, oldest first. Check-out is refused while any
- * exist (ARCHITECTURE §7.4), so nothing is left unbilled or still cooking when the guest leaves.
- */
-export function openOrdersFor(tx: DbExecutor, scope: Scope, reservationId: string) {
-  return tx
-    .select({ id: kitchenOrder.id, kotNo: kitchenOrder.kotNo, businessDate: kitchenOrder.businessDate, status: kitchenOrder.status })
-    .from(kitchenOrder)
-    .where(and(
-      eq(kitchenOrder.orgId, scope.orgId),
-      eq(kitchenOrder.propertyId, scope.propertyId),
-      eq(kitchenOrder.reservationId, reservationId),
-      notInArray(kitchenOrder.status, ['delivered', 'cancelled']),
-    ))
-    .orderBy(asc(kitchenOrder.placedAt));
 }
 
 /** A guest's own order from the room QR page (Unit 5.5): the stay comes from the verified session. */

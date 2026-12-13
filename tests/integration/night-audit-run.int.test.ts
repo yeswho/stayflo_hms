@@ -259,6 +259,27 @@ describe('night audit run (Unit 4.10)', () => {
     expect(await db().select().from(nightAuditRun)).toHaveLength(1);
   });
 
+  it('refuses to close a business date that has not begun at the property, and closes it once it has', async () => {
+    await acknowledgeNoShow();
+    as('user_na');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // 23:45 on 6 Dec in Kathmandu (+05:45): the business date, 7 Dec, is still tomorrow there
+      vi.setSystemTime(new Date('2026-12-06T18:00:00Z'));
+
+      expect(await call(startAudit, {})).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { businessDate: ['future', '2026-12-06'] } } });
+      expect(await db().select().from(nightAuditRun)).toHaveLength(0);
+      expect(await db().select().from(outbox).where(eq(outbox.topic, 'night_audit.step'))).toHaveLength(0);
+
+      // 00:15 on 7 Dec there (18:30 UTC on the 6th): the day has begun, so it may be closed
+      vi.setSystemTime(new Date('2026-12-06T18:30:00Z'));
+
+      expect(await call(startAudit, {})).toMatchObject({ ok: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('runs on schedule at the property\'s local time, acknowledging what is open and flagging it (FR-14.3)', async () => {
     // 02:00 in Kathmandu: the morning after the business date, 20:15 UTC
     await systemTransaction(db(), tx => tx.update(property).set({ nightAuditTime: '02:00', timezone: 'Asia/Kathmandu' }));

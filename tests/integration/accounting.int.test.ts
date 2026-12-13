@@ -5,7 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { changeTaxRate, createAccount, createChargeCode, createTaxCode, seedAccountingDefaults, updateAccount, updateChargeCode, updateTaxCode } from '@/features/accounting/actions';
 import { getAccountingSetup } from '@/features/accounting/queries';
-import { searchAvailability } from '@/features/rates/availability';
+import { searchAvailability } from '@/features/rates/searchAvailability';
 import { createProperty } from '@/features/tenancy/actions';
 import { account, chargeCode, organization, orgMember, property, propertyMember, ratePlan, ratePrice, roomType, roomTypeInventory, taxCode, taxRule } from '@/models/Schema';
 import { requireTenant } from '@/server/tenant';

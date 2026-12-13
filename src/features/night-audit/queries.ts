@@ -5,6 +5,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { businessDayStatus } from '@/features/tenancy';
 import { orgMember } from '@/models/Schema';
 import { withTenant } from '@/server/db';
+import { dateInTimeZone } from '@/utils/BusinessDate';
 import { AUDIT_STEPS } from './model';
 import { nightAuditRun, nightAuditStep } from './schema';
 import { loadPrechecks, outstanding } from './service/prechecks';
@@ -14,6 +15,8 @@ import 'server-only';
 
 export type NightAuditView = {
   businessDate: string;
+  /** Today's calendar date at the property (its time zone). The audit can't close a business date after it. */
+  calendarDate: string;
   /** The business day's state; null for a property without a business day row (shouldn't happen). */
   dayStatus: 'open' | 'auditing' | 'closed' | null;
   checks: Prechecks;
@@ -67,6 +70,7 @@ export function getNightAudit(ctx: TenantContext): Promise<NightAuditView> {
       : [];
     return {
       businessDate: ctx.businessDate,
+      calendarDate: dateInTimeZone(new Date(), ctx.timezone),
       dayStatus: await businessDayStatus(tx, ctx, ctx.businessDate),
       checks,
       outstanding: outstanding(checks),

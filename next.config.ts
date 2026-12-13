@@ -13,6 +13,8 @@ const baseConfig: NextConfig = {
   // webhooks). Free ngrok hosts change per session, hence the wildcards. Ignored by `next start`.
   allowedDevOrigins: ['*.ngrok-free.dev', '*.ngrok-free.app', '*.ngrok.app'],
   poweredByHeader: false,
+  // The queue dashboard reads BullMQ from server code; keep it and its Redis client out of the bundle
+  serverExternalPackages: ['bullmq', 'ioredis'],
   reactStrictMode: true,
   reactCompiler: process.env.NODE_ENV === 'production', // Keep the development environment fast
   logging: {

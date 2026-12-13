@@ -168,6 +168,7 @@ Pipeline order in `action()` (`src/server/action.ts`, Unit 0.4):
 - **Guest actions** (room QR ordering, PRD M20) can't use `action()`, because guests have no Clerk session. They use `guestAction()` (`src/server/guest-action.ts`), which replaces steps 1–2 with the room token, guest verification and a rate limit, and keeps Zod, idempotency, `withTenant`, audit and outbox (§7.4, ADR-026).
 - **Webhooks** (`/api/webhooks/{clerk,khalti,fonepay}`) verify signatures, then write an outbox event or call a service under a **system context** for that org.
 - **Clerk mirror** (`/api/webhooks/clerk`, Unit 0.3): verified with `verifyWebhook` from `@clerk/nextjs/webhooks` and `CLERK_WEBHOOK_SIGNING_SECRET`. `applyClerkEvent` runs in `withSystem()`. Svix delivers at least once and in no guaranteed order, so every write is guarded: Clerk's `updated_at` decides between versions, deletions leave tombstones, and a membership event creates its organization if needed. Responses: 400 bad signature, 500 processing error (Svix retries), 503 secret not set.
+- **Sync from Clerk** (Staff page, org admins; `syncMembersFromClerk` in `features/tenancy/clerkResync.ts`): rebuilds the mirror when webhooks were missed (a new or reset database, an endpoint that was down). It reads the organization and every membership from Clerk's Backend API (paged by 100) before opening any transaction, then in one `withSystem()` transaction feeds each one through `applyClerkEvent` (so a sync and a webhook can never disagree) and replays a deletion for every active member Clerk no longer has, which also drops their property roles, as the webhook does. It records one `staff.sync_clerk` audit row with the counts. It is not an `action()` because `stayflo_app` can only read `org_member`; it keeps action()'s checks by hand (tenant from `auth()`, org admin plus `staff.manage` with an audited denial, errors through `toFailure`). Property roles exist only in our database, so a sync never creates them: after a database reset they are granted again on the Staff page.
 
 ### 3.1 Tenant context resolution
 
@@ -217,7 +218,7 @@ sequenceDiagram
 - It verifies the short-lived session JWT against Clerk's JWKS, which is cached. Setting `CLERK_JWT_KEY` removes the JWKS fetch entirely. An expired token is refreshed through Clerk's handshake redirect.
 - It runs `auth.protect()`. Signed-in users with no active org who request a dashboard route are redirected to organization selection.
 - It never forwards tenant values in headers.
-- `auth()` works only on requests that passed through `clerkMiddleware`. Server Actions POST to the page URL, so they are covered. New authenticated routes must be added to the matcher: `/admin` in Unit 7.3, and any API route that needs a user.
+- `auth()` works only on requests that passed through `clerkMiddleware`. Server Actions POST to the page URL, so they are covered. New authenticated routes must be added to the matcher, as `/admin` is (queue dashboard), and any API route that needs a user.
 
 **`auth()`.**
 - It returns the claims `clerkMiddleware` attached to the request: `userId`, `orgId`, `orgRole`, `orgSlug`, and `act` during impersonation. There is no network call.
@@ -241,8 +242,12 @@ sequenceDiagram
 - For an org-scope permission such as `guest.read` or `guest.manage`, a user qualifies with `org:admin`, or if **any** of their property roles grants that permission in PRD §3.
 - Org-scope tables carry `org_id` only, so RLS covers them unchanged.
 
-**`requirePlatform()`: `/admin`.**
-- It checks `publicMetadata.platformRole` and builds no tenant context.
+**`requirePlatform()`: `/admin`.** *As built (`src/server/platform.ts`, queue dashboard):*
+- It reads Clerk `currentUser().publicMetadata.platformRole` (`support` or `superadmin`; only the Clerk dashboard or backend API can set it) and builds a `PlatformContext`, no tenant. It is memoized per request with `cache()`.
+- Anyone else, including a session that carries an impersonation `act` claim, gets `notFound()`, so `/admin` doesn't reveal itself.
+- Permissions: `platform.queue.read` (support, superadmin) and `platform.queue.manage` (superadmin), per PRD §3 "Platform roles".
+- Writes use `platformAction()`: platform session → permission (a platform user without it is audited as denied) → Zod → handler in `withSystem()` with `audit()` → `ActionResult`. Platform audit rows have `org_id` null and `actor_type = 'support'`.
+- Reads use `withPlatform(ctx, fn)`, a `withSystem()` that demands a `PlatformContext`. `src/server/platform.ts` is the only file besides the Clerk webhook and the worker that may import `withSystem` (ESLint).
 - Tenant data is reached only through impersonation, which creates a normal `TenantContext`, or through `withSystem()`.
 
 **Request memoization with React `cache()`.**
@@ -262,7 +267,7 @@ sequenceDiagram
   - A stale read only shows data from an org the user belongs to, with the org and property names in the header.
   - Clerk's `organizationSyncOptions`, which puts the org slug in the URL, was considered and deferred. It lengthens every URL, and the guard above closes the write risk.
 
-**Known gap in `src/proxy.ts`:** `/admin` isn't in `isProtectedRoute`. That belongs to Unit 7.3. (The locale-dropping redirects were fixed in Unit 0.4.)
+*Closed:* `/admin` is in `isProtectedRoute` since the queue dashboard; `requirePlatform()` then 404s anyone without a platform role. (The locale-dropping redirects were fixed in Unit 0.4.)
 
 ---
 
@@ -315,7 +320,7 @@ src/
 | `service/`, `repo.ts`, `queries.ts`, `src/server/**` are server-only | `import 'server-only'` at the top. Exceptions in `src/server`: `schema.ts` (loaded by drizzle-kit), `tx.ts` (lint-restricted instead), and the pure `errors.ts` and `rbac.ts`, which the UI also uses for error codes and `<Can>`. Vitest stubs `server-only`. |
 | The worker never imports `app/`, `components/`, `next/*` | ESLint override for `src/workers/**` |
 | Only `src/server/db.ts` touches the raw `db`. Everything else receives `tx`. | ESLint restricted import of `@/libs/DB`. The driver-agnostic `tenantTransaction`/`systemTransaction` in `src/server/tx.ts` may be imported only by `db.ts` and tests (type imports are fine). |
-| `withSystem()` (bypasses RLS) only in the Clerk webhook, the outbox relay (`src/workers/**`) and platform admin | ESLint restricted import name; each allowed file is listed in `eslint.config.mjs` |
+| `withSystem()` (bypasses RLS) only in the Clerk mirror (webhook and Staff-page sync), the outbox relay (`src/workers/**`) and platform admin | ESLint restricted import name; each allowed file is listed in `eslint.config.mjs` |
 | Cross-domain side effects (e.g. reservation cancelled → release HK task) go through **outbox events**, or explicit service calls inside the same tx when they must be atomic | Review checklist |
 
 Atomic cross-domain calls are allowed when an invariant spans domains. For example, *check-out* must atomically verify `folio` balance = 0 and update `reservations`. In that case the caller passes the same `tx` to the other feature's public service function.
@@ -1003,6 +1008,7 @@ sequenceDiagram
 
 *As built (Unit 4.10), night audit run:*
 - **Start** (`night_audit.start`, permission `night_audit.run`):
+  - It is refused for a business date later than today's calendar date in the property's time zone (`CONFLICT`, `businessDate: ['future', today]`). Closing a day that hasn't begun would post its room charges early and push the hotel's date ahead of the calendar, which the append-only ledger can't undo: the only remedy is to wait. Closing today in the evening, after midnight, or catching up on past days is allowed. The Night Audit page hides Start and explains this, and says how many days to catch up when the date is behind. The header's date chip turns amber with "Ahead" while the business date is in the future. *(Added after the dates of one dev property ran ahead.)*
   - It is refused while any pre-check item is neither resolved nor acknowledged (`CONFLICT`, `prechecks: [n]`).
   - It moves the day `open → auditing` (`advanceBusinessDay`, so a second start loses), inserts the run (`pending`) and its six steps (`pending`), and emits `night_audit.step` for the first step.
   - The page confirms inline first, because closing the day can't be undone.
@@ -1418,13 +1424,412 @@ sequenceDiagram
 - **Runtime:** kernel modules import `server-only`, which throws in plain Node. The worker therefore runs with `--conditions=react-server`, which resolves it to an empty module (`worker:dev` via tsx, and `worker:build` via esbuild into `dist/worker/index.mjs` with packages external). The worker never imports `next/*` or React.
 - **Config:** `src/libs/WorkerEnv.ts` (`DATABASE_URL`, `DATABASE_URL_DIRECT`, `REDIS_URL`, `WORKER_PORT`, `WORKER_LOG_LEVEL`). It's separate from `Env.ts`, which requires the app's Clerk keys. Logs go to console as JSON lines (logtape).
 - **Deploy:** `Dockerfile.worker`.
-- **Not yet:** Sentry for dead jobs (logged at `error` for now; wired with the DLQ UI in Unit 7.3) and the remaining schedulers listed above (they arrive with their features).
-- *Unit 1.2:* the `JobHandler`/`JobContext` types moved to `src/server/jobs.ts`, so feature `jobs.ts` files don't import from `src/workers`. Feature handlers are exported through the feature's `index.ts` and registered in `src/workers/registry.ts`. Schedulers are declared in `src/workers/index.ts` (`SCHEDULERS`) and upserted by id, so every replica may register them.
+- **Not yet:** Sentry for dead jobs (logged at `error` for now; Unit 7.3) and the remaining schedulers listed above (they arrive with their features). The DLQ UI exists: §8.2.
+- *Unit 1.2:* the `JobHandler`/`JobContext` types moved to `src/server/jobs.ts`, so feature `jobs.ts` files don't import from `src/workers`. Feature handlers are exported through the feature's `index.ts` and registered in `src/workers/registry.ts`. Schedulers are declared in `src/server/schedulers.ts` (`SCHEDULERS`, shared with the queue dashboard since §8.2) and upserted by id, so every replica may register them.
 - **Manual check:**
   1. `docker compose up -d redis` (`REDIS_PORT=6380` if 6379 is taken; then set `REDIS_URL=redis://127.0.0.1:6380`).
   2. `npm run dev` for the database, then `npm run worker:dev`.
   3. `insert into outbox (topic, payload) values ('system.ping', '{}')`.
   4. `job_run` shows `succeeded` with `{ pong: true }` within about a second, and `curl localhost:8081/healthz` returns `{"ok":true}`.
+
+### 8.1 Every queue flow, as built (through Unit 6.4)
+
+The diagrams below trace the code, not the plan: `src/server/outbox.ts` (`emit`), `src/workers/relay.ts` (`relayOnce`), `src/workers/index.ts` (queues, workers, schedulers, health, shutdown), `src/workers/runJob.ts` (idempotent execution), `src/server/topics.ts` (17 topics, 5 queues) and each feature's `jobs.ts`.
+
+#### The whole pipeline
+
+Nothing in the app talks to Redis. Work starts as an outbox row written in the business transaction, either by a server action's service or by a job that fans out more work. The worker process does everything else.
+
+```mermaid
+flowchart LR
+  subgraph APP["Next.js app"]
+    A["Server action<br/>action() → service"] -->|"emit(tx, topic, payload)"| OB
+  end
+  subgraph PG["Postgres"]
+    OB[("outbox<br/>row per event")]
+    JR[("job_run<br/>row per job")]
+    BIZ[("business tables")]
+  end
+  subgraph WRK["Worker process (src/workers/index.ts)"]
+    RL["Relay loop<br/>relayOnce() every 1s"]
+    SCH["Job schedulers<br/>upsertJobScheduler()"]
+    BW["BullMQ Worker per queue<br/>concurrency 5"]
+    PJ["processJob()<br/>Zod-parse payload"]
+    RJ["runJob()<br/>claim → handler → mark"]
+    H["Feature handler<br/>HANDLERS[topic]"]
+  end
+  subgraph RD["Redis (BullMQ)"]
+    Q1["default"]
+    Q2["night-audit"]
+    Q3["imports"]
+    Q4["exports"]
+    Q5["payments"]
+  end
+  OB -->|"due rows, SKIP LOCKED"| RL
+  RL -->|"queue.add(topic, data, jobId = outbox.id)"| RD
+  SCH -->|"repeatable jobs (platform topics)"| RD
+  RD --> BW --> PJ --> RJ --> H
+  RJ <--> JR
+  H -->|"effects in the same tx"| BIZ
+  H -->|"emit() fan-out or next step"| OB
+```
+
+#### One job, end to end
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SV as Service (in action or job)
+  participant DB as Postgres
+  participant RL as Relay loop
+  participant RQ as Redis / BullMQ
+  participant BW as BullMQ Worker
+  participant RJ as runJob
+  participant H as Handler
+
+  SV->>DB: business writes
+  SV->>DB: emit(): Zod-check payload, INSERT outbox ON CONFLICT DO NOTHING
+  Note over SV,DB: org_id from the tenant tx (RLS), or options.orgId, or null for platform.<br/>dedupe_key: unique per (org, topic, key), a duplicate is dropped.<br/>delayMs sets available_at in the future.
+  SV->>DB: COMMIT (rollback = the job never existed)
+
+  loop every 1s, at once after a full batch of 100
+    RL->>DB: system tx: SELECT outbox WHERE dispatched_at IS NULL AND available_at ≤ now() FOR UPDATE SKIP LOCKED LIMIT 100
+    alt topic known and Redis reachable
+      RL->>RQ: queue.add(topic, {orgId, payload}, jobId = outbox.id, attempts, backoff 5s exponential)
+      RL->>DB: UPDATE outbox SET dispatched_at = now()
+    else unknown topic or add() threw
+      RL->>DB: attempts + 1, last_error, available_at = now() + 5s · 2^n (max 10 min)
+    end
+  end
+  Note over RL,RQ: Crash after add() but before COMMIT: the row is relayed again,<br/>BullMQ ignores the repeated jobId while it keeps the job.
+
+  RQ->>BW: deliver job (queue from TOPICS[topic].queue)
+  BW->>RJ: processJob(): topic known, payload re-parsed with Zod
+  RJ->>DB: system tx: INSERT job_run(key = job id) ON CONFLICT DO NOTHING, SELECT … FOR UPDATE
+  alt job_run already succeeded
+    RJ-->>BW: skipped
+  else first or repeated attempt
+    RJ->>DB: status running, attempts + 1 (claim committed)
+    RJ->>H: tenant tx (withTenant orgId, RLS) or system tx (platform job)
+    H->>DB: effects, may emit() follow-up events
+    RJ->>DB: same tx: job_run succeeded WHERE status ≠ succeeded
+    alt no row updated (a duplicate delivery won)
+      RJ-->>BW: rollback effects, skipped
+    else updated
+      RJ->>DB: COMMIT effects + succeeded + follow-up outbox rows together
+      RJ-->>BW: succeeded, result stored on job_run
+    end
+  end
+  alt handler threw
+    RJ->>DB: system tx: job_run failed, or dead once attempts ≥ TOPICS[topic].attempts
+    RJ-->>BW: rethrow
+    BW->>RQ: retry with exponential backoff (5s, 10s, 20s …) until BullMQ attempts run out
+  end
+  Note over RQ: removeOnComplete after 1 day, removeOnFail after 7 days.<br/>Postgres (outbox, job_run) is the lasting record.
+```
+
+#### Row states
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "outbox row" as O {
+    [*] --> pending: emit() commits
+    pending --> pending: relay add() failed, retried later
+    pending --> dispatched: queue.add() ok
+    dispatched --> [*]
+  }
+  state "job_run row" as J {
+    [*] --> running: runJob claims (attempts+1)
+    running --> succeeded: handler tx commits
+    running --> failed: handler threw, attempts left
+    failed --> running: BullMQ retry
+    running --> dead: handler threw, attempts used up
+    succeeded --> [*]
+    dead --> [*]
+  }
+```
+
+- A failed handler leaves a business-level state too, where the feature has one (an import batch `failed`, a night audit step `failed`, a report export `failed`). Those are written by the handler itself, not by `runJob`.
+- `dead` rows are kept. Nothing retries them automatically; a superadmin retries them from `/admin/queues` (§8.2).
+
+#### Schedulers (repeatable jobs)
+
+Registered by every worker replica at start (`upsertJobScheduler`, by id, `tz: UTC`, `immediately: true`); BullMQ runs each occurrence once. They bypass the outbox because they carry no business change: each is a platform job (`orgId: null`, system transaction) that only reads and fans out tenant work through `emit()`.
+
+```mermaid
+flowchart TB
+  S1["inventory.materialize:daily<br/>30 0 * * * (06:15 NPT)"] --> J1["inventory.materialize_all<br/>(platform)"]
+  S2["payments.poll<br/>*/2 * * * *"] --> J2["payments.poll<br/>(platform)"]
+  S3["night_audit.tick<br/>* * * * *"] --> J3["night_audit.tick<br/>(platform)"]
+  S4["restaurant.prune_guest_attempts:daily<br/>0 21 * * * (02:45 NPT)"] --> J4["restaurant.prune_guest_attempts<br/>(platform)"]
+  J1 -->|"emit per active property<br/>dedupe propertyId:businessDate"| E1["inventory.materialize"]
+  J2 -->|"emit per waiting intent<br/>dedupe intentId:2-minute bucket"| E2["payments.verify"]
+  J3 -->|"emit per property past its audit time<br/>dedupe propertyId:businessDate"| E3["night_audit.scheduled"]
+  J4 -->|"DELETE attempts older than 7 days"| D4[("guest_access_attempt")]
+```
+
+#### Topic map
+
+| Queue | Topic | Emitted by | Handler (feature `jobs.ts`) | Attempts |
+|---|---|---|---|---|
+| default | `system.ping` | a manual outbox insert (health check) | `systemPing` | 3 |
+| default | `inventory.materialize_all` | scheduler | `materializeAll` | 3 |
+| default | `inventory.materialize` | `materializeAll` | `materializeProperty` → `ensureHorizon` | 5 |
+| default | `reservation.created` | `createReservation` | `reservationCreated` (no consumer yet) | 5 |
+| default | `reservation.cancelled` | `endReservation` (cancel, no-show) | `reservationCancelled` → `postCancellationFee` | 5 |
+| default | `restaurant.prune_guest_attempts` | scheduler | `pruneGuestAttempts` | 3 |
+| payments | `payments.poll` | scheduler | `pollIntents` | 3 |
+| payments | `payments.verify` | `pollIntents` | `verifyIntent` → `settleIntent` | 5 |
+| exports | `invoice.render_pdf` | `issueInvoice`, `issueCreditNote` | `renderInvoicePdf` | 5 |
+| exports | `report.export` | `requestExport`, audit step `exports` | `renderReportExport` | 3 |
+| night-audit | `night_audit.tick` | scheduler | `tickAudits` → `queueDueAudits` | 3 |
+| night-audit | `night_audit.scheduled` | `queueDueAudits` | `runScheduledAudit` → `startScheduledAudit` | 3 |
+| night-audit | `night_audit.step` | `startNightAudit`, `retryNightAudit`, `executeStep` | `runAuditStep` → `executeStep` | 3 |
+| imports | `import.parse` | `createImport` | `parseImport` | 3 |
+| imports | `import.validate` | `startValidation` | `validateImport` | 3 |
+| imports | `import.commit` | `startCommit`, `commitChunk` | `commitImport` → `commitChunk` | 3 |
+| imports | `import.rollback` | `startRollback` | `rollbackImport` → `rollbackBatch` | 3 |
+
+#### Reservations
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Staff
+  participant A as Action
+  participant DB as Postgres
+  participant W as Worker
+
+  U->>A: book (reservation.create)
+  A->>DB: createReservation: stay, nights, inventory, folio + emit reservation.created
+  W->>DB: reservationCreated: nothing yet (hook for confirmations, channel push in Phase 2)
+  U->>A: cancel or mark no-show
+  A->>DB: endReservation: status, inventory back + emit reservation.cancelled {kind, feeMinor}
+  W->>DB: reservationCancelled: postCancellationFee to window 1, taxed like its charge code
+  Note over W,DB: One fee per reservation (folio unique source), and job_run dedupes the job.
+```
+
+#### Inventory horizon
+
+```mermaid
+flowchart LR
+  S["scheduler 00:30 UTC<br/>and at worker start"] --> MA["inventory.materialize_all<br/>system tx: active properties"]
+  MA -->|"emit, org = property's org"| M["inventory.materialize<br/>withTenant"]
+  M --> EH["ensureHorizon()<br/>room_type_inventory to business date + 730"]
+  RT["create room type / room<br/>(in the action)"] -->|"inline, no job"| EH
+```
+
+#### Payments (Khalti, Fonepay)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor G as Guest
+  participant GW as Gateway
+  participant APP as Webhook / return page
+  participant DB as Postgres
+  participant W as Worker
+
+  G->>GW: pays the payment intent
+  alt gateway calls back
+    GW->>APP: /api/webhooks/khalti or /fonepay
+    APP->>DB: withTenant: settleIntent / handleFonepayNotification, inline, no job
+  else guest closed the page, no callback
+    W->>DB: payments.poll (every 2 min): openIntents
+    W->>DB: emit payments.verify per intent, dedupe intent:bucket
+    W->>GW: verifyIntent → settleIntent asks the provider
+    W->>DB: paid: payment posted to the folio, intent final
+    Note over W,GW: Provider unreachable: throw, BullMQ retries.<br/>Refused credentials: return unchanged, no retry.
+  end
+```
+
+#### Invoice PDFs
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Accountant
+  participant A as Action
+  participant DB as Postgres
+  participant W as Worker
+  participant S3 as S3
+
+  U->>A: issue invoice or credit note
+  A->>DB: gap-free number, invoice rows + emit invoice.render_pdf
+  W->>DB: renderInvoicePdf: load the document
+  alt pdf_key already set
+    W-->>W: exists, done
+  else storage not configured
+    W-->>W: skipped (the print view still works)
+  else
+    W->>W: HTML → PDF (print #0, English + amount in Nepali words)
+    W->>S3: putObject org/…/invoice_pdf/{invoiceId}.pdf
+    W->>DB: pdf_key set once
+  end
+  U->>A: download: presigned GET, 1 minute
+```
+
+#### Night audit
+
+```mermaid
+flowchart TB
+  M["Manual start<br/>action night_audit.start"] --> ST["startNightAudit<br/>pre-checks clear, day → auditing<br/>run + 6 step rows"]
+  T["night_audit.tick (every minute)"] -->|"property's audit time passed<br/>and day open"| SC["night_audit.scheduled"]
+  SC --> SS["startScheduledAudit<br/>auto-acknowledge open pre-checks<br/>act as system"] --> ST
+  ST -->|"emit step 1"| S1
+  subgraph CHAIN["night_audit.step jobs, one per step, in order"]
+    S1["no_shows"] --> S2["room_charges"] --> S3["journal"] --> S4["statistics"] --> S5["close_day"] --> S6["exports"]
+  end
+  S6 -->|"emit report.export per standard report"| RE["report.export"]
+  S6 --> DONE["run succeeded<br/>night_audit.complete audited"]
+  CHAIN -->|"a step throws"| F["savepoint undone<br/>step + run failed<br/>job itself succeeds"]
+  F -->|"action night_audit.retry"| R["retryNightAudit<br/>emit the failed step again"] --> CHAIN
+```
+
+- Each `executeStep` locks the run (`FOR UPDATE`), skips a step already done or a run no longer pending or running, and runs the step in a savepoint. Success emits the next step in the same transaction, so the chain is strictly sequential per run without any queue grouping.
+- A step failure is recorded rather than thrown, so BullMQ doesn't retry it; a person retries from the page (FR-14.4).
+
+#### Report exports
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Manager
+  participant A as Action
+  participant DB as Postgres
+  participant W as Worker
+  participant S3 as S3
+
+  alt on request
+    U->>A: export a report (storage required, else CONFLICT)
+    A->>DB: report_export queued + emit report.export
+  else night audit step exports
+    W->>DB: queueAuditExports: one report_export per report + emit (skipped without storage)
+  end
+  W->>DB: renderReportExport: rows for the report and range
+  W->>S3: putObject org/…/report_export/{exportId}.csv or .xlsx
+  W->>DB: export ready (or failed with its error)
+  U->>A: download: presigned GET, 1 minute
+```
+
+#### Imports (FR-15)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Admin
+  participant A as Actions
+  participant DB as Postgres
+  participant W as Worker
+  participant S3 as S3
+
+  U->>S3: PUT file with the presigned URL from requestImportUpload
+  U->>A: import.create: HEAD the object, take the (entity, property) slot
+  A->>DB: batch uploaded + emit import.parse
+  W->>S3: parseImport: read the file
+  W->>DB: stage import_row (1,000 per insert), batch parsed, or failed with a code
+  U->>A: save mapping, then check rows
+  A->>DB: batch validating + emit import.validate
+  W->>DB: validateImport: Zod + lookups + dry run, rows valid or invalid, batch validated
+  U->>A: import.commit (permissions per entity, actor snapshot)
+  A->>DB: batch committing + emit import.commit {chunk 0}, dedupe import:{batch}:0
+  loop until a chunk has fewer than 200 rows
+    W->>DB: commitChunk: next 200 valid rows, one savepoint each, as the actor
+    W->>DB: emit import.commit {chunk n+1}, dedupe import:{batch}:{n+1}
+  end
+  W->>DB: batch committed with counts
+  opt rollback
+    U->>A: import.rollback
+    A->>DB: batch rolling_back + emit import.rollback
+    W->>DB: rollbackBatch: in-use check FOR UPDATE, then delete newest first, or blockers and back to committed
+  end
+```
+
+#### Worker start-up, health and shutdown
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant P as Process
+  participant DB as Postgres pool
+  participant R as Redis
+  participant OS as SIGTERM / SIGINT
+
+  P->>DB: Pool(DATABASE_URL_DIRECT or DATABASE_URL, max 10)
+  P->>R: ioredis (maxRetriesPerRequest null)
+  P->>R: a Queue per QUEUES entry, a Worker per queue in use
+  P->>R: upsertJobScheduler × 4
+  P->>P: start relay loop and /healthz on WORKER_PORT (select 1 + Redis PING)
+  OS->>P: signal
+  P->>P: stop relay loop (wake it), close /healthz
+  P->>R: await schedulers, worker.close() lets in-flight jobs finish
+  P->>R: close queues, quit Redis
+  P->>DB: end pool, exit 0
+```
+
+#### Where this differs from the plan above
+- **No per-property group key on `night-audit`.** Every queue's Worker runs 5 jobs at once. A run stays sequential because each step emits the next, and `executeStep` locks the run row.
+- **No payment-expiry tick.** Waiting intents are checked by `payments.poll` every 2 minutes. Webhooks settle inline, without a job.
+- **No `purge:daily`.** `outbox` and `job_run` rows are kept; the only pruning job is `restaurant.prune_guest_attempts`. BullMQ's own copies expire (1 day done, 7 days failed).
+- **The DLQ screen** is `/admin/queues` (§8.2). **Sentry** for dead jobs is still to come (Unit 7.3); they are logged at `error`.
+- **Imports, payments, invoices and reports** each have their own queue, so a large import never delays a night audit.
+
+
+### 8.2 Queue dashboard (`/admin/queues`)
+
+Built ahead of Unit 7.3 (its "job dashboard with retry", FR-17.3), on the platform kernel described in §3.1 (`requirePlatform()`, `platformAction()`). Files: `src/features/platform/` (`queries.ts`, `actions.ts`, `service/broker.ts`, `service/manage.ts`, `components/`) and `src/app/[locale]/(auth)/admin/`.
+
+```mermaid
+flowchart LR
+  subgraph App["Next.js app (platform staff only)"]
+    Page["/admin/queues page<br/>requirePlatform()"]
+    Q["queries.ts<br/>withPlatform: system tx"]
+    B["service/broker.ts<br/>read-mostly BullMQ view"]
+    A["actions.ts<br/>platformAction: superadmin"]
+  end
+  PG[("Postgres<br/>outbox · job_run")]
+  R[("Redis<br/>BullMQ")]
+  W["Worker<br/>relay + consumers"]
+  Page --> Q --> PG
+  Page --> B --> R
+  A -- "retry: re-arm outbox row / reset job_run" --> PG
+  A -- "retry: revive the same jobId" --> R
+  A -- "run scheduler now: emit()" --> PG
+  PG -- "relay" --> W
+  W --> R
+```
+
+**What it shows.** Every figure is read on each render; Live mode re-renders every 5 s while the tab is visible.
+- **Needs attention:** Redis unreachable; an eviction policy other than `noeviction`; a queue with waiting jobs and no worker; a paused queue; a scheduler missing from Redis; outbox rows the relay failed to hand over; the relay more than 30 s behind; dead jobs; jobs `running` with no update for 15 minutes ("stuck").
+- **Redis:** ping latency, version, uptime, memory, clients and eviction policy (from `INFO`). The endpoint is shown as host:port/db, never with the password.
+- **Queues:** BullMQ counts per queue (waiting, active, delayed, failed, completed) and the number of worker connections (`CLIENT LIST`; shown as "—" where a managed Redis disables it).
+- **Outbox relay:** pending rows split into due, waiting (delayed) and failing (relay attempts > 0), how long the oldest due row has waited, the next delayed row, rows sent in the last hour, the p95 of `dispatched_at − available_at`, and the last relay error.
+- **Schedulers:** the definitions in `src/server/schedulers.ts`, whether Redis holds each one, its next run, and its last `job_run`.
+- **Topics:** every topic with its queue, attempts, and the last 24 hours of `job_run` by status.
+- **Inspector:** `job_run` rows (newest change first) or pending `outbox` rows (relay order), filtered by status or state, topic, org and text (key, payload, error), with keyset paging. A row opens a side sheet with its payload, result and error. Filters live in the URL.
+
+**What a superadmin can change.** Support sees everything but changes nothing. Every change is audited.
+- **Retry** (failed or dead `job_run`, one or up to 50): the job runs again under the **same** idempotency key, so `job_run` still guarantees one success. With the `job_run` row locked (a worker that picks the job up waits for the commit):
+  1. If Redis still holds the job, it is revived in place: a failed job goes back to waiting (`job.retry` with its attempts reset), a delayed retry is promoted.
+  2. If Redis no longer holds it (BullMQ keeps failed jobs 7 days), the outbox row is re-armed (`dispatched_at` null, due now) and the relay sends it again with the same jobId.
+  3. If neither holds it (a scheduler occurrence older than 7 days; scheduler runs have no outbox row), nothing changes and the outcome is `gone`: use Run now instead.
+
+  In cases 1 and 2, `job_run` returns to `failed` with 0 attempts, so the job gets its full attempt budget. A retry is refused while Redis is unreachable. Re-arming alone would not work then: BullMQ ignores an add for a jobId it still holds as failed.
+- **Run now** (a scheduler): emits the scheduler's topic through the outbox as a platform event, with a per-minute dedupe key, so a double click queues one run.
+- **Dispatch now** (waiting or failing outbox rows): sets `available_at = now()`. A row the relay still can't send backs off again from its attempt count.
+
+**The rule it keeps.** The app still never calls `queue.add` (ADR-017): "Run now" goes through `emit()`, and a retry either revives a job Redis already holds or hands the row back to the relay. The app's Redis connection (`REDIS_URL` in `Env.ts`, same default as the worker) is opened only by this page, lazily, with no offline queue and 2.5 s timeouts, so a Redis outage degrades the page instead of hanging it. `bullmq` and `ioredis` are `serverExternalPackages`.
+
+**Changed with it.**
+- `SCHEDULERS` and `jobOptions()` moved from `src/workers/index.ts` to `src/server/schedulers.ts`. Scheduler occurrences now get the same `removeOnComplete`/`removeOnFail` ages as relayed jobs. Before, they had none, so completed `night_audit.tick` runs (1,440 a day) piled up in Redis.
+
+**For later (not built).**
+- **Purging.** `outbox` and `job_run` grow forever (no `purge:daily`, §8.1). The dashboard's totals and the "sent in the last hour" figure scan them; add the purge, and an index on `job_run (status, updated_at)` if the totals slow down.
+- **Sentry** for dead jobs, and an alert outside the page (the page only shows problems while someone looks).
+- **Granting a platform role:** set `{"platformRole": "superadmin"}` (or `"support"`) in the user's public metadata in the Clerk dashboard. There is no UI for it.
+- **Pause/resume a queue** and **remove a job** are deliberately absent; add them as superadmin actions with audit if needed.
+- **The worker's own `/healthz`** (port 8081) isn't polled by the app; the worker count per queue stands in for it.
 
 ---
 

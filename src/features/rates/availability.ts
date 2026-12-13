@@ -6,7 +6,6 @@ import { and, asc, eq, gte, inArray, lt, lte } from 'drizzle-orm';
 import { chargeTaxesIn } from '@/features/accounting';
 import { horizonEnd } from '@/features/inventory';
 import { roomType, roomTypeInventory } from '@/models/Schema';
-import { withTenant } from '@/server/db';
 import { addDays } from '@/utils/BusinessDate';
 import { storedDerivation } from './model';
 import { quote, stayNights } from './quote';
@@ -42,7 +41,7 @@ export type AvailabilityResult
     | { ok: false; reason: 'past' | 'beyond_horizon'; date: string };
 
 /** A stay the hotel can't sell at all: it starts before the business date or ends beyond the horizon. */
-function rangeRefusal(ctx: TenantContext, search: AvailabilitySearch): AvailabilityResult | null {
+export function rangeRefusal(ctx: TenantContext, search: AvailabilitySearch): AvailabilityResult | null {
   if (search.arrival < ctx.businessDate) {
     return { ok: false, reason: 'past', date: ctx.businessDate };
   }
@@ -50,11 +49,6 @@ function rangeRefusal(ctx: TenantContext, search: AvailabilitySearch): Availabil
     return { ok: false, reason: 'beyond_horizon', date: horizonEnd(ctx.businessDate) };
   }
   return null;
-}
-
-export function searchAvailability(ctx: TenantContext, search: AvailabilitySearch): Promise<AvailabilityResult> {
-  const refused = rangeRefusal(ctx, search);
-  return refused ? Promise.resolve(refused) : withTenant(ctx, tx => availabilityIn(tx, ctx, search));
 }
 
 /**

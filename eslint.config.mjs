@@ -16,7 +16,7 @@ function boundaries({ rawDb = false, systemTx = false, txHelpers = false, featur
         : [{
             name: '@/server/db',
             importNames: ['withSystem'],
-            message: 'withSystem() bypasses RLS. Only the Clerk webhook, the outbox relay and platform admin may use it.',
+            message: 'withSystem() bypasses RLS. Only the Clerk mirror (webhook and Staff-page sync), the outbox relay and platform admin may use it.',
           }]),
     ],
     patterns: [
@@ -99,6 +99,11 @@ export default antfu(
     rules: { 'ts/no-restricted-imports': boundaries({ rawDb: true, systemTx: true, txHelpers: true }) },
   },
   {
+    // Platform admin (ADR-020): withPlatform() wraps withSystem() for /admin, behind requirePlatform()
+    files: ['src/server/platform.ts'],
+    rules: { 'ts/no-restricted-imports': boundaries({ systemTx: true }) },
+  },
+  {
     files: ['src/app/api/webhooks/clerk/route.ts'],
     rules: { 'ts/no-restricted-imports': boundaries({ systemTx: true }) },
   },
@@ -112,6 +117,11 @@ export default antfu(
     // (components, actions, queries) directly, so server-only services never share a barrel with client UI.
     files: ['src/features/**/*.{ts,tsx}'],
     rules: { 'ts/no-restricted-imports': boundaries({ featureApi: true }) },
+  },
+  {
+    // Staff page "Sync from Clerk": writes the Clerk mirror like the webhook, so it runs in withSystem()
+    files: ['src/features/tenancy/clerkResync.ts'],
+    rules: { 'ts/no-restricted-imports': boundaries({ systemTx: true, featureApi: true }) },
   },
   {
     // Tests bind the transaction helpers to an in-process database

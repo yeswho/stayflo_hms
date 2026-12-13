@@ -22,7 +22,7 @@ const rooms: RoomOption[] = [
 ];
 const stay = { id: ID(4), version: 2, confirmationNo: 'POK-100001', status: 'confirmed', arrival: '2026-12-07', departure: '2026-12-09', guest: { id: ID(5), name: 'Asha Gurung', nationality: 'GB' } };
 
-async function renderDesk(extra: { stay?: object; can?: object; checkIn?: unknown; checkOut?: unknown; businessDate?: string } = {}) {
+async function renderDesk(extra: { stay?: object; can?: object; checkIn?: unknown; checkOut?: unknown; businessDate?: string; requestUpload?: unknown } = {}) {
   const actions = {
     checkIn: extra.checkIn ?? vi.fn().mockResolvedValue({ ok: true, data: { id: ID(4), version: 3, roomNumber: '102' } }),
     checkOut: extra.checkOut ?? vi.fn().mockResolvedValue({ ok: true, data: { id: ID(4), version: 4, early: false } }),
@@ -36,7 +36,7 @@ async function renderDesk(extra: { stay?: object; can?: object; checkIn?: unknow
       can={{ checkIn: true, checkOut: true, overrideRoom: false, pii: true, settleWithBalance: false, ...extra.can }}
       rooms={rooms}
       actions={actions as never}
-      requestUpload={null}
+      requestUpload={(extra.requestUpload ?? null) as never}
     />,
   ));
   return actions as { checkIn: ReturnType<typeof vi.fn>; checkOut: ReturnType<typeof vi.fn> };
@@ -78,6 +78,22 @@ describe('FrontDeskActions (Unit 2.7)', () => {
 
     await expect.element(page.getByRole('status')).toHaveTextContent('Checked in to room 102.');
     expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it('warns that ID scans can\'t be uploaded while S3 isn\'t connected, and offers the upload once it is', async () => {
+    await renderDesk();
+    await page.getByRole('button', { name: 'Check in' }).click();
+
+    await expect.element(page.getByRole('note')).toHaveTextContent('File storage (S3) isn\'t connected, so ID scans can\'t be uploaded');
+    expect(page.getByLabelText('Add a scan or photo').elements()).toHaveLength(0);
+  });
+
+  it('offers the ID scan upload, with no warning, when S3 is connected', async () => {
+    await renderDesk({ requestUpload: vi.fn() });
+    await page.getByRole('button', { name: 'Check in' }).click();
+
+    await expect.element(page.getByLabelText('Add a scan or photo')).toBeVisible();
+    expect(page.getByRole('note').elements()).toHaveLength(0);
   });
 
   it('lets a manager check in to a room that isn\'t ready, with a reason', async () => {

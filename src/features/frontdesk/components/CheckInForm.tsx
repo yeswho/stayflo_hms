@@ -260,45 +260,56 @@ export function CheckInForm(props: {
           )}
         </section>
 
-        {props.requestUpload && (
-          <section
-            aria-labelledby="ci-scans"
-            className="space-y-2 border-t pt-4"
-          >
-            <h3 id="ci-scans" className="text-sm font-medium">{t('scans_heading')}</h3>
-            {scans.length > 0 && (
-              <ul className="divide-y rounded-md border bg-card text-sm">
-                {scans.map(s => (
-                  <li
-                    key={s.key}
-                    className="
-                      flex items-center justify-between gap-3 px-3 py-1.5
-                    "
-                  >
-                    <span className="truncate">{s.name}</span>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setScans(current => current.filter(x => x.key !== s.key))}>{t('scan_remove')}</Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {scans.length < MAX_ID_SCANS && (
-              <Field id="ci-scan" label={t('scan_add')} hint={uploading ? t('scan_uploading') : t('scan_hint')} error={uploadError ?? err.idScanKeys}>
-                <Input
-                  id="ci-scan"
-                  type="file"
-                  multiple
-                  accept="image/jpeg,image/png,image/webp,application/pdf"
-                  disabled={uploading}
-                  onChange={(event) => {
-                    void upload(event.target.files);
-                    event.target.value = '';
-                  }}
-                  {...describedBy('ci-scan', uploadError ?? err.idScanKeys, true)}
-                />
-              </Field>
-            )}
-          </section>
-        )}
+        <section
+          aria-labelledby="ci-scans"
+          className="space-y-2 border-t pt-4"
+        >
+          <h3 id="ci-scans" className="text-sm font-medium">{t('scans_heading')}</h3>
+          {/* Without S3 nothing can be uploaded: say so rather than hide the section */}
+          {!props.requestUpload && (
+            <div
+              role="note"
+              className="
+                rounded-md border border-signal-warn/40 bg-signal-warn/10 px-3
+                py-2 text-sm
+              "
+            >
+              <p className="font-medium">{t('scans_storage_title')}</p>
+              <p className="mt-0.5 text-muted-foreground">{t('scans_storage_body')}</p>
+            </div>
+          )}
+          {scans.length > 0 && (
+            <ul className="divide-y rounded-md border bg-card text-sm">
+              {scans.map(s => (
+                <li
+                  key={s.key}
+                  className="
+                    flex items-center justify-between gap-3 px-3 py-1.5
+                  "
+                >
+                  <span className="truncate">{s.name}</span>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setScans(current => current.filter(x => x.key !== s.key))}>{t('scan_remove')}</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {props.requestUpload && scans.length < MAX_ID_SCANS && (
+            <Field id="ci-scan" label={t('scan_add')} hint={uploading ? t('scan_uploading') : t('scan_hint')} error={uploadError ?? err.idScanKeys}>
+              <Input
+                id="ci-scan"
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                disabled={uploading}
+                onChange={(event) => {
+                  void upload(event.target.files);
+                  event.target.value = '';
+                }}
+                {...describedBy('ci-scan', uploadError ?? err.idScanKeys, true)}
+              />
+            </Field>
+          )}
+        </section>
 
         <section aria-labelledby="ci-card" className="space-y-2 border-t pt-4">
           <h3 id="ci-card" className="text-sm font-medium">{t('card_heading')}</h3>

@@ -10,6 +10,9 @@ export const Env = createEnv({
     // /api/webhooks/clerk answers 503 until it is set.
     CLERK_WEBHOOK_SIGNING_SECRET: z.string().startsWith('whsec_').optional(),
     DATABASE_URL: z.string().min(1),
+    // The worker's Redis. The app reads it only for the platform queue dashboard (/admin/queues); jobs are
+    // still queued through the outbox. Same default as WorkerEnv.ts.
+    REDIS_URL: z.string().min(1).default('redis://127.0.0.1:6379'),
     // Object storage (StorageEnv.ts): ID scans, invoice PDFs. Optional: without it, uploads are off.
     ...storageSchema,
     // Per-property secrets (payment gateway keys; Unit 4.5). Optional: without it gateways can't be set up.
@@ -30,6 +33,7 @@ export const Env = createEnv({
     CLERK_SECRET_KEY: process.env.CLERK_SECRET_KEY,
     CLERK_WEBHOOK_SIGNING_SECRET: process.env.CLERK_WEBHOOK_SIGNING_SECRET,
     DATABASE_URL: process.env.DATABASE_URL,
+    REDIS_URL: process.env.REDIS_URL || undefined,
     S3_ENDPOINT: process.env.S3_ENDPOINT,
     S3_REGION: process.env.S3_REGION,
     S3_BUCKET: process.env.S3_BUCKET,

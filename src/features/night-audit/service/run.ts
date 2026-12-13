@@ -9,6 +9,7 @@ import { property } from '@/models/Schema';
 import { recordAudit, recordSystemAudit } from '@/server/audit';
 import { DomainError, translatePgError } from '@/server/errors';
 import { emit } from '@/server/outbox';
+import { dateInTimeZone } from '@/utils/BusinessDate';
 import { AUDIT_STEPS } from '../model';
 import { nightAuditRun, nightAuditStep } from '../schema';
 import { loadPrechecks, outstanding } from './prechecks';
@@ -23,9 +24,23 @@ import 'server-only';
 type Audit = (entry: AuditEntry) => Promise<void>;
 type Scope = { orgId: string; propertyId: string };
 
-/** Starts the audit of the business date: refused while a pre-check item is neither resolved nor acknowledged. */
-export async function startNightAudit(ctx: TenantContext, tx: DbExecutor, audit: Audit, options: { trigger: 'manual' | 'scheduled'; autoAcknowledged?: number } = { trigger: 'manual' }) {
+/**
+ * Starts the audit of the business date. Refused while a pre-check item is neither resolved nor acknowledged,
+ * and for a business date that hasn't begun yet at the property: closing it would post tomorrow's room
+ * charges and move the hotel's date ahead of the calendar, which only waiting can undo (the ledger is
+ * append-only). Closing today (in the evening) and catching up on past days stay allowed.
+ */
+export async function startNightAudit(
+  ctx: TenantContext,
+  tx: DbExecutor,
+  audit: Audit,
+  options: { trigger: 'manual' | 'scheduled'; autoAcknowledged?: number; now?: Date } = { trigger: 'manual' },
+) {
   const { trigger, autoAcknowledged = 0 } = options;
+  const today = dateInTimeZone(options.now ?? new Date(), ctx.timezone);
+  if (ctx.businessDate > today) {
+    throw new DomainError('CONFLICT', `Business date ${ctx.businessDate} hasn't started yet at the property (today there is ${today}).`, { fieldErrors: { businessDate: ['future', today] } });
+  }
   const left = outstanding(await loadPrechecks(tx, ctx, ctx.businessDate));
   if (left > 0) {
     throw new DomainError('CONFLICT', `${left} pre-check items still need resolving or acknowledging.`, { fieldErrors: { prechecks: [String(left)] } });

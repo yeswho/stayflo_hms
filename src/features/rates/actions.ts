@@ -4,8 +4,8 @@ import type { AvailabilityResult } from './availability';
 import { action } from '@/server/action';
 import { can } from '@/server/rbac';
 import { requireTenant } from '@/server/tenant';
-import { searchAvailability } from './availability';
 import { AvailabilitySearchInput, CreateRatePlanInput, SetPricesInput, SetRatePlanActiveInput, SetRestrictionsInput, UpdateRatePlanInput } from './model';
+import { searchAvailability } from './searchAvailability';
 import * as grid from './service/rateGrid';
 import * as plans from './service/ratePlans';
 

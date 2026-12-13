@@ -8,6 +8,7 @@ import { useState, useTransition } from 'react';
 import { DualDate } from '@/components/DualDate';
 import { Button } from '@/components/ui/button';
 import { Link, useRouter } from '@/libs/I18nNavigation';
+import { daysBetween } from '@/utils/BusinessDate';
 import { formatMoney } from '@/utils/money';
 import { formatAd, toDevanagariDigits } from '@/utils/nepali-date';
 import { NightAuditRun } from './NightAuditRun';
@@ -47,6 +48,9 @@ export function NightAuditPrechecks(props: Props) {
   const money = (minor: string) => formatMoney(BigInt(minor), props.currency, locale);
   const time = (iso: string) => new Intl.DateTimeFormat(locale, { timeZone: props.timezone, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
   const canAcknowledge = Boolean(props.acknowledge) && dayStatus === 'open';
+  // The business date against the property's calendar: ahead means it can't be closed yet; behind means catching up
+  const ahead = props.data.businessDate > props.data.calendarDate;
+  const behind = daysBetween(props.data.businessDate, props.data.calendarDate);
   const providerName = (provider: string) => (provider === 'khalti' ? 'Khalti' : provider === 'fonepay' ? 'Fonepay' : provider);
 
   const rows: Record<PrecheckName, Row[]> = {
@@ -105,7 +109,9 @@ export function NightAuditPrechecks(props: Props) {
       if (!result.ok) {
         setError(result.error.fieldErrors?.prechecks
           ? t('error_prechecks')
-          : result.error.fieldErrors?.businessDate ? t('error_started') : result.error.code === 'FORBIDDEN' ? t('error_forbidden_run') : t('error_generic'));
+          : result.error.fieldErrors?.businessDate?.[0] === 'future'
+            ? t('error_future', { today: formatAd(result.error.fieldErrors.businessDate[1] ?? props.data.calendarDate, locale) })
+            : result.error.fieldErrors?.businessDate ? t('error_started') : result.error.code === 'FORBIDDEN' ? t('error_forbidden_run') : t('error_generic'));
       }
       router.refresh();
     });
@@ -154,17 +160,34 @@ export function NightAuditPrechecks(props: Props) {
           >
             {outstanding > 0 ? t('outstanding', { count: outstanding }) : t('all_clear')}
           </p>
-          {props.start && dayStatus === 'open' && (
+          {props.start && dayStatus === 'open' && !ahead && (
             <Button type="button" pending={busy} disabled={outstanding > 0 || confirming} onClick={() => setConfirming(true)}>{t('start')}</Button>
           )}
         </div>
       </div>
+      {ahead && dayStatus === 'open' && (
+        <div
+          role="note"
+          className="
+            rounded-md border border-signal-warn/40 bg-signal-warn/10 px-4 py-3
+            text-sm
+          "
+        >
+          <p className="font-medium">
+            {t('future_title', { date: formatAd(props.data.businessDate, locale), today: formatAd(props.data.calendarDate, locale) })}
+          </p>
+          <p className="mt-0.5 max-w-prose text-muted-foreground">{t('future_body')}</p>
+        </div>
+      )}
+      {behind > 1 && dayStatus === 'open' && (
+        <p role="note" className="text-sm text-muted-foreground">{t('behind', { count: behind })}</p>
+      )}
       {lastRun?.finishedAt && (
         <p className="text-sm text-muted-foreground">
           {t('last_run', { date: formatAd(lastRun.businessDate, locale), time: time(lastRun.finishedAt) })}
         </p>
       )}
-      {confirming && props.start && dayStatus === 'open' && (
+      {confirming && props.start && dayStatus === 'open' && !ahead && (
         // Closing the day can't be undone: one deliberate second step, inline rather than a modal
         <div className="
           flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border bg-card

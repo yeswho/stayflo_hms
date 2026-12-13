@@ -4,6 +4,8 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { PageHeader } from '@/components/PageHeader';
 import { PageMessage } from '@/features/dashboard/PageMessage';
 import { setPropertyRole } from '@/features/tenancy/actions';
+import { syncMembersFromClerk } from '@/features/tenancy/clerkResync';
+import { ClerkSyncButton } from '@/features/tenancy/components/ClerkSyncButton';
 import { StaffTable } from '@/features/tenancy/components/StaffTable';
 import { getStaffOverview } from '@/features/tenancy/queries';
 import { can, grantableRoles, ORG_ROLE } from '@/server/rbac';
@@ -48,6 +50,7 @@ export default async function StaffPage(props: StaffPageProps) {
   }
 
   const { members, properties, grants } = await getStaffOverview(ctx);
+  const isOrgAdmin = ctx.orgRole === ORG_ROLE.ADMIN;
 
   const rows: StaffMemberRow[] = members.map(member => ({
     userId: member.userId,
@@ -65,8 +68,13 @@ export default async function StaffPage(props: StaffPageProps) {
 
   return (
     <>
-      {titleBar}
-      <StaffTable members={rows} properties={columns} setPropertyRole={setPropertyRole} />
+      <PageHeader
+        title={t('title_bar')}
+        description={t('title_bar_description')}
+        actions={isOrgAdmin && <ClerkSyncButton sync={syncMembersFromClerk} />}
+      />
+      {/* Keyed on the member list so a sync (router.refresh) remounts it with the new members */}
+      <StaffTable key={rows.map(row => row.userId).join()} members={rows} properties={columns} setPropertyRole={setPropertyRole} />
     </>
   );
 }

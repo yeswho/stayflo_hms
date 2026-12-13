@@ -8,8 +8,8 @@ import { organization, orgMember, property, propertyMember, roomType, roomTypeIn
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
 import { createRatePlan, setPrices, setRatePlanActive, setRestrictions } from './actions';
-import { searchAvailability } from './availability';
 import { DEFAULT_POLICY } from './policy';
+import { searchAvailability } from './searchAvailability';
 
 const h = vi.hoisted(() => ({
   testDb: undefined as TestDb | undefined,

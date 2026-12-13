@@ -12,6 +12,9 @@ const isProtectedRoute = createRouteMatcher([
   '/:locale/dashboard(.*)',
   '/onboarding(.*)',
   '/:locale/onboarding(.*)',
+  // Platform admin (ADR-020): sign-in required here; requirePlatform() 404s anyone without a platform role
+  '/admin(.*)',
+  '/:locale/admin(.*)',
 ]);
 
 const isAuthPage = createRouteMatcher([

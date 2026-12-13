@@ -9,6 +9,8 @@ import { SIDEBAR_COOKIE, WorkspaceDrawer, WorkspaceSidebar } from '@/features/da
 import { PropertySwitcher } from '@/features/tenancy/components/PropertySwitcher';
 import { getAccessibleProperties } from '@/features/tenancy/queries';
 import { can, isOwnRecordsOnly } from '@/server/rbac';
+import { dateInTimeZone } from '@/utils/BusinessDate';
+import { cn } from '@/utils/Helpers';
 
 /**
  * The staff app's one shell, shared by the property workspace (`[propertySlug]/layout.tsx`) and the
@@ -114,6 +116,8 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
   ].filter(group => group.items.length > 0);
 
   const date = ctx && <span className="num"><DualDate date={ctx.businessDate} calendar={ctx.fiscalCalendar} /></span>;
+  // A business date after the property's calendar date means a day was closed early (see the Night Audit page)
+  const ahead = ctx !== null && ctx.businessDate > dateInTimeZone(new Date(), ctx.timezone);
 
   return (
     <>
@@ -145,11 +149,13 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
           </>
         )}
         status={date && (
-          <p className="
-            mr-1 flex h-7 items-center gap-1.5 rounded-full border bg-card
-            px-2.5 text-xs
-            max-md:hidden
-          "
+          <p
+            className={cn(`
+              mr-1 flex h-7 items-center gap-1.5 rounded-full border bg-card
+              px-2.5 text-xs
+              max-md:hidden
+            `, ahead && 'border-signal-warn/50 bg-signal-warn/10')}
+            title={ahead ? t('business_date_ahead') : undefined}
           >
             <CalendarClock
               aria-hidden="true"
@@ -157,6 +163,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
             />
             <span className="sr-only">{`${t('business_date')}: `}</span>
             {date}
+            {ahead && <span className="font-medium text-signal-warn">{t('business_date_ahead_short')}</span>}
           </p>
         )}
       />
