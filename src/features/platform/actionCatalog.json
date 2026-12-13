@@ -1,0 +1,3881 @@
+[
+  {
+    "id": "account.create",
+    "name": "account.create",
+    "kind": "staff",
+    "feature": "accounting",
+    "scope": "property",
+    "permission": "accounting.manage",
+    "idempotent": true,
+    "exportName": "createAccount",
+    "file": "src/features/accounting/actions.ts",
+    "line": 17,
+    "input": [
+      {
+        "name": "code",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "type",
+        "type": "'asset' | 'liability' | 'equity' | 'revenue' | 'expense'",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "account.update",
+    "name": "account.update",
+    "kind": "staff",
+    "feature": "accounting",
+    "scope": "property",
+    "permission": "accounting.manage",
+    "idempotent": true,
+    "exportName": "updateAccount",
+    "file": "src/features/accounting/actions.ts",
+    "line": 22,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "isActive",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "accounting.seed_defaults",
+    "name": "accounting.seed_defaults",
+    "kind": "staff",
+    "feature": "accounting",
+    "scope": "property",
+    "permission": "accounting.manage",
+    "idempotent": true,
+    "exportName": "seedAccountingDefaults",
+    "file": "src/features/accounting/actions.ts",
+    "line": 12,
+    "input": []
+  },
+  {
+    "id": "charge_code.create",
+    "name": "charge_code.create",
+    "kind": "staff",
+    "feature": "accounting",
+    "scope": "property",
+    "permission": "accounting.manage",
+    "idempotent": true,
+    "exportName": "createChargeCode",
+    "file": "src/features/accounting/actions.ts",
+    "line": 27,
+    "input": [
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "category",
+        "type": "'room' | 'fnb' | 'misc'",
+        "optional": false
+      },
+      {
+        "name": "revenueAccountId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "taxes",
+        "type": "{ code: string; slabMin: string | null; slabMax: string | null; }[]",
+        "optional": false
+      },
+      {
+        "name": "code",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "charge_code.update",
+    "name": "charge_code.update",
+    "kind": "staff",
+    "feature": "accounting",
+    "scope": "property",
+    "permission": "accounting.manage",
+    "idempotent": true,
+    "exportName": "updateChargeCode",
+    "file": "src/features/accounting/actions.ts",
+    "line": 32,
+    "input": [
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "category",
+        "type": "'room' | 'fnb' | 'misc'",
+        "optional": false
+      },
+      {
+        "name": "revenueAccountId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "taxes",
+        "type": "{ code: string; slabMin: string | null; slabMax: string | null; }[]",
+        "optional": false
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "isActive",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "journal.post",
+    "name": "journal.post",
+    "kind": "staff",
+    "feature": "accounting",
+    "scope": "property",
+    "permission": "accounting.manage",
+    "idempotent": true,
+    "exportName": "postJournal",
+    "file": "src/features/accounting/actions.ts",
+    "line": 53,
+    "input": []
+  },
+  {
+    "id": "tax_code.change_rate",
+    "name": "tax_code.change_rate",
+    "kind": "staff",
+    "feature": "accounting",
+    "scope": "property",
+    "permission": "accounting.manage",
+    "idempotent": true,
+    "exportName": "changeTaxRate",
+    "file": "src/features/accounting/actions.ts",
+    "line": 47,
+    "input": [
+      {
+        "name": "end",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "code",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "tax_code.create",
+    "name": "tax_code.create",
+    "kind": "staff",
+    "feature": "accounting",
+    "scope": "property",
+    "permission": "accounting.manage",
+    "idempotent": true,
+    "exportName": "createTaxCode",
+    "file": "src/features/accounting/actions.ts",
+    "line": 37,
+    "input": [
+      {
+        "name": "kind",
+        "type": "'percent' | 'fixed_per_night' | 'fixed_per_person'",
+        "optional": false
+      },
+      {
+        "name": "percent",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "amount",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "inclusive",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "compoundOrder",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "code",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "accountId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "tax_code.update",
+    "name": "tax_code.update",
+    "kind": "staff",
+    "feature": "accounting",
+    "scope": "property",
+    "permission": "accounting.manage",
+    "idempotent": true,
+    "exportName": "updateTaxCode",
+    "file": "src/features/accounting/actions.ts",
+    "line": 42,
+    "input": [
+      {
+        "name": "code",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "accountId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "folio.add_window",
+    "name": "folio.add_window",
+    "kind": "staff",
+    "feature": "folio",
+    "scope": "property",
+    "permission": "folio.post",
+    "idempotent": true,
+    "exportName": "addWindow",
+    "file": "src/features/folio/actions.ts",
+    "line": 23,
+    "input": [
+      {
+        "name": "reservationId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "payeeType",
+        "type": "'guest' | 'company'",
+        "optional": false
+      },
+      {
+        "name": "payeeName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "payeePan",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "folio.create_house_account",
+    "name": "folio.create_house_account",
+    "kind": "staff",
+    "feature": "folio",
+    "scope": "property",
+    "permission": "folio.post",
+    "idempotent": true,
+    "exportName": "createHouseAccount",
+    "file": "src/features/folio/actions.ts",
+    "line": 28,
+    "input": [
+      {
+        "name": "payeeName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "payeePan",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "folio.post",
+    "name": "folio.post",
+    "kind": "staff",
+    "feature": "folio",
+    "scope": "property",
+    "permission": "folio.post",
+    "idempotent": true,
+    "exportName": "postCharge",
+    "file": "src/features/folio/actions.ts",
+    "line": 13,
+    "input": [
+      {
+        "name": "folioId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "chargeCodeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "quantity",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "unitPrice",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "taxInclusive",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "description",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "folio.reverse",
+    "name": "folio.reverse",
+    "kind": "staff",
+    "feature": "folio",
+    "scope": "property",
+    "permission": "folio.reverse",
+    "idempotent": true,
+    "exportName": "reversePosting",
+    "file": "src/features/folio/actions.ts",
+    "line": 18,
+    "input": [
+      {
+        "name": "postingId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "folio.routing_add",
+    "name": "folio.routing_add",
+    "kind": "staff",
+    "feature": "folio",
+    "scope": "property",
+    "permission": "folio.routing",
+    "idempotent": true,
+    "exportName": "addRoutingRule",
+    "file": "src/features/folio/actions.ts",
+    "line": 38,
+    "input": [
+      {
+        "name": "reservationId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "match",
+        "type": "{ kind: 'all'; } | { kind: 'category'; category: 'room' | 'fnb' | 'misc'; } | { kind: 'co…",
+        "optional": false
+      },
+      {
+        "name": "targetFolioId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "validFrom",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "validTo",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "folio.routing_remove",
+    "name": "folio.routing_remove",
+    "kind": "staff",
+    "feature": "folio",
+    "scope": "property",
+    "permission": "folio.routing",
+    "idempotent": true,
+    "exportName": "removeRoutingRule",
+    "file": "src/features/folio/actions.ts",
+    "line": 43,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "folio.transfer",
+    "name": "folio.transfer",
+    "kind": "staff",
+    "feature": "folio",
+    "scope": "property",
+    "permission": "folio.transfer",
+    "idempotent": true,
+    "exportName": "transferPostings",
+    "file": "src/features/folio/actions.ts",
+    "line": 33,
+    "input": [
+      {
+        "name": "postingIds",
+        "type": "string[]",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "{ folioId: string; } | { confirmationNo: string; windowNo: number; }",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "payment.record",
+    "name": "payment.record",
+    "kind": "staff",
+    "feature": "folio",
+    "scope": "property",
+    "permission": "payment.collect",
+    "idempotent": true,
+    "exportName": "recordPayment",
+    "file": "src/features/folio/actions.ts",
+    "line": 48,
+    "input": [
+      {
+        "name": "folioId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "method",
+        "type": "'cash' | 'bank' | 'card_terminal' | 'other'",
+        "optional": false
+      },
+      {
+        "name": "amount",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "currency",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "fxRate",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "reference",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "cardLast4",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "payment.refund",
+    "name": "payment.refund",
+    "kind": "staff",
+    "feature": "folio",
+    "scope": "property",
+    "permission": "payment.refund",
+    "idempotent": true,
+    "exportName": "refundPayment",
+    "file": "src/features/folio/actions.ts",
+    "line": 53,
+    "input": [
+      {
+        "name": "folioId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "paymentId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "method",
+        "type": "'cash' | 'bank' | 'card_terminal' | 'other'",
+        "optional": false
+      },
+      {
+        "name": "amount",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reference",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "frontdesk.fn.requestIdScanUpload",
+    "name": "requestIdScanUpload",
+    "kind": "function",
+    "feature": "frontdesk",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "requestIdScanUpload",
+    "file": "src/features/frontdesk/actions.ts",
+    "line": 38,
+    "input": [
+      {
+        "name": "propertySlug",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "input",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "frontdesk.check_in",
+    "name": "frontdesk.check_in",
+    "kind": "staff",
+    "feature": "frontdesk",
+    "scope": "property",
+    "permission": "frontdesk.checkin",
+    "idempotent": true,
+    "exportName": "checkIn",
+    "file": "src/features/frontdesk/actions.ts",
+    "line": 13,
+    "input": [
+      {
+        "name": "purposeOfVisit",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "arrivedFrom",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "nextDestination",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "cardSigned",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "idScanKeys",
+        "type": "string[]",
+        "optional": false
+      },
+      {
+        "name": "roomNotReady",
+        "type": "{ reason: string; } | null",
+        "optional": false
+      },
+      {
+        "name": "reservationId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "roomId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "passportNo",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "visaNo",
+        "type": "string",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "id": "frontdesk.check_out",
+    "name": "frontdesk.check_out",
+    "kind": "staff",
+    "feature": "frontdesk",
+    "scope": "property",
+    "permission": "frontdesk.checkout",
+    "idempotent": true,
+    "exportName": "checkOut",
+    "file": "src/features/frontdesk/actions.ts",
+    "line": 23,
+    "input": [
+      {
+        "name": "reservationId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "settleWithBalance",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "frontdesk.open_id_scan",
+    "name": "frontdesk.open_id_scan",
+    "kind": "staff",
+    "feature": "frontdesk",
+    "scope": "property",
+    "permission": "guest.pii.read",
+    "idempotent": false,
+    "exportName": "openIdScan",
+    "file": "src/features/frontdesk/actions.ts",
+    "line": 28,
+    "input": [
+      {
+        "name": "reservationId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "frontdesk.walk_in",
+    "name": "frontdesk.walk_in",
+    "kind": "staff",
+    "feature": "frontdesk",
+    "scope": "property",
+    "permission": "frontdesk.checkin",
+    "idempotent": true,
+    "exportName": "walkIn",
+    "file": "src/features/frontdesk/actions.ts",
+    "line": 18,
+    "input": [
+      {
+        "name": "purposeOfVisit",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "arrivedFrom",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "nextDestination",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "cardSigned",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "idScanKeys",
+        "type": "string[]",
+        "optional": false
+      },
+      {
+        "name": "roomNotReady",
+        "type": "{ reason: string; } | null",
+        "optional": false
+      },
+      {
+        "name": "guestId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "roomTypeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "ratePlanId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "departure",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "adults",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "children",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "roomId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "passportNo",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "visaNo",
+        "type": "string",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "id": "guests.fn.listGuestIdScans",
+    "name": "listGuestIdScans",
+    "kind": "function",
+    "feature": "guests",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "listGuestIdScans",
+    "file": "src/features/guests/actions.ts",
+    "line": 76,
+    "input": [
+      {
+        "name": "guestId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "guests.fn.lookupGuests",
+    "name": "lookupGuests",
+    "kind": "function",
+    "feature": "guests",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "lookupGuests",
+    "file": "src/features/guests/actions.ts",
+    "line": 63,
+    "input": [
+      {
+        "name": "query",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "guests.fn.requestGuestIdScanUpload",
+    "name": "requestGuestIdScanUpload",
+    "kind": "function",
+    "feature": "guests",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "requestGuestIdScanUpload",
+    "file": "src/features/guests/actions.ts",
+    "line": 40,
+    "input": [
+      {
+        "name": "input",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "guest.create",
+    "name": "guest.create",
+    "kind": "staff",
+    "feature": "guests",
+    "scope": "org",
+    "permission": "guest.manage",
+    "idempotent": true,
+    "exportName": "createGuest",
+    "file": "src/features/guests/actions.ts",
+    "line": 14,
+    "input": [
+      {
+        "name": "firstName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "lastName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "email",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "idDocType",
+        "type": "'other' | 'citizenship' | 'passport' | 'driving_licence' | 'national_id' | 'voter_id' | n…",
+        "optional": false
+      },
+      {
+        "name": "dob",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "address",
+        "type": "{ line: string; city: string; country: string; }",
+        "optional": false
+      },
+      {
+        "name": "company",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "notes",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "vip",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "marketingConsent",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "ignoreDuplicates",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "phone",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "nationality",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "idDocNumber",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "passportNo",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "visaNo",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "idScanKeys",
+        "type": "string[]",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "id": "guest.open_id_scan",
+    "name": "guest.open_id_scan",
+    "kind": "staff",
+    "feature": "guests",
+    "scope": "org",
+    "permission": "guest.pii.read",
+    "idempotent": false,
+    "exportName": "openGuestIdScan",
+    "file": "src/features/guests/actions.ts",
+    "line": 29,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "guest.reveal_pii",
+    "name": "guest.reveal_pii",
+    "kind": "staff",
+    "feature": "guests",
+    "scope": "org",
+    "permission": "guest.pii.read",
+    "idempotent": false,
+    "exportName": "revealGuestPii",
+    "file": "src/features/guests/actions.ts",
+    "line": 24,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "guest.update",
+    "name": "guest.update",
+    "kind": "staff",
+    "feature": "guests",
+    "scope": "org",
+    "permission": "guest.manage",
+    "idempotent": false,
+    "exportName": "updateGuest",
+    "file": "src/features/guests/actions.ts",
+    "line": 19,
+    "input": [
+      {
+        "name": "firstName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "lastName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "email",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "idDocType",
+        "type": "'other' | 'citizenship' | 'passport' | 'driving_licence' | 'national_id' | 'voter_id' | n…",
+        "optional": false
+      },
+      {
+        "name": "dob",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "address",
+        "type": "{ line: string; city: string; country: string; }",
+        "optional": false
+      },
+      {
+        "name": "company",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "notes",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "vip",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "marketingConsent",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "phone",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "nationality",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "idDocNumber",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "passportNo",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "visaNo",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "idScanKeys",
+        "type": "string[]",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "id": "hk_task.assign",
+    "name": "hk_task.assign",
+    "kind": "staff",
+    "feature": "housekeeping",
+    "scope": "property",
+    "permission": "hk.assign",
+    "idempotent": true,
+    "exportName": "assignTasks",
+    "file": "src/features/housekeeping/actions.ts",
+    "line": 15,
+    "input": [
+      {
+        "name": "taskIds",
+        "type": "string[]",
+        "optional": false
+      },
+      {
+        "name": "userId",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "hk_task.auto_split",
+    "name": "hk_task.auto_split",
+    "kind": "staff",
+    "feature": "housekeeping",
+    "scope": "property",
+    "permission": "hk.assign",
+    "idempotent": true,
+    "exportName": "autoSplitTasks",
+    "file": "src/features/housekeeping/actions.ts",
+    "line": 20,
+    "input": [
+      {
+        "name": "date",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "userIds",
+        "type": "string[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "hk_task.done",
+    "name": "hk_task.done",
+    "kind": "staff",
+    "feature": "housekeeping",
+    "scope": "property",
+    "permission": "hk.update_status",
+    "idempotent": true,
+    "exportName": "finishTask",
+    "file": "src/features/housekeeping/actions.ts",
+    "line": 35,
+    "input": [
+      {
+        "name": "taskId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "hk_task.generate",
+    "name": "hk_task.generate",
+    "kind": "staff",
+    "feature": "housekeeping",
+    "scope": "property",
+    "permission": "hk.assign",
+    "idempotent": true,
+    "exportName": "generateTasks",
+    "file": "src/features/housekeeping/actions.ts",
+    "line": 10,
+    "input": [
+      {
+        "name": "date",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "hk_task.issue",
+    "name": "hk_task.issue",
+    "kind": "staff",
+    "feature": "housekeeping",
+    "scope": "property",
+    "permission": "hk.update_status",
+    "idempotent": true,
+    "exportName": "reportIssue",
+    "file": "src/features/housekeeping/actions.ts",
+    "line": 40,
+    "input": [
+      {
+        "name": "taskId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "issue",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "hk_task.skip",
+    "name": "hk_task.skip",
+    "kind": "staff",
+    "feature": "housekeeping",
+    "scope": "property",
+    "permission": "hk.assign",
+    "idempotent": true,
+    "exportName": "skipTask",
+    "file": "src/features/housekeeping/actions.ts",
+    "line": 25,
+    "input": [
+      {
+        "name": "taskId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "hk_task.start",
+    "name": "hk_task.start",
+    "kind": "staff",
+    "feature": "housekeeping",
+    "scope": "property",
+    "permission": "hk.update_status",
+    "idempotent": true,
+    "exportName": "startTask",
+    "file": "src/features/housekeeping/actions.ts",
+    "line": 30,
+    "input": [
+      {
+        "name": "taskId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "imports.fn.importProblemsFile",
+    "name": "importProblemsFile",
+    "kind": "function",
+    "feature": "imports",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "importProblemsFile",
+    "file": "src/features/imports/actions.ts",
+    "line": 79,
+    "input": [
+      {
+        "name": "batchId",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "imports.fn.requestImportUpload",
+    "name": "requestImportUpload",
+    "kind": "function",
+    "feature": "imports",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "requestImportUpload",
+    "file": "src/features/imports/actions.ts",
+    "line": 22,
+    "input": [
+      {
+        "name": "input",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "import.commit",
+    "name": "import.commit",
+    "kind": "staff",
+    "feature": "imports",
+    "scope": "org",
+    "permission": "import.manage",
+    "idempotent": false,
+    "exportName": "commitImportBatch",
+    "file": "src/features/imports/actions.ts",
+    "line": 64,
+    "input": [
+      {
+        "name": "batchId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "import.create",
+    "name": "import.create",
+    "kind": "staff",
+    "feature": "imports",
+    "scope": "org",
+    "permission": "import.manage",
+    "idempotent": true,
+    "exportName": "createImport",
+    "file": "src/features/imports/actions.ts",
+    "line": 38,
+    "input": [
+      {
+        "name": "fileKey",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "entity",
+        "type": "'rooms' | 'guests' | 'reservations' | 'menu_items'",
+        "optional": false
+      },
+      {
+        "name": "propertyId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "fileName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "contentType",
+        "type": "'text/csv' | 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'",
+        "optional": false
+      },
+      {
+        "name": "bytes",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "import.discard",
+    "name": "import.discard",
+    "kind": "staff",
+    "feature": "imports",
+    "scope": "org",
+    "permission": "import.manage",
+    "idempotent": false,
+    "exportName": "discardImport",
+    "file": "src/features/imports/actions.ts",
+    "line": 43,
+    "input": [
+      {
+        "name": "batchId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "import.map",
+    "name": "import.map",
+    "kind": "staff",
+    "feature": "imports",
+    "scope": "org",
+    "permission": "import.manage",
+    "idempotent": false,
+    "exportName": "saveImportMapping",
+    "file": "src/features/imports/actions.ts",
+    "line": 48,
+    "input": [
+      {
+        "name": "batchId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "mapping",
+        "type": "Record<string, { column: string; format?: 'ymd' | 'dmy' | 'mdy' | 'bs' | undefined; }>",
+        "optional": false
+      },
+      {
+        "name": "templateId",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "import.rollback",
+    "name": "import.rollback",
+    "kind": "staff",
+    "feature": "imports",
+    "scope": "org",
+    "permission": "import.manage",
+    "idempotent": false,
+    "exportName": "rollbackImportBatch",
+    "file": "src/features/imports/actions.ts",
+    "line": 70,
+    "input": [
+      {
+        "name": "batchId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "import.template.save",
+    "name": "import.template.save",
+    "kind": "staff",
+    "feature": "imports",
+    "scope": "org",
+    "permission": "import.manage",
+    "idempotent": false,
+    "exportName": "saveImportTemplate",
+    "file": "src/features/imports/actions.ts",
+    "line": 53,
+    "input": [
+      {
+        "name": "entity",
+        "type": "'rooms' | 'guests' | 'reservations' | 'menu_items'",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "mapping",
+        "type": "Record<string, { column: string; format?: 'ymd' | 'dmy' | 'mdy' | 'bs' | undefined; }>",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "import.validate",
+    "name": "import.validate",
+    "kind": "staff",
+    "feature": "imports",
+    "scope": "org",
+    "permission": "import.manage",
+    "idempotent": false,
+    "exportName": "validateImport",
+    "file": "src/features/imports/actions.ts",
+    "line": 58,
+    "input": [
+      {
+        "name": "batchId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "inventory.set_overbook_allowance",
+    "name": "inventory.set_overbook_allowance",
+    "kind": "staff",
+    "feature": "inventory",
+    "scope": "property",
+    "permission": "rates.manage",
+    "idempotent": false,
+    "exportName": "setOverbookAllowance",
+    "file": "src/features/inventory/actions.ts",
+    "line": 56,
+    "input": [
+      {
+        "name": "roomTypeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "allowance",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "room_type.create",
+    "name": "room_type.create",
+    "kind": "staff",
+    "feature": "inventory",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": true,
+    "exportName": "createRoomType",
+    "file": "src/features/inventory/actions.ts",
+    "line": 21,
+    "input": [
+      {
+        "name": "code",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "baseOccupancy",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "maxOccupancy",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "maxAdults",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "maxChildren",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "sort",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "room_type.set_active",
+    "name": "room_type.set_active",
+    "kind": "staff",
+    "feature": "inventory",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": false,
+    "exportName": "setRoomTypeActive",
+    "file": "src/features/inventory/actions.ts",
+    "line": 31,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "active",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "room_type.update",
+    "name": "room_type.update",
+    "kind": "staff",
+    "feature": "inventory",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": false,
+    "exportName": "updateRoomType",
+    "file": "src/features/inventory/actions.ts",
+    "line": 26,
+    "input": [
+      {
+        "name": "code",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "baseOccupancy",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "maxOccupancy",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "maxAdults",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "maxChildren",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "sort",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "room.bulk_add",
+    "name": "room.bulk_add",
+    "kind": "staff",
+    "feature": "inventory",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": true,
+    "exportName": "bulkAddRooms",
+    "file": "src/features/inventory/actions.ts",
+    "line": 41,
+    "input": [
+      {
+        "name": "floor",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "features",
+        "type": "string[]",
+        "optional": false
+      },
+      {
+        "name": "prefix",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "roomTypeId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "room.create",
+    "name": "room.create",
+    "kind": "staff",
+    "feature": "inventory",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": true,
+    "exportName": "createRoom",
+    "file": "src/features/inventory/actions.ts",
+    "line": 36,
+    "input": [
+      {
+        "name": "number",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "floor",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "roomTypeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "features",
+        "type": "string[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "room.set_active",
+    "name": "room.set_active",
+    "kind": "staff",
+    "feature": "inventory",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": false,
+    "exportName": "setRoomActive",
+    "file": "src/features/inventory/actions.ts",
+    "line": 51,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "active",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "room.set_hk_status",
+    "name": "room.set_hk_status",
+    "kind": "staff",
+    "feature": "inventory",
+    "scope": "property",
+    "permission": "hk.update_status",
+    "idempotent": false,
+    "exportName": "setHkStatus",
+    "file": "src/features/inventory/actions.ts",
+    "line": 62,
+    "input": [
+      {
+        "name": "roomId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "'clean' | 'dirty' | 'inspected' | 'pickup'",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "'clean' | 'dirty' | 'inspected' | 'pickup'",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "room.update",
+    "name": "room.update",
+    "kind": "staff",
+    "feature": "inventory",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": false,
+    "exportName": "updateRoom",
+    "file": "src/features/inventory/actions.ts",
+    "line": 46,
+    "input": [
+      {
+        "name": "number",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "floor",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "roomTypeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "features",
+        "type": "string[]",
+        "optional": false
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "invoice.credit_note",
+    "name": "invoice.credit_note",
+    "kind": "staff",
+    "feature": "invoicing",
+    "scope": "property",
+    "permission": "invoice.credit_note",
+    "idempotent": true,
+    "exportName": "issueCreditNote",
+    "file": "src/features/invoicing/actions.ts",
+    "line": 16,
+    "input": [
+      {
+        "name": "invoiceId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "invoice.issue",
+    "name": "invoice.issue",
+    "kind": "staff",
+    "feature": "invoicing",
+    "scope": "property",
+    "permission": "invoice.issue",
+    "idempotent": true,
+    "exportName": "issueInvoice",
+    "file": "src/features/invoicing/actions.ts",
+    "line": 11,
+    "input": [
+      {
+        "name": "folioId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "buyerName",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "buyerPan",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "invoice.print",
+    "name": "invoice.print",
+    "kind": "staff",
+    "feature": "invoicing",
+    "scope": "property",
+    "permission": "folio.read",
+    "idempotent": false,
+    "exportName": "printInvoice",
+    "file": "src/features/invoicing/actions.ts",
+    "line": 22,
+    "input": [
+      {
+        "name": "invoiceId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "pdf",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "maintenance.block_room",
+    "name": "maintenance.block_room",
+    "kind": "staff",
+    "feature": "maintenance",
+    "scope": "property",
+    "permission": "maintenance.manage",
+    "idempotent": true,
+    "exportName": "blockTicketRoom",
+    "file": "src/features/maintenance/actions.ts",
+    "line": 25,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "maintenance.create",
+    "name": "maintenance.create",
+    "kind": "staff",
+    "feature": "maintenance",
+    "scope": "property",
+    "permission": "maintenance.create",
+    "idempotent": true,
+    "exportName": "createTicket",
+    "file": "src/features/maintenance/actions.ts",
+    "line": 10,
+    "input": [
+      {
+        "name": "block",
+        "type": "{ from: string; to: string; } | null",
+        "optional": false
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "description",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "priority",
+        "type": "'low' | 'normal' | 'high' | 'urgent'",
+        "optional": false
+      },
+      {
+        "name": "assignedTo",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "roomId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "asset",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "maintenance.set_status",
+    "name": "maintenance.set_status",
+    "kind": "staff",
+    "feature": "maintenance",
+    "scope": "property",
+    "permission": "maintenance.manage",
+    "idempotent": true,
+    "exportName": "setTicketStatus",
+    "file": "src/features/maintenance/actions.ts",
+    "line": 20,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "'open' | 'closed' | 'in_progress' | 'resolved'",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "'open' | 'closed' | 'in_progress' | 'resolved'",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "maintenance.update",
+    "name": "maintenance.update",
+    "kind": "staff",
+    "feature": "maintenance",
+    "scope": "property",
+    "permission": "maintenance.manage",
+    "idempotent": true,
+    "exportName": "updateTicket",
+    "file": "src/features/maintenance/actions.ts",
+    "line": 15,
+    "input": [
+      {
+        "name": "title",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "description",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "priority",
+        "type": "'low' | 'normal' | 'high' | 'urgent'",
+        "optional": false
+      },
+      {
+        "name": "assignedTo",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "night_audit.acknowledge",
+    "name": "night_audit.acknowledge",
+    "kind": "staff",
+    "feature": "night-audit",
+    "scope": "property",
+    "permission": "night_audit.run",
+    "idempotent": true,
+    "exportName": "acknowledgePrechecks",
+    "file": "src/features/night-audit/actions.ts",
+    "line": 10,
+    "input": [
+      {
+        "name": "check",
+        "type": "'arrival' | 'departure' | 'house_folio' | 'payment_intent' | 'kitchen_order'",
+        "optional": false
+      },
+      {
+        "name": "itemIds",
+        "type": "string[]",
+        "optional": false
+      },
+      {
+        "name": "note",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "night_audit.retry",
+    "name": "night_audit.retry",
+    "kind": "staff",
+    "feature": "night-audit",
+    "scope": "property",
+    "permission": "night_audit.run",
+    "idempotent": true,
+    "exportName": "retryAudit",
+    "file": "src/features/night-audit/actions.ts",
+    "line": 20,
+    "input": [
+      {
+        "name": "runId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "night_audit.start",
+    "name": "night_audit.start",
+    "kind": "staff",
+    "feature": "night-audit",
+    "scope": "property",
+    "permission": "night_audit.run",
+    "idempotent": true,
+    "exportName": "startAudit",
+    "file": "src/features/night-audit/actions.ts",
+    "line": 15,
+    "input": []
+  },
+  {
+    "id": "payment_provider.save",
+    "name": "payment_provider.save",
+    "kind": "staff",
+    "feature": "payments",
+    "scope": "property",
+    "permission": "payment_provider.manage",
+    "idempotent": true,
+    "exportName": "saveGateway",
+    "file": "src/features/payments/actions.ts",
+    "line": 12,
+    "input": [
+      {
+        "name": "provider",
+        "type": "'khalti' | 'fonepay'",
+        "optional": false
+      },
+      {
+        "name": "enabled",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "testMode",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "secretKey",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "payment.gateway_refund",
+    "name": "payment.gateway_refund",
+    "kind": "staff",
+    "feature": "payments",
+    "scope": "property",
+    "permission": "payment.refund",
+    "idempotent": true,
+    "exportName": "refundViaGateway",
+    "file": "src/features/payments/actions.ts",
+    "line": 27,
+    "input": [
+      {
+        "name": "folioId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "paymentId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "amount",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "payment.intent_check",
+    "name": "payment.intent_check",
+    "kind": "staff",
+    "feature": "payments",
+    "scope": "property",
+    "permission": "payment.collect",
+    "idempotent": false,
+    "exportName": "checkPaymentIntent",
+    "file": "src/features/payments/actions.ts",
+    "line": 22,
+    "input": [
+      {
+        "name": "intentId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "payment.intent_create",
+    "name": "payment.intent_create",
+    "kind": "staff",
+    "feature": "payments",
+    "scope": "property",
+    "permission": "payment.collect",
+    "idempotent": true,
+    "exportName": "createPaymentIntent",
+    "file": "src/features/payments/actions.ts",
+    "line": 17,
+    "input": [
+      {
+        "name": "folioId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "provider",
+        "type": "'khalti' | 'fonepay'",
+        "optional": false
+      },
+      {
+        "name": "amount",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "queue.dispatch_now",
+    "name": "queue.dispatch_now",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.queue.manage",
+    "idempotent": false,
+    "exportName": "dispatchOutboxNow",
+    "file": "src/features/platform/actions.ts",
+    "line": 26,
+    "input": [
+      {
+        "name": "ids",
+        "type": "string[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "queue.retry",
+    "name": "queue.retry",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.queue.manage",
+    "idempotent": false,
+    "exportName": "retryQueueJobs",
+    "file": "src/features/platform/actions.ts",
+    "line": 14,
+    "input": [
+      {
+        "name": "keys",
+        "type": "string[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "queue.scheduler_run",
+    "name": "queue.scheduler_run",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.queue.manage",
+    "idempotent": false,
+    "exportName": "runQueueScheduler",
+    "file": "src/features/platform/actions.ts",
+    "line": 20,
+    "input": [
+      {
+        "name": "id",
+        "type": "'inventory.materialize:daily' | 'payments.poll' | 'night_audit.tick' | 'restaurant.prune_…",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "storage.target_activate",
+    "name": "storage.target_activate",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.settings.manage",
+    "idempotent": false,
+    "exportName": "activateStorageTarget",
+    "file": "src/features/platform/storageActions.ts",
+    "line": 42,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "storage.target_cors",
+    "name": "storage.target_cors",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.settings.manage",
+    "idempotent": false,
+    "exportName": "applyStorageCors",
+    "file": "src/features/platform/storageActions.ts",
+    "line": 51,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "origins",
+        "type": "string[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "storage.target_delete",
+    "name": "storage.target_delete",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.settings.manage",
+    "idempotent": false,
+    "exportName": "deleteStorageTarget",
+    "file": "src/features/platform/storageActions.ts",
+    "line": 60,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "storage.target_save",
+    "name": "storage.target_save",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.settings.manage",
+    "idempotent": false,
+    "exportName": "saveStorageTarget",
+    "file": "src/features/platform/storageActions.ts",
+    "line": 29,
+    "input": [
+      {
+        "name": "endpoint",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "region",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "secretAccessKey",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "forcePathStyle",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "create",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "provider",
+        "type": "'other' | 'backblaze' | 's3' | 'r2'",
+        "optional": false
+      },
+      {
+        "name": "bucket",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "accessKeyId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "storage.target_test",
+    "name": "storage.target_test",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.settings.manage",
+    "idempotent": false,
+    "exportName": "testStorageTarget",
+    "file": "src/features/platform/storageActions.ts",
+    "line": 34,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "tenant.reactivate",
+    "name": "tenant.reactivate",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.tenant.manage",
+    "idempotent": false,
+    "exportName": "reactivateOrganization",
+    "file": "src/features/platform/tenantActions.ts",
+    "line": 16,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "tenant.resync_clerk",
+    "name": "tenant.resync_clerk",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.tenant.manage",
+    "idempotent": false,
+    "exportName": "resyncOrganization",
+    "file": "src/features/platform/tenantActions.ts",
+    "line": 22,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "tenant.suspend",
+    "name": "tenant.suspend",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.tenant.manage",
+    "idempotent": false,
+    "exportName": "suspendOrganization",
+    "file": "src/features/platform/tenantActions.ts",
+    "line": 11,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "rates.fn.lookupAvailability",
+    "name": "lookupAvailability",
+    "kind": "function",
+    "feature": "rates",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "lookupAvailability",
+    "file": "src/features/rates/actions.ts",
+    "line": 46,
+    "input": [
+      {
+        "name": "propertySlug",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "search",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "rate_plan.create",
+    "name": "rate_plan.create",
+    "kind": "staff",
+    "feature": "rates",
+    "scope": "property",
+    "permission": "rates.manage",
+    "idempotent": true,
+    "exportName": "createRatePlan",
+    "file": "src/features/rates/actions.ts",
+    "line": 14,
+    "input": [
+      {
+        "name": "code",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "mealPlan",
+        "type": "'EP' | 'CP' | 'MAP' | 'AP'",
+        "optional": false
+      },
+      {
+        "name": "taxInclusive",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "pricing",
+        "type": "{ kind: 'base'; } | { kind: 'percent'; parentId: string; percent: string; } | { kind: 'am…",
+        "optional": false
+      },
+      {
+        "name": "cancellationPolicy",
+        "type": "{ type: 'non_refundable'; } | { type: 'free_until'; before: { value: number; unit: 'days'…",
+        "optional": false
+      },
+      {
+        "name": "sort",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "rate_plan.set_active",
+    "name": "rate_plan.set_active",
+    "kind": "staff",
+    "feature": "rates",
+    "scope": "property",
+    "permission": "rates.manage",
+    "idempotent": false,
+    "exportName": "setRatePlanActive",
+    "file": "src/features/rates/actions.ts",
+    "line": 24,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "active",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "rate_plan.update",
+    "name": "rate_plan.update",
+    "kind": "staff",
+    "feature": "rates",
+    "scope": "property",
+    "permission": "rates.manage",
+    "idempotent": false,
+    "exportName": "updateRatePlan",
+    "file": "src/features/rates/actions.ts",
+    "line": 19,
+    "input": [
+      {
+        "name": "code",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "mealPlan",
+        "type": "'EP' | 'CP' | 'MAP' | 'AP'",
+        "optional": false
+      },
+      {
+        "name": "taxInclusive",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "pricing",
+        "type": "{ kind: 'base'; } | { kind: 'percent'; parentId: string; percent: string; } | { kind: 'am…",
+        "optional": false
+      },
+      {
+        "name": "cancellationPolicy",
+        "type": "{ type: 'non_refundable'; } | { type: 'free_until'; before: { value: number; unit: 'days'…",
+        "optional": false
+      },
+      {
+        "name": "sort",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "rate_price.set",
+    "name": "rate_price.set",
+    "kind": "staff",
+    "feature": "rates",
+    "scope": "property",
+    "permission": "rates.manage",
+    "idempotent": false,
+    "exportName": "setPrices",
+    "file": "src/features/rates/actions.ts",
+    "line": 31,
+    "input": [
+      {
+        "name": "change",
+        "type": "{ mode: 'set'; amount: string; extraAdult: string; extraChild: string; } | { mode: 'adjus…",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "weekdays",
+        "type": "number[]",
+        "optional": false
+      },
+      {
+        "name": "ratePlanId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "roomTypeIds",
+        "type": "string[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "rate_restriction.set",
+    "name": "rate_restriction.set",
+    "kind": "staff",
+    "feature": "rates",
+    "scope": "property",
+    "permission": "rates.manage",
+    "idempotent": false,
+    "exportName": "setRestrictions",
+    "file": "src/features/rates/actions.ts",
+    "line": 36,
+    "input": [
+      {
+        "name": "minLos",
+        "type": "number | null",
+        "optional": false
+      },
+      {
+        "name": "maxLos",
+        "type": "number | null",
+        "optional": false
+      },
+      {
+        "name": "cta",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "ctd",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "stopSell",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "weekdays",
+        "type": "number[]",
+        "optional": false
+      },
+      {
+        "name": "ratePlanId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "roomTypeId",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "report.download",
+    "name": "report.download",
+    "kind": "staff",
+    "feature": "reports",
+    "scope": "property",
+    "permission": "reports.read",
+    "idempotent": false,
+    "exportName": "downloadExport",
+    "file": "src/features/reports/actions.ts",
+    "line": 14,
+    "input": [
+      {
+        "name": "exportId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "report.export",
+    "name": "report.export",
+    "kind": "staff",
+    "feature": "reports",
+    "scope": "property",
+    "permission": "reports.read",
+    "idempotent": true,
+    "exportName": "exportReport",
+    "file": "src/features/reports/actions.ts",
+    "line": 9,
+    "input": [
+      {
+        "name": "format",
+        "type": "'csv' | 'xlsx'",
+        "optional": false
+      },
+      {
+        "name": "locale",
+        "type": "'en' | 'ne'",
+        "optional": false
+      },
+      {
+        "name": "report",
+        "type": "'revenue' | 'tax' | 'payments' | 'occupancy' | 'movements' | 'in_house' | 'trial_balance'",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "reservations.fn.lookupStayRooms",
+    "name": "lookupStayRooms",
+    "kind": "function",
+    "feature": "reservations",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "lookupStayRooms",
+    "file": "src/features/reservations/actions.ts",
+    "line": 125,
+    "input": [
+      {
+        "name": "propertySlug",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "input",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "reservations.fn.lookupWalkInRooms",
+    "name": "lookupWalkInRooms",
+    "kind": "function",
+    "feature": "reservations",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "lookupWalkInRooms",
+    "file": "src/features/reservations/actions.ts",
+    "line": 101,
+    "input": [
+      {
+        "name": "propertySlug",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "input",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "reservations.fn.previewModification",
+    "name": "previewModification",
+    "kind": "function",
+    "feature": "reservations",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "previewModification",
+    "file": "src/features/reservations/actions.ts",
+    "line": 77,
+    "input": [
+      {
+        "name": "propertySlug",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "input",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "reservation.assign_room",
+    "name": "reservation.assign_room",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "room.assign",
+    "idempotent": true,
+    "exportName": "assignRoom",
+    "file": "src/features/reservations/actions.ts",
+    "line": 48,
+    "input": [
+      {
+        "name": "reservationId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "roomId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "reservation.auto_assign",
+    "name": "reservation.auto_assign",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "room.assign",
+    "idempotent": true,
+    "exportName": "autoAssignRooms",
+    "file": "src/features/reservations/actions.ts",
+    "line": 58,
+    "input": [
+      {
+        "name": "date",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "reservation.cancel",
+    "name": "reservation.cancel",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "reservation.cancel",
+    "idempotent": true,
+    "exportName": "cancelReservation",
+    "file": "src/features/reservations/actions.ts",
+    "line": 30,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "waiveFee",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "reservation.change_departure",
+    "name": "reservation.change_departure",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "reservation.modify",
+    "idempotent": true,
+    "exportName": "changeDeparture",
+    "file": "src/features/reservations/actions.ts",
+    "line": 41,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "departure",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "reservation.create",
+    "name": "reservation.create",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "reservation.create",
+    "idempotent": true,
+    "exportName": "createReservation",
+    "file": "src/features/reservations/actions.ts",
+    "line": 20,
+    "input": [
+      {
+        "name": "guestId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "roomTypeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "ratePlanId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "arrival",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "departure",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "adults",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "children",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "source",
+        "type": "'walk_in' | 'phone' | 'email' | 'direct'",
+        "optional": false
+      },
+      {
+        "name": "guarantee",
+        "type": "'company' | 'none' | 'card' | 'deposit'",
+        "optional": false
+      },
+      {
+        "name": "specialRequests",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "override",
+        "type": "{ amount: string; reason: string; } | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "reservation.modify",
+    "name": "reservation.modify",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "reservation.modify",
+    "idempotent": true,
+    "exportName": "modifyReservation",
+    "file": "src/features/reservations/actions.ts",
+    "line": 25,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "roomTypeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "ratePlanId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "arrival",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "departure",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "adults",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "children",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "guarantee",
+        "type": "'company' | 'none' | 'card' | 'deposit'",
+        "optional": false
+      },
+      {
+        "name": "specialRequests",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "override",
+        "type": "{ amount: string; reason: string; } | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "reservation.no_show",
+    "name": "reservation.no_show",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "reservation.no_show",
+    "idempotent": true,
+    "exportName": "markNoShow",
+    "file": "src/features/reservations/actions.ts",
+    "line": 35,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "waiveFee",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "reservation.unassign_room",
+    "name": "reservation.unassign_room",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "room.assign",
+    "idempotent": true,
+    "exportName": "unassignRoom",
+    "file": "src/features/reservations/actions.ts",
+    "line": 53,
+    "input": [
+      {
+        "name": "reservationId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "room.block",
+    "name": "room.block",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "room.block",
+    "idempotent": true,
+    "exportName": "createRoomBlock",
+    "file": "src/features/reservations/actions.ts",
+    "line": 63,
+    "input": [
+      {
+        "name": "roomId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "type",
+        "type": "'out_of_order' | 'out_of_service'",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "room.unblock",
+    "name": "room.unblock",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "room.block",
+    "idempotent": true,
+    "exportName": "removeRoomBlock",
+    "file": "src/features/reservations/actions.ts",
+    "line": 68,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "restaurant.fn.verifyGuestStay",
+    "name": "verifyGuestStay",
+    "kind": "function",
+    "feature": "restaurant",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "verifyGuestStay",
+    "file": "src/features/restaurant/guest-actions.ts",
+    "line": 29,
+    "input": [
+      {
+        "name": "call",
+        "type": "{ token: string; input: unknown; }",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "kitchen_order.guest_cancel",
+    "name": "kitchen_order.guest_cancel",
+    "kind": "guest",
+    "feature": "restaurant",
+    "scope": "guest",
+    "permission": null,
+    "idempotent": false,
+    "exportName": "cancelGuestOrder",
+    "file": "src/features/restaurant/guest-actions.ts",
+    "line": 20,
+    "input": [
+      {
+        "name": "orderId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "kitchen_order.guest_place",
+    "name": "kitchen_order.guest_place",
+    "kind": "guest",
+    "feature": "restaurant",
+    "scope": "guest",
+    "permission": null,
+    "idempotent": true,
+    "exportName": "placeGuestOrder",
+    "file": "src/features/restaurant/guest-actions.ts",
+    "line": 15,
+    "input": [
+      {
+        "name": "note",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "items",
+        "type": "{ menuItemId: string; quantity: number; note: string; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "kitchen_order.cancel",
+    "name": "kitchen_order.cancel",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "kot.cancel",
+    "idempotent": true,
+    "exportName": "cancelKitchenOrder",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 75,
+    "input": [
+      {
+        "name": "orderId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "kitchen_order.deliver",
+    "name": "kitchen_order.deliver",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "kot.deliver",
+    "idempotent": true,
+    "exportName": "deliverKitchenOrder",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 81,
+    "input": [
+      {
+        "name": "orderId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "kitchen_order.place",
+    "name": "kitchen_order.place",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "kot.order",
+    "idempotent": true,
+    "exportName": "placeKitchenOrder",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 57,
+    "input": [
+      {
+        "name": "reservationId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "items",
+        "type": "{ menuItemId: string; quantity: number; note: string; }[]",
+        "optional": false
+      },
+      {
+        "name": "note",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "kitchen_order.ready",
+    "name": "kitchen_order.ready",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "kot.prepare",
+    "idempotent": true,
+    "exportName": "markKitchenOrderReady",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 70,
+    "input": [
+      {
+        "name": "orderId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "kitchen_order.start",
+    "name": "kitchen_order.start",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "kot.prepare",
+    "idempotent": true,
+    "exportName": "startKitchenOrder",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 65,
+    "input": [
+      {
+        "name": "orderId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "menu_category.create",
+    "name": "menu_category.create",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "menu.manage",
+    "idempotent": true,
+    "exportName": "createMenuCategory",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 15,
+    "input": [
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nameNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "sort",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "menu_category.set_active",
+    "name": "menu_category.set_active",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "menu.manage",
+    "idempotent": false,
+    "exportName": "setMenuCategoryActive",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 25,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "active",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "menu_category.update",
+    "name": "menu_category.update",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "menu.manage",
+    "idempotent": true,
+    "exportName": "updateMenuCategory",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 20,
+    "input": [
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nameNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "sort",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "menu_item.create",
+    "name": "menu_item.create",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "menu.manage",
+    "idempotent": true,
+    "exportName": "createMenuItem",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 30,
+    "input": [
+      {
+        "name": "categoryId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "code",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nameNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "descriptionNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "chargeCodeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "price",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "avgPrepMinutes",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "isVeg",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "sort",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "menu_item.set_active",
+    "name": "menu_item.set_active",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "menu.manage",
+    "idempotent": false,
+    "exportName": "setMenuItemActive",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 40,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "active",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "menu_item.set_availability",
+    "name": "menu_item.set_availability",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "menu.availability",
+    "idempotent": false,
+    "exportName": "setMenuItemAvailability",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 45,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "available",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "menu_item.update",
+    "name": "menu_item.update",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "menu.manage",
+    "idempotent": true,
+    "exportName": "updateMenuItem",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 35,
+    "input": [
+      {
+        "name": "categoryId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "code",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nameNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "descriptionNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "chargeCodeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "price",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "avgPrepMinutes",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "isVeg",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "sort",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "room_qr.rotate",
+    "name": "room_qr.rotate",
+    "kind": "staff",
+    "feature": "restaurant",
+    "scope": "property",
+    "permission": "room_qr.manage",
+    "idempotent": false,
+    "exportName": "rotateRoomQr",
+    "file": "src/features/restaurant/actions.ts",
+    "line": 51,
+    "input": [
+      {
+        "name": "roomId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "tenancy.fn.syncMembersFromClerk",
+    "name": "syncMembersFromClerk",
+    "kind": "function",
+    "feature": "tenancy",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "syncMembersFromClerk",
+    "file": "src/features/tenancy/clerkResync.ts",
+    "line": 23,
+    "input": []
+  },
+  {
+    "id": "property.create",
+    "name": "property.create",
+    "kind": "staff",
+    "feature": "tenancy",
+    "scope": "org",
+    "permission": "property.settings.manage",
+    "idempotent": true,
+    "exportName": "createProperty",
+    "file": "src/features/tenancy/actions.ts",
+    "line": 19,
+    "input": [
+      {
+        "name": "slug",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "currency",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "timezone",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "fiscalCalendar",
+        "type": "'nepal' | 'gregorian'",
+        "optional": false
+      },
+      {
+        "name": "checkinTime",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "checkoutTime",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nightAuditTime",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "vatPan",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "address",
+        "type": "import(\"./schema\").PropertyAddress",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "property.set_active",
+    "name": "property.set_active",
+    "kind": "staff",
+    "feature": "tenancy",
+    "scope": "org",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "setPropertyActive",
+    "file": "src/features/tenancy/actions.ts",
+    "line": 31,
+    "input": [
+      {
+        "name": "propertyId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "active",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "property.update_settings",
+    "name": "property.update_settings",
+    "kind": "staff",
+    "feature": "tenancy",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "updatePropertySettings",
+    "file": "src/features/tenancy/actions.ts",
+    "line": 25,
+    "input": [
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "timezone",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "fiscalCalendar",
+        "type": "'nepal' | 'gregorian'",
+        "optional": false
+      },
+      {
+        "name": "checkinTime",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "checkoutTime",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nightAuditTime",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "vatPan",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "address",
+        "type": "import(\"./schema\").PropertyAddress",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "staff.set_property_role",
+    "name": "staff.set_property_role",
+    "kind": "staff",
+    "feature": "tenancy",
+    "scope": "org",
+    "permission": "staff.manage",
+    "idempotent": false,
+    "exportName": "setPropertyRole",
+    "file": "src/features/tenancy/actions.ts",
+    "line": 13,
+    "input": [
+      {
+        "name": "userId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "propertyId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "role",
+        "type": "'general_manager' | 'front_office_manager' | 'front_desk' | 'hk_supervisor' | 'hk_attenda…",
+        "optional": false
+      }
+    ]
+  }
+]

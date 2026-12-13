@@ -2547,6 +2547,257 @@
     "alert_storage_ready_fix": "Open Storage and choose \"Use for new files\" on it. Until then ID scans, invoice PDFs, imports and exports stay off.",
     "storage_off_ready": "Off · {target} is ready"
   },
+  "AdminActions": {
+    "title": "{count, plural, one {# server action} other {# server actions}}",
+    "description": "Everything the app lets a browser call, generated from the source. Open one for its input, who may run it and where it is defined.",
+    "filter_label": "Filter actions",
+    "filter_placeholder": "Name, permission or description",
+    "kind_label": "Kind",
+    "kind_all": "All kinds",
+    "kind_staff": "Staff action",
+    "kind_platform": "Platform action",
+    "kind_guest": "Guest action",
+    "kind_function": "Server function",
+    "scope_property": "property",
+    "scope_org": "hotel group",
+    "none_match": "No actions match.",
+    "col_action": "Action",
+    "col_kind": "Kind",
+    "col_permission": "Permission",
+    "details": "Details",
+    "details_for": "Details of {name}",
+    "checks_itself": "Checks its own access",
+    "who": "Who may run it",
+    "org_admins": "Org admins",
+    "who_guest": "A verified room-QR guest (no staff permission)",
+    "who_function": "Whoever passes its own checks (see the source)",
+    "retries": "Retries",
+    "idempotent_yes": "Safe: a retry with the same key replays the first result",
+    "idempotent_no": "Not idempotent: a retry runs again",
+    "defined_in": "Defined in",
+    "input": "Input (after validation)",
+    "parameters": "Parameters",
+    "no_input": "None.",
+    "optional": "optional",
+    "audit_link": "Find it in the audit log",
+    "audit_hint": "Some actions audit under a more specific name; refused attempts are recorded under the permission."
+  },
+  "AdminActionDocs": {
+    "account": {
+      "create": "Adds a ledger account (code, name, type) to the property's chart of accounts.",
+      "update": "Renames a ledger account or switches it on or off."
+    },
+    "accounting": {
+      "seed_defaults": "Creates the default chart of accounts, tax codes and charge codes for a new property."
+    },
+    "charge_code": {
+      "create": "Adds a charge code (what a folio line is for), with its revenue account and taxes.",
+      "update": "Edits a charge code's name, category, revenue account or taxes, or switches it off."
+    },
+    "folio": {
+      "add_window": "Opens another folio window on a stay, billed to the guest or a company.",
+      "create_house_account": "Opens a house account: a folio with no stay, for walk-in or internal charges.",
+      "post": "Posts a charge to a folio, using the property's business date.",
+      "reverse": "Reverses a posting with a reason. The original stays; the ledger is append-only.",
+      "routing_add": "Adds a routing rule that sends matching charges to another folio.",
+      "routing_remove": "Removes a routing rule.",
+      "transfer": "Moves postings to another folio, including one on another stay."
+    },
+    "frontdesk": {
+      "check_in": "Checks an arriving guest in to a room, with the registration details and ID scans.",
+      "check_out": "Checks a guest out, optionally leaving a balance (manager permission).",
+      "fn": {
+        "requestIdScanUpload": "Returns a short-lived upload link for one check-in ID scan. Checks its own permission; null when storage is off."
+      },
+      "open_id_scan": "Signs a one-minute link to a registration's ID scan. Every view is audited.",
+      "walk_in": "Books and checks in a walk-in guest in one step."
+    },
+    "guest": {
+      "create": "Creates a guest profile, warning about likely duplicates first.",
+      "open_id_scan": "Signs a one-minute link to an ID scan on a guest profile. Every view is audited.",
+      "reveal_pii": "Reveals a guest's ID document, passport and visa numbers. Audited.",
+      "update": "Edits a guest profile."
+    },
+    "guests": {
+      "fn": {
+        "listGuestIdScans": "Lists the ID scans saved on a guest's profile, for check-in. Empty without guest.pii.read.",
+        "lookupGuests": "Type-ahead guest search for the guest picker. Needs guest.read.",
+        "requestGuestIdScanUpload": "Returns a short-lived upload link for one ID scan on a guest profile."
+      }
+    },
+    "hk_task": {
+      "assign": "Assigns housekeeping tasks to an attendant, or unassigns them.",
+      "auto_split": "Splits a day's housekeeping tasks evenly between the chosen attendants.",
+      "done": "Marks a housekeeping task done; the room becomes clean.",
+      "generate": "Creates the day's housekeeping tasks from departures and stay-overs.",
+      "issue": "Reports a problem found while cleaning.",
+      "skip": "Skips a housekeeping task with a reason (for example, do not disturb).",
+      "start": "Marks a housekeeping task as started."
+    },
+    "import": {
+      "commit": "Writes a validated import batch into the live tables, in chunks.",
+      "create": "Starts an import batch from an uploaded CSV or XLSX file.",
+      "discard": "Discards an import batch that hasn't been committed.",
+      "map": "Saves how the file's columns map to the import's fields.",
+      "rollback": "Removes what a committed import created, where nothing depends on it yet.",
+      "template": {
+        "save": "Saves a column mapping as a reusable template."
+      },
+      "validate": "Checks every row of an import batch and reports problems (a dry run)."
+    },
+    "imports": {
+      "fn": {
+        "importProblemsFile": "Builds a CSV of the rows an import couldn't take, with the reasons.",
+        "requestImportUpload": "Returns a short-lived upload link for an import file."
+      }
+    },
+    "inventory": {
+      "set_overbook_allowance": "Sets how many rooms of a type may be oversold on given dates."
+    },
+    "invoice": {
+      "credit_note": "Issues a credit note against an invoice, with a reason.",
+      "issue": "Issues a tax invoice for a settled folio, with the next number in the series.",
+      "print": "Records a print or PDF of an invoice; later prints say \"copy of original\"."
+    },
+    "journal": {
+      "post": "Posts a manual journal entry to the property's ledger."
+    },
+    "kitchen_order": {
+      "cancel": "Cancels a kitchen order with a reason.",
+      "deliver": "Marks a room-service order delivered and bills it to the folio.",
+      "guest_cancel": "A guest cancels their own room-service order before the kitchen starts it.",
+      "guest_place": "A verified guest places a room-service order from the room QR menu.",
+      "place": "Staff place a room-service order for a stay.",
+      "ready": "Marks a kitchen order ready.",
+      "start": "Marks a kitchen order as being prepared."
+    },
+    "maintenance": {
+      "block_room": "Takes the room of a maintenance job out of order for dates.",
+      "create": "Opens a maintenance job, optionally blocking its room.",
+      "set_status": "Moves a maintenance job between open, in progress and closed.",
+      "update": "Edits a maintenance job."
+    },
+    "menu_category": {
+      "create": "Adds a menu category.",
+      "set_active": "Switches a menu category on or off.",
+      "update": "Edits a menu category."
+    },
+    "menu_item": {
+      "create": "Adds a dish to the menu with its price and charge code.",
+      "set_active": "Switches a dish on or off.",
+      "set_availability": "Marks a dish sold out or available again.",
+      "update": "Edits a dish."
+    },
+    "night_audit": {
+      "acknowledge": "Acknowledges night-audit exceptions (arrivals, departures, balances) with a note.",
+      "retry": "Retries a night-audit run that failed.",
+      "start": "Starts the night audit: posts room charges and advances the business date."
+    },
+    "payment": {
+      "gateway_refund": "Refunds a gateway payment through the provider.",
+      "intent_check": "Asks the gateway whether a payment went through, and records it if so.",
+      "intent_create": "Starts a gateway payment (QR or redirect) for a folio.",
+      "record": "Records a payment taken at the desk (cash, bank, card terminal, wallet).",
+      "refund": "Records a refund paid out at the desk, against a payment or the folio."
+    },
+    "payment_provider": {
+      "save": "Saves a payment gateway's settings and encrypted keys (Khalti, Fonepay)."
+    },
+    "property": {
+      "create": "Adds a property (hotel) to the group.",
+      "set_active": "Switches a property on or off.",
+      "update_settings": "Edits a property's settings: name, timezone, times, calendar, VAT/PAN."
+    },
+    "queue": {
+      "dispatch_now": "Runs delayed jobs now instead of waiting.",
+      "retry": "Re-enqueues dead jobs with their original idempotency key.",
+      "scheduler_run": "Runs a scheduled job (such as inventory materialization) right away."
+    },
+    "rate_plan": {
+      "create": "Adds a rate plan: meal plan, pricing and cancellation policy.",
+      "set_active": "Switches a rate plan on or off.",
+      "update": "Edits a rate plan."
+    },
+    "rate_price": {
+      "set": "Sets or adjusts prices for room types over dates and weekdays."
+    },
+    "rate_restriction": {
+      "set": "Sets stay restrictions (min/max stay, closed to arrival or departure, stop-sell)."
+    },
+    "rates": {
+      "fn": {
+        "lookupAvailability": "Rooms and prices available for the dates, for the booking screen."
+      }
+    },
+    "report": {
+      "download": "Signs a download link for a finished report export.",
+      "export": "Queues a report export (revenue, tax, payments) as CSV or XLSX."
+    },
+    "reservation": {
+      "assign_room": "Assigns a room to a reservation from a date.",
+      "auto_assign": "Assigns rooms to every unassigned arrival on a date.",
+      "cancel": "Cancels a reservation, charging or waiving the cancellation fee.",
+      "change_departure": "Changes a stay's departure date (an early or late check-out).",
+      "create": "Books a stay: holds inventory and prices the nights.",
+      "modify": "Changes a reservation's dates, room type, rate plan or guests.",
+      "no_show": "Marks a reservation as a no-show, charging or waiving the fee.",
+      "unassign_room": "Removes a reservation's room assignment from a date."
+    },
+    "reservations": {
+      "fn": {
+        "lookupStayRooms": "The rooms a stay could move to, with what holds each.",
+        "lookupWalkInRooms": "The rooms free for a walk-in tonight.",
+        "previewModification": "Prices a reservation change before it is saved."
+      }
+    },
+    "restaurant": {
+      "fn": {
+        "verifyGuestStay": "Checks a room-QR guest's last name and sets their session cookie. Rate-limited."
+      }
+    },
+    "room": {
+      "block": "Takes a room out of order or out of service for dates.",
+      "bulk_add": "Adds a numbered range of rooms of one type.",
+      "create": "Adds one room.",
+      "set_active": "Switches a room on or off.",
+      "set_hk_status": "Sets a room's housekeeping status (clean, dirty, inspected, pick-up).",
+      "unblock": "Ends a room block.",
+      "update": "Edits a room's number, floor, type or features."
+    },
+    "room_qr": {
+      "rotate": "Replaces a room's QR code; the old one stops working."
+    },
+    "room_type": {
+      "create": "Adds a room type with its occupancy limits.",
+      "set_active": "Switches a room type on or off.",
+      "update": "Edits a room type."
+    },
+    "staff": {
+      "set_property_role": "Gives a member a role on a property, or removes it."
+    },
+    "storage": {
+      "target_activate": "Makes a storage target the one new files go to. Needs a passing test.",
+      "target_cors": "Sets the bucket's CORS rules so browsers can upload to it.",
+      "target_delete": "Deletes a storage target that holds no files and isn't active.",
+      "target_save": "Adds or edits a storage target (S3, Backblaze B2, R2). The secret is write-only.",
+      "target_test": "Tests a storage target: upload, read, browser upload, CORS and delete."
+    },
+    "tax_code": {
+      "change_rate": "Changes a tax rate from a date on, keeping the old rate for earlier dates.",
+      "create": "Adds a tax code (percentage or fixed per night) with its ledger account.",
+      "update": "Renames a tax code or changes its ledger account."
+    },
+    "tenancy": {
+      "fn": {
+        "syncMembersFromClerk": "An org admin reloads their group's members from Clerk. Audited."
+      }
+    },
+    "tenant": {
+      "reactivate": "Lifts a hotel group's suspension.",
+      "resync_clerk": "Reloads a hotel group's members from Clerk into the mirror.",
+      "suspend": "Suspends a hotel group, with a reason: its staff can read but not change anything."
+    }
+  },
   "AdminStorage": {
     "provider_backblaze": "Backblaze B2",
     "provider_s3": "Amazon S3",

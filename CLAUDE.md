@@ -32,6 +32,7 @@ npm run lint / lint:fix
 npm run check:types    # tsc --noEmit (there is no `check-types` script)
 npm run check:deps     # knip — unused files/exports/deps fail
 npm run check:i18n     # locale keys vs en.json
+npm run gen:actions    # regenerate the /admin action catalog after adding or changing a server action (+ AdminActionDocs en/ne)
 npm run test                              # all Vitest projects
 npx vitest run path/to/file.test.ts       # single file
 npx vitest run --project unit -t "name"   # project + test-name filter
@@ -62,7 +63,7 @@ Test file types:
 
 1. **Tenant scoping.** Every DB access goes through `withTenant(ctx, …)`, or a `tx` it provides. Never import `@/libs/DB` outside `src/server/db.ts`. `withSystem()` is only for the outbox relay, the Clerk webhook mirror and platform admin. Derive the tenant only from Clerk `auth()` and the URL slug, never from client input.
 2. **Every tenant table** has `org_id` (+ `property_id` if property-scoped), composite FKs `(org_id, x_id)`, and in a custom migration: `ENABLE ROW LEVEL SECURITY` (not FORCE, ADR-004), the `tenant_isolation` policy and explicit grants to `stayflo_app`. Add it to the isolation tests (pattern: `src/server/rls.int.test.ts`).
-3. **Every mutation** is an `action()` (`src/server/action.ts`) with a `name`, a permission from `src/server/rbac.ts` (matrix = PRD §3), and a Zod input. The handler must call the `audit()` it receives at least once, or the transaction rolls back. UI permission checks (`<Can>`) are cosmetic only.
+3. **Every mutation** is an `action()` (`src/server/action.ts`) with a `name`, a permission from `src/server/rbac.ts` (matrix = PRD §3), and a Zod input. The handler must call the `audit()` it receives at least once, or the transaction rolls back. UI permission checks (`<Can>`) are cosmetic only. A new or changed action needs `npm run gen:actions` and a one-line description in `AdminActionDocs` (en and ne); `actionCatalog.test.ts` enforces both.
 4. **The ledger is append-only.** Never UPDATE or DELETE `folio_posting`, `payment`, `journal_entry`, `journal_line`, `invoice` (except print fields) or `audit_log`. Corrections are reversals or credit notes. Postings use `property.current_business_date`, never `new Date()`.
 5. **Money:** `bigint` minor units + currency. Percentages are basis points. Use `src/utils/money.ts`. Never use floats or `parseFloat` for money.
 6. **Dates:** store AD (`date` for hotel dates, `timestamptz` for instants, `daterange '[arrival, departure)'` for stays). BS (Bikram Sambat) is display only (`src/utils/nepali-date.ts`, `<DualDate>`). The table covers BS 2000–2090, and 2084+ are projections. Respect the property timezone (Asia/Kathmandu is +05:45).

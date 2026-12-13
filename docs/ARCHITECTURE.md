@@ -1842,6 +1842,8 @@ The admin pages share one layout: the app's workspace sidebar (Platform: Overvie
   - Systems: the active storage target and its last test, Redis, workers, outbox lag, dead jobs, `ENCRYPTION_KEY`, the Clerk webhook secret and the last mirror change.
   - Business-date drift: active properties whose business date is ahead of the calendar, or more than a day behind it.
   - `overviewAlerts()` (`components/adminWords.ts`) turns these into an ordered "Needs attention" list, each item linking to its fix.
+- **Action catalog (on `/admin`):** every `action()`, `platformAction()` and `guestAction()`, and every other function a `'use server'` file exports, for debugging. Each entry shows its kind, scope, permission and the roles that hold it, whether retries are idempotent, its input fields after Zod (from the type checker) and its source location, with a link to its audit entries.
+  - `src/features/platform/actionCatalogSource.ts` builds `actionCatalog.json` from the source with the TypeScript compiler; `npm run gen:actions` writes it. `actionCatalog.test.ts` fails when the JSON is stale, or when an action lacks its one-line description in `AdminActionDocs` (en and ne, keyed by action id; `check:i18n` skips that namespace because the keys are looked up dynamically).
 - **Storage (`/admin/settings/storage`):** the targets of ADR-027.
   - Support reads it. Superadmin adds and edits targets (the secret is write-only; blank keeps it), runs a connection test, activates a target or the env bucket, applies CORS, and deletes targets.
   - The connection test (`service/storageProbe.ts`) does a PUT, a HEAD, a presigned PUT through `fetch` (as browsers do) and a DELETE, and records which step failed.

@@ -1,3 +1,4 @@
+import type { CatalogEntry } from '../actionCatalog';
 import type { AuditRow, OrgDetail as Detail } from '../tenantModel';
 import type { OrgActionCalls } from './OrgActions';
 import { NextIntlClientProvider } from 'next-intl';
@@ -5,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import messages from '@/locales/en.json';
+import { ActionCatalog } from './ActionCatalog';
 import { AuditTable } from './AuditTable';
 import { OrgDetail } from './OrgDetail';
 import '@/styles/global.css';
@@ -121,5 +123,29 @@ describe('platform admin: organizations and audit', () => {
 
     await expect.element(page.getByRole('dialog')).toBeVisible();
     await expect.element(page.getByText(/"phone": "9811111111"/)).toBeVisible();
+  });
+
+  it('lists server actions, filters them and opens one\'s input and who may run it', async () => {
+    const checkIn: CatalogEntry = { id: 'frontdesk.check_in', name: 'frontdesk.check_in', kind: 'staff', feature: 'frontdesk', scope: 'property', permission: 'frontdesk.checkin', idempotent: true, exportName: 'checkIn', file: 'src/features/frontdesk/actions.ts', line: 13, input: [{ name: 'reservationId', type: 'string', optional: false }, { name: 'nextDestination', type: 'string | null', optional: true }], roles: ['front_desk'] };
+    const suspend: CatalogEntry = { id: 'tenant.suspend', name: 'tenant.suspend', kind: 'platform', feature: 'platform', scope: 'platform', permission: 'platform.tenant.manage', idempotent: false, exportName: 'suspendOrganization', file: 'src/features/platform/tenantActions.ts', line: 11, input: [], roles: ['superadmin'] };
+    await wrap(<ActionCatalog entries={[checkIn, suspend]} />);
+
+    await expect.element(page.getByRole('heading', { name: '2 server actions' })).toBeVisible();
+    await expect.element(page.getByText('Checks an arriving guest in to a room, with the registration details and ID scans.')).toBeVisible();
+
+    // Matches words in the description too
+    await userEvent.fill(page.getByRole('searchbox'), 'suspends');
+
+    expect(page.getByText('frontdesk.check_in').query()).toBeNull();
+
+    await userEvent.fill(page.getByRole('searchbox'), '');
+
+    await page.getByRole('button', { name: 'Details of frontdesk.check_in' }).click();
+    const sheet = page.getByRole('dialog');
+
+    await expect.element(sheet.getByText('Org admins, Front desk')).toBeVisible();
+    await expect.element(sheet.getByText('src/features/frontdesk/actions.ts:13')).toBeVisible();
+    await expect.element(sheet.getByText('nextDestination')).toBeVisible();
+    await expect.element(sheet.getByRole('link', { name: 'Find it in the audit log' })).toHaveAttribute('href', '/admin/audit?action=frontdesk.check_in');
   });
 });

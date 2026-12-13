@@ -36,6 +36,11 @@ export type PlatformContext = {
   requestId: string;
 };
 
+/** The platform roles that hold a permission (the action catalog on /admin). */
+export function platformRolesWith(permission: string): PlatformRole[] {
+  return [...((PLATFORM_PERMISSIONS as Record<string, readonly PlatformRole[]>)[permission] ?? [])];
+}
+
 export function platformCan(ctx: PlatformContext, permission: PlatformPermission): boolean {
   return (PLATFORM_PERMISSIONS[permission] as readonly PlatformRole[]).includes(ctx.platformRole);
 }
