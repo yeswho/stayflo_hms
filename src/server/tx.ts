@@ -1,6 +1,7 @@
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import type * as schema from '@/models/Schema';
 import { sql } from 'drizzle-orm';
+import { openTransaction as open } from './openTransaction';
 
 // Driver-agnostic transaction helpers. src/server/db.ts binds them to the app's database;
 // integration tests bind them to an in-process PGlite, so RLS and the role switch run for real.
@@ -16,12 +17,12 @@ export function tenantTransaction<T>(database: DbExecutor, scope: TenantScope, f
     throw new Error('tenantTransaction needs an orgId');
   }
 
-  return database.transaction(async (tx) => {
+  return database.transaction(tx => open.run(tx, async () => {
     // Both are transaction-scoped (`is_local = true`, SET LOCAL), so they are safe with PgBouncer transaction pooling.
     await tx.execute(sql`select set_config('app.org_id', ${scope.orgId}, true)`);
     await tx.execute(sql`set local role stayflo_app`);
     return fn(tx);
-  });
+  }));
 }
 
 /**
@@ -30,13 +31,13 @@ export function tenantTransaction<T>(database: DbExecutor, scope: TenantScope, f
  * the work after that runs in `tenantTransaction` for it.
  */
 export function anonymousTransaction<T>(database: DbExecutor, fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
-  return database.transaction(async (tx) => {
+  return database.transaction(tx => open.run(tx, async () => {
     await tx.execute(sql`select set_config('app.org_id', '', true)`);
     await tx.execute(sql`set local role stayflo_app`);
     return fn(tx);
-  });
+  }));
 }
 
 export function systemTransaction<T>(database: DbExecutor, fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
-  return database.transaction(tx => fn(tx));
+  return database.transaction(tx => open.run(tx, () => fn(tx)));
 }

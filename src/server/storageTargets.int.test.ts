@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { loadKeyring } from '@/libs/KeyringEnv';
 import { storageTarget } from '@/models/Schema';
 import { encryptSecret } from './secrets';
+import { setStorageTargetSource, storageConfigured } from './storage';
 import { loadStorageTargets, storageSecretContext } from './storageTargets';
 import { anonymousTransaction, systemTransaction, tenantTransaction } from './tx';
 
@@ -43,6 +44,23 @@ describe('storage targets in the database (ADR-027)', () => {
   afterAll(async () => {
     vi.unstubAllEnvs();
     await t.close();
+  });
+
+  // PGlite runs one transaction at a time (in process, and through pglite-server in dev): a first load of the
+  // targets on another connection, awaited inside a transaction, would wait for that transaction forever
+  it('loads the targets inside an open transaction on that transaction, not on another connection', async () => {
+    await insert('b2-main', 'app-key-1', { isActive: true });
+    const elsewhere = vi.fn(() => anonymousTransaction(t.db, tx => loadStorageTargets(tx)));
+    setStorageTargetSource(elsewhere);
+    try {
+      const inside = tenantTransaction(t.db, { orgId: 'org_any' }, () => storageConfigured());
+      const deadlocked = new Promise(resolve => setTimeout(resolve, 3000, 'deadlocked'));
+
+      expect(await Promise.race([inside, deadlocked])).toBe(true);
+      expect(elsewhere).not.toHaveBeenCalled();
+    } finally {
+      setStorageTargetSource(null);
+    }
   });
 
   it('gives the app role the targets with their secrets decrypted, through the definer function only', async () => {

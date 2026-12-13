@@ -26,7 +26,7 @@ Source-of-truth docs. Read the relevant sections before working on a unit:
 ## Commands
 
 ```shell
-npm run dev            # Next.js + PGlite (local.db, migrations applied) + Sentry Spotlight
+npm run dev            # Next.js + Docker Postgres (stayflo_dev on :5433, started and migrated) + Sentry Spotlight
 npm run build-local    # Production build against in-memory PGlite
 npm run lint / lint:fix
 npm run check:types    # tsc --noEmit (there is no `check-types` script)
@@ -49,7 +49,7 @@ Test file types:
 - `*.pg.test.ts`: real-Postgres concurrency tests (project `pg`), skipped unless `TEST_PG_URL` is set. Locally: `docker compose up -d postgres`, then `TEST_PG_URL=postgresql://postgres:postgres@127.0.0.1:5433/stayflo_test npx vitest run --project pg`.
 - `tests/**/*.e2e.ts`: Playwright.
 
-`docker-compose.yml` provides Postgres 16 (host port 5433) and Redis 7 (6379); override with `POSTGRES_PORT`/`REDIS_PORT`. PGlite (dev, build-local, e2e, integration tests) always loads `btree_gist`. The worker (`npm run worker:dev`, needs Redis; `worker:build` bundles to `dist/worker`) runs with `--conditions=react-server`, because `server-only` throws in plain Node; keep that flag in any new worker script.
+`docker-compose.yml` provides Postgres 16 (host port 5433) and Redis 7 (6379); override with `POSTGRES_PORT`/`REDIS_PORT`. PGlite (build-local, e2e, integration tests) always loads `btree_gist`. The worker (`npm run worker:dev`, needs Redis; `worker:build` bundles to `dist/worker`) runs with `--conditions=react-server`, because `server-only` throws in plain Node; keep that flag in any new worker script.
 
 ## Architecture essentials
 
@@ -57,7 +57,7 @@ Test file types:
 - **Request path:** `src/proxy.ts` (next-intl + Clerk on protected routes; org-less users go to `/onboarding/organization-selection`) → Server Action built with `action()` (`src/server/action.ts`): auth → `requireTenant()` → `can(permission)` → Zod → domain service → `withTenant(tx)` → audit + outbox → `ActionResult`.
 - **Features:** `src/features/<domain>/{index.ts, schema.ts, model.ts, service/, repo.ts, actions.ts, queries.ts, jobs.ts, components/}`. `src/models/Schema.ts` only re-exports the feature schemas (it is the drizzle-kit entry). The server kernel lives in `src/server/`.
 - **Async:** a separate BullMQ worker (`src/workers/index.ts`) shares the schema and services. Jobs are enqueued **only** through the transactional `outbox` table.
-- **Local DB:** PGlite through `pglite-server` (`DATABASE_URL` in `.env` points at `127.0.0.1:5432`). Migrations run through `db:migrate`, never at app runtime.
+- **Local DB:** dev uses the compose Postgres, database `stayflo_dev` (`DATABASE_URL` in `.env`; `scripts/dev-db.sh` creates and migrates it, with a 30s idle-in-transaction timeout). `build-local` and e2e pin their own PGlite on `127.0.0.1:5432`. Migrations run through `db:migrate`, never at app runtime. PGlite runs one transaction at a time, so never await a second connection inside a transaction (it hangs every connection there); `currentTransaction()` (`src/server/openTransaction.ts`) gives the open one.
 
 ## Non-negotiable rules
 

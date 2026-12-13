@@ -8,6 +8,10 @@ const PORT = process.env.PORT ?? '3008';
 // Set webServer.url and use.baseURL with the location of the WebServer respecting the correct set port
 const baseURL = `http://localhost:${PORT}`;
 
+// E2E runs on its own in-memory PGlite (the webServer command below), never the Docker dev database in .env.
+// The tests seed through DATABASE_URL too, so set it for both.
+process.env.DATABASE_URL = 'postgresql://postgres:postgres@127.0.0.1:5432/postgres';
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */

@@ -1,6 +1,8 @@
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { loadStorageConfig } from '@/libs/StorageEnv';
+import { currentTransaction } from './openTransaction';
+import { loadStorageTargets } from './storageTargets';
 import 'server-only';
 
 // Object storage (ARCHITECTURE §2, ADR-027): private S3-compatible buckets (AWS S3, Backblaze B2, Cloudflare R2).
@@ -55,12 +57,18 @@ type Scope = { orgId: string; propertyId: string | null };
 
 type TargetSource = () => Promise<StorageTarget[]>;
 
-// The targets are a snapshot refreshed in the background: a call made inside an open transaction never
-// waits on another connection (PGlite's dev server multiplexes one session), except for the very first load.
+// The targets are a snapshot refreshed in the background. A call made inside an open transaction never waits
+// on another connection (PGlite runs one transaction at a time): its first load reads on that transaction.
 let source: TargetSource | null = null;
 let snapshot: { at: number; targets: StorageTarget[] } | null = null;
 let pending: Promise<void> | null = null;
 const clients = new Map<string, { signature: string; client: S3Client }>();
+
+// Keep the last snapshot (or env only) and try again next call, but say why: a missing migration or a
+// broken definer function would otherwise silently send every upload to the env bucket.
+function warnLoadFailed(error: unknown) {
+  console.warn(`[storage] could not load storage targets: ${error instanceof Error ? (error.cause instanceof Error ? error.cause.message : error.message) : String(error)}`);
+}
 
 function refresh(): Promise<void> {
   if (!source) {
@@ -70,11 +78,7 @@ function refresh(): Promise<void> {
     .then((targets) => {
       snapshot = { at: Date.now(), targets };
     })
-    .catch((error: unknown) => {
-      // Keep the last snapshot (or env only) and try again next call, but say why: a missing migration
-      // or a broken definer function would otherwise silently send every upload to the env bucket.
-      console.warn(`[storage] could not load storage targets: ${error instanceof Error ? (error.cause instanceof Error ? error.cause.message : error.message) : String(error)}`);
-    })
+    .catch(warnLoadFailed)
     .finally(() => {
       pending = null;
     });
@@ -100,7 +104,18 @@ async function dbTargets(): Promise<StorageTarget[]> {
     return [];
   }
   if (!snapshot) {
-    await refresh();
+    const tx = currentTransaction();
+    // Inside a transaction, read on it (in a savepoint, so a failure leaves the caller's work intact):
+    // a read on another connection would wait for this transaction on PGlite, which waits for the read
+    if (tx) {
+      try {
+        snapshot = { at: Date.now(), targets: await tx.transaction(inner => loadStorageTargets(inner)) };
+      } catch (error) {
+        warnLoadFailed(error);
+      }
+    } else {
+      await refresh();
+    }
   } else if (Date.now() - snapshot.at > TARGETS_TTL_MS) {
     void refresh();
   }
