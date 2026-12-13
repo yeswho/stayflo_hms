@@ -96,11 +96,21 @@ async function recordPlatformAudit(tx: DbExecutor, ctx: PlatformContext, entry: 
   });
 }
 
-type PlatformActionDefinition<I extends z.ZodType> = { name: string; permission: PlatformPermission; input: I };
-type PlatformActionHandler<I extends z.ZodType, T> = (args: {
+type PlatformActionDefinition<I extends z.ZodType, P> = {
+  name: string;
+  permission: PlatformPermission;
+  input: I;
+  /**
+   * Network work done after the permission and input checks but before the transaction opens (a Clerk read),
+   * so no database transaction waits on it. Its result reaches the handler as `prepared`.
+   */
+  prepare?: (input: z.output<I>) => Promise<P>;
+};
+type PlatformActionHandler<I extends z.ZodType, T, P> = (args: {
   ctx: PlatformContext;
   tx: DbExecutor;
   input: z.output<I>;
+  prepared: P;
   /** Records a platform audit_log row (org null, actor `support`) in this transaction. Call it at least once. */
   audit: (entry: AuditEntry) => Promise<void>;
 }) => Promise<T>;
@@ -111,9 +121,9 @@ type PlatformActionHandler<I extends z.ZodType, T> = (args: {
  * audited: there is no tenant or platform actor to record); a platform user without the permission is audited
  * as denied.
  */
-export function platformAction<I extends z.ZodType, T>(
-  definition: PlatformActionDefinition<I>,
-  handler: PlatformActionHandler<I, T>,
+export function platformAction<I extends z.ZodType, T, P = undefined>(
+  definition: PlatformActionDefinition<I, P>,
+  handler: PlatformActionHandler<I, T, P>,
 ): (call: { input: unknown }) => Promise<ActionResult<T>> {
   return async (call) => {
     let ctx: PlatformContext | null = null;
@@ -133,12 +143,15 @@ export function platformAction<I extends z.ZodType, T>(
         const { fieldErrors } = z.flattenError(parsed.error);
         throw new DomainError('VALIDATION_ERROR', 'Some fields need attention.', { fieldErrors: fieldErrors as Record<string, string[]> });
       }
+
+      const prepared = (definition.prepare ? await definition.prepare(parsed.data) : undefined) as P;
       const data = await withSystem(async (tx) => {
         let audited = 0;
         const result = await handler({
           ctx: platform,
           tx,
           input: parsed.data,
+          prepared,
           audit: async (entry) => {
             audited++;
             await recordPlatformAudit(tx, platform, entry);

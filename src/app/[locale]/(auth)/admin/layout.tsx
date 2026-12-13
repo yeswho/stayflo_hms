@@ -35,6 +35,15 @@ export default async function AdminLayout(props: AdminLayoutProps) {
       ],
     },
     {
+      id: 'tenants',
+      label: t('group_tenants'),
+      items: [
+        ...(platformCan(ctx, 'platform.tenant.read') ? [{ href: '/admin/organizations', label: t('organizations'), icon: 'organizations' as const }] : []),
+        ...(platformCan(ctx, 'platform.tenant.read') ? [{ href: '/admin/users', label: t('users'), icon: 'users' as const }] : []),
+        ...(platformCan(ctx, 'platform.audit.read') ? [{ href: '/admin/audit', label: t('audit'), icon: 'audit' as const }] : []),
+      ],
+    },
+    {
       id: 'settings',
       label: t('group_settings'),
       items: platformCan(ctx, 'platform.settings.read') ? [{ href: '/admin/settings/storage', label: t('storage'), icon: 'storage' as const }] : [],

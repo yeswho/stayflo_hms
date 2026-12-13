@@ -6,6 +6,7 @@ import {
   BookOpenText,
   Building,
   Building2,
+  Building2 as Buildings,
   Calculator,
   CalendarDays,
   CalendarPlus,
@@ -31,11 +32,13 @@ import {
   QrCode,
   Receipt,
   Scale,
+  ScrollText,
   Settings,
   Table2,
   Tags,
   UserCog,
   Users,
+  UserSearch,
   UsersRound,
   Workflow,
   Wrench,
@@ -88,6 +91,9 @@ const ICONS = {
   'admin-overview': Gauge,
   'queues': Workflow,
   'storage': HardDrive,
+  'organizations': Buildings,
+  'users': UserSearch,
+  'audit': ScrollText,
 } satisfies Record<string, LucideIcon>;
 
 type NavIcon = keyof typeof ICONS;

@@ -13,6 +13,7 @@ import { recordAudit } from './audit';
 import { withTenant } from './db';
 import { DomainError, translatePgError, withRetry } from './errors';
 import { can } from './rbac';
+import { assertOrgActive } from './suspension';
 import { requireOrgContext, requireTenant } from './tenant';
 import 'server-only';
 
@@ -102,6 +103,9 @@ export function action<S extends Scope, I extends z.ZodType, T>(
           auditCount++;
           await recordAudit(tx, resolvedCtx, entry);
         };
+
+        // Inside the transaction, so a suspension that lands mid-request still stops the write
+        await assertOrgActive(tx, resolvedCtx.orgId);
 
         const result = await handler({ ctx: resolvedCtx, tx, input: parsed.data, audit });
 

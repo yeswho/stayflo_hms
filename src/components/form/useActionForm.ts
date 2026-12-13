@@ -54,7 +54,9 @@ function useFormErrors(messages: FormMessages) {
         ? t('error_forbidden')
         : code === 'VALIDATION_ERROR' || Object.keys(fields).length > 0
           ? t('error_fields')
-          : code === 'TENANT_CHANGED' ? t('error_tenant_changed') : t('error_generic');
+          : code === 'TENANT_CHANGED'
+            ? t('error_tenant_changed')
+            : code === 'TENANT_SUSPENDED' ? t('error_suspended') : t('error_generic');
       return { fields, message };
     },
   };

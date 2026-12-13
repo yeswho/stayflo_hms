@@ -1,4 +1,6 @@
 import type { AdminOverview } from '../adminQueries';
+import type { OrgStatus } from '../tenantModel';
+import type { Tone } from '@/components/statusTones';
 import { LAG_WARN_SECONDS } from '../model';
 
 // Alert rules for the admin overview (/admin): what needs a superadmin, most urgent first. Each id is a
@@ -44,3 +46,13 @@ export function overviewAlerts(overview: AdminOverview): OverviewAlert[] {
   }
   return alerts;
 }
+
+/** A text link in the admin tables: underlined on hover, a visible ring on keyboard focus. */
+export const adminLink = `
+  rounded-sm underline-offset-4
+  hover:underline
+  focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none
+`;
+
+/** How each organization status reads in the admin tables: only the exception is coloured. */
+export const ORG_TONE: Record<OrgStatus, Tone> = { active: 'neutral', suspended: 'danger', deleted: 'neutral' };

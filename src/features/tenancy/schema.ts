@@ -50,6 +50,10 @@ export const organization = pgTable('organization', {
   // Clerk's own updated_at in ms, used to drop stale or replayed webhook deliveries
   clerkUpdatedAt: bigint('clerk_updated_at', { mode: 'number' }).notNull(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  /** Set by a platform superadmin (/admin/organizations): a suspended group can sign in and read, not write. */
+  suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+  suspendedReason: text('suspended_reason'),
+  suspendedBy: text('suspended_by'),
   ...timestamps,
 });
 

@@ -451,7 +451,7 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 
 | Table | Key columns | Constraints & indexes |
 |---|---|---|
-| `organization` | `id text PK` (Clerk org id), `name`, `slug unique null` (Phase-2 subdomain), `status active/suspended/deleted`, `branding jsonb` (logo key, colors, invoice footer), `clerk_updated_at bigint` (Clerk ms), `deleted_at` | Mirror of Clerk via webhook. `suspended` is set only by StayFlo. `deleted` is terminal and frees the slug. RLS on `id`. Property creation inserts a placeholder row (`name = id`, `clerk_updated_at = 0`, on conflict do nothing) when the webhook hasn't arrived yet. The webhook then overwrites it, so `stayflo_app` has INSERT on this table, limited to its own org by the policy. |
+| `organization` | `id text PK` (Clerk org id), `name`, `slug unique null` (Phase-2 subdomain), `status active/suspended/deleted`, `suspended_at`, `suspended_reason`, `suspended_by` (platform user id), `branding jsonb` (logo key, colors, invoice footer), `clerk_updated_at bigint` (Clerk ms), `deleted_at` | Mirror of Clerk via webhook. `suspended` is set only by StayFlo (§8.4); `stayflo_app` may UPDATE only `name`, `branding` and `updated_at` (column grants, migration 0079), so a tenant can never lift its own suspension. `deleted` is terminal and frees the slug. RLS on `id`. Property creation inserts a placeholder row (`name = id`, `clerk_updated_at = 0`, on conflict do nothing) when the webhook hasn't arrived yet. The webhook then overwrites it, so `stayflo_app` has INSERT on this table, limited to its own org by the policy. |
 | `org_member` | `org`, `user_id`, `clerk_membership_id`, `clerk_role`, `display_name`, `email`, `status active/removed`, `clerk_created_at`, `clerk_updated_at` | PK `(org, user_id)`, index `(user_id)`. Mirrored from Clerk membership webhooks. Removal is terminal for that membership id; a re-invite (new id, later `created_at`) reactivates the row. |
 | `property` | `org`, `id`, `slug`, `name`, `timezone` (default `Asia/Kathmandu`), `currency char(3)` (default `NPR`), `current_business_date date`, `fiscal_calendar` (`nepal` \| `gregorian`), `night_audit_time time null` (auto-run), `checkin_time`, `checkout_time`, `vat_pan`, `address jsonb`, `settings jsonb`, `is_active` | `unique(org, id)` (composite FK target), `unique(org, slug)`, RLS |
 | `property_member` | `org`, `prop`, `user_id`, `role property_role`, `granted_by` | PK `(prop, user_id)`, FK `(org, prop)` → `property`, FK `(org, user_id)` → `org_member`, index `(org, user_id)`, RLS |
@@ -1835,7 +1835,7 @@ flowchart LR
 
 ### 8.3 Admin overview and storage settings (`/admin`, `/admin/settings/storage`)
 
-The admin pages share one layout: the app's workspace sidebar (Platform: Overview, Queues; Settings: Storage), shown per permission.
+The admin pages share one layout: the app's workspace sidebar (Platform: Overview, Queues; Tenants: Organizations, Users, Audit log; Settings: Storage), shown per permission.
 
 - **Overview (`/admin`, `platform.settings.read`):** `adminOverview()` in `src/features/platform/adminQueries.ts`.
   - Counts: hotel groups (and suspended), active properties, members, in-house stays.
@@ -1848,6 +1848,19 @@ The admin pages share one layout: the app's workspace sidebar (Platform: Overvie
   - Only a target whose last test passed can be activated. Changing its location or keys clears the test.
   - A target that holds files (counted over registration and guest ID scans, invoice PDFs, import batches and report exports) keeps its provider, endpoint, region and bucket, and can't be deleted. The active target can't be deleted either.
   - Every change is a `platformAction` (audited as `storage.target_*`). A successful save, activation or delete refreshes the storage snapshot in this process; other processes pick it up within 30 s.
+
+### 8.4 Tenants, users and the audit log (`/admin/organizations`, `/admin/users`, `/admin/audit`)
+
+Reads are in `src/features/platform/tenantQueries.ts` (through `withPlatform`); filters and types in `tenantModel.ts`. Support and superadmin read (`platform.tenant.read`, `platform.audit.read`); only superadmin acts (`platform.tenant.manage`).
+
+- **Paging:** keyset, 50 rows. The cursor is `"<timestamptz text>|<id>"`, compared as a row value `(at, id) < (cursor)`. The time is Postgres's own text, not a JS `Date`, which stops at milliseconds and would skip rows between pages. Search is `ILIKE` with `%`, `_` and `\` escaped. Filters are a GET form, so a view is a shareable link.
+- **Organizations:** search by name, slug or Clerk id, filter by status. The detail page shows each property's business date against the calendar date in its timezone (ahead, or behind), active rooms and in-house stays; members with their Clerk role and property roles; and the latest audit entries about the group (its own, and platform entries whose entity is the organization).
+- **Users:** `org_member` across groups, one row per Clerk user with every membership. The person view adds property roles and the entries they made.
+- **Audit log:** every `audit_log` row, filtered by organization, actor, action prefix, outcome, actor type and UTC days. Each entry opens its before/after JSON in a side sheet.
+- **Actions** (`tenantActions.ts`, `platformAction`, audited as platform entries with `entity_type = 'organization'`):
+  - `tenant.suspend` (with a reason, 3–500 characters) and `tenant.reactivate` lock the row and refuse a state that has already changed (`CONFLICT`).
+  - `tenant.resync_clerk` reads Clerk with `loadClerkSnapshot()` in `platformAction`'s `prepare` step, outside the transaction, then replays it with `applyClerkSnapshot()`, as the tenant's own "Sync from Clerk" does.
+- **Suspension:** `assertOrgActive()` (`src/server/suspension.ts`) runs in the transaction of every `action()` and `guestAction()` before the handler and throws `TENANT_SUSPENDED`. Reads, sign-in and scheduled jobs keep working; the workspace shows a read-only banner (`isOrgSuspended()`). The Clerk webhook never touches `status`.
 
 ## 9. Cross-cutting concerns
 

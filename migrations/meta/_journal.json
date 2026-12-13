@@ -547,6 +547,20 @@
       "when": 1797145838818,
       "tag": "0077_guest-id-scans",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797170642656,
+      "tag": "0078_org-suspension",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797170643564,
+      "tag": "0079_org-suspension-grants",
+      "breakpoints": true
     }
   ]
 }

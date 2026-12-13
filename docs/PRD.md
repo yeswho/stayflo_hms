@@ -227,7 +227,8 @@ Acceptance criteria (AC) use Given / When / Then.
 
 ### M17 — Super-admin support desk
 - **FR-17.1** Tenant list and search, tenant detail (properties, users, plan, usage, recent errors).
-- **FR-17.2** Change a plan, extend a trial, suspend or reactivate, all audit-logged.
+- **FR-17.2** Change a plan, extend a trial, suspend or reactivate, all audit-logged. Suspension takes a reason; a superadmin can also re-sync a tenant's members from Clerk.
+- **FR-17.5** User search across tenants (name, email, user id) with each person's groups and property roles, and a platform audit log filtered by tenant, actor, action, outcome, actor type and date.
 - **FR-17.3** Job dashboard: dead jobs with payload and error, and a retry button.
 - **FR-17.4** Impersonate a tenant user through Clerk, with a required reason. A persistent banner shows during impersonation.
 

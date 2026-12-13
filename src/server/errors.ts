@@ -8,6 +8,8 @@ export type ErrorCode
     | 'FORBIDDEN'
     | 'NOT_FOUND'
     | 'TENANT_CHANGED'
+    /** The hotel group is suspended by the platform (ARCHITECTURE §8.4): reads work, writes don't. */
+    | 'TENANT_SUSPENDED'
     | 'IDEMPOTENCY_KEY_REUSED'
     | 'CONFLICT'
     | 'CONSTRAINT_VIOLATION'

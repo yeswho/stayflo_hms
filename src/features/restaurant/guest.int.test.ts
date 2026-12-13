@@ -181,6 +181,15 @@ describe('guest QR self-ordering (Unit 5.5)', () => {
     expect(await system(tx => tx.select({ id: kitchenOrder.id }).from(kitchenOrder))).toHaveLength(10);
   });
 
+  it('takes no orders while the hotel group is suspended', async () => {
+    await verify(tokens.pokhara101!, 'Gurung');
+    const [prop] = await system(tx => tx.select({ orgId: property.orgId }).from(property).where(eq(property.id, ids.pokhara!)));
+    await system(tx => tx.update(organization).set({ status: 'suspended' }).where(eq(organization.id, prop!.orgId)));
+
+    expect((await order(tokens.pokhara101!)).error).toMatchObject({ code: 'TENANT_SUSPENDED' });
+    expect(await system(tx => tx.select({ id: kitchenOrder.id }).from(kitchenOrder))).toHaveLength(0);
+  });
+
   it('ignores the cookie for another room, another hotel, a replaced code or a stay that has ended', async () => {
     await verify(tokens.pokhara101!, 'Gurung');
 

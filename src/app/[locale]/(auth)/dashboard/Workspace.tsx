@@ -7,7 +7,7 @@ import { DualDate } from '@/components/DualDate';
 import { AppHeader } from '@/features/dashboard/AppHeader';
 import { SIDEBAR_COOKIE, WorkspaceDrawer, WorkspaceSidebar } from '@/features/dashboard/WorkspaceNav';
 import { PropertySwitcher } from '@/features/tenancy/components/PropertySwitcher';
-import { getAccessibleProperties } from '@/features/tenancy/queries';
+import { getAccessibleProperties, isOrgSuspended } from '@/features/tenancy/queries';
 import { can, isOwnRecordsOnly } from '@/server/rbac';
 import { dateInTimeZone } from '@/utils/BusinessDate';
 import { cn } from '@/utils/Helpers';
@@ -26,6 +26,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
   const { org, property: ctx } = props;
   const t = await getTranslations('PropertyLayout');
   const properties = await getAccessibleProperties(org);
+  const suspended = await isOrgSuspended(org);
   const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === 'collapsed';
 
   const item = (show: boolean, href: string, label: string, icon: NavItem['icon']): NavItem[] =>
@@ -178,6 +179,20 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
           "
         >
           <div className="mx-auto max-w-[1400px]">
+            {suspended && (
+              <p
+                role="status"
+                className="
+                  mb-4 rounded-md border border-signal-danger/40
+                  bg-signal-danger/10 px-4 py-3 text-sm
+                  print:hidden
+                "
+              >
+                <span className="font-medium">{t('suspended_title')}</span>
+                {' '}
+                <span className="text-muted-foreground">{t('suspended_body')}</span>
+              </p>
+            )}
             {props.children}
           </div>
         </main>

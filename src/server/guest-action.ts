@@ -9,6 +9,7 @@ import { toFailure } from './action';
 import { recordGuestAudit } from './audit';
 import { withTenant } from './db';
 import { DomainError, withRetry } from './errors';
+import { assertOrgActive } from './suspension';
 import 'server-only';
 
 // Mutations from a public page with no account (ADR-026): a hotel guest ordering from a room QR code.
@@ -96,6 +97,8 @@ export function guestAction<I extends z.ZodType, T>(
 
       const resolved = ctx;
       const data = await withRetry(() => withTenant(resolved, async (tx) => {
+        // A suspended group takes no orders either, as action() refuses its staff (ARCHITECTURE §8.4)
+        await assertOrgActive(tx, resolved.orgId);
         let audited = 0;
         const audit = async (entry: AuditEntry) => {
           audited++;

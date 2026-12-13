@@ -171,6 +171,26 @@ describe('action()', () => {
     })]);
   });
 
+  it('refuses every write while the group is suspended, and lets it through again once reactivated', async () => {
+    await systemTransaction(db(), tx => tx.update(organization).set({ status: 'suspended', suspendedAt: new Date(), suspendedBy: 'user_support' }).where(eq(organization.id, ORG_A)));
+
+    expect(await renameProperty(callA({ name: 'Hotel Everest' }, { idempotencyKey: crypto.randomUUID() }))).toMatchObject({ ok: false, error: { code: 'TENANT_SUSPENDED' } });
+    expect(handlerCalls).not.toHaveBeenCalled();
+    expect((await db().select({ name: property.name }).from(property).where(eq(property.id, propertyA)))[0]!.name).toBe('Hotel A');
+    expect(await listMembers({ input: {} })).toMatchObject({ ok: false, error: { code: 'TENANT_SUSPENDED' } });
+
+    await systemTransaction(db(), tx => tx.update(organization).set({ status: 'active', suspendedAt: null }).where(eq(organization.id, ORG_A)));
+
+    expect(await renameProperty(callA({ name: 'Hotel Everest' }, { idempotencyKey: crypto.randomUUID() }))).toMatchObject({ ok: true });
+  });
+
+  it('never lets the app role change its own organization\'s status', async () => {
+    await expect(tenantTransaction(db(), { orgId: ORG_A }, tx => tx.update(organization).set({ status: 'suspended' }).where(eq(organization.id, ORG_A))))
+      .rejects
+      .toMatchObject({ cause: { message: expect.stringMatching(/permission denied/) } });
+    await expect(tenantTransaction(db(), { orgId: ORG_A }, tx => tx.update(organization).set({ name: 'Renamed' }).where(eq(organization.id, ORG_A)))).resolves.toBeDefined();
+  });
+
   it('returns UNAUTHENTICATED without a session and NO_ORGANIZATION without an active org', async () => {
     h.session = {};
 

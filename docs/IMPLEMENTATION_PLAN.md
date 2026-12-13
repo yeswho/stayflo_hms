@@ -490,6 +490,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 0.6 · **Covers:** FR-16.1–16.3, ADR-016
 - **Build:** Schema `plan` (seeded) and `subscription` (trial created on org mirror). `assertWithinLimits()` in property and room creation. Suspended-tenant guard in `action()` (`TENANT_SUSPENDED`). The `BillingProvider` interface with a `ManualBillingProvider`. Billing and usage page.
 - **Tests:** limit enforcement, suspended tenant is read-only.
+- *Built early:* the suspended-tenant guard (`assertOrgActive()` in `action()` and `guestAction()`, `TENANT_SUSPENDED`, the read-only banner; ARCHITECTURE §8.4), with tests.
 - **Done when:** the gate passes.
 
 ### Unit 7.2 — Onboarding wizard
@@ -502,7 +503,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 7.1, 0.7 · **Covers:** FR-17.1–17.4, ADR-020
 - **Build:** `requirePlatform()`. The `/[locale]/admin` route group (tenant list and detail, plan change, suspend, trial extension, job dashboard with retry). An impersonation reason dialog (Clerk actor tokens) and a banner. `action()` blocks restricted permissions when the `act` claim is present and records the impersonator.
 - **Tests:** a non-platform user gets 404, restricted actions are blocked under impersonation, DLQ retry re-enqueues with the same key.
-- *Built early:* `requirePlatform()`, `platformAction()`, the `/admin` route group and the job dashboard with retry (`/admin/queues`, ARCHITECTURE §8.2), with tests for the 404, superadmin-only writes and same-key retry. Also built early: the overview and storage settings (§8.3). Still to build here: tenant list and detail, plan change, suspend, trial extension, impersonation and its banner, Sentry for dead jobs.
+- *Built early:* `requirePlatform()`, `platformAction()`, the `/admin` route group and the job dashboard with retry (`/admin/queues`, ARCHITECTURE §8.2), with tests for the 404, superadmin-only writes and same-key retry. Also built early: the overview and storage settings (§8.3), organization list and detail with suspend, reactivate and Clerk re-sync, user search, and the platform audit log (§8.4). Still to build here: plan change, trial extension, usage on the tenant detail, impersonation and its banner, Sentry for dead jobs.
 - **Done when:** the gate passes.
 
 ### Unit 7.4 — White-label branding

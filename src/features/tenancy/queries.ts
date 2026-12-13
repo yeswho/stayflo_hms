@@ -3,7 +3,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { cache } from 'react';
 import { withTenant } from '@/server/db';
 import { ORG_ROLE } from '@/server/rbac';
-import { orgMember, property, propertyMember } from './schema';
+import { organization, orgMember, property, propertyMember } from './schema';
 import 'server-only';
 
 /** Everything the staff page shows: active members, active properties and every property role in the org. */
@@ -34,6 +34,15 @@ export function getStaffOverview(ctx: OrgContext) {
     return { members, properties, grants };
   });
 }
+
+/**
+ * Whether the platform has suspended this hotel group (ARCHITECTURE §8.4): the shell shows a read-only
+ * banner, and `action()` refuses every write. Memoized per request.
+ */
+export const isOrgSuspended = cache(async (ctx: OrgContext): Promise<boolean> => {
+  const [row] = await withTenant(ctx, tx => tx.select({ status: organization.status }).from(organization).where(eq(organization.id, ctx.orgId)));
+  return row !== undefined && row.status !== 'active';
+});
 
 /**
  * Active properties the user can open: all of them for an org admin, otherwise those with a grant.
