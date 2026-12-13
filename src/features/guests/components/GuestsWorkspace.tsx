@@ -234,6 +234,7 @@ export function GuestsWorkspace(props: {
                 canSeePii={props.canSeePii}
                 submit={actions.createGuest}
                 reveal={actions.revealGuestPii}
+                idScans={actions.idScans}
                 submissionKey={submissionKey}
                 onSaved={({ id }) => {
                   setCreating(false);

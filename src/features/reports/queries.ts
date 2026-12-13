@@ -25,7 +25,8 @@ type ExportView = {
 
 export type ReportsView = { table: ReportTable; exports: ExportView[]; canExport: boolean };
 
-export function getReports(ctx: TenantContext, query: ReportQueryData): Promise<ReportsView> {
+export async function getReports(ctx: TenantContext, query: ReportQueryData): Promise<ReportsView> {
+  const canExport = await storageConfigured(); // outside the transaction: it may read the storage targets
   return withTenant(ctx, async (tx) => {
     const table = await runReport(tx, ctx, query);
     const rows = await tx
@@ -48,7 +49,7 @@ export function getReports(ctx: TenantContext, query: ReportQueryData): Promise<
       .limit(12);
     return {
       table,
-      canExport: storageConfigured(),
+      canExport,
       exports: rows.map(({ name, ...row }) => ({
         ...row,
         requestedBy: row.requestedBy === 'system' ? null : (name ?? row.requestedBy),

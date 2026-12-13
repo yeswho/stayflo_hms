@@ -184,6 +184,7 @@ export function GuestProfile(props: { guest: GuestDetail; actions?: GuestActions
                 canSeePii={guest.canSeePii}
                 submit={actions.updateGuest}
                 reveal={actions.revealGuestPii}
+                idScans={actions.idScans}
                 submissionKey={submissionKey}
                 onSaved={({ changed }) => {
                   setEditing(false);

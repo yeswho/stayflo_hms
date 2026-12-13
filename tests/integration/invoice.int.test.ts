@@ -33,11 +33,15 @@ vi.mock('@/server/db', () => ({
   withSystem: <T>(fn: (tx: DbExecutor) => Promise<T>) => systemTransaction(h.testDb!.db, fn),
 }));
 vi.mock('@/features/invoicing/pdf', () => ({ htmlToPdf: async (html: string) => new TextEncoder().encode(`%PDF ${html.length}`) }));
+// A configured env bucket, so new references are bare keys on it (the transfers themselves are faked below)
+vi.mock('@/libs/StorageEnv', async importOriginal => ({
+  ...await importOriginal<typeof import('@/libs/StorageEnv')>(),
+  loadStorageConfig: () => ({ endpoint: 'https://bucket.test', region: 'auto', bucket: 'stayflo', accessKeyId: 'test', secretAccessKey: 'test' }),
+}));
 vi.mock('@/server/storage', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/server/storage')>();
   return {
     ...actual,
-    storageConfigured: () => true,
     putObject: async (_scope: unknown, _kind: unknown, key: string, body: Uint8Array) => {
       h.stored.push({ key, bytes: body.byteLength });
     },

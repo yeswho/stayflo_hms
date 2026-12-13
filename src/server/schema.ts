@@ -1,7 +1,7 @@
 // Server-kernel tables (ARCHITECTURE §6.3). Imported by drizzle-kit through src/models/Schema.ts,
 // so only relative or package imports here and no 'server-only'.
 import { sql } from 'drizzle-orm';
-import { foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { organization, property } from '../features/tenancy/schema';
 
 // `guest`: a hotel guest acting through a room QR code, with `actor_user_id = guest:<reservation id>` (ADR-026)
@@ -105,5 +105,41 @@ export const jobRun = pgTable(
   },
   t => [
     index('job_run_dead_idx').on(t.updatedAt).where(sql`${t.status} = 'dead'`),
+  ],
+);
+
+export const storageProviderEnum = pgEnum('storage_provider', ['s3', 'backblaze', 'r2', 'other']);
+
+/**
+ * Object-storage buckets the platform can write to (ADR-027). Set up by StayFlo superadmins in /admin; at most
+ * one is active (new files go there). Every stored file reference names its target (`<id>:<key>`), so files
+ * stay readable after the active target changes. The secret is AES-GCM encrypted (`platform/storage/<id>`).
+ * Platform-level: no org, no RLS policy, no grants; the app and worker read it only through
+ * `stayflo_storage_targets()` (SECURITY DEFINER), and only platform admin writes it.
+ */
+export const storageTarget = pgTable(
+  'storage_target',
+  {
+    id: text('id').primaryKey(),
+    label: text('label').notNull(),
+    provider: storageProviderEnum('provider').notNull(),
+    endpoint: text('endpoint'), // null for AWS S3 (the SDK derives it from the region)
+    region: text('region').notNull(),
+    bucket: text('bucket').notNull(),
+    accessKeyId: text('access_key_id').notNull(),
+    secretCiphertext: text('secret_ciphertext').notNull(),
+    keyVersion: integer('key_version').notNull(),
+    forcePathStyle: boolean('force_path_style').default(true).notNull(),
+    isActive: boolean('is_active').default(false).notNull(),
+    lastTestedAt: timestamp('last_tested_at', { withTimezone: true }),
+    lastTestOk: boolean('last_test_ok'),
+    lastTestError: text('last_test_error'),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    uniqueIndex('storage_target_one_active').on(t.isActive).where(sql`${t.isActive}`),
+    check('storage_target_id_format', sql`${t.id} ~ '^[a-z0-9][a-z0-9-]{1,30}$' and ${t.id} <> 'env'`),
   ],
 );

@@ -526,6 +526,27 @@
       "when": 1796952674622,
       "tag": "0074_import-rollback-deletes",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797143102158,
+      "tag": "0075_storage-target",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797143102689,
+      "tag": "0076_storage-target-access",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1797145838818,
+      "tag": "0077_guest-id-scans",
+      "breakpoints": true
     }
   ]
 }

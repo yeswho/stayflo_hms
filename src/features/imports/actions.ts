@@ -21,7 +21,7 @@ import { problemsCsv, problemsFileName } from './service/problems';
  */
 export async function requestImportUpload(input: unknown): Promise<{ key: string; url: string } | null> {
   const parsed = ImportUploadInput.safeParse(input);
-  if (!parsed.success || !storageConfigured()) {
+  if (!parsed.success || !(await storageConfigured())) {
     return null;
   }
   let ctx;
@@ -31,7 +31,7 @@ export async function requestImportUpload(input: unknown): Promise<{ key: string
     return null;
   }
   const scope = { orgId: ctx.orgId, propertyId: parsed.data.propertyId };
-  const key = mayImport(ctx, scope.propertyId) ? newObjectKey(scope, 'import_file', parsed.data.contentType) : null;
+  const key = mayImport(ctx, scope.propertyId) ? await newObjectKey(scope, 'import_file', parsed.data.contentType) : null;
   return key ? { key, url: await presignUpload(scope, 'import_file', key, parsed.data.contentType, parsed.data.bytes) } : null;
 }
 

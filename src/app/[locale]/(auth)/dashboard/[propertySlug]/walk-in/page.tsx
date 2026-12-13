@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
 import { requestIdScanUpload, walkIn } from '@/features/frontdesk/actions';
-import { createGuest, lookupGuests, revealGuestPii } from '@/features/guests/actions';
+import { createGuest, lookupGuests, openGuestIdScan, requestGuestIdScanUpload, revealGuestPii } from '@/features/guests/actions';
 import { horizonEnd } from '@/features/inventory';
 import { lookupAvailability } from '@/features/rates/actions';
 import { AvailabilitySearchInput } from '@/features/rates/model';
@@ -71,11 +71,12 @@ export default async function WalkInPage(props: WalkInPageProps) {
         lookupGuests={lookupGuests}
         createGuest={createGuest}
         revealGuestPii={revealGuestPii}
+        guestIdScans={{ upload: (await storageConfigured()) ? requestGuestIdScanUpload : null, open: openGuestIdScan }}
         createReservation={createReservation}
         walkIn={{
           lookupRooms: lookupWalkInRooms,
           walkIn,
-          requestUpload: storageConfigured() ? requestIdScanUpload : null,
+          requestUpload: (await storageConfigured()) ? requestIdScanUpload : null,
           can: { overrideRoom: can(ctx, 'hk.update_status'), pii: can(ctx, 'guest.pii.read') },
         }}
       />

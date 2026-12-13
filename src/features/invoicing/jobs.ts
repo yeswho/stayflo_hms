@@ -2,7 +2,7 @@ import type { JobHandler } from '@/server/jobs';
 import type { TopicPayload } from '@/server/topics';
 import { eq } from 'drizzle-orm';
 import messages from '@/locales/en.json';
-import { putObject, storageConfigured } from '@/server/storage';
+import { objectRef, putObject } from '@/server/storage';
 import { invoiceDocumentHtml } from './document';
 import { htmlToPdf } from './pdf';
 import { invoice } from './schema';
@@ -22,13 +22,14 @@ export const renderInvoicePdf: JobHandler<TopicPayload<'invoice.render_pdf'>> = 
   if (loaded.pdfKey) {
     return { status: 'exists', key: loaded.pdfKey };
   }
-  if (!storageConfigured()) {
+  // The active storage target now; the stored reference keeps naming it after the active one changes
+  const key = await objectRef(`org/${scope.orgId}/property/${scope.propertyId}/invoice_pdf/${payload.invoiceId}.pdf`);
+  if (!key) {
     return { status: 'skipped', reason: 'storage_not_configured' };
   }
   // The archived PDF is the original (print #0), in English with the amount also in Nepali words
   const html = invoiceDocumentHtml({ ...loaded.data, printNo: 0 }, messages.InvoiceDocument, 'en');
   const pdf = await htmlToPdf(html);
-  const key = `org/${scope.orgId}/property/${scope.propertyId}/invoice_pdf/${payload.invoiceId}.pdf`;
   await putObject(scope, 'invoice_pdf', key, pdf, 'application/pdf');
   await tx.update(invoice).set({ pdfKey: key }).where(eq(invoice.id, payload.invoiceId));
   return { status: 'stored', key, bytes: pdf.byteLength };

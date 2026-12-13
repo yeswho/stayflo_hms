@@ -113,7 +113,8 @@ export function getImport(ctx: OrgContext, batchId: string) {
 }
 
 /** Where this user may import: the active properties they hold import.manage on, and whether guests too. */
-export function importTargets(ctx: OrgContext) {
+export async function importTargets(ctx: OrgContext) {
+  const storage = await storageConfigured(); // outside the transaction: it may read the storage targets
   return withTenant(ctx, async (tx) => {
     const properties = await tx
       .select({ id: property.id, name: property.name, timezone: property.timezone })
@@ -125,7 +126,7 @@ export function importTargets(ctx: OrgContext) {
       /** Times are shown in the group's first property's zone: organization pages have none of their own. */
       timezone: properties[0]?.timezone ?? 'Asia/Kathmandu',
       guests: can(ctx, 'import.manage'),
-      storage: storageConfigured(),
+      storage,
     };
   });
 }

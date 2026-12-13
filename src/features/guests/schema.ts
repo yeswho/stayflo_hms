@@ -35,6 +35,8 @@ export const guest = pgTable(
     notes: text('notes'),
     vip: boolean('vip').default(false).notNull(),
     marketingConsent: boolean('marketing_consent').default(false).notNull(),
+    /** ID document scans taken with the profile (`org/{orgId}/id_scan/…` references, ADR-027). PII. */
+    idScanKeys: text('id_scan_keys').array().default(sql`'{}'::text[]`).notNull(),
     importBatchId: uuid('import_batch_id'), // FK to import_batch arrives with Unit 6.1
     createdBy: text('created_by'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -47,6 +49,7 @@ export const guest = pgTable(
     check('guest_first_name', sql`length(btrim(${t.firstName})) between 1 and 100`),
     check('guest_email_format', sql`${t.email} is null or (${t.email} = lower(${t.email}) and ${t.email} ~ '^[^@\\s]+@[^@\\s]+$')`),
     check('guest_phone_format', sql`${t.phone} is null or ${t.phone} ~ '^\\+?[0-9]{6,15}$'`),
+    check('guest_id_scans', sql`cardinality(${t.idScanKeys}) <= 4`),
     check('guest_nationality_format', sql`${t.nationality} is null or ${t.nationality} ~ '^[A-Z]{2}$'`),
   ],
 );

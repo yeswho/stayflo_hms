@@ -1,6 +1,7 @@
 'use client';
 
-import type { GuestDetail, OrgAction } from './types';
+import type { Scan } from './GuestIdScans';
+import type { GuestDetail, GuestIdScanActions, OrgAction } from './types';
 import type { ExplainField } from '@/components/form/useActionForm';
 import type { ActionResult } from '@/server/action';
 import { useLocale, useTranslations } from 'next-intl';
@@ -14,6 +15,7 @@ import { Link } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
 import { COMMON_COUNTRIES, COUNTRY_CODES } from '../countries';
 import { CreateGuestInput, ID_DOC_TYPES, PII_FIELDS, UpdateGuestInput } from '../model';
+import { GuestIdScans } from './GuestIdScans';
 
 const check = `
   size-4 accent-primary
@@ -63,6 +65,8 @@ export function GuestForm(props: {
   canSeePii: boolean;
   submit: OrgAction;
   reveal: OrgAction;
+  /** ID scan uploads and views; shown with `guest.pii.read`. */
+  idScans?: GuestIdScanActions;
   /** One idempotency key per opened form. */
   submissionKey: string;
   /** `values` are the saved profile fields, for a host that shows the guest right away (the booking form). */
@@ -76,6 +80,9 @@ export function GuestForm(props: {
   const [pii, setPii] = useState<Pii | null>(editing ? null : { idDocNumber: '', passportNo: '', visaNo: '' });
   const [revealError, setRevealError] = useState<string | null>(null);
   const [revealing, startReveal] = useTransition();
+  // ID scans are PII like the numbers: a create starts with none; an edit loads them with "Show"
+  const [scans, setScans] = useState<Scan[] | null>(editing ? null : []);
+  const [scanBusy, setScanBusy] = useState(false);
   const [duplicates, setDuplicates] = useState<{ id: string; name: string }[]>([]);
   const set = (key: 'firstName' | 'lastName' | 'email' | 'phone' | 'nationality' | 'idDocType' | 'dob' | 'company' | 'notes') =>
     (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setValues(v => ({ ...v, [key]: event.target.value }));
@@ -92,7 +99,9 @@ export function GuestForm(props: {
     switch (field) {
       case 'firstName': return t('invalid_first_name');
       case 'email': return t('invalid_email');
-      case 'phone': return t('invalid_phone');
+      case 'phone': return values.phone.trim() === '' ? t('required_phone') : t('invalid_phone');
+      case 'nationality': return t('required_nationality');
+      case 'idScanKeys': return t('scan_invalid');
       case 'dob': return t('invalid_dob');
       default: return undefined;
     }
@@ -116,6 +125,7 @@ export function GuestForm(props: {
     ...values,
     ...(props.guest && { id: props.guest.id }),
     ...(props.canSeePii && pii),
+    ...(props.canSeePii && props.idScans && scans && { idScanKeys: scans.map(scan => scan.key) }),
     ...(!editing && { ignoreDuplicates }),
   });
 
@@ -124,8 +134,9 @@ export function GuestForm(props: {
     startReveal(async () => {
       const result = await props.reveal({ input: { id: props.guest!.id } });
       if (result.ok) {
-        const data = result.data as Record<keyof Pii, string | null>;
+        const data = result.data as Record<keyof Pii, string | null> & { idScanKeys?: string[] };
         setPii({ idDocNumber: data.idDocNumber ?? '', passportNo: data.passportNo ?? '', visaNo: data.visaNo ?? '' });
+        setScans((data.idScanKeys ?? []).map(key => ({ key, name: null })));
       } else {
         setRevealError(t('error_reveal'));
       }
@@ -148,15 +159,18 @@ export function GuestForm(props: {
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        form.submit(payload());
+        if (!scanBusy) {
+          form.submit(payload());
+        }
       }}
     >
       <div className="flex-1 space-y-6 overflow-y-auto px-5 pb-5">
+        <p className="text-xs text-muted-foreground">{t('required_note')}</p>
         <fieldset className="space-y-3">
           <legend className="sr-only">{t('section_name')}</legend>
           <div className="grid grid-cols-2 gap-3">
-            <Field id="g-first" label={t('field_first_name')} error={err.firstName}>
-              <Input id="g-first" autoComplete="off" value={values.firstName} onChange={set('firstName')} {...describedBy('g-first', err.firstName)} />
+            <Field id="g-first" label={t('field_first_name')} error={err.firstName} required>
+              <Input id="g-first" autoComplete="off" aria-required value={values.firstName} onChange={set('firstName')} {...describedBy('g-first', err.firstName)} />
             </Field>
             <Field id="g-last" label={t('field_last_name')} error={err.lastName}>
               <Input id="g-last" autoComplete="off" value={values.lastName} onChange={set('lastName')} {...describedBy('g-last', err.lastName)} />
@@ -166,8 +180,17 @@ export function GuestForm(props: {
 
         <fieldset className="space-y-3">
           <legend className="mb-3 text-sm font-medium">{t('section_contact')}</legend>
-          <Field id="g-phone" label={t('field_phone')} hint={t('phone_hint')} error={err.phone}>
-            <Input id="g-phone" type="tel" autoComplete="off" className="num" value={values.phone} onChange={set('phone')} {...describedBy('g-phone', err.phone, true)} />
+          <Field id="g-phone" label={t('field_phone')} hint={t('phone_hint')} error={err.phone} required>
+            <Input
+              id="g-phone"
+              type="tel"
+              autoComplete="off"
+              aria-required
+              className="num"
+              value={values.phone}
+              onChange={set('phone')}
+              {...describedBy('g-phone', err.phone, true)}
+            />
           </Field>
           <Field id="g-email" label={t('field_email')} error={err.email}>
             <Input id="g-email" type="email" autoComplete="off" value={values.email} onChange={set('email')} {...describedBy('g-email', err.email)} />
@@ -207,9 +230,9 @@ export function GuestForm(props: {
         <fieldset className="space-y-3">
           <legend className="mb-3 text-sm font-medium">{t('section_profile')}</legend>
           <div className="grid grid-cols-2 gap-3">
-            <Field id="g-nationality" label={t('field_nationality')} error={err.nationality}>
-              <select id="g-nationality" className={selectClass} value={values.nationality} onChange={set('nationality')}>
-                <option value="">{t('not_given')}</option>
+            <Field id="g-nationality" label={t('field_nationality')} error={err.nationality} required>
+              <select id="g-nationality" className={selectClass} aria-required value={values.nationality} onChange={set('nationality')} {...describedBy('g-nationality', err.nationality)}>
+                <option value="" disabled>{t('choose_nationality')}</option>
                 <optgroup label={t('countries_common')}>
                   {countries.common.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
                 </optgroup>
@@ -259,6 +282,9 @@ export function GuestForm(props: {
               />
             </Field>
           ))}
+          {props.canSeePii && props.idScans && scans && (
+            <GuestIdScans guestId={props.guest?.id ?? null} scans={scans} onChange={setScans} actions={props.idScans} error={err.idScanKeys} onBusy={setScanBusy} />
+          )}
           {props.canSeePii && !pii && (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">{t('pii_edit_hint')}</p>
@@ -281,7 +307,7 @@ export function GuestForm(props: {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 border-t px-5 py-4">
-        <Button type="submit" pending={form.pending}>{editing ? t('save') : t('create')}</Button>
+        <Button type="submit" pending={form.pending} disabled={scanBusy}>{editing ? t('save') : t('create')}</Button>
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
       </div>
     </form>

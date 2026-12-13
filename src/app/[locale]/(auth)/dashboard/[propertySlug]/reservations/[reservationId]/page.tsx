@@ -100,7 +100,7 @@ export default async function ReservationPage(props: ReservationPageProps) {
         }}
         rooms={arrivingToday ? await getRoomChoices(ctx, reservation, reservation.arrival) : []}
         actions={{ checkIn, checkOut }}
-        requestUpload={storageConfigured() ? requestIdScanUpload : null}
+        requestUpload={(await storageConfigured()) ? requestIdScanUpload : null}
       />
       <ReservationActions
         reservation={reservation}

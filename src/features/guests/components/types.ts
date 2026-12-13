@@ -7,6 +7,12 @@ export type { GuestDetail, GuestRow };
 
 export type OrgAction = (call: ActionCall<'org'>) => Promise<ActionResult<unknown>>;
 
-export type GuestActions = { createGuest: OrgAction; updateGuest: OrgAction; revealGuestPii: OrgAction };
+export type GuestActions = { createGuest: OrgAction; updateGuest: OrgAction; revealGuestPii: OrgAction; idScans?: GuestIdScanActions };
+
+/** ID scan uploads and views for the guest form; `upload` is null without file storage. */
+export type GuestIdScanActions = {
+  upload: ((input: { contentType: string; bytes: number }) => Promise<{ key: string; url: string } | null>) | null;
+  open: OrgAction;
+};
 
 export type GuestLookup = (query: string) => Promise<GuestRow[]>;

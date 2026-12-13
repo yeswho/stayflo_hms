@@ -6,7 +6,7 @@ import type { DbExecutor } from '@/server/db';
 import type { OrgContext, TenantContext } from '@/server/tenant';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import * as z from 'zod';
-import { createGuest, CreateGuestInput, importedGuestsInUse, removeImportedGuests } from '@/features/guests/server';
+import { createGuest, ImportedGuestInput, importedGuestsInUse, removeImportedGuests } from '@/features/guests/server';
 import { createRoom, CreateRoomInput, createRoomType, CreateRoomTypeInput, importedRoomsInUse, removeImportedRooms } from '@/features/inventory';
 import { assignRoom, createReservation, CreateReservationInput, importedReservationsInUse, removeImportedReservations } from '@/features/reservations';
 import { createCategory, createItem, CreateMenuCategoryInput, CreateMenuItemInput, importedMenuInUse, removeImportedMenu } from '@/features/restaurant';
@@ -187,7 +187,7 @@ async function guestByContact(tx: DbExecutor, orgId: string, email: string | nul
 }
 
 function guestInput(v: Record<string, unknown>, keys: { first: string; last: string; email: string; phone: string; nationality: string }) {
-  return CreateGuestInput.parse({
+  return ImportedGuestInput.parse({
     firstName: text(v[keys.first]) ?? '',
     lastName: text(v[keys.last]) ?? '',
     email: text(v[keys.email]) ?? '',

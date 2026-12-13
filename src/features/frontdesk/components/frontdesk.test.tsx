@@ -84,7 +84,7 @@ describe('FrontDeskActions (Unit 2.7)', () => {
     await renderDesk();
     await page.getByRole('button', { name: 'Check in' }).click();
 
-    await expect.element(page.getByRole('note')).toHaveTextContent('File storage (S3) isn\'t connected, so ID scans can\'t be uploaded');
+    await expect.element(page.getByRole('note')).toHaveTextContent('File storage isn\'t set up, so ID scans can\'t be uploaded');
     expect(page.getByLabelText('Add a scan or photo').elements()).toHaveLength(0);
   });
 

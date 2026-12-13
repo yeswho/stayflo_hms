@@ -12,7 +12,10 @@ import { Pool } from 'pg';
 import { loadWorkerEnv } from '@/libs/WorkerEnv';
 import * as schema from '@/models/Schema';
 import { jobOptions, SCHEDULERS } from '@/server/schedulers';
+import { setStorageTargetSource } from '@/server/storage';
+import { loadStorageTargets } from '@/server/storageTargets';
 import { isTopic, QUEUES, TOPICS } from '@/server/topics';
+import { anonymousTransaction } from '@/server/tx';
 import { HANDLERS } from './registry';
 import { relayOnce } from './relay';
 import { runJob } from './runJob';
@@ -34,6 +37,8 @@ const log = getLogger(['worker']);
 const pool = new Pool({ connectionString: env.DATABASE_URL_DIRECT ?? env.DATABASE_URL, max: 10 });
 pool.on('error', error => log.error('Database pool error: {message}', { message: error.message }));
 const db = drizzle({ client: pool, schema }) as unknown as DbExecutor;
+// Invoice PDFs and report exports go to the superadmin's active storage target (ADR-027)
+setStorageTargetSource(() => anonymousTransaction(db, loadStorageTargets));
 
 // BullMQ workers need maxRetriesPerRequest: null (blocking commands)
 const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null });

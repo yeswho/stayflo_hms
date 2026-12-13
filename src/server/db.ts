@@ -1,5 +1,7 @@
 import type { DbExecutor, TenantScope } from './tx';
 import { db } from '@/libs/DB';
+import { setStorageTargetSource } from './storage';
+import { loadStorageTargets } from './storageTargets';
 import { anonymousTransaction, systemTransaction, tenantTransaction } from './tx';
 import 'server-only';
 
@@ -28,3 +30,6 @@ export function withAnonymous<T>(fn: (tx: DbExecutor) => Promise<T>): Promise<T>
 export function withSystem<T>(fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
   return systemTransaction(db, fn);
 }
+
+// Object storage reads the superadmin's buckets through stayflo_storage_targets() (ADR-027)
+setStorageTargetSource(() => withAnonymous(loadStorageTargets));

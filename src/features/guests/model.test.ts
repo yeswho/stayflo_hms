@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CreateGuestInput, formatPhone, normalizePhone, parseGuestSearch } from './model';
+import { CreateGuestInput, formatPhone, ImportedGuestInput, normalizePhone, parseGuestSearch, UpdateGuestInput } from './model';
 
 describe('normalizePhone', () => {
   it.each([
@@ -37,11 +37,20 @@ describe('CreateGuestInput', () => {
   const base = { firstName: ' Asha ', lastName: '', email: '', phone: '', nationality: '', idDocType: '', dob: '', address: { line: '', city: '', country: '' }, company: '', notes: '', vip: false, marketingConsent: false };
 
   it('turns empty optional fields into null and leaves PII out unless given', () => {
-    const parsed = CreateGuestInput.parse(base);
+    const parsed = CreateGuestInput.parse({ ...base, phone: '980 123 4567', nationality: 'NP' });
 
-    expect(parsed).toMatchObject({ firstName: 'Asha', email: null, phone: null, nationality: null, dob: null, company: null, ignoreDuplicates: false });
+    expect(parsed).toMatchObject({ firstName: 'Asha', phone: '+9779801234567', nationality: 'NP', email: null, dob: null, company: null, ignoreDuplicates: false });
     expect('passportNo' in parsed).toBe(false);
-    expect(CreateGuestInput.parse({ ...base, passportNo: ' ' }).passportNo).toBeNull();
+    expect('idScanKeys' in parsed).toBe(false);
+    expect(CreateGuestInput.parse({ ...base, phone: '9801234567', nationality: 'NP', passportNo: ' ' }).passportNo).toBeNull();
+  });
+
+  it('requires a first name, phone and nationality from staff, but not from an import', () => {
+    const result = CreateGuestInput.safeParse({ ...base, firstName: ' ' });
+
+    expect(result.success || result.error.issues.map(issue => issue.path[0])).toEqual(['firstName', 'phone', 'nationality']);
+    expect(UpdateGuestInput.safeParse({ ...base, id: '00000000-0000-4000-8000-000000000001' }).success).toBe(false);
+    expect(ImportedGuestInput.parse(base)).toMatchObject({ phone: null, nationality: null });
   });
 
   it('rejects a bad email, phone or nationality', () => {

@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
-import { createGuest, lookupGuests, revealGuestPii, updateGuest } from '@/features/guests/actions';
+import { createGuest, lookupGuests, openGuestIdScan, requestGuestIdScanUpload, revealGuestPii, updateGuest } from '@/features/guests/actions';
 import { GuestsWorkspace } from '@/features/guests/components/GuestsWorkspace';
 import { searchGuests } from '@/features/guests/queries';
 import { can } from '@/server/rbac';
+import { storageConfigured } from '@/server/storage';
 import { requireOrgContext } from '@/server/tenant';
 
 type GuestsPageProps = {
@@ -46,7 +47,9 @@ export default async function GuestsPage(props: GuestsPageProps) {
         hasMore={hasMore}
         canSeePii={can(ctx, 'guest.pii.read')}
         lookup={lookupGuests}
-        actions={can(ctx, 'guest.manage') ? { createGuest, updateGuest, revealGuestPii } : undefined}
+        actions={can(ctx, 'guest.manage')
+          ? { createGuest, updateGuest, revealGuestPii, idScans: { upload: (await storageConfigured()) ? requestGuestIdScanUpload : null, open: openGuestIdScan } }
+          : undefined}
       />
     </>
   );

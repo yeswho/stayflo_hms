@@ -1,0 +1,2 @@
+ALTER TABLE "guest" ADD COLUMN "id_scan_keys" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "guest" ADD CONSTRAINT "guest_id_scans" CHECK (cardinality("guest"."id_scan_keys") <= 4);

@@ -3,13 +3,14 @@ import type { AvailabilityQuery } from '@/features/rates/components/Availability
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
-import { createGuest, lookupGuests, revealGuestPii } from '@/features/guests/actions';
+import { createGuest, lookupGuests, openGuestIdScan, requestGuestIdScanUpload, revealGuestPii } from '@/features/guests/actions';
 import { horizonEnd } from '@/features/inventory';
 import { lookupAvailability } from '@/features/rates/actions';
 import { AvailabilitySearchInput } from '@/features/rates/model';
 import { searchAvailability } from '@/features/rates/searchAvailability';
 import { createReservation } from '@/features/reservations/actions';
 import { can } from '@/server/rbac';
+import { storageConfigured } from '@/server/storage';
 import { requireTenantPage } from '@/server/tenant';
 import { addDays } from '@/utils/BusinessDate';
 import { BookingWorkspace } from './BookingWorkspace';
@@ -65,6 +66,7 @@ export default async function NewBookingPage(props: NewBookingPageProps) {
         lookupGuests={lookupGuests}
         createGuest={createGuest}
         revealGuestPii={revealGuestPii}
+        guestIdScans={{ upload: (await storageConfigured()) ? requestGuestIdScanUpload : null, open: openGuestIdScan }}
         createReservation={createReservation}
       />
     </>

@@ -81,8 +81,9 @@ Clerk **org admin (OA)** has every permission on every property in the group. Ev
 
 **Platform roles** (StayFlo staff, Clerk `publicMetadata.platformRole`):
 
-- `support`: read tenants, view the DLQ, and impersonate with a reason.
-- `superadmin`: everything `support` can do, plus change plans, suspend tenants, and retry dead jobs.
+- `support`: read tenants, the platform audit log, system health and settings; view the DLQ; impersonate with a reason.
+- `superadmin`: everything `support` can do, plus change plans, suspend tenants, retry dead jobs, and manage platform settings (storage targets).
+- As built: `platform.queue.read`, `platform.tenant.read`, `platform.audit.read`, `platform.settings.read` (both roles); `platform.queue.manage`, `platform.tenant.manage`, `platform.settings.manage` (superadmin).
 - While impersonating, `payment.refund`, `night_audit.run`, `invoice.credit_note` and `staff.manage` are **blocked**.
 
 ## 4. MVP functional requirements (Phase 1)
@@ -124,7 +125,7 @@ Acceptance criteria (AC) use Given / When / Then.
   - *Given* min LOS 2 on an arrival date, *when* quoting 1 night, *then* that plan is shown as restricted with the reason.
 
 ### M5 — Guests
-- **FR-5.1** Guest profiles are shared across the group's properties: name, contact, nationality, ID document, passport/visa (foreigners), address, company, VIP flag, notes, consent.
+- **FR-5.1** Guest profiles are shared across the group's properties: name, contact, nationality, ID document, passport/visa (foreigners), ID scans (up to 4), address, company, VIP flag, notes, consent. Staff must give a first name, a phone number and a nationality; everything else is optional. Imported guests need only a first name.
 - **FR-5.2** Search by name, phone, email or confirmation number. Duplicate warning on create (same email or phone).
 - **FR-5.3** Stay history across properties.
 - AC: *Given* a user without `guest.pii.read`, *when* they view a guest, *then* ID, passport and visa fields are masked.

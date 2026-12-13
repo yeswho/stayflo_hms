@@ -17,10 +17,15 @@ import 'server-only';
 const PLATFORM_ROLES = ['support', 'superadmin'] as const;
 export type PlatformRole = (typeof PLATFORM_ROLES)[number];
 
-/** Platform permissions. `support` reads; `superadmin` also changes things (retries dead jobs). */
+/** Platform permissions (PRD §3, platform roles). `support` reads; `superadmin` also changes things. */
 const PLATFORM_PERMISSIONS = {
   'platform.queue.read': ['support', 'superadmin'],
   'platform.queue.manage': ['superadmin'],
+  'platform.tenant.read': ['support', 'superadmin'],
+  'platform.tenant.manage': ['superadmin'],
+  'platform.audit.read': ['support', 'superadmin'],
+  'platform.settings.read': ['support', 'superadmin'],
+  'platform.settings.manage': ['superadmin'],
 } as const satisfies Record<string, readonly PlatformRole[]>;
 export type PlatformPermission = keyof typeof PLATFORM_PERMISSIONS;
 
@@ -128,7 +133,6 @@ export function platformAction<I extends z.ZodType, T>(
         const { fieldErrors } = z.flattenError(parsed.error);
         throw new DomainError('VALIDATION_ERROR', 'Some fields need attention.', { fieldErrors: fieldErrors as Record<string, string[]> });
       }
-
       const data = await withSystem(async (tx) => {
         let audited = 0;
         const result = await handler({

@@ -25,11 +25,15 @@ vi.mock('@/server/db', () => ({
   withSystem: <T>(fn: (tx: DbExecutor) => Promise<T>) => systemTransaction(h.testDb!.db, fn),
 }));
 // Keys and scope checks are the real ones; only the bucket is faked
+// A configured env bucket, so new references are bare keys on it (the transfers themselves are faked below)
+vi.mock('@/libs/StorageEnv', async importOriginal => ({
+  ...await importOriginal<typeof import('@/libs/StorageEnv')>(),
+  loadStorageConfig: () => ({ endpoint: 'https://bucket.test', region: 'auto', bucket: 'stayflo', accessKeyId: 'test', secretAccessKey: 'test' }),
+}));
 vi.mock('@/server/storage', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/server/storage')>();
   return {
     ...real,
-    storageConfigured: () => true,
     presignUpload: async (_scope: unknown, _kind: unknown, key: string) => `https://bucket.example/${key}?signed`,
     objectSize: async (_scope: unknown, _kind: unknown, key: string) => h.objects.get(key)?.byteLength ?? null,
     getObjectBytes: async (_scope: unknown, _kind: unknown, key: string) => h.objects.get(key)!,

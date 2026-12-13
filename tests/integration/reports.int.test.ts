@@ -33,7 +33,8 @@ vi.mock('@/server/db', () => ({
   withSystem: <T>(fn: (tx: DbExecutor) => Promise<T>) => systemTransaction(h.testDb!.db, fn),
 }));
 vi.mock('@/server/storage', () => ({
-  storageConfigured: () => h.storage,
+  storageConfigured: async () => h.storage,
+  objectRef: async (key: string) => (h.storage ? key : null),
   keyPrefix: (scope: { orgId: string; propertyId: string }, kind: string) => `org/${scope.orgId}/property/${scope.propertyId}/${kind}/`,
   putObject: async (_scope: unknown, _kind: string, key: string, body: Uint8Array, type: string) => {
     h.stored.set(key, { body, type });

@@ -37,7 +37,7 @@ export const openIdScan = action(
  */
 export async function requestIdScanUpload(propertySlug: string, input: unknown): Promise<{ key: string; url: string } | null> {
   const parsed = IdScanUploadInput.safeParse(input);
-  if (typeof propertySlug !== 'string' || !parsed.success || parsed.data.bytes > UPLOAD_KINDS.id_scan.maxBytes || !storageConfigured()) {
+  if (typeof propertySlug !== 'string' || !parsed.success || parsed.data.bytes > UPLOAD_KINDS.id_scan.maxBytes || !(await storageConfigured())) {
     return null;
   }
   let ctx;
@@ -46,6 +46,6 @@ export async function requestIdScanUpload(propertySlug: string, input: unknown):
   } catch {
     return null;
   }
-  const key = can(ctx, 'frontdesk.checkin') ? newObjectKey(ctx, 'id_scan', parsed.data.contentType) : null;
+  const key = can(ctx, 'frontdesk.checkin') ? await newObjectKey(ctx, 'id_scan', parsed.data.contentType) : null;
   return key ? { key, url: await presignUpload(ctx, 'id_scan', key, parsed.data.contentType, parsed.data.bytes) } : null;
 }

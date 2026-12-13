@@ -6,7 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { auditLog, guest, organization, orgMember, property, propertyMember, ratePlan, reservation, roomType } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
-import { createGuest, lookupGuests, revealGuestPii, updateGuest } from './actions';
+import { createGuest, lookupGuests, openGuestIdScan, revealGuestPii, updateGuest } from './actions';
 import { getGuest, searchGuests } from './queries';
 
 const h = vi.hoisted(() => ({
@@ -21,6 +21,11 @@ vi.mock('@/server/db', () => ({
   withSystem: <T>(fn: (tx: DbExecutor) => Promise<T>) => systemTransaction(h.testDb!.db, fn),
 }));
 
+vi.mock('@/server/storage', async importOriginal => ({
+  ...await importOriginal<typeof import('@/server/storage')>(),
+  presignDownload: async (_scope: unknown, _kind: unknown, ref: string) => `https://signed.test/${ref}`,
+}));
+
 const ORG = 'org_himalaya';
 const OTHER_ORG = 'org_other';
 const as = (userId: string, orgId = ORG) => {
@@ -30,11 +35,13 @@ const as = (userId: string, orgId = ORG) => {
 const ctxOf = (role: 'front_desk' | 'revenue_manager', orgId = ORG): OrgContext =>
   ({ scope: 'org', orgId, userId: `user_${role}`, orgRole: 'org:member', impersonatorUserId: null, grants: [{ propertyId: 'p', role }], requestId: 'r' });
 
+// Phone and nationality are required for staff; each profile gets its own number so none look like duplicates
+let phones = 0;
 const form = (extra: object = {}) => ({
   firstName: 'Asha',
   lastName: 'Gurung',
   email: '',
-  phone: '',
+  phone: `+1555${String(++phones).padStart(6, '0')}`,
   nationality: 'NP',
   idDocType: '',
   dob: '',
@@ -99,6 +106,39 @@ describe('guests (Unit 2.1)', () => {
     expect(JSON.stringify(entry!.after)).not.toContain('27-01-75');
   });
 
+  it('keeps ID scans on the profile: only this group\'s guest keys, only with guest.pii.read, every view audited', async () => {
+    const scan = (n: number, org = ORG) => `b2-main:org/${org}/id_scan/00000000-0000-4000-8000-${String(n).padStart(12, '0')}.jpg`;
+    const id = await idOf({ idScanKeys: [scan(1)] });
+
+    expect((await db().select({ keys: guest.idScanKeys }).from(guest).where(eq(guest.id, id)))[0]!.keys).toEqual([scan(1)]);
+    expect((await db().select({ after: auditLog.after }).from(auditLog).where(and(eq(auditLog.action, 'guest.create'), eq(auditLog.entityId, id))))[0]!.after).toMatchObject({ idScans: 1 });
+
+    // Another group's key, a property's check-in key, or a repeat are refused
+    expect(await create({ idScanKeys: [scan(2, OTHER_ORG)] })).toMatchObject({ ok: false, error: { fieldErrors: { idScanKeys: ['invalid'] } } });
+    expect(await create({ idScanKeys: [`org/${ORG}/property/p/id_scan/00000000-0000-4000-8000-000000000003.jpg`] })).toMatchObject({ ok: false, error: { fieldErrors: { idScanKeys: ['invalid'] } } });
+    expect(await create({ idScanKeys: [scan(4), scan(4)] })).toMatchObject({ ok: false, error: { fieldErrors: { idScanKeys: ['invalid'] } } });
+
+    expect(await revealGuestPii({ input: { id } })).toMatchObject({ ok: true, data: { idScanKeys: [scan(1)] } });
+    expect(await openGuestIdScan({ input: { id, key: scan(1) } })).toEqual({ ok: true, data: { url: `https://signed.test/${scan(1)}` } });
+    expect(await openGuestIdScan({ input: { id, key: scan(9) } })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    expect(await db().select().from(auditLog).where(eq(auditLog.action, 'guest.id_scan_viewed'))).toHaveLength(1);
+
+    // An edit that leaves the scans out keeps them; one that sends a list replaces them
+    const [current] = await db().select().from(guest).where(eq(guest.id, id));
+    const edit = (extra: object) => updateGuest({ input: { ...form({ phone: current!.phone }), id, ...extra } });
+
+    expect(await edit({ lastName: 'Sherpa' })).toMatchObject({ ok: true });
+    expect((await db().select({ keys: guest.idScanKeys }).from(guest).where(eq(guest.id, id)))[0]!.keys).toEqual([scan(1)]);
+    expect(await edit({ idScanKeys: [scan(1), scan(5)] })).toMatchObject({ ok: true, data: { changed: true } });
+    expect((await db().select({ keys: guest.idScanKeys }).from(guest).where(eq(guest.id, id)))[0]!.keys).toEqual([scan(1), scan(5)]);
+
+    // A role without guest.pii.read can neither send scans nor open them
+    as('user_revenue_manager');
+
+    expect(await edit({ idScanKeys: [] })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(await openGuestIdScan({ input: { id, key: scan(1) } })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+  });
+
   it('warns about a duplicate email or phone, and creates only once the warning is acknowledged', async () => {
     const first = await idOf({ email: 'asha@example.com', phone: '+977 980 1234567' });
 
@@ -133,11 +173,12 @@ describe('guests (Unit 2.1)', () => {
   });
 
   it('keeps PII the update leaves out, clears what is emptied, and records only the changes', async () => {
-    const id = await idOf({ idDocType: 'passport', passportNo: 'N1234567', visaNo: 'V-99' });
+    const phone = '+15550001234';
+    const id = await idOf({ phone, idDocType: 'passport', passportNo: 'N1234567', visaNo: 'V-99' });
 
-    expect(await updateGuest({ input: form({ id, idDocType: 'passport', company: 'Everest Treks' }) })).toEqual({ ok: true, data: { id, changed: true } });
-    expect(await updateGuest({ input: form({ id, idDocType: 'passport', company: 'Everest Treks', visaNo: '' }) })).toEqual({ ok: true, data: { id, changed: true } });
-    expect(await updateGuest({ input: form({ id, idDocType: 'passport', company: 'Everest Treks' }) })).toEqual({ ok: true, data: { id, changed: false } });
+    expect(await updateGuest({ input: form({ id, phone, idDocType: 'passport', company: 'Everest Treks' }) })).toEqual({ ok: true, data: { id, changed: true } });
+    expect(await updateGuest({ input: form({ id, phone, idDocType: 'passport', company: 'Everest Treks', visaNo: '' }) })).toEqual({ ok: true, data: { id, changed: true } });
+    expect(await updateGuest({ input: form({ id, phone, idDocType: 'passport', company: 'Everest Treks' }) })).toEqual({ ok: true, data: { id, changed: false } });
 
     const [row] = await db().select().from(guest).where(eq(guest.id, id));
 

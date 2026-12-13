@@ -79,6 +79,7 @@ describe('GuestsWorkspace', () => {
     await page.getByRole('button', { name: 'New guest' }).click();
     await page.getByLabelText('First name').fill('Asha');
     await page.getByLabelText('Phone').fill('980 123 4567');
+    await page.getByLabelText('Nationality').selectOptions('NP');
     await page.getByLabelText('Passport number').fill('N123');
     await page.getByRole('button', { name: 'Create guest' }).click();
 
@@ -90,6 +91,63 @@ describe('GuestsWorkspace', () => {
 
     expect(createGuest.mock.calls[1]![0]).toMatchObject({ input: { ignoreDuplicates: true }, idempotencyKey: createGuest.mock.calls[0]![0].idempotencyKey });
     expect(router.push).toHaveBeenCalledWith('/dashboard/guests/new-id');
+  });
+});
+
+describe('GuestForm: required fields and ID scans', () => {
+  it('asks for phone and nationality before calling the server', async () => {
+    const createGuest = vi.fn();
+    await render(wrap(
+      <GuestsWorkspace rows={guests} query="" page={1} hasMore={false} canSeePii lookup={vi.fn()} actions={{ createGuest, updateGuest: vi.fn(), revealGuestPii: vi.fn() }} />,
+    ));
+
+    await page.getByRole('button', { name: 'New guest' }).click();
+
+    await expect.element(page.getByText('Fields marked * are required.')).toBeVisible();
+
+    await page.getByLabelText('First name').fill('Asha');
+    await page.getByRole('button', { name: 'Create guest' }).click();
+
+    await expect.element(page.getByText('Enter a phone number.')).toBeVisible();
+    await expect.element(page.getByText('Choose the guest\'s nationality.')).toBeVisible();
+    expect(createGuest).not.toHaveBeenCalled();
+  });
+
+  it('uploads an ID scan with a new guest and saves its reference', async () => {
+    const createGuest = vi.fn().mockResolvedValue({ ok: true, data: { id: 'new-id' } });
+    const upload = vi.fn().mockResolvedValue({ key: 'b2-main:org/org_1/id_scan/00000000-0000-4000-8000-000000000009.jpg', url: 'https://bucket.test/put' });
+    const fetchMock = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
+    await render(wrap(
+      <GuestsWorkspace rows={guests} query="" page={1} hasMore={false} canSeePii lookup={vi.fn()} actions={{ createGuest, updateGuest: vi.fn(), revealGuestPii: vi.fn(), idScans: { upload, open: vi.fn() } }} />,
+    ));
+
+    await page.getByRole('button', { name: 'New guest' }).click();
+    await page.getByLabelText('First name').fill('Pemba');
+    await page.getByLabelText('Phone').fill('+44 20 7946 0958');
+    await page.getByLabelText('Nationality').selectOptions('GB');
+    await userEvent.upload(page.getByLabelText('Add a scan or photo'), new File(['x'], 'passport.jpg', { type: 'image/jpeg' }));
+
+    await expect.element(page.getByText('passport.jpg')).toBeVisible();
+    expect(upload).toHaveBeenCalledWith({ contentType: 'image/jpeg', bytes: 1 });
+    expect(fetchMock).toHaveBeenCalledWith('https://bucket.test/put', expect.objectContaining({ method: 'PUT' }));
+
+    await page.getByRole('button', { name: 'Create guest' }).click();
+
+    await expect.poll(() => createGuest.mock.calls.length).toBe(1);
+    expect(createGuest.mock.calls[0]![0].input).toMatchObject({ nationality: 'GB', idScanKeys: ['b2-main:org/org_1/id_scan/00000000-0000-4000-8000-000000000009.jpg'] });
+
+    fetchMock.mockRestore();
+  });
+
+  it('says when storage is off instead of hiding the scans', async () => {
+    await render(wrap(
+      <GuestsWorkspace rows={guests} query="" page={1} hasMore={false} canSeePii lookup={vi.fn()} actions={{ createGuest: vi.fn(), updateGuest: vi.fn(), revealGuestPii: vi.fn(), idScans: { upload: null, open: vi.fn() } }} />,
+    ));
+
+    await page.getByRole('button', { name: 'New guest' }).click();
+
+    await expect.element(page.getByRole('note')).toHaveTextContent('File storage isn\'t set up');
+    expect(page.getByLabelText('Add a scan or photo').elements()).toHaveLength(0);
   });
 });
 

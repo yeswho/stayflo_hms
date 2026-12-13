@@ -53,14 +53,40 @@ const GuestFields = z.object({
   visaNo: PiiText.optional(),
 });
 
-export const CreateGuestInput = GuestFields.extend({
-  /** Set after the user has seen the possible duplicates and still wants a new profile. */
-  ignoreDuplicates: z.boolean().default(false),
-});
-export type CreateGuestData = z.output<typeof CreateGuestInput>;
+/** The most ID scans one guest profile keeps (as a registration does). */
+export const MAX_GUEST_ID_SCANS = 4;
 
-export const UpdateGuestInput = GuestFields.extend({ id: z.uuid() });
+/**
+ * What staff must give for a guest they book or check in: a first name, a phone number and a nationality
+ * (the police register needs it). Rows from a data import may lack them (`ImportedGuestInput`).
+ */
+const Required = {
+  phone: z.string().trim().max(30).refine(value => normalizePhone(value) !== null).transform(value => normalizePhone(value)),
+  nationality: z.enum(COUNTRY_CODES as [string, ...string[]]),
+  /** ID scan references uploaded for this profile; with `guest.pii.read`. Absent means "keep what is on file". */
+  idScanKeys: z.array(z.string().max(300)).max(MAX_GUEST_ID_SCANS).optional(),
+};
+
+/** Set after the user has seen the possible duplicates and still wants a new profile. */
+const ignoreDuplicates = z.boolean().default(false);
+
+export const CreateGuestInput = GuestFields.extend({ ...Required, ignoreDuplicates });
+
+/** A guest from a data import (FR-15): only the first name is required, as in the old system's records. */
+export const ImportedGuestInput = GuestFields.extend({ ignoreDuplicates });
+
+/** What the service stores: a form's guest, or an imported one. */
+export type CreateGuestData = z.output<typeof ImportedGuestInput> & { idScanKeys?: string[] };
+
+export const UpdateGuestInput = GuestFields.extend({ ...Required, id: z.uuid() });
 export type UpdateGuestData = z.output<typeof UpdateGuestInput>;
+
+/** Open one of a guest's ID scans (`guest.pii.read`, audited). */
+export const OpenGuestIdScanInput = z.object({ id: z.uuid(), key: z.string().max(300) });
+export type OpenGuestIdScanData = z.output<typeof OpenGuestIdScanInput>;
+
+/** Ask where to upload one ID scan for a guest profile. */
+export const GuestIdScanUploadInput = z.object({ contentType: z.string().max(100), bytes: z.number().int().min(1) });
 
 export const GuestIdInput = z.object({ id: z.uuid() });
 

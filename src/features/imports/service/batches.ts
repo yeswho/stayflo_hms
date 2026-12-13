@@ -30,8 +30,8 @@ export function mayImport(ctx: OrgContext, propertyId: string | null) {
   return propertyId === null ? can(ctx, 'import.manage') : canOnProperty(ctx, propertyId, 'import.manage');
 }
 
-function requireStorage() {
-  if (!storageConfigured()) {
+async function requireStorage() {
+  if (!(await storageConfigured())) {
     throw new DomainError('CONFLICT', 'File storage isn\'t set up, so files can\'t be imported yet.', { fieldErrors: { fileKey: ['storage'] } });
   }
 }
@@ -69,7 +69,7 @@ export async function createImport(ctx: OrgContext, tx: DbExecutor, input: Creat
       throw new DomainError('NOT_FOUND', 'There is no such property.', { fieldErrors: { propertyId: ['unknown'] } });
     }
   }
-  requireStorage();
+  await requireStorage();
   const format = input.contentType === XLSX_TYPE ? 'xlsx' : 'csv';
   if (!isOwnKey(scope, 'import_file', input.fileKey) || !input.fileKey.endsWith(`.${format}`)) {
     throw new DomainError('VALIDATION_ERROR', 'This upload doesn\'t belong here.', { fieldErrors: { fileKey: ['invalid'] } });
@@ -138,7 +138,7 @@ export async function parseBatch(tx: DbExecutor, orgId: string, batchId: string)
     await tx.update(importBatch).set({ status: 'failed', error, updatedAt: new Date() }).where(eq(importBatch.id, batchId));
     return { batchId, failed: error };
   };
-  if (!storageConfigured()) {
+  if (!(await storageConfigured())) {
     return fail('storage');
   }
   if (await objectSize(scope, 'import_file', batch.fileKey) === null) {

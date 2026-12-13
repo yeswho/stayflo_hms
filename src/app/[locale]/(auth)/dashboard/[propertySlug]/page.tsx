@@ -48,7 +48,7 @@ export default async function PropertyOverviewPage(props: {
               settleWithBalance: can(ctx, 'folio.settle_with_balance'),
             }}
             actions={{ checkIn, checkOut, autoAssign: autoAssignRooms, lookupRooms: lookupStayRooms }}
-            requestUpload={storageConfigured() ? requestIdScanUpload : null}
+            requestUpload={(await storageConfigured()) ? requestIdScanUpload : null}
             tools={tools}
             links={{
               newBooking: can(ctx, 'reservation.create') ? `/dashboard/${ctx.propertySlug}/reservations/new` : undefined,

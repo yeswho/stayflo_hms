@@ -18,6 +18,8 @@ import {
   CreditCard,
   DoorOpen,
   FileUp,
+  Gauge,
+  HardDrive,
   Layers,
   LayoutDashboard,
   ListChecks,
@@ -35,6 +37,7 @@ import {
   UserCog,
   Users,
   UsersRound,
+  Workflow,
   Wrench,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -45,7 +48,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 import { Link, usePathname } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
 
-// The property workspace's navigation (ADR-022): a left sidebar on desktop that folds to an icon rail,
+// The property workspace's navigation (ADR-022), also used by platform admin (/admin): a left sidebar on desktop that folds to an icon rail,
 // and the same list in a left drawer on tablets and phones. Items arrive from the server already filtered
 // by the user's permissions; the server can't send icon components, so they travel as names.
 
@@ -81,6 +84,10 @@ const ICONS = {
   'imports': FileUp,
   'members': UsersRound,
   'organization': Building,
+  // Platform admin (/admin)
+  'admin-overview': Gauge,
+  'queues': Workflow,
+  'storage': HardDrive,
 } satisfies Record<string, LucideIcon>;
 
 type NavIcon = keyof typeof ICONS;

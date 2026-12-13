@@ -89,7 +89,7 @@ flowchart LR
 | Worker container | Outbox relay, BullMQ consumers, repeatable schedulers | 1–N replicas. The relay uses `FOR UPDATE SKIP LOCKED`, so multiple replicas are safe. Per-queue concurrency is configurable. |
 | Postgres (Neon) | System of record. RLS, exclusion constraints, ledger triggers | Single primary. A read replica for reports is a Phase-2 option. |
 | Redis | BullMQ queues only. **Never** a source of truth. | Losing Redis loses only in-flight jobs, which the outbox re-dispatches. |
-| S3-compatible storage (Cloudflare R2 by default) | Import uploads, export files, invoice PDFs, guest ID scans | Private bucket, short-lived presigned URLs, object key prefix `org/{orgId}/…` |
+| S3-compatible storage (AWS S3, Backblaze B2 or Cloudflare R2; ADR-027) | Import uploads, export files, invoice PDFs, guest ID scans | Private buckets, short-lived presigned URLs, object key prefix `org/{orgId}/…`. Buckets are storage targets set up in /admin, plus the `S3_*` env bucket as fallback; each stored reference names its target. |
 | Clerk | Identity, org membership, coarse org roles, impersonation | The app mirrors orgs and members via webhooks for joins and foreign keys. |
 
 **Code sharing:** the worker is a second entrypoint (`src/workers/index.ts`) in the same repo. It imports the same Drizzle schema and domain services, but never UI or `next/*`. It is built with `tsup`/`tsx` into its own container image.
@@ -245,7 +245,7 @@ sequenceDiagram
 **`requirePlatform()`: `/admin`.** *As built (`src/server/platform.ts`, queue dashboard):*
 - It reads Clerk `currentUser().publicMetadata.platformRole` (`support` or `superadmin`; only the Clerk dashboard or backend API can set it) and builds a `PlatformContext`, no tenant. It is memoized per request with `cache()`.
 - Anyone else, including a session that carries an impersonation `act` claim, gets `notFound()`, so `/admin` doesn't reveal itself.
-- Permissions: `platform.queue.read` (support, superadmin) and `platform.queue.manage` (superadmin), per PRD §3 "Platform roles".
+- Permissions: `platform.queue.read`, `platform.tenant.read`, `platform.audit.read`, `platform.settings.read` (support, superadmin) and `platform.queue.manage`, `platform.tenant.manage`, `platform.settings.manage` (superadmin), per PRD §3 "Platform roles".
 - Writes use `platformAction()`: platform session → permission (a platform user without it is audited as denied) → Zod → handler in `withSystem()` with `audit()` → `ActionResult`. Platform audit rows have `org_id` null and `actor_type = 'support'`.
 - Reads use `withPlatform(ctx, fn)`, a `withSystem()` that demands a `PlatformContext`. `src/server/platform.ts` is the only file besides the Clerk webhook and the worker that may import `withSystem` (ESLint).
 - Tenant data is reached only through impersonation, which creates a normal `TenantContext`, or through `withSystem()`.
@@ -513,7 +513,7 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 
 | Table | Key columns | Constraints & indexes |
 |---|---|---|
-| `guest` | `org`, `id`, `first_name`, `last_name`, `email`, `phone`, `nationality`, `id_doc_type`, `id_doc_number`, `passport_no`, `visa_no`, `dob`, `address jsonb`, `company`, `notes`, `vip`, `marketing_consent`, `import_batch_id` | Group-shared (no `prop`). Index `(org, lower(email))`, `(org, phone)`, `(org, lower(last_name), lower(first_name))`. PII columns gated by `guest.pii.read`. |
+| `guest` | `org`, `id`, `first_name`, `last_name`, `email`, `phone`, `nationality`, `id_doc_type`, `id_doc_number`, `passport_no`, `visa_no`, `dob`, `address jsonb`, `company`, `notes`, `vip`, `marketing_consent`, `id_scan_keys text[] ≤ 4`, `import_batch_id` | Group-shared (no `prop`). Index `(org, lower(email))`, `(org, phone)`, `(org, lower(last_name), lower(first_name))`. PII columns (numbers and ID scans) gated by `guest.pii.read`. Staff must give first name, phone and nationality (`CreateGuestInput`/`UpdateGuestInput`); imported rows need only a first name (`ImportedGuestInput`). ID scans live under `org/{orgId}/id_scan/` (guests belong to every property), are uploaded through `requestGuestIdScanUpload` and opened through the audited `openGuestIdScan` (`guest.id_scan_viewed`). |
 | `reservation` | `org`, `prop`, `id`, `confirmation_no`, `guest_id`, `room_type_id`, `rate_plan_id`, `arrival date`, `departure date`, `stay daterange GENERATED`, `adults`, `children`, `status confirmed/checked_in/checked_out/cancelled/no_show`, `source walk_in/phone/email/ota/direct/import`, `channel_ref`, `group_code`, `guarantee`, `special_requests`, `cancelled_at`, `cancel_reason`, `version int`, `import_batch_id` | `unique(prop, confirmation_no)`. `CHECK (departure > arrival)`. Index `(prop, arrival)`, `(prop, departure)`, `(prop, status)`, gist `(prop, stay)` for tape-chart range queries. |
 | `reservation_night` | `org`, `prop`, `reservation_id`, `stay_date`, `rate_plan_id`, `amount_minor`, `currency`, `posted_posting_id null` | PK `(reservation_id, stay_date)`. **Rate snapshot.** Night audit posts from here, and `posted_posting_id` makes posting idempotent. |
 | `room_assignment` | `org`, `prop`, `id`, `room_id`, `kind reservation/block`, `reservation_id null`, `block_reason null`, `stay daterange`, `released_at null` | **`EXCLUDE USING gist (room_id WITH =, stay WITH &&) WHERE (released_at IS NULL)`**. `CHECK (kind='reservation') = (reservation_id is not null)`. Out-of-order blocks share the constraint, so a room can't be both OOO and sold. |
@@ -1833,6 +1833,22 @@ flowchart LR
 
 ---
 
+### 8.3 Admin overview and storage settings (`/admin`, `/admin/settings/storage`)
+
+The admin pages share one layout: the app's workspace sidebar (Platform: Overview, Queues; Settings: Storage), shown per permission.
+
+- **Overview (`/admin`, `platform.settings.read`):** `adminOverview()` in `src/features/platform/adminQueries.ts`.
+  - Counts: hotel groups (and suspended), active properties, members, in-house stays.
+  - Systems: the active storage target and its last test, Redis, workers, outbox lag, dead jobs, `ENCRYPTION_KEY`, the Clerk webhook secret and the last mirror change.
+  - Business-date drift: active properties whose business date is ahead of the calendar, or more than a day behind it.
+  - `overviewAlerts()` (`components/adminWords.ts`) turns these into an ordered "Needs attention" list, each item linking to its fix.
+- **Storage (`/admin/settings/storage`):** the targets of ADR-027.
+  - Support reads it. Superadmin adds and edits targets (the secret is write-only; blank keeps it), runs a connection test, activates a target or the env bucket, applies CORS, and deletes targets.
+  - The connection test (`service/storageProbe.ts`) does a PUT, a HEAD, a presigned PUT through `fetch` (as browsers do) and a DELETE, and records which step failed.
+  - Only a target whose last test passed can be activated. Changing its location or keys clears the test.
+  - A target that holds files (counted over registration and guest ID scans, invoice PDFs, import batches and report exports) keeps its provider, endpoint, region and bucket, and can't be deleted. The active target can't be deleted either.
+  - Every change is a `platformAction` (audited as `storage.target_*`). A successful save, activation or delete refreshes the storage snapshot in this process; other processes pick it up within 30 s.
+
 ## 9. Cross-cutting concerns
 
 | Concern | Approach |
@@ -1999,3 +2015,16 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
   - `withSystem()` lookups for the token (widens the RLS bypass).
   - Posting at order time (cancellations would need reversals and the folio would show food not yet served).
   - Hashed tokens (staff could no longer reprint a room's code).
+
+### ADR-027 Storage targets in the database, with the env bucket as fallback
+- **Context:** Files went to one bucket from the `S3_*` env vars. Operators need to choose AWS S3 or Backblaze B2 (and change later) from the platform admin, without a redeploy and without losing files already stored.
+- **Decision:**
+  - `storage_target` (kernel schema): id slug, provider (`s3`, `backblaze`, `r2`, `other`), endpoint (null for AWS S3, which the SDK derives from the region), region, bucket **name**, access key id, the secret AES-GCM encrypted with the keyring (AAD `platform/storage/<id>`), path style, and `is_active` (partial unique index: at most one). Platform configuration, not tenant data: RLS on with no policy and no grants. The app and worker read it only through `stayflo_storage_targets()`, a `SECURITY DEFINER` function granted to `stayflo_app`; platform admin writes it via `withSystem()`.
+  - A stored file reference is `<targetId>:<key>`. A bare key belongs to `env`, the `S3_*` bucket, so every file stored before this ADR keeps working and new files on `env` look as before. `isOwnKey` checks only the key part, exactly as before.
+  - New files go to the active target, else `env`, else nowhere (uploads off). Reads and presigned downloads use the target named in the reference, active or not, so switching provider never strands a file.
+  - `src/server/storage.ts` takes the targets from a source each runtime registers: `src/server/db.ts` (`withAnonymous` + `loadStorageTargets`) and the worker (its own pool). It keeps a snapshot refreshed in the background every 30 s, so a call inside an open transaction never waits on a second connection (PGlite's dev server multiplexes one session) except for the very first load; admin changes call `invalidateStorageTargets()`. Page queries check `storageConfigured()` before opening their transaction.
+  - Every `S3Client` sets `requestChecksumCalculation` and `responseChecksumValidation` to `WHEN_REQUIRED`. Recent AWS SDK v3 releases send `x-amz-checksum-crc32` by default, which Backblaze B2 rejects; this also keeps presigned URLs free of checksum parameters.
+- **Backblaze B2 notes:** endpoint `https://s3.<region>.backblazeb2.com`, region the middle part (for example `us-west-004`); access key = keyID, secret = applicationKey; buckets by name (the `bucketId` is only for B2's native API); buckets created before May 2020 lack the S3 API; uploads must be presigned PUT (no POST), which is what we use; browser uploads need bucket CORS (`PutBucketCors`).
+- **Consequences:** a target can't be deleted while references use it (enforced by the admin service). A lost `ENCRYPTION_KEY` makes database targets unusable (their secret loads as null and using one throws), while `env` keeps working. A secret copied between targets fails its AAD check.
+- **Rejected:** a storage column on each of the four file tables (four migrations, and the append-only invoice row would need a new writable column); one active bucket with no memory of where files went (switching would strand old ID scans and invoices); keeping the settings env-only (no switching without a redeploy).
+

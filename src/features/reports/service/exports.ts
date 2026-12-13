@@ -10,7 +10,7 @@ import { property } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { emit } from '@/server/outbox';
 import { toCsv, toXlsx } from '@/server/spreadsheet';
-import { keyPrefix, presignDownload, putObject, storageConfigured } from '@/server/storage';
+import { keyPrefix, objectRef, presignDownload, putObject, storageConfigured } from '@/server/storage';
 import { toDecimalString } from '@/utils/money';
 import { reportExport } from '../schema';
 import { runReport } from './reports';
@@ -27,15 +27,15 @@ const CONTENT_TYPE = { csv: 'text/csv', xlsx: 'application/vnd.openxmlformats-of
 /** Night audit's exports of the day it closed (step 6). */
 const AUDIT_REPORTS: readonly ReportName[] = ['revenue', 'occupancy', 'payments', 'tax'];
 
-function requireStorage() {
-  if (!storageConfigured()) {
+async function requireStorage() {
+  if (!(await storageConfigured())) {
     throw new DomainError('CONFLICT', 'File storage isn\'t set up, so reports can\'t be exported yet.', { fieldErrors: { format: ['storage'] } });
   }
 }
 
 /** Queues an export of a report over a range. */
 export async function requestExport(ctx: TenantContext, tx: DbExecutor, input: ExportReportData, audit: Audit) {
-  requireStorage();
+  await requireStorage();
   const [row] = await tx
     .insert(reportExport)
     .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, report: input.report, fromDate: input.from, toDate: input.to, format: input.format, locale: input.locale, requestedBy: ctx.userId })
@@ -47,7 +47,7 @@ export async function requestExport(ctx: TenantContext, tx: DbExecutor, input: E
 
 /** Night audit step 6: the closed day's standard reports, as XLSX. Nothing without storage. */
 export async function queueAuditExports(tx: DbExecutor, scope: Scope, date: string, runId: string, requestedBy: string) {
-  if (!storageConfigured()) {
+  if (!(await storageConfigured())) {
     return { exports: 0, reason: 'storage_not_configured' };
   }
   const rows = await tx
@@ -110,7 +110,9 @@ export async function renderExport(tx: DbExecutor, scope: Scope, exportId: strin
     await tx.update(reportExport).set({ status: 'failed', error, finishedAt: new Date() }).where(eq(reportExport.id, exportId));
     return { exportId, failed: error };
   };
-  if (!storageConfigured()) {
+  // The active storage target now; the stored reference keeps naming it after the active one changes
+  const ref = await objectRef(`${keyPrefix(scope, 'report_export')}${row.id}.${row.format}`);
+  if (!ref) {
     return fail('storage_not_configured');
   }
   const [prop] = await tx.select({ currency: property.currency }).from(property).where(eq(property.id, scope.propertyId));
@@ -118,15 +120,14 @@ export async function renderExport(tx: DbExecutor, scope: Scope, exportId: strin
   const locale = row.locale === 'ne' ? 'ne' : 'en';
   const rows = sheetRows(table, prop!.currency, locale);
   const file = row.format === 'csv' ? toCsv(rows) : toXlsx(MESSAGES[locale][`report_${row.report}`], rows);
-  const key = `${keyPrefix(scope, 'report_export')}${row.id}.${row.format}`;
   try {
-    await putObject(scope, 'report_export', key, file, CONTENT_TYPE[row.format]);
+    await putObject(scope, 'report_export', ref, file, CONTENT_TYPE[row.format]);
   } catch (error) {
     return fail(error instanceof Error ? error.message.slice(0, 500) : String(error));
   }
   await tx
     .update(reportExport)
-    .set({ status: 'succeeded', fileKey: key, rowCount: table.rows.length, bytes: file.byteLength, finishedAt: new Date() })
+    .set({ status: 'succeeded', fileKey: ref, rowCount: table.rows.length, bytes: file.byteLength, finishedAt: new Date() })
     .where(eq(reportExport.id, exportId));
   return { exportId, rows: table.rows.length, bytes: file.byteLength };
 }
@@ -143,7 +144,7 @@ export async function exportDownload(ctx: TenantContext, tx: DbExecutor, input: 
   if (row.status !== 'succeeded' || !row.fileKey) {
     throw new DomainError('CONFLICT', 'This export isn\'t ready.', { fieldErrors: { exportId: [row.status] } });
   }
-  requireStorage();
+  await requireStorage();
   const range = row.fromDate === row.toDate ? row.toDate : `${row.fromDate}_${row.toDate}`;
   const url = await presignDownload(ctx, 'report_export', row.fileKey, `${ctx.propertySlug}_${row.report}_${range}.${row.format}`);
   await audit({ action: 'report.download', entityType: 'report_export', entityId: row.id, after: { report: row.report, from: row.fromDate, to: row.toDate } });

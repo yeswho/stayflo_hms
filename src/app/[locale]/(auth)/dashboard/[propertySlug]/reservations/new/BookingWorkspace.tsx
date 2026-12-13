@@ -1,7 +1,7 @@
 'use client';
 
 import type { WalkInTools } from '@/features/frontdesk/components/WalkInPanel';
-import type { GuestLookup, OrgAction } from '@/features/guests/components/types';
+import type { GuestIdScanActions, GuestLookup, OrgAction } from '@/features/guests/components/types';
 import type { AvailabilityQuery } from '@/features/rates/components/AvailabilityPanel';
 import type { AvailabilityResult } from '@/features/rates/components/types';
 import type { BookingOffer, BookingStay, PropertyAction, PropertyRef } from '@/features/reservations/components/types';
@@ -43,6 +43,8 @@ export function BookingWorkspace(props: {
   lookupGuests: GuestLookup;
   createGuest: OrgAction;
   revealGuestPii: OrgAction;
+  /** ID scans for a new guest; with `guest.pii.read`. */
+  guestIdScans?: GuestIdScanActions;
   createReservation: PropertyAction;
   walkIn?: WalkInTools;
 }) {
@@ -203,6 +205,7 @@ export function BookingWorkspace(props: {
                 canSeePii={props.canSeePii}
                 submit={props.createGuest}
                 reveal={props.revealGuestPii}
+                idScans={props.guestIdScans}
                 submissionKey={guestKey}
                 onSaved={({ id }, values) => {
                   setCreatingGuest(false);

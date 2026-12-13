@@ -2,13 +2,14 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
-import { createGuest, revealGuestPii, updateGuest } from '@/features/guests/actions';
+import { createGuest, openGuestIdScan, requestGuestIdScanUpload, revealGuestPii, updateGuest } from '@/features/guests/actions';
 import { GuestProfile } from '@/features/guests/components/GuestProfile';
 import { getGuest } from '@/features/guests/queries';
 import { GuestStays } from '@/features/reservations/components/GuestStays';
 import { getGuestStays } from '@/features/reservations/queries';
 import { Link } from '@/libs/I18nNavigation';
 import { can } from '@/server/rbac';
+import { storageConfigured } from '@/server/storage';
 import { requireOrgContext } from '@/server/tenant';
 
 type GuestPageProps = {
@@ -57,7 +58,9 @@ export default async function GuestPage(props: GuestPageProps) {
       <PageHeader title={`${guest.firstName} ${guest.lastName}`.trim()} description={t('profile_description')} />
       <GuestProfile
         guest={guest}
-        actions={can(ctx, 'guest.manage') ? { createGuest, updateGuest, revealGuestPii } : undefined}
+        actions={can(ctx, 'guest.manage')
+          ? { createGuest, updateGuest, revealGuestPii, idScans: { upload: (await storageConfigured()) ? requestGuestIdScanUpload : null, open: openGuestIdScan } }
+          : undefined}
         revealPii={can(ctx, 'guest.pii.read') ? revealGuestPii : undefined}
         stays={<GuestStays stays={await getGuestStays(ctx, guest.id)} />}
       />
