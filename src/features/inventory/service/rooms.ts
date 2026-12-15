@@ -11,6 +11,7 @@ import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, count, eq, inArray, ne } from 'drizzle-orm';
 import { DomainError } from '@/server/errors';
+import { assertWithinLimits } from '@/server/planLimits';
 import { bulkRoomNumbers } from '../model';
 import { room, roomType } from '../schema';
 import { ensureHorizon, recomputePhysical } from './inventory';
@@ -157,6 +158,7 @@ export async function setRoomTypeActive(ctx: TenantContext, tx: DbExecutor, inpu
 export async function createRoom(ctx: TenantContext, tx: DbExecutor, input: CreateRoomData, audit: Audit, tag: ImportTag = {}) {
   await activeRoomType(ctx, tx, input.roomTypeId);
   await assertNumbersFree(ctx, tx, [input.number], 'number');
+  await assertWithinLimits(tx, ctx.orgId, { rooms: 1 });
 
   const [created] = await tx
     .insert(room)
@@ -172,6 +174,7 @@ export async function bulkAddRooms(ctx: TenantContext, tx: DbExecutor, input: Bu
   await activeRoomType(ctx, tx, input.roomTypeId);
   const numbers = bulkRoomNumbers(input);
   await assertNumbersFree(ctx, tx, numbers, 'from');
+  await assertWithinLimits(tx, ctx.orgId, { rooms: numbers.length });
 
   const created = await tx
     .insert(room)
@@ -235,7 +238,7 @@ export async function updateRoom(ctx: TenantContext, tx: DbExecutor, input: Upda
  */
 export async function setRoomActive(ctx: TenantContext, tx: DbExecutor, input: SetActiveData, audit: Audit) {
   const [current] = await tx
-    .select({ roomTypeId: room.roomTypeId })
+    .select({ roomTypeId: room.roomTypeId, isActive: room.isActive })
     .from(room)
     .where(and(scoped(room, ctx), eq(room.id, input.id)))
     .for('update');
@@ -244,6 +247,9 @@ export async function setRoomActive(ctx: TenantContext, tx: DbExecutor, input: S
   }
   if (input.active) {
     await activeRoomType(ctx, tx, current.roomTypeId);
+    if (!current.isActive) {
+      await assertWithinLimits(tx, ctx.orgId, { rooms: 1 });
+    }
   }
 
   await tx.update(room).set({ isActive: input.active }).where(and(scoped(room, ctx), eq(room.id, input.id)));

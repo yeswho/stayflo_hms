@@ -24,6 +24,9 @@ export type TestDb = {
  * In-process PGlite with the same extensions as `pglite-server` and every migration applied.
  * Create one per test file (`beforeAll`), call `resetDb()` between tests, `close()` in `afterAll`.
  */
+/** Catalogues a migration seeds (plans, Unit 7.1): kept by resetDb(), as every test expects them. */
+const SEEDED_TABLES = ['plan'];
+
 export async function createTestDb(): Promise<TestDb> {
   const client = await PGlite.create({ extensions: { btree_gist } });
   const db = drizzle({ client, schema });
@@ -34,7 +37,8 @@ export async function createTestDb(): Promise<TestDb> {
     db,
     resetDb: async () => {
       const { rows } = await client.query<{ tablename: string }>(
-        `select tablename from pg_tables where schemaname = 'public'`,
+        `select tablename from pg_tables where schemaname = 'public' and tablename <> all($1)`,
+        [SEEDED_TABLES],
       );
       if (rows.length > 0) {
         const tables = rows.map(r => `"public"."${r.tablename}"`).join(', ');

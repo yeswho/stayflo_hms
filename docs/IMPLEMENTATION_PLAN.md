@@ -491,6 +491,7 @@ Test file conventions (set up in Unit 0.2):
 - **Build:** Schema `plan` (seeded) and `subscription` (trial created on org mirror). `assertWithinLimits()` in property and room creation. Suspended-tenant guard in `action()` (`TENANT_SUSPENDED`). The `BillingProvider` interface with a `ManualBillingProvider`. Billing and usage page.
 - **Tests:** limit enforcement, suspended tenant is read-only.
 - *Built early:* the suspended-tenant guard (`assertOrgActive()` in `action()` and `guestAction()`, `TENANT_SUSPENDED`, the read-only banner; ARCHITECTURE §8.4), with tests.
+- *Built:* plans seeded by migration, the trial trigger, `assertWithinLimits()` in property and room creation and reactivation (`PLAN_LIMIT`), the `BillingProvider` seam with the manual provider, and `/dashboard/billing` (ARCHITECTURE §8.5). Subscription status has no `suspended`: suspension stays on the organization. Feature flags exist as `plan.features` but are empty, as every plan has every module.
 - **Done when:** the gate passes.
 
 ### Unit 7.2 — Onboarding wizard

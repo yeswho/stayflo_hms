@@ -10,6 +10,8 @@ export type ErrorCode
     | 'TENANT_CHANGED'
     /** The hotel group is suspended by the platform (ARCHITECTURE §8.4): reads work, writes don't. */
     | 'TENANT_SUSPENDED'
+    /** Over the group's plan (FR-16.1, src/server/planLimits.ts); `fieldErrors.plan` names the limits. */
+    | 'PLAN_LIMIT'
     | 'IDEMPOTENCY_KEY_REUSED'
     | 'CONFLICT'
     | 'CONSTRAINT_VIOLATION'

@@ -99,6 +99,7 @@ export function useFieldWords() {
     no_price: t('error_no_price'),
     commit_conflict: t('error_commit_conflict'),
     commit_invalid: t('error_commit_invalid'),
+    plan_limit: t('error_plan_limit'),
     commit_forbidden: t('error_commit_forbidden'),
     commit_failed: t('error_commit_failed'),
     existing_guest: t('warning_existing_guest'),

@@ -5,6 +5,7 @@ import type { OrgContext, TenantContext } from '@/server/tenant';
 import { and, eq } from 'drizzle-orm';
 import { seedAccounting } from '@/features/accounting';
 import { DomainError } from '@/server/errors';
+import { assertCanReactivateProperty, assertWithinLimits } from '@/server/planLimits';
 import { ORG_ROLE } from '@/server/rbac';
 import { dateInTimeZone } from '@/utils/BusinessDate';
 import { businessDay, organization, property } from '../schema';
@@ -51,7 +52,7 @@ export async function createProperty(
     throw new DomainError('FORBIDDEN', 'This organization is not active.');
   }
 
-  // Plan limits (number of properties) arrive with Unit 7.1. Until then creation is unlimited.
+  await assertWithinLimits(tx, ctx.orgId, { properties: 1 });
 
   const [taken] = await tx
     .select({ id: property.id })
@@ -131,6 +132,18 @@ export async function updatePropertySettings(ctx: TenantContext, tx: DbExecutor,
 /** Deactivates or reactivates a property. A deactivated property disappears from every tenant route. */
 export async function setPropertyActive(ctx: OrgContext, tx: DbExecutor, input: SetPropertyActiveData, audit: Audit) {
   assertOrgAdmin(ctx);
+
+  if (input.active) {
+    // Reactivating brings the property's active rooms back into the group's count too
+    const [current] = await tx
+      .select({ isActive: property.isActive })
+      .from(property)
+      .where(and(eq(property.orgId, ctx.orgId), eq(property.id, input.propertyId)))
+      .for('update');
+    if (current && !current.isActive) {
+      await assertCanReactivateProperty(tx, ctx.orgId, input.propertyId);
+    }
+  }
 
   const [updated] = await tx
     .update(property)

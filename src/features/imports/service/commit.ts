@@ -371,6 +371,9 @@ function problemOf(entity: ImportEntity, error: unknown): { field: string; code:
   if (domain.code === 'NO_AVAILABILITY' || reason === 'sold_out') {
     return { field: field === '_row' ? 'room_type_code' : field, code: 'no_availability' };
   }
+  if (domain.code === 'PLAN_LIMIT') {
+    return { field: '_row', code: 'plan_limit' };
+  }
   if (domain.code === 'ROOM_CONFLICT') {
     return { field: 'room_number', code: 'room_taken' };
   }

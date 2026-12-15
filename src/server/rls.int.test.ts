@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, auditLog, businessDay, chargeCode, confirmationSequence, dailyStat, folio, folioPosting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, taxCode, taxRule } from '@/models/Schema';
+import { account, auditLog, businessDay, chargeCode, confirmationSequence, dailyStat, folio, folioPosting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -205,6 +205,8 @@ describe('tenant isolation with RLS', () => {
       kitchenOrders: await tx.select({ orgId: kitchenOrder.orgId }).from(kitchenOrder),
       kitchenOrderItems: await tx.select({ orgId: kitchenOrderItem.orgId }).from(kitchenOrderItem),
       guestAccessAttempts: await tx.select({ orgId: guestAccessAttempt.orgId }).from(guestAccessAttempt),
+      // Inserted for each org by the trial trigger (Unit 7.1)
+      subscriptions: await tx.select({ orgId: subscription.orgId }).from(subscription),
     }));
 
     expect(seen).toEqual({
@@ -259,6 +261,7 @@ describe('tenant isolation with RLS', () => {
       kitchenOrders: [{ orgId: ORG_A }],
       kitchenOrderItems: [{ orgId: ORG_A }],
       guestAccessAttempts: [{ orgId: ORG_A }],
+      subscriptions: [{ orgId: ORG_A }],
     });
   });
 

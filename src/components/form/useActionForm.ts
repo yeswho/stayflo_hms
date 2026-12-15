@@ -39,6 +39,9 @@ function useFormErrors(messages: FormMessages) {
     },
     fromResult(result: Extract<ActionResult<unknown>, { ok: false }>): { fields: FieldErrors; message: string } {
       const { code, fieldErrors = {} } = result.error;
+      if (code === 'PLAN_LIMIT') {
+        return { fields: {}, message: t('error_plan_limit') };
+      }
       const fields: FieldErrors = {};
       for (const [field, reasons] of Object.entries(fieldErrors)) {
         if (!detailKeys.has(field)) {

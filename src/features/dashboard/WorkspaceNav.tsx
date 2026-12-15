@@ -40,6 +40,7 @@ import {
   Users,
   UserSearch,
   UsersRound,
+  Wallet,
   Workflow,
   Wrench,
 } from 'lucide-react';
@@ -85,6 +86,7 @@ const ICONS = {
   'properties': Building2,
   'staff': UserCog,
   'imports': FileUp,
+  'billing': Wallet,
   'members': UsersRound,
   'organization': Building,
   // Platform admin (/admin)

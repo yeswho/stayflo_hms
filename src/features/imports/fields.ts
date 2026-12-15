@@ -150,7 +150,7 @@ export type CheckError
     | 'unknown_room' | 'room_type_mismatch' | 'room_overlap' | 'room_taken' | 'no_availability'
     | 'unknown_charge_code' | 'not_fnb' | 'code_exists'
     // Refused when the row was committed (Unit 6.4)
-    | 'rate_restricted' | 'no_price' | 'commit_conflict' | 'commit_invalid' | 'commit_forbidden' | 'commit_failed';
+    | 'rate_restricted' | 'no_price' | 'plan_limit' | 'commit_conflict' | 'commit_invalid' | 'commit_forbidden' | 'commit_failed';
 /** What a checked row should tell the user without stopping it: the guest it will be linked to. */
 export type CheckWarning = 'existing_guest' | 'duplicate_guest_in_file';
 export type RowProblem = CellError | CheckError | CheckWarning;

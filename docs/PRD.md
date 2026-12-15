@@ -221,7 +221,7 @@ Acceptance criteria (AC) use Given / When / Then.
 
 ### M16 — SaaS plans & billing
 - **FR-16.1** Plans: Starter, Professional, Group, with limits (properties, rooms) and feature flags.
-- **FR-16.2** Subscription status (trialing, active, past_due, suspended) is managed by super-admin in MVP. Payment is collected off-platform (bank, Fonepay).
+- **FR-16.2** Subscription status (trialing, active, past_due, cancelled) is managed by super-admin in MVP. Payment is collected off-platform (bank, Fonepay). Suspension is the organization's own status (FR-17.2), so a group is suspended regardless of its subscription.
 - **FR-16.3** Tenant billing page shows plan, usage against limits, and status. Suspended tenants are read-only.
 - AC: *Given* a suspended tenant, *when* any mutation is attempted, *then* it fails with `TENANT_SUSPENDED`. Reads keep working.
 
