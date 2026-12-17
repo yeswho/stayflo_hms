@@ -1,0 +1,26 @@
+Full Name,Email,Phone,Nationality,Date of Birth,ID Type,ID Number,Passport No,Address,City,Address Country,Company,Notes,VIP,Marketing Consent
+Ram Narayan Yadav,ramnarayan.yadav@example.com,9801234501,Nepali,14/03/1978,citizenship,12-01-71-04521,,Ramanand Chowk,Janakpur,Nepal,,"Regular guest, prefers ground floor",yes,yes
+Sita Kumari Jha,sita.jha@example.com,9812345602,Nepali,02/11/1990,citizenship,17-02-75-11873,,Bhanu Chowk,Janakpur,Nepal,Mithila Arts Cooperative,,no,yes
+Binod Kumar Mahato,binod.mahato@example.com,9845678903,Nepali,21/07/1985,driving_licence,01-06-00451287,,Main Road,Dhanusha,Nepal,Mahato Traders,Needs GST-style VAT bill,no,no
+Anjali Karna,anjali.karna@example.com,9867890104,Nepali,09/05/1995,citizenship,17-01-72-30984,,Mills Area,Janakpur,Nepal,,,no,yes
+Suresh Thakur,suresh.thakur@example.com,9808765405,Nepali,30/01/1969,citizenship,12-03-68-00791,,Pidari Chowk,Siraha,Nepal,,"Vegetarian, no onion or garlic",yes,no
+Pramila Shrestha,pramila.shrestha@example.com,9851098706,Nepali,17/08/1988,national_id,512-498-337-1,,Baneshwor,Kathmandu,Nepal,Himal Tours,Group booking coordinator,no,yes
+Hari Prasad Adhikari,hari.adhikari@example.com,9841567807,Nepali,05/12/1975,citizenship,27-01-70-05562,,Lakeside,Pokhara,Nepal,,,no,no
+Manisha Chaudhary,manisha.chaudhary@example.com,9842233108,Nepali,23/04/1993,voter_id,VC-04-118827,,Itahari Road,Biratnagar,Nepal,,,no,yes
+Rajesh Kumar Singh,rajesh.singh@example.com,+91 98765 43209,Indian,12/06/1982,national_id,4521 7789 3310,,Station Road,Darbhanga,India,,"Pilgrim, Ram Navami every year",no,yes
+Sunita Devi Mishra,sunita.mishra@example.com,+91 94310 22810,Indian,28/02/1971,national_id,6634 1208 9947,,Kankarbagh,Patna,India,,Travels with family of 5,no,no
+Amit Pandey,amit.pandey@example.com,+91 99350 66711,Indian,03/09/1990,passport,,T4829176,Gomti Nagar,Lucknow,India,Pandey Infra Pvt Ltd,,no,yes
+Kavita Sharma,kavita.sharma@example.com,+91 98110 45612,Indian,15/10/1986,driving_licence,DL-0420110149646,,Dwarka,New Delhi,India,,Late check-in usually,no,no
+Vikash Jha,vikash.jha@example.com,+91 70040 88213,Indian,19/01/1998,national_id,8812 4471 0256,,Madhubani Bazar,Madhubani,India,,,no,yes
+Emily Clarke,emily.clarke@example.com,+44 7700 900114,British,08/07/1992,passport,,533829104,Camden,London,United Kingdom,,Researching Mithila painting,no,yes
+Lukas Becker,lukas.becker@example.com,+49 151 2345 6715,German,26/03/1984,passport,,C01X00T47,Prenzlauer Berg,Berlin,Germany,,,no,no
+Haruto Sato,haruto.sato@example.com,+81 90 1234 5616,Japanese,11/11/1979,passport,,TK1234567,Shibuya,Tokyo,Japan,JICA field office,Needs airport pickup from Janakpur airport,yes,no
+Sarah Miller,sarah.miller@example.com,+1 415 555 0117,American,04/02/1989,passport,,567812349,Mission District,San Francisco,United States,,,no,yes
+Tenzin Lama,tenzin.lama@example.com,9803344518,Nepali,22/09/1987,citizenship,25-01-69-04411,,Boudha,Kathmandu,Nepal,,,no,no
+Dipendra Sah,dipendra.sah@example.com,9815566719,Nepali,13/06/1980,citizenship,17-02-70-08816,,Jaleshwar Road,Mahottari,Nepal,Sah Hardware,Corporate rate,no,no
+Puja Kumari Yadav,puja.yadav@example.com,9826677820,Nepali,01/01/2000,citizenship,17-01-79-22410,,Kadam Chowk,Janakpur,Nepal,,,no,yes
+Nabin Gurung,nabin.gurung@example.com,9856788921,Nepali,18/12/1983,driving_licence,03-06-00872215,,Chipledhunga,Pokhara,Nepal,Annapurna Travels,,no,no
+Rekha Rai,rekha.rai@example.com,9842011222,Nepali,27/05/1991,citizenship,09-01-73-17734,,Dharan Bazar,Dharan,Nepal,,,no,yes
+Mohammad Ansari,m.ansari@example.com,9804455623,Nepali,07/08/1976,citizenship,17-03-66-02209,,Murali Chowk,Janakpur,Nepal,Ansari Textiles,,no,no
+Priya Rajbanshi,priya.rajbanshi@example.com,9817788224,Nepali,16/04/1997,voter_id,VC-17-204561,,Birtamod,Jhapa,Nepal,,,no,yes
+Gopal Prasad Kushwaha,gopal.kushwaha@example.com,9800998825,Nepali,29/10/1965,citizenship,16-01-64-01127,,Kalaiya Road,Bara,Nepal,,"Elderly guest, needs lift access",yes,no

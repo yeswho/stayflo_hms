@@ -1,0 +1,34 @@
+Room Number,Room Type,Room Type Name,Floor,Features,Base Occupancy,Max Occupancy,Max Adults,Max Children
+101,STD,Standard Double,1,"AC, TV, Wi-Fi, Hot water",2,3,2,1
+102,STD,Standard Double,1,"AC, TV, Wi-Fi, Hot water",2,3,2,1
+103,STD,Standard Double,1,"AC, TV, Wi-Fi, Hot water",2,3,2,1
+104,STD,Standard Double,1,"AC, TV, Wi-Fi, Hot water",2,3,2,1
+105,STD,Standard Double,1,"AC, TV, Wi-Fi, Hot water",2,3,2,1
+106,STD,Standard Double,1,"AC, TV, Wi-Fi, Hot water",2,3,2,1
+107,TWN,Standard Twin,1,"AC, TV, Wi-Fi, Hot water, Twin beds",2,3,2,1
+108,TWN,Standard Twin,1,"AC, TV, Wi-Fi, Hot water, Twin beds",2,3,2,1
+109,TWN,Standard Twin,1,"AC, TV, Wi-Fi, Hot water, Twin beds",2,3,2,1
+110,TWN,Standard Twin,1,"AC, TV, Wi-Fi, Hot water, Twin beds",2,3,2,1
+201,STD,Standard Double,2,"AC, TV, Wi-Fi, Hot water",2,3,2,1
+202,STD,Standard Double,2,"AC, TV, Wi-Fi, Hot water",2,3,2,1
+203,STD,Standard Double,2,"AC, TV, Wi-Fi, Hot water",2,3,2,1
+204,STD,Standard Double,2,"AC, TV, Wi-Fi, Hot water",2,3,2,1
+205,TWN,Standard Twin,2,"AC, TV, Wi-Fi, Hot water, Twin beds",2,3,2,1
+206,TWN,Standard Twin,2,"AC, TV, Wi-Fi, Hot water, Twin beds",2,3,2,1
+207,DLX,Deluxe Double,2,"AC, Smart TV, Wi-Fi, Minibar, Kettle, City view",2,3,3,1
+208,DLX,Deluxe Double,2,"AC, Smart TV, Wi-Fi, Minibar, Kettle, City view",2,3,3,1
+209,DLX,Deluxe Double,2,"AC, Smart TV, Wi-Fi, Minibar, Kettle, City view",2,3,3,1
+210,DLX,Deluxe Double,2,"AC, Smart TV, Wi-Fi, Minibar, Kettle, City view",2,3,3,1
+301,DLX,Deluxe Double,3,"AC, Smart TV, Wi-Fi, Minibar, Kettle, City view",2,3,3,1
+302,DLX,Deluxe Double,3,"AC, Smart TV, Wi-Fi, Minibar, Kettle, City view",2,3,3,1
+303,DLX,Deluxe Double,3,"AC, Smart TV, Wi-Fi, Minibar, Kettle, City view",2,3,3,1
+304,DLX,Deluxe Double,3,"AC, Smart TV, Wi-Fi, Minibar, Kettle, City view",2,3,3,1
+305,DLX,Deluxe Double,3,"AC, Smart TV, Wi-Fi, Minibar, Kettle, City view",2,3,3,1
+306,DLX,Deluxe Double,3,"AC, Smart TV, Wi-Fi, Minibar, Kettle, City view",2,3,3,1
+307,FAM,Family Room,3,"AC, Smart TV, Wi-Fi, Sofa bed, Bathtub",3,5,4,3
+308,FAM,Family Room,3,"AC, Smart TV, Wi-Fi, Sofa bed, Bathtub",3,5,4,3
+309,FAM,Family Room,3,"AC, Smart TV, Wi-Fi, Sofa bed, Bathtub",3,5,4,3
+401,FAM,Family Room,4,"AC, Smart TV, Wi-Fi, Sofa bed, Bathtub",3,5,4,3
+402,FAM,Family Room,4,"AC, Smart TV, Wi-Fi, Sofa bed, Bathtub",3,5,4,3
+403,STE,Janaki Suite,4,"AC, Smart TV, Wi-Fi, Minibar, Living room, Bathtub, Temple view",2,4,3,2
+404,STE,Janaki Suite,4,"AC, Smart TV, Wi-Fi, Minibar, Living room, Bathtub, Temple view",2,4,3,2

@@ -1,0 +1,39 @@
+Category,Item Name,Charge Code,Price,Nepali Name,Description,Nepali Description,Prep Time,Veg,Item Code
+Breakfast,Aloo Paratha with Curd,FOOD,280,आलु पराठा र दही,"Two stuffed flatbreads, curd and pickle","दुईवटा भरिएको पराठा, दही र अचार",15,veg,BF-PARATHA
+Breakfast,Puri Tarkari,FOOD,220,पुरी तरकारी,Four puris with potato curry,चारवटा पुरी र आलुको तरकारी,12,veg,BF-PURI
+Breakfast,Chura Dahi,FOOD,180,चिउरा दही,Beaten rice with fresh curd and jaggery,ताजा दही र सख्खरसँग चिउरा,5,veg,BF-CHURA
+Breakfast,Masala Omelette with Toast,FOOD,250,मसला अम्लेट र टोस्ट,Two-egg omelette with onion and chilli,प्याज र खुर्सानी हालेको दुई अण्डाको अम्लेट,10,non-veg,BF-OMLT
+Breakfast,American Breakfast,FOOD,550,अमेरिकन ब्रेकफास्ट,"Eggs any style, sausage, hash brown, toast, juice","अण्डा, ससेज, ह्यास ब्राउन, टोस्ट र जुस",18,non-veg,BF-AMER
+Mithila Specials,Litti Chokha,FOOD,320,लिट्टी चोखा,Roasted sattu-stuffed wheat balls with smoky aubergine and potato mash,"सत्तु भरिएको लिट्टी, भण्टा र आलुको चोखा",20,veg,MS-LITTI
+Mithila Specials,Maithili Thali (Veg),FOOD,450,मैथिली थाली (शाकाहारी),"Rice, dal, tarua, aloo bhujia, bari, chutney and dahi","भात, दाल, तरुवा, आलु भुजिया, बरी, चटनी र दही",20,veg,MS-THALI-V
+Mithila Specials,Maithili Thali (Fish),FOOD,620,मैथिली थाली (माछा),Veg thali with Mithila-style mustard fish curry,सर्स्युँ माछाको तरकारीसहित मैथिली थाली,25,non-veg,MS-THALI-F
+Mithila Specials,Machh Jhor,FOOD,520,माछ झोर,Rohu fish in mustard and turmeric gravy,सर्स्युँ र बेसारको झोलमा रहु माछा,25,non-veg,MS-MACHH
+Mithila Specials,Bagiya (6 pcs),FOOD,240,बगिया (६ वटा),Steamed rice dumplings with khoya and jaggery,खुवा र सख्खर भरिएको बाफमा पकाएको बगिया,20,veg,MS-BAGIYA
+Mithila Specials,Tarua Platter,FOOD,280,तरुवा प्लाटर,"Crisp fried vegetable fritters: potato, aubergine, pointed gourd","आलु, भण्टा र परवलको कुरकुरे तरुवा",12,veg,MS-TARUA
+Nepali,Dal Bhat Tarkari Set (Veg),FOOD,400,दाल भात तरकारी (शाकाहारी),"Unlimited rice, dal, seasonal vegetables, saag and achar","भात, दाल, मौसमी तरकारी, साग र अचार (थप पाइन्छ)",15,veg,NP-DB-V
+Nepali,Dal Bhat Set (Chicken),FOOD,550,दाल भात (कुखुरा),Dal bhat set with chicken curry,कुखुराको मासुसहित दाल भात,20,non-veg,NP-DB-C
+Nepali,Chicken Momo (10 pcs),FOOD,300,कुखुराको मःम (१० वटा),Steamed dumplings with tomato-sesame achar,गोलभेडा र तिलको अचारसँग बाफमा पकाएको मःम,15,non-veg,NP-MOMO-C
+Nepali,Veg Momo (10 pcs),FOOD,250,तरकारी मःम (१० वटा),Steamed vegetable and paneer dumplings,तरकारी र पनिर भरिएको मःम,15,veg,NP-MOMO-V
+Nepali,Chicken Chowmein,FOOD,280,कुखुराको चाउमिन,Stir-fried noodles with chicken and vegetables,कुखुरा र तरकारीसँग भुटेको चाउमिन,12,non-veg,NP-CHOW-C
+Nepali,Sekuwa (Chicken),FOOD,450,सेकुवा (कुखुरा),Charcoal-grilled spiced chicken with beaten rice,चिउरासँग कोइलामा पोलेको कुखुराको सेकुवा,25,non-veg,NP-SEKUWA
+Indian,Paneer Butter Masala,FOOD,420,पनिर बटर मसला,Cottage cheese in creamy tomato gravy,क्रिमी गोलभेडाको झोलमा पनिर,18,veg,IN-PANEER
+Indian,Dal Makhani,FOOD,350,दाल मखनी,Slow-cooked black lentils with butter,मक्खनसँग बिस्तारै पकाएको कालो दाल,15,veg,IN-DALMAK
+Indian,Butter Chicken,FOOD,520,बटर चिकेन,Tandoori chicken in butter-tomato gravy,बटर-गोलभेडाको झोलमा तन्दुरी कुखुरा,20,non-veg,IN-BTRCHK
+Indian,Butter Naan,FOOD,90,बटर नान,Tandoor-baked flatbread,तन्दुरमा पकाएको नान,8,veg,IN-NAAN
+Indian,Jeera Rice,FOOD,220,जीरा भात,Basmati rice tempered with cumin,जीराको तड्का दिएको बासमती भात,10,veg,IN-JEERA
+Desserts,Gulab Jamun (2 pcs),FOOD,150,गुलाब जामुन (२ वटा),Warm milk dumplings in syrup,चासनीमा डुबाएको तातो गुलाब जामुन,3,veg,DS-GULAB
+Desserts,Kheer,FOOD,180,खीर,Rice pudding with cardamom and dry fruits,अलैँची र सुकमेवा हालेको खीर,3,veg,DS-KHEER
+Desserts,Rasbari (2 pcs),FOOD,140,रसबरी (२ वटा),Soft cheese balls in light syrup,हल्का चासनीमा नरम रसबरी,3,veg,DS-RASBARI
+Hot Beverages,Milk Tea,BEV,60,दूध चिया,Masala milk tea,मसला दूध चिया,4,veg,HB-TEA
+Hot Beverages,Black Tea,BEV,40,कालो चिया,Plain black tea,सादा कालो चिया,3,veg,HB-BLKTEA
+Hot Beverages,Hot Coffee,BEV,150,तातो कफी,Freshly brewed coffee with milk,दूधसहित ताजा कफी,5,veg,HB-COFFEE
+Hot Beverages,Hot Lemon with Honey,BEV,120,तातो कागती र मह,Hot lemon water with honey and ginger,मह र अदुवासहित तातो कागती पानी,4,veg,HB-LEMON
+Cold Beverages,Sweet Lassi,BEV,180,मीठो लस्सी,Chilled churned curd with sugar,चिनी हालेको चिसो लस्सी,5,veg,CB-LASSI
+Cold Beverages,Fresh Lime Soda,BEV,150,फ्रेस लाइम सोडा,"Lime soda, sweet or salted",मीठो वा नुनिलो कागती सोडा,4,veg,CB-LIMESODA
+Cold Beverages,Seasonal Fresh Juice,BEV,220,मौसमी ताजा जुस,"Mango, orange or watermelon by season","मौसम अनुसार आँप, सुन्तला वा तरबुजा",6,veg,CB-JUICE
+Cold Beverages,Soft Drink (330 ml),BEV,90,सफ्ट ड्रिंक (३३० एमएल),"Coke, Fanta or Sprite","कोक, फ्यान्टा वा स्प्राइट",1,veg,CB-SOFT
+Cold Beverages,Mineral Water (1 L),BEV,40,मिनरल पानी (१ लिटर),Sealed bottled water,सिल गरिएको बोतलको पानी,1,veg,CB-WATER
+Minibar,Minibar Cashews (50 g),MINIBAR,250,काजु (५० ग्राम),Roasted salted cashews,भुटेको नुनिलो काजु,0,veg,MB-CASHEW
+Minibar,Minibar Chocolate Bar,MINIBAR,180,चकलेट,Milk chocolate bar,मिल्क चकलेट,0,veg,MB-CHOCO
+Minibar,Minibar Soft Drink,MINIBAR,120,सफ्ट ड्रिंक,Canned soft drink from the room minibar,कोठाको मिनिबारबाट क्यानको पेय,0,veg,MB-SOFT
+Minibar,Minibar Water (500 ml),MINIBAR,50,पानी (५०० एमएल),Bottled water from the room minibar,कोठाको मिनिबारबाट बोतलको पानी,0,veg,MB-WATER
