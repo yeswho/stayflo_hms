@@ -5,7 +5,7 @@ test.describe('I18n', () => {
     test('should switch language from English to Nepali using dropdown and verify text on the homepage', async ({ page }) => {
       await page.goto('/');
 
-      await expect(page.getByRole('heading', { level: 1, name: 'The hotel management system made for Nepal' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'HMS Nepal' })).toBeVisible();
 
       await page.getByRole('button', { name: 'Change language' }).click();
       await page.getByText('नेपाली').click();
