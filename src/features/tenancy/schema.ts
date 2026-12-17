@@ -103,6 +103,8 @@ export const property = pgTable(
     address: jsonb('address').$type<PropertyAddress>().default({}).notNull(),
     settings: jsonb('settings').$type<Record<string, unknown>>().default({}).notNull(),
     isActive: boolean('is_active').default(true).notNull(),
+    /** Set when the setup wizard's last step (taxes review) is confirmed (Unit 7.2); null while it is open. */
+    onboardedAt: timestamp('onboarded_at', { withTimezone: true }),
     createdBy: text('created_by'),
     ...timestamps,
   },

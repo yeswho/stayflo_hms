@@ -2097,6 +2097,43 @@
     "input": []
   },
   {
+    "id": "onboarding.complete",
+    "name": "onboarding.complete",
+    "kind": "staff",
+    "feature": "onboarding",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "completeSetup",
+    "file": "src/features/onboarding/actions.ts",
+    "line": 15,
+    "input": []
+  },
+  {
+    "id": "onboarding.set_base_rate",
+    "name": "onboarding.set_base_rate",
+    "kind": "staff",
+    "feature": "onboarding",
+    "scope": "property",
+    "permission": "rates.manage",
+    "idempotent": false,
+    "exportName": "setBaseRate",
+    "file": "src/features/onboarding/actions.ts",
+    "line": 10,
+    "input": [
+      {
+        "name": "taxInclusive",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "prices",
+        "type": "{ roomTypeId: string; amount: string; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "payment_provider.save",
     "name": "payment_provider.save",
     "kind": "staff",

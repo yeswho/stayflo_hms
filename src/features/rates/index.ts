@@ -2,3 +2,5 @@
 // actions and queries directly, so client UI never shares this barrel with server-only code.
 export { availabilityIn } from './availability';
 export type { CancellationPolicy } from './policy';
+export { setPrices } from './service/rateGrid';
+export { createRatePlan } from './service/ratePlans';

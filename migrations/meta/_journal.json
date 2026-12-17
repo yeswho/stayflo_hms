@@ -575,6 +575,20 @@
       "when": 1797213060105,
       "tag": "0081_plans-subscriptions-access",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797303630427,
+      "tag": "0082_property-onboarded",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1797303630891,
+      "tag": "0083_property-onboarded-backfill",
+      "breakpoints": true
     }
   ]
 }

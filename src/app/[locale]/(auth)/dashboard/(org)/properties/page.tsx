@@ -117,7 +117,7 @@ export default async function PropertiesPage(props: PropertiesPageProps) {
       {isAdmin && (
         <section>
           <h2 className="mb-3 text-lg font-semibold">{t('create_title')}</h2>
-          <CreatePropertyForm createProperty={createProperty} />
+          <CreatePropertyForm createProperty={createProperty} then="setup" />
         </section>
       )}
     </>

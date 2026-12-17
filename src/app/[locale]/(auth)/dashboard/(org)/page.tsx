@@ -35,6 +35,10 @@ export default async function DashboardIndexPage(props: {
 
   const { orgRole, impersonatorUserId, grants } = ctx;
   const isAdmin = orgRole === ORG_ROLE.ADMIN;
+  // A new group starts in the setup wizard (Unit 7.2)
+  if (isAdmin && properties.length === 0) {
+    redirect({ href: '/dashboard/setup', locale });
+  }
 
   return (
     <>
@@ -87,7 +91,7 @@ export default async function DashboardIndexPage(props: {
               button={(
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                   {isAdmin && (
-                    <Link className={buttonVariants({ size: 'lg' })} href="/dashboard/properties">
+                    <Link className={buttonVariants({ size: 'lg' })} href="/dashboard/setup">
                       {t('create_property_button')}
                     </Link>
                   )}

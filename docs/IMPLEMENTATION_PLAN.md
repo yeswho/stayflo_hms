@@ -498,6 +498,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 7.1, 4.1, 1.4 · **Covers:** FR-1.1, FR-1.3
 - **Build:** A multi-step wizard after org selection: property → room types → rooms → base rate → taxes review → done (offers CSV import). It resumes from the first incomplete step.
 - **Tests:** E2E: new org to a bookable property in a single flow.
+- *Built:* `/dashboard/setup` (ARCHITECTURE §8.6). A new organization lands there from Clerk's org creation, and an admin with no properties is sent there from `/dashboard`. The wizard reuses the property, room type and bulk room forms and actions; the base rate step (`onboarding.set_base_rate`) creates `BAR` when the property has no base plan and prices it to the horizon; the taxes review (`onboarding.complete`) sets the new `property.onboarded_at`. Progress is read from the property's data, so setting things up on the regular pages counts too. Unfinished properties show a banner on their home page. The E2E needs the Clerk test user to be an org admin.
 - **Done when:** the gate passes.
 
 ### Unit 7.3 — Super-admin, DLQ, impersonation

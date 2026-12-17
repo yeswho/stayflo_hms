@@ -4,6 +4,8 @@ import { checkIn, checkOut, requestIdScanUpload } from '@/features/frontdesk/act
 import { FrontDeskBoard } from '@/features/frontdesk/components/FrontDeskBoard';
 import { getFrontDeskBoard } from '@/features/frontdesk/queries';
 import { listGuestIdScans, openGuestIdScan } from '@/features/guests/actions';
+import { SetupBanner } from '@/features/onboarding/components/SetupBanner';
+import { pendingSetupStep } from '@/features/onboarding/queries';
 import { autoAssignRooms, lookupStayRooms } from '@/features/reservations/actions';
 import { placeKitchenOrder } from '@/features/restaurant/actions';
 import { RoomServiceButton, RoomServiceProvider } from '@/features/restaurant/components/RoomService';
@@ -23,6 +25,8 @@ export default async function PropertyOverviewPage(props: {
   setRequestLocale(locale);
   const t = await getTranslations({ locale, namespace: 'PropertyOverviewPage' });
   const ctx = await requireTenantPage(propertySlug);
+  // Unfinished setup (Unit 7.2): only those who can finish it see the way back in
+  const setupStep = can(ctx, 'property.settings.manage') ? await pendingSetupStep(ctx) : null;
   const board = can(ctx, 'reservation.read') ? await getFrontDeskBoard(ctx) : null;
   // Room service from the in-house rows (Unit 5.4): guests checked in, including those leaving today
   const ordering = board && can(ctx, 'kot.order')
@@ -33,6 +37,7 @@ export default async function PropertyOverviewPage(props: {
   return (
     <>
       <PageHeader title={t('title')} description={t('description')} />
+      {setupStep && <SetupBanner propertySlug={ctx.propertySlug} next={setupStep} />}
       {board && (
         <RoomServiceProvider property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }} currency={ctx.currency} menu={ordering.length > 0 ? await getOrderMenu(ctx) : { categories: [], items: [] }} place={placeKitchenOrder}>
           <FrontDeskBoard

@@ -38,6 +38,8 @@ export function PropertyForm(props: {
   readOnly?: boolean;
   onSubmit: (values: PropertyFormValues) => Promise<ActionResult<unknown>>;
   onSaved?: (values: PropertyFormValues) => void;
+  /** Inside a surface that already frames it (the setup wizard's step): no card of its own. */
+  bare?: boolean;
 }) {
   const t = useTranslations('PropertyForm');
   const [values, setValues] = useState(props.initial);
@@ -75,7 +77,13 @@ export function PropertyForm(props: {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-6 rounded-md border bg-card p-5" noValidate>
+    <form
+      onSubmit={submit}
+      className={props.bare
+        ? 'space-y-6'
+        : `space-y-6 rounded-md border bg-card p-5`}
+      noValidate
+    >
       <div className="
         grid gap-4
         sm:grid-cols-2

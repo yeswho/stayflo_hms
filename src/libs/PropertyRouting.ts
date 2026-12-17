@@ -17,6 +17,7 @@ export const RESERVED_PROPERTY_SLUGS: ReadonlySet<string> = new Set([
   'properties',
   'reports',
   'settings',
+  'setup',
   'staff',
   'user-profile',
 ]);

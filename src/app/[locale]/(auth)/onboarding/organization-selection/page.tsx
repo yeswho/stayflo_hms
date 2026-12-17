@@ -27,7 +27,7 @@ export default async function OrganizationSelectionPage(props: OrganizationSelec
     <div className="flex min-h-screen items-center justify-center">
       <OrganizationList
         afterSelectOrganizationUrl="/dashboard"
-        afterCreateOrganizationUrl="/dashboard"
+        afterCreateOrganizationUrl="/dashboard/setup"
         hidePersonal
         skipInvitationScreen
       />
