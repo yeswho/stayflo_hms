@@ -71,8 +71,8 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
     await expect.element(page.getByText('Every guest due out today has left.')).toBeVisible();
     await expect.element(page.getByRole('link', { name: 'Staff meals' })).toHaveAttribute('href', `/dashboard/pokhara/house-accounts/${H1}`);
     // 15:55 UTC is 21:40 in Kathmandu (+05:45)
-    await expect.element(page.getByText('Acknowledged by Sita Rai at 09:40 PM')).toBeVisible();
-    await expect.element(page.getByText('Khalti request from 03:45 PM')).toBeVisible();
+    await expect.element(page.getByText('Acknowledged by Sita Rai at 21:40')).toBeVisible();
+    await expect.element(page.getByText('Khalti request from 15:45')).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Acknowledge Staff meals' })).not.toBeInTheDocument();
     // Room-service orders not delivered yet (Unit 5.7): to the kitchen screen
     await expect.element(page.getByRole('heading', { name: /^Room-service orders not delivered\s*1$/ })).toBeVisible();
@@ -168,7 +168,7 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
     await render(wrap(<NightAuditPrechecks data={data({ dayStatus: 'auditing', outstanding: 0, checks: clear, run: run() })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={retry} />));
 
     await expect.element(page.getByRole('heading', { name: 'Audit of 7 Dec 2026' })).toBeVisible();
-    await expect.element(page.getByText('Started by Sita Rai at 11:00 PM')).toBeVisible();
+    await expect.element(page.getByText('Started by Sita Rai at 23:00')).toBeVisible();
     await expect.element(page.getByText('Stopped at Room charges. Fix the cause, then retry from that step. Postings stay paused.')).toBeVisible();
     await expect.element(page.getByText('1 no-show, NPR 9,040.00 in fees')).toBeVisible();
     await expect.element(page.getByText('Stopped with an error.')).toBeVisible();
@@ -205,7 +205,7 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
   it('notes the last audit once the next day is open', async () => {
     await render(wrap(<NightAuditPrechecks data={data({ businessDate: '2026-12-08', run: run({ status: 'succeeded', error: null, finishedAt: '2026-12-07T17:40:00Z' }) })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={null} />));
 
-    await expect.element(page.getByText('The audit of 7 Dec 2026 finished at 11:25 PM.')).toBeVisible();
+    await expect.element(page.getByText('The audit of 7 Dec 2026 finished at 23:25.')).toBeVisible();
     await expect.element(page.getByRole('heading', { name: /^Audit of/ })).not.toBeInTheDocument();
   });
 
@@ -215,8 +215,8 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
     acked.checks.arrival[0]!.acknowledged = { by: 'system', at: '2026-12-07T20:15:00Z', note: 'Auto-acknowledged by the scheduled audit' };
     await render(wrap(<NightAuditPrechecks data={acked} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={null} retry={null} />));
 
-    await expect.element(page.getByText('Started on schedule at 11:00 PM')).toBeVisible();
+    await expect.element(page.getByText('Started on schedule at 23:00')).toBeVisible();
     await expect.element(page.getByText('2 pre-check items were acknowledged automatically by the schedule.')).toBeVisible();
-    await expect.element(page.getByText('Acknowledged by the scheduled audit at 02:00 AM')).toBeVisible();
+    await expect.element(page.getByText('Acknowledged by the scheduled audit at 02:00')).toBeVisible();
   });
 });

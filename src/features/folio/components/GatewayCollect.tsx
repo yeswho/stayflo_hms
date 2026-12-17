@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { formatMoney, toDecimalString, toMinor } from '@/utils/money';
+import { formatInstant } from '@/utils/nepali-date';
 
 // Asking a guest to pay through a gateway: a Khalti link for their phone (FR-11.2, Unit 4.5) or a Fonepay
 // QR to scan off the screen (FR-11.3, Unit 4.6), and its status. The server checks everything again; this
@@ -124,7 +125,8 @@ export function GatewayCollectForm(props: {
   }, [watching, created]);
 
   if (created) {
-    const expires = new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(created.expiresAt));
+    // Shown only after the link is made, in the browser: its own time zone is the reader's
+    const expires = formatInstant(created.expiresAt, locale, Intl.DateTimeFormat().resolvedOptions().timeZone, 'time');
     const amount = formatMoney(BigInt(created.amountMinor), props.currency, locale);
     const said = check.status === 'pending' || (watching && check.status === null)
       ? t(watching ? 'fonepay_waiting' : 'gateway_not_yet')

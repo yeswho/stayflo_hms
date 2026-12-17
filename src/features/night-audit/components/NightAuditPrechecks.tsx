@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Link, useRouter } from '@/libs/I18nNavigation';
 import { daysBetween } from '@/utils/BusinessDate';
 import { formatMoney } from '@/utils/money';
-import { formatAd, toDevanagariDigits } from '@/utils/nepali-date';
+import { formatAd, formatInstant, toDevanagariDigits } from '@/utils/nepali-date';
 import { NightAuditRun } from './NightAuditRun';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
@@ -46,7 +46,7 @@ export function NightAuditPrechecks(props: Props) {
   const { checks, dayStatus, outstanding } = props.data;
   const base = `/dashboard/${props.property.propertySlug}`;
   const money = (minor: string) => formatMoney(BigInt(minor), props.currency, locale);
-  const time = (iso: string) => new Intl.DateTimeFormat(locale, { timeZone: props.timezone, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  const time = (iso: string) => formatInstant(iso, locale, props.timezone, 'time');
   const canAcknowledge = Boolean(props.acknowledge) && dayStatus === 'open';
   // The business date against the property's calendar: ahead means it can't be closed yet; behind means catching up
   const ahead = props.data.businessDate > props.data.calendarDate;

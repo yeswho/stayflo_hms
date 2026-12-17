@@ -10,6 +10,7 @@ import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useRouter } from '@/libs/I18nNavigation';
+import { formatInstant } from '@/utils/nepali-date';
 import { SaveGatewayInput } from '../model';
 import { CopyField } from './CopyField';
 
@@ -44,11 +45,13 @@ export function GatewaySettings(props: {
   provider: Provider;
   settings: GatewaySettingsView;
   property: { propertySlug: string; propertyId: string };
+  /** The property's time zone, for when the keys were saved. */
+  timezone: string;
   save: PropertyAction | null;
   notifyUrl?: string;
 }) {
   const t = useTranslations('Gateways');
-  const locale = useLocale();
+  const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const router = useRouter();
   const { provider, settings } = props;
   const name = t(provider);
@@ -74,7 +77,7 @@ export function GatewaySettings(props: {
   const err = form.fieldErrors;
   const readOnly = !props.save;
   const savedAt = settings.keySavedAt
-    ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(settings.keySavedAt))
+    ? formatInstant(settings.keySavedAt, locale, props.timezone)
     : null;
   const fields = FIELDS[provider];
   const id = (field: string) => `${provider}-${field}`;

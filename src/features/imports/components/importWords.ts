@@ -2,12 +2,12 @@ import type { ImportBatchView } from '../queries';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect } from 'react';
 import { useRouter } from '@/libs/I18nNavigation';
+import { formatCount, formatInstant } from '@/utils/nepali-date';
 
 /** Words the imports pages share: kinds, statuses, sizes and times, in the user's language. */
 export function useImportWords(timezone: string) {
   const t = useTranslations('Imports');
-  const locale = useLocale() === 'ne' ? 'ne' : 'en';
-  const tag = locale === 'ne' ? 'ne-NP' : 'en-GB';
+  const lang = useLocale() === 'ne' ? 'ne' : 'en';
   // Literal keys, so the i18n check sees every one
   const entities = { rooms: t('entity_rooms'), guests: t('entity_guests'), reservations: t('entity_reservations'), menu_items: t('entity_menu_items') };
   const statuses: Record<ImportBatchView['status'], string> = {
@@ -23,18 +23,17 @@ export function useImportWords(timezone: string) {
     failed: t('status_failed'),
     discarded: t('status_discarded'),
   };
-  const number = new Intl.NumberFormat(tag);
   return {
     entity: (entity: ImportBatchView['entity']) => entities[entity],
     status: (status: ImportBatchView['status']) => statuses[status],
-    count: (n: number) => number.format(n),
+    count: (n: number) => formatCount(n, lang),
     /** 812 B, 48 KB, 3.4 MB: one decimal from a megabyte up. */
     size: (bytes: number) => bytes < 1024
-      ? t('size_bytes', { value: number.format(bytes) })
+      ? t('size_bytes', { value: formatCount(bytes, lang) })
       : bytes < 1024 * 1024
-        ? t('size_kb', { value: number.format(Math.round(bytes / 1024)) })
-        : t('size_mb', { value: new Intl.NumberFormat(tag, { maximumFractionDigits: 1 }).format(bytes / (1024 * 1024)) }),
-    time: (iso: string) => new Intl.DateTimeFormat(tag, { timeZone: timezone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)),
+        ? t('size_kb', { value: formatCount(Math.round(bytes / 1024), lang) })
+        : t('size_mb', { value: formatCount(bytes / (1024 * 1024), lang, 1) }),
+    time: (iso: string) => formatInstant(iso, lang, timezone),
   };
 }
 

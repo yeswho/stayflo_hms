@@ -8,7 +8,7 @@ import { useEffect, useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { useRouter } from '@/libs/I18nNavigation';
 import { formatMoney } from '@/utils/money';
-import { formatAd, toDevanagariDigits } from '@/utils/nepali-date';
+import { formatAd, formatCount, formatInstant, toDevanagariDigits } from '@/utils/nepali-date';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type Props = {
@@ -44,10 +44,10 @@ export function NightAuditRun(props: Props) {
   const pollMs = props.pollMs ?? 2000;
   const digits = (n: number) => (locale === 'ne' ? toDevanagariDigits(String(n)) : String(n));
   const money = (minor: unknown) => formatMoney(BigInt(String(minor ?? '0')), props.currency, locale);
-  const time = (iso: string) => new Intl.DateTimeFormat(locale, { timeZone: props.timezone, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  const time = (iso: string) => formatInstant(iso, locale, props.timezone, 'time');
   // Step outputs are JSON: counts and basis points arrive as numbers, money as digit strings
   const int = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
-  const percent = (bps: unknown) => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 }).format(int(bps) / 10000);
+  const percent = (bps: unknown) => `${formatCount(int(bps) / 100, locale, 2)}%`;
 
   // Polls the server page while the worker runs the steps; stops once the run settles
   useEffect(() => {

@@ -1,5 +1,6 @@
 import { hasLocale } from 'next-intl';
 import { getRequestConfig } from 'next-intl/server';
+import { i18nFormats } from './I18nFormats';
 import { routing } from './I18nRouting';
 
 // NextJS Boilerplate uses Crowdin as the localization software.
@@ -22,5 +23,6 @@ export default getRequestConfig(async ({ requestLocale }) => {
   return {
     locale,
     messages: (await import(`../locales/${locale}.json`)).default,
+    formats: i18nFormats(locale),
   };
 });

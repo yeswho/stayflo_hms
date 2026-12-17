@@ -5,6 +5,7 @@ import type { PropertyAction, PropertyRef } from './types';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { formatInstant } from '@/utils/nepali-date';
 
 function Row(props: { label: string; children: React.ReactNode }) {
   return (
@@ -31,11 +32,11 @@ export function RegistrationPanel(props: {
   openScan: PropertyAction;
 }) {
   const t = useTranslations('FrontDesk');
-  const locale = useLocale() === 'ne' ? 'ne-NP' : 'en-GB';
+  const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const [error, setError] = useState<string | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
   const r = props.registration;
-  const time = (iso: string) => new Intl.DateTimeFormat(locale, { timeZone: props.timezone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  const time = (iso: string) => formatInstant(iso, locale, props.timezone);
   const value = (text: string | null) => text ?? (
     <span className="text-muted-foreground">
       –

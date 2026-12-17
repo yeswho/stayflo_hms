@@ -143,3 +143,32 @@ export function formatAd(ad: string, locale: 'en' | 'ne' = 'en'): string {
     ? toDevanagariDigits(`${year} ${AD_MONTH_NAMES.ne[month]} ${day}`)
     : `${day} ${AD_MONTH_NAMES.en[month]} ${year}`;
 }
+
+/**
+ * An instant in a time zone: `7 Dec 2026, 14:05` in English, `२०२६ डिसेम्बर ७, १४:०५` in Nepali, or only the
+ * time with `show: 'time'`. Intl only splits the instant into parts in `en-US` (data every runtime has); the
+ * words and digits come from formatAd(), so the server's HTML and the hydrated page always agree.
+ */
+export function formatInstant(instant: string | Date, locale: 'en' | 'ne', timeZone: string, show: 'datetime' | 'time' = 'datetime'): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(instant)).map(part => [part.type, part.value]));
+  const time = `${parts.hour}:${parts.minute}`;
+  if (show === 'time') {
+    return locale === 'ne' ? toDevanagariDigits(time) : time;
+  }
+  const date = formatAd(`${parts.year}-${parts.month}-${parts.day}`, locale);
+  return `${date}, ${locale === 'ne' ? toDevanagariDigits(time) : time}`;
+}
+
+/** A plain number with Western grouping (`1,240`, `3.4`), in Devanagari digits in Nepali. Not Intl's ne data (see formatInstant). */
+export function formatCount(n: number, locale: 'en' | 'ne', maximumFractionDigits = 0): string {
+  const text = new Intl.NumberFormat('en-US', { maximumFractionDigits }).format(n);
+  return locale === 'ne' ? toDevanagariDigits(text) : text;
+}

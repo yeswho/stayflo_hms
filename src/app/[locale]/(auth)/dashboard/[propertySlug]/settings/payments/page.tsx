@@ -36,8 +36,8 @@ export default async function PaymentsSettingsPage(props: PaymentsPageProps) {
     <>
       <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
       <div className="space-y-6">
-        <GatewaySettings provider="khalti" settings={settings.khalti} property={property} save={saveGateway} />
-        <GatewaySettings provider="fonepay" settings={settings.fonepay} property={property} save={saveGateway} notifyUrl={notifyUrl} />
+        <GatewaySettings provider="khalti" settings={settings.khalti} property={property} timezone={ctx.timezone} save={saveGateway} />
+        <GatewaySettings provider="fonepay" settings={settings.fonepay} property={property} timezone={ctx.timezone} save={saveGateway} notifyUrl={notifyUrl} />
       </div>
     </>
   );

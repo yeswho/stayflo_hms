@@ -15,7 +15,7 @@ import { useRouter } from '@/libs/I18nNavigation';
 import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { cn } from '@/utils/Helpers';
 import { formatMoney, toMinor } from '@/utils/money';
-import { formatAd } from '@/utils/nepali-date';
+import { formatAd, formatInstant } from '@/utils/nepali-date';
 import { CancelReservationInput, ChangeDepartureInput, GUARANTEES, MAX_STAY_NIGHTS, ModifyReservationInput, NoShowInput } from '../model';
 import { PriceChange } from './PriceChange';
 import { RoomForm } from './RoomForm';
@@ -371,7 +371,7 @@ function EndForm(props: Parameters<typeof ReservationActions>[0] & { kind: 'canc
     messages,
   );
   const deadline = c.freeUntil
-    ? new Intl.DateTimeFormat(locale === 'ne' ? 'ne-NP' : 'en-GB', { timeZone: r.timezone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(c.freeUntil))
+    ? formatInstant(c.freeUntil, locale, r.timezone)
     : null;
   const terms = c.policy.type === 'non_refundable'
     ? t('policy_non_refundable')
