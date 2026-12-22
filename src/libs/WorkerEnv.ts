@@ -7,7 +7,7 @@ import { storageSchema } from './StorageEnv';
 
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
-  /** Unpooled endpoint (Neon direct) for long relay and job transactions. Falls back to DATABASE_URL. */
+  /** Unpooled (direct) endpoint for long relay and job transactions (ADR-028). Falls back to DATABASE_URL. */
   DATABASE_URL_DIRECT: z.string().min(1).optional(),
   REDIS_URL: z.string().min(1).default('redis://127.0.0.1:6379'),
   /** Port of the /healthz endpoint. */

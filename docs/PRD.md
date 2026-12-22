@@ -269,7 +269,7 @@ In-room dining for the MVP: a menu per property, ordering by the guest from a QR
 | Data integrity | DB-enforced: no overlapping room assignments, no oversell beyond allowance, immutable ledger, balanced journal, gap-free invoices (ARCHITECTURE §6.4). |
 | Performance | p95 server time: page RSC < 500 ms, action < 400 ms, tape chart (200 × 31) < 300 ms, availability search < 200 ms. Night audit for 200 in-house rooms < 60 s. |
 | Availability | 99.5% monthly for the app during MVP. The worker can be down ≤ 15 min without data loss (the outbox buffers). |
-| Backup / DR | Neon point-in-time restore (7-day minimum), RPO ≤ 5 min, RTO ≤ 4 h. Quarterly restore drill. |
+| Backup / DR | Managed Postgres point-in-time restore (7-day minimum; provider per ARCHITECTURE ADR-028), RPO ≤ 5 min, RTO ≤ 4 h. Quarterly restore drill. |
 | Security | OWASP ASVS L2 targets. Webhook signature and lookup verification. Encrypted provider secrets. PII access gated and logged. Impersonation audited. Public guest ordering (FR-20.4) is rate-limited and audited, and exposes no guest data beyond the room's own order. |
 | Accessibility | WCAG 2.1 AA for core flows (booking, check-in/out, folio, HK mobile). Keyboard-operable tape chart, with a list alternative. |
 | Devices | Front desk on desktop and tablet (≥ 1024 px). HK attendant, waiter and the guest QR menu on mobile (≥ 360 px). Kitchen screen on a tablet or desktop (≥ 768 px). Latest two versions of Chrome, Edge, Safari and Firefox. |

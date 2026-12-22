@@ -56,7 +56,7 @@ flowchart LR
     SC["Job schedulers<br/>tick, materialize"]
   end
 
-  PG[("Neon Postgres<br/>RLS, btree_gist")]
+  PG[("Managed Postgres 16<br/>RLS, btree_gist")]
   RD[("Managed Redis<br/>TCP, BullMQ")]
   S3[("S3-compatible storage<br/>imports, exports, PDFs")]
   CK["Clerk<br/>identity, orgs, impersonation"]
@@ -85,14 +85,28 @@ flowchart LR
 
 | Component | Responsibility | Scaling notes |
 |---|---|---|
-| Next.js on Vercel | UI (RSC), Server Actions (all internal mutations), webhooks | Stateless. Uses Neon's **pooled** endpoint (PgBouncer, transaction mode). Only `SET LOCAL` and `set_config(…, true)` are used, which are transaction-scoped and so pooling-safe. |
+| Next.js on Vercel | UI (RSC), Server Actions (all internal mutations), webhooks | Stateless. Uses the provider's **pooled** endpoint (PgBouncer or equivalent, transaction mode; ADR-028). Only `SET LOCAL` and `set_config(…, true)` are used, which are transaction-scoped and so pooling-safe. |
 | Worker container | Outbox relay, BullMQ consumers, repeatable schedulers | 1–N replicas. The relay uses `FOR UPDATE SKIP LOCKED`, so multiple replicas are safe. Per-queue concurrency is configurable. |
-| Postgres (Neon) | System of record. RLS, exclusion constraints, ledger triggers | Single primary. A read replica for reports is a Phase-2 option. |
+| Managed Postgres 16 (ADR-028) | System of record. RLS, exclusion constraints, ledger triggers | Single primary. A read replica for reports is a Phase-2 option. |
 | Redis | BullMQ queues only. **Never** a source of truth. | Losing Redis loses only in-flight jobs, which the outbox re-dispatches. |
 | S3-compatible storage (AWS S3, Backblaze B2 or Cloudflare R2; ADR-027) | Import uploads, export files, invoice PDFs, guest ID scans | Private buckets, short-lived presigned URLs, object key prefix `org/{orgId}/…`. Buckets are storage targets set up in /admin, plus the `S3_*` env bucket as fallback; each stored reference names its target. |
 | Clerk | Identity, org membership, coarse org roles, impersonation | The app mirrors orgs and members via webhooks for joins and foreign keys. |
 
 **Code sharing:** the worker is a second entrypoint (`src/workers/index.ts`) in the same repo. It imports the same Drizzle schema and domain services, but never UI or `next/*`. It is built with `tsup`/`tsx` into its own container image.
+
+### 2.1 Database environments
+
+The topology above is the production target. Deployed environments use a managed Postgres meeting ADR-028 (for example Neon); no provider is fixed yet. Their URLs are set in the host's environment variables (Vercel for the app, the worker host for `DATABASE_URL_DIRECT`), never in the repo.
+
+| Environment | Database | Connection | Started by |
+|---|---|---|---|
+| Production / preview | Managed Postgres 16 (ADR-028) | App: pooled endpoint in `DATABASE_URL`. Worker: unpooled endpoint in `DATABASE_URL_DIRECT`. SSL required. | Hosting provider env vars |
+| Local dev (`npm run dev`, `worker:dev`, `db:migrate`, `db:studio`) | Docker Compose Postgres 16, database `stayflo_dev` | `postgresql://postgres:postgres@127.0.0.1:5433/stayflo_dev` (`.env`), no SSL. `idle_in_transaction_session_timeout` is 30 s. | `scripts/dev-db.sh` (creates and migrates the database) |
+| Concurrency tests (`*.pg.test.ts`) | Same container, database `stayflo_test` | `TEST_PG_URL=postgresql://postgres:postgres@127.0.0.1:5433/stayflo_test` | `docker compose up -d postgres`; a service container in CI |
+| `build-local`, e2e | PGlite server (with `btree_gist`) | `127.0.0.1:5432`, in memory, gone when the command exits | The npm script itself |
+| Integration tests (`*.int.test.ts`) | In-process PGlite, one per file | None (no TCP) | `createTestDb()` in `tests/support/db.ts` |
+
+**Connecting a SQL client** (VS Code Postgres extension, psql, TablePlus) to local dev: host `127.0.0.1`, port `5433`, user and password `postgres`, database `stayflo_dev`, SSL off. `postgres` is a superuser and bypasses RLS (§5.2), so a client sees every tenant's rows. To see what the app sees, run `SET ROLE stayflo_app` plus the tenant settings `withTenant()` applies. The append-only rules (ADR-008) apply to manual edits too.
 
 ---
 
@@ -365,7 +379,7 @@ export function withTenant<T>(ctx: TenantContext, fn: (tx: Tx) => Promise<T>) {
 // withSystem(): no role switch; restricted (lint) to outbox relay, Clerk webhook mirror, platform admin.
 ```
 
-- `stayflo_app` is a `NOLOGIN`, non-superuser, non-owner role created in migration `0005_tenant-rls`, which also runs `GRANT stayflo_app TO CURRENT_USER` (Postgres 16+ needs it for `SET ROLE` when the migrating role isn't a superuser, as on Neon). The connection user (Neon owner, or the PGlite `postgres` superuser) bypasses RLS, so **switching role is mandatory**. Without it, RLS is silently a no-op. `src/server/rls.int.test.ts` asserts cross-tenant reads return 0 rows, cross-tenant inserts and moves fail, and nothing leaks past the transaction.
+- `stayflo_app` is a `NOLOGIN`, non-superuser, non-owner role created in migration `0005_tenant-rls`, which also runs `GRANT stayflo_app TO CURRENT_USER` (Postgres 16+ needs it for `SET ROLE` when the migrating role isn't a superuser, as on most managed Postgres; ADR-028). The connection user (the provider's owner role, or the local `postgres` superuser) bypasses RLS, so **switching role is mandatory**. Without it, RLS is silently a no-op. `src/server/rls.int.test.ts` asserts cross-tenant reads return 0 rows, cross-tenant inserts and moves fail, and nothing leaks past the transaction.
 - There are **no default privileges**: each table's grants are listed in its migration, so a forgotten grant fails closed with `permission denied`.
 - `stayflo_reject_mutation()` is the shared append-only trigger function (SQLSTATE `SF001`). It guards `audit_log` now and the ledger tables later.
 - RLS works at **org granularity**. Property-level scoping is enforced in Layer 1, because property grants change often and are user-specific. Putting them in RLS GUCs would add per-request cost for little extra safety: properties within one tenant share an owner.
@@ -382,7 +396,7 @@ export function withTenant<T>(ctx: TenantContext, fn: (tx: Tx) => Promise<T>) {
 - `can()` is checked in `action()` (declarative) **and** used by UI to hide controls. UI hiding is UX only; the action check is authoritative. The staff page (`/dashboard/staff`) shows a role picker only where `grantableRoles` and the service rules allow a change.
 - **Restaurant permissions (Unit 5.1, PRD FR-20.1):** `menu.read`, `menu.manage`, `menu.availability`, `room_qr.manage`, `kot.read`, `kot.order`, `kot.prepare`, `kot.cancel`, `kot.deliver`. `kitchen_staff` holds `menu.read`, `menu.availability`, `kot.read`, `kot.prepare`, `kot.cancel`. `waiter` holds `menu.read`, `kot.read`, `kot.order`, `kot.deliver`. Neither gets guest, folio or reservation access: the kitchen order carries a snapshot of the room number and guest name, and `kot.deliver` posts to the folio inside the delivery service (as night audit posts room charges), so a waiter never needs `folio.post`. The PRD §3 matrix has KIT and WTR columns for them, and `rbac.test.ts` checks both against the code.
 - **Guests** are not users. Room QR ordering runs as a synthetic guest context (`userId = guest:<reservation_id>`, no role) that only `guestAction()` creates, and `can()` is never true for it (ADR-026).
-- **Platform roles:** Clerk `user.publicMetadata.platformRole ∈ {support, superadmin}`. `/admin` is guarded by `requirePlatform()`. Support access to a tenant uses **Clerk impersonation**: the session carries an `act` claim. `action()` records `impersonator_user_id` in `audit_log` for every write, and certain permissions (`payment.refund`, `night_audit.run`) are **blocked** while impersonating.
+- **Platform roles:** Clerk `user.publicMetadata.platformRole ∈ {support, superadmin}`. `/admin` is guarded by `requirePlatform()`. Support access to a tenant uses **Clerk impersonation**: the session carries an `act` claim. `action()` records `impersonator_user_id` in `audit_log` for every write, and certain permissions (`payment.refund`, `night_audit.run`, `invoice.credit_note`, `staff.manage`; `BLOCKED_WHILE_IMPERSONATING` in `rbac.ts`) are **blocked** while impersonating.
 
 ---
 
@@ -1407,7 +1421,7 @@ sequenceDiagram
   - `purge:daily`: idempotency keys and old job records.
 - **Dead-letter handling:** `job_run.status='dead'` appears in the super-admin DLQ UI with payload, error and a **Retry** button that re-enqueues with the same idempotency key.
 - **Retention:** BullMQ `removeOnComplete: { age: 86400 }`, `removeOnFail: { age: 7 * 86400 }`. Postgres (`job_run`, `outbox`) is the long-term record.
-- **Deployment:** the worker reads `DATABASE_URL_DIRECT`, an unpooled Neon endpoint, for long transactions. `SIGTERM` closes workers gracefully (`worker.close()`), so in-flight jobs finish or are retried.
+- **Deployment:** the worker reads `DATABASE_URL_DIRECT`, the provider's unpooled endpoint (ADR-028), for long transactions. `SIGTERM` closes workers gracefully (`worker.close()`), so in-flight jobs finish or are retried.
 
 **As built (Unit 0.7)**
 - **Code layout:**
@@ -1885,19 +1899,19 @@ Reads are in `src/features/platform/tenantQueries.ts` (through `withPlatform`); 
 
 | Concern | Approach |
 |---|---|
-| **Time & business date** | Each property has an IANA `timezone` (Kathmandu is UTC+05:45; tests cover non-hour offsets). The *business date* is independent of the wall clock and advances only through night audit. "Today" in hotel logic always means `property.current_business_date`, never `new Date()`. Server code uses `date-fns-tz` (or `Temporal` once stable). |
+| **Time & business date** | Each property has an IANA `timezone` (Kathmandu is UTC+05:45; tests cover non-hour offsets). The *business date* is independent of the wall clock and advances only through night audit. "Today" in hotel logic always means `property.current_business_date`, never `new Date()`. Server code converts with the built-in `Intl.DateTimeFormat` and the property's `timeZone` (`src/utils/BusinessDate.ts`); no time-zone library is installed (`Temporal` once stable). |
 | **Bikram Sambat (BS)** | Stored in AD only. `src/utils/nepali-date.ts` converts AD ↔ BS with the month-length table in `nepali-date-data.ts`. The table covers **BS 2000–2090** (AD 1943-04-14 to 2034-04-13) and was taken from two npm packages that agree on every month (`bikram-sambat`, `nepali-date-converter`); a third agrees up to 2083. **BS 2084–2090 are projections**: the official panchang isn't published that far ahead, and the sources disagree. Verify those rows as each year's calendar is published, and extend the table then. Outside the range, conversion throws `RangeError` and `<DualDate>` shows AD only. It's unit-tested against 37 known pairs, including historical anchors, plus a round trip of every day in the table. UI shows BS alongside AD (`<DualDate>`) where `fiscal_calendar = 'nepal'`. Invoices print both. |
 | **Fiscal year** | Nepal FY runs Shrawan 1 – Ashadh end (mid-July to mid-July), labelled `2082/83`. `fiscalYearOf(calendar, businessDate)` (`src/utils/fiscal-year.ts`) returns `{ label, start, end }` and drives invoice series and reports. Gregorian FY is the calendar year, labelled `2026`. |
 | **Money** | `src/utils/money.ts`: bigint minor units. `toMinor(decimalString, currency)` and `toDecimalString()` are exact. `percentOf(amount, bps)` and `divRoundHalfUp()` round **half away from zero**, so a reversal's tax mirrors the original's. `allocate(total, weights)` splits by largest remainder and always sums to the total. `formatMoney(minor, currency, 'en' \| 'ne')` uses lakh/crore grouping and Devanagari digits in Nepali. It's deliberately **not Intl**: browsers without Nepali locale data (for example Playwright's Chromium) fall back to Western formatting, and server, browser and invoices must agree. `formatAd()` follows the same rule. ESLint bans `parseFloat`, `Number()` and `toFixed()` in `utils/money.ts` and `features/{rates,folio,payments,accounting,invoicing,night-audit}`. |
 | **Concurrency** | DB constraints (§6.4). Optimistic `version` on `reservation` and `folio`. `action()` retries on serialization failures and deadlocks. Concurrency tests run against **real multi-connection Postgres** (CI service container), because in-process PGlite is single-connection. |
 | **Idempotency** | Action-level `idempotency_key`. Webhook-level `unique(provider, provider_ref)`. Job-level `job_run`. Night-audit posting-level `reservation_night.posted_posting_id`. |
-| **Payments** | `PaymentProvider` interface: `initiate(intent) → redirectUrl or QR payload`, `verify(intent) → status`, `refund()`, `parseWebhook(req)`. Callbacks and webhooks are **never trusted on their own**: the server always calls the provider's lookup API (Khalti `lookup`, Fonepay verification) before posting a payment. Each adapter has its own secrets per property (stored encrypted, see below). |
+| **Payments** | `PaymentProvider` interface (`features/payments/providers/`): `initiate(intent) → paymentUrl and/or qrPayload`, `lookup(intent) → status`, optional `refund()` (Khalti has one, Fonepay doesn't). Webhook parsing lives in the route handlers. Callbacks and webhooks are **never trusted on their own**: the server always calls the provider's lookup API (Khalti `lookup`, Fonepay verification) before posting a payment. Each adapter has its own secrets per property (stored encrypted, see below). |
 | **Secrets per tenant** | Provider credentials live in `property_secret` (`ciphertext`, `key_version`), encrypted with AES-256-GCM using an `ENCRYPTION_KEY` env var (rotatable by `key_version`). They are never returned to the client. |
-| **Security** | CSRF: Server Actions are same-origin by design. Webhooks are verified (Clerk svix, Fonepay HMAC-SHA512, Khalti server-side lookup). Rate limiting on webhooks and auth-sensitive actions uses a Redis token bucket. File uploads: MIME and size limits, private bucket. PII: access to `guest.id_doc_*`, passport and visa fields is gated by `guest.pii.read` and audit-logged. Impersonation blocks destructive financial actions. |
-| **Observability** | LogTape structured logs with `requestId`, `orgId`, `propertyId`, `userId`, `jobId`. Sentry tags on the same keys. The worker reports job duration and failure counts. Health endpoints: `/api/health` (app) and the worker's own HTTP `/healthz` (DB + Redis ping). Checkly keeps monitoring sign-in and a smoke booking. |
+| **Security** | CSRF: Server Actions are same-origin by design. Webhooks are verified (Clerk svix, Fonepay HMAC-SHA512, Khalti server-side lookup). Rate limiting: as built, only the public guest pages are limited, by counting `guest_access_attempt` rows in Postgres (§7.4); the app has no Redis rate limiter. Webhooks rely on signature checks and the provider lookup instead. *Not built:* a limiter for webhooks and auth-sensitive staff actions. File uploads: MIME and size limits, private bucket. PII: access to `guest.id_doc_*`, passport and visa fields is gated by `guest.pii.read` and audit-logged. Impersonation blocks destructive financial actions. |
+| **Observability** | LogTape structured logs with `requestId`, `orgId`, `propertyId`, `userId`, `jobId`. Sentry tags on the same keys. The worker reports job duration and failure counts. Health endpoints: the worker's own HTTP `/healthz` (DB + Redis ping). *Not built:* an app `/api/health` route; the admin overview (§8.3) shows system health instead. Checkly runs `tests/e2e/*.check.e2e.ts` on a schedule; today that is a homepage check (`Sanity.check.e2e.ts`). *Not built:* sign-in and smoke-booking checks. |
 | **i18n** | next-intl with `en` (source) and `ne`. All UI copy is in `src/locales`. Clerk UI uses `enUS` for `ne` (no Clerk Nepali pack). Nothing Nepali is formatted with Intl's own `ne` data: Node has it and many browsers don't, so server HTML and the hydrated page would differ. Counts in messages use `{n, number, count}` (`src/libs/I18nFormats.ts`: Devanagari digits, no grouping, in Nepali); components use `formatAd()`, `formatInstant()` (24-hour times) and `formatCount()` from `utils/nepali-date.ts`, and `formatMoney()`. `I18nFormats.test.tsx` and `.node.test.ts` check that browser and Node agree. |
 | **Testing** | Unit: pure functions (tax, money, BS, permissions, quote). Integration (`*.int.test.ts`, Vitest project `integration`): services against in-process PGlite with btree_gist and the migrations applied, one fresh DB per file via `createTestDb()` in `tests/support/db.ts`, with `resetDb()` between tests. Concurrency (`*.pg.test.ts`, project `pg`): real Postgres at `TEST_PG_URL`, from `docker compose up -d postgres` locally and a service container in CI; skipped when unset. UI: Vitest browser mode. E2E: Playwright flows (book → check-in → post → check-out → audit). |
-| **Performance budgets** | Tape chart: 200 rooms × 31 days in one query set < 300 ms server time (gist range index on `room_assignment.stay`, `reservation.stay`). Rate grid: 20 types × 5 plans × 90 days paginated by date window. Night audit: 500 in-house rooms < 60 s. |
+| **Performance budgets** | Tape chart: 200 rooms × 31 days in one query set < 300 ms server time (gist range index on `room_assignment.stay`, `reservation.stay`). Rate grid: 20 types × 5 plans × 90 days paginated by date window. Night audit: 200 in-house rooms < 60 s (PRD §5). |
 
 ---
 
@@ -1924,14 +1938,14 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 
 ### ADR-004 Isolation: scoped repositories + Postgres RLS backstop
 - **Decision:** Every query goes through `withTenant()`, which sets `app.org_id` and `SET LOCAL ROLE stayflo_app`. RLS policies are on `org_id`, with `ENABLE ROW LEVEL SECURITY`.
-- **Revised in Unit 0.4 — no `FORCE`:** FORCE would also apply RLS to the table owner. The app connects as the owner on Neon, so `withSystem()` (Clerk mirror, outbox relay, platform admin) would see no rows unless the role had `BYPASSRLS`, which Neon doesn't guarantee. Tenant transactions always run as the non-owner `stayflo_app`, which RLS covers without FORCE. The owner bypass is therefore exactly `withSystem()`, and it is lint-restricted.
+- **Revised in Unit 0.4 — no `FORCE`:** FORCE would also apply RLS to the table owner. In production the app connects as the owner role of a managed Postgres, so `withSystem()` (Clerk mirror, outbox relay, platform admin) would see no rows unless the role had `BYPASSRLS`, which managed providers don't guarantee (ADR-028). Tenant transactions always run as the non-owner `stayflo_app`, which RLS covers without FORCE. The owner bypass is therefore exactly `withSystem()`, and it is lint-restricted.
 - **Consequences:** A missing `where org_id` filter fails closed. The per-transaction GUC is compatible with PgBouncer transaction pooling. Small overhead (two statements per tx). The system context (`withSystem`) is lint-restricted.
 - **Rejected:** app-only scoping (one bug away from a leak), and schema-per-tenant (migration and ops burden).
 
 ### ADR-005 Double booking: inventory counters + exclusion constraint
 - **Decision:** `room_type_inventory` counters guarded by a CHECK constraint and conditional update, plus a gist `EXCLUDE` on `room_assignment` (needs `btree_gist`). OOO blocks share the exclusion table.
 - **Consequences:** Correctness holds under any code path, including imports and future OTA sync. It needs the inventory materialization job and the btree_gist extension (migration `0002_enable-btree-gist`).
-- **Verified (Unit 0.2):** PGlite 0.5.3 loads `btree_gist` 1.8 (`pglite-server -e btree_gist`, and in-process via `@electric-sql/pglite/contrib/btree_gist`). The same EXCLUDE as `room_assignment` rejects overlaps with `23P01`, allows back-to-back stays and ignores released rows (`tests/integration/btree-gist.int.test.ts`). On Postgres 16, two concurrent transactions booking overlapping nights leave exactly one committed (`btree-gist.pg.test.ts`). No fallback to Docker Postgres is needed for local dev.
+- **Verified (Unit 0.2):** PGlite 0.5.3 loads `btree_gist` 1.8 (`pglite-server -e btree_gist`, and in-process via `@electric-sql/pglite/contrib/btree_gist`). The same EXCLUDE as `room_assignment` rejects overlaps with `23P01`, allows back-to-back stays and ignores released rows (`tests/integration/btree-gist.int.test.ts`). On Postgres 16, two concurrent transactions booking overlapping nights leave exactly one committed (`btree-gist.pg.test.ts`). PGlite was then enough for local dev too; local dev later moved to the Docker Compose Postgres (`stayflo_dev`, §2.1) for real multi-connection behaviour, and PGlite remains for `build-local`, e2e and integration tests.
 - **Rejected:** room-level only (can't sell by type), and app-level locks only (fragile).
 
 ### ADR-006 Overbooking allowance per room type/date
@@ -2060,3 +2074,14 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 - **Consequences:** a target can't be deleted while references use it (enforced by the admin service). A lost `ENCRYPTION_KEY` makes database targets unusable (their secret loads as null and using one throws), while `env` keeps working. A secret copied between targets fails its AAD check.
 - **Rejected:** a storage column on each of the four file tables (four migrations, and the append-only invoice row would need a new writable column); one active bucket with no memory of where files went (switching would strand old ID scans and invoices); keeping the settings env-only (no switching without a redeploy).
 
+### ADR-028 Production database: provider-neutral managed Postgres
+- **Context:** The design was written with Neon in mind, but no provider has been chosen and nothing in the code depends on one: the app and worker use node-postgres through Drizzle with a plain connection URL, and every migration is standard Postgres 16 SQL.
+- **Decision:** Production runs on any managed Postgres that meets these requirements. Neon, Supabase, AWS RDS/Aurora and Crunchy Bridge are candidates.
+  - **Postgres 16+** with the `btree_gist` extension available (ADR-005).
+  - **A pooled endpoint in transaction mode** (PgBouncer or equivalent) for the app in `DATABASE_URL`. This is safe because the app only uses transaction-scoped `SET LOCAL` and `set_config(…, true)` (ADR-004).
+  - **An unpooled, direct endpoint** for the worker and migrations in `DATABASE_URL_DIRECT`. The worker holds long transactions and the outbox relay's `FOR UPDATE SKIP LOCKED` (§8).
+  - **The connection role owns the tables but is not a superuser.** It must be able to create the `NOLOGIN` role `stayflo_app` and `GRANT` it to itself (migration `0005_tenant-rls`). RLS is not `FORCE`d, so `withSystem()` works without `BYPASSRLS` (ADR-004).
+  - **Point-in-time restore** with at least 7 days of history, RPO ≤ 5 min and RTO ≤ 4 h (PRD NFR "Backup / DR").
+  - **SSL/TLS** connections, and a region close to Nepal for latency.
+- **Consequences:** Choosing or switching provider is a configuration change (env vars plus a `db:migrate` run), not a code change. The provider is recorded here once chosen. Provider-specific features (Neon branching, Supabase auth or storage) are not used.
+- **Rejected:** binding the design to one vendor before launch; self-hosted Postgres (backups, failover and patching would be ours to run).
