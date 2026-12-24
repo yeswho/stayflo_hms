@@ -83,7 +83,7 @@ Clerk **org admin (OA)** has every permission on every property in the group. Ev
 
 - `support`: read tenants, the platform audit log, system health and settings; view the DLQ; impersonate with a reason.
 - `superadmin`: everything `support` can do, plus change plans, suspend tenants, retry dead jobs, and manage platform settings (storage targets).
-- As built: `platform.queue.read`, `platform.tenant.read`, `platform.audit.read`, `platform.settings.read` (both roles); `platform.queue.manage`, `platform.tenant.manage`, `platform.settings.manage` (superadmin).
+- As built: `platform.queue.read`, `platform.tenant.read`, `platform.audit.read`, `platform.settings.read`, `platform.tenant.impersonate` (both roles); `platform.queue.manage`, `platform.tenant.manage`, `platform.settings.manage` (superadmin).
 - While impersonating, `payment.refund`, `night_audit.run`, `invoice.credit_note` and `staff.manage` are **blocked**.
 
 ## 4. MVP functional requirements (Phase 1)

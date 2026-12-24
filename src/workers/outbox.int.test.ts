@@ -190,6 +190,23 @@ describe('outbox, relay and job_run (Unit 0.7)', () => {
       expect((await t.db.select({ name: property.name }).from(property))[0]).toEqual({ name: 'Kathmandu' });
     });
 
+    it('reports a job to onDead only on the attempt that kills it', async () => {
+      const input = job({ orgId: ORG_A, maxAttempts: 2 });
+      const onDead = vi.fn();
+      const failing: JobHandler = async () => {
+        throw new Error('gateway timeout');
+      };
+
+      await expect(runJob(db(), input, failing, onDead)).rejects.toThrow('gateway timeout');
+
+      expect(onDead).not.toHaveBeenCalled();
+
+      await expect(runJob(db(), input, failing, onDead)).rejects.toThrow('gateway timeout');
+
+      expect(onDead).toHaveBeenCalledTimes(1);
+      expect(onDead).toHaveBeenCalledWith({ id: input.id, topic: 'system.ping', orgId: ORG_A, attempts: 2 }, expect.objectContaining({ message: 'gateway timeout' }));
+    });
+
     it('succeeds on a retry after a failure', async () => {
       const input = job();
       const flaky = vi.fn<JobHandler>().mockRejectedValueOnce(new Error('blip')).mockResolvedValue('ok');

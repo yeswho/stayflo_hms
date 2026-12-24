@@ -4,9 +4,9 @@ import type { DbExecutor, TenantScope } from '@/server/tx';
 import { createTestDb } from '@tests/support/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { auditLog, organization, orgMember, property, propertyMember } from '@/models/Schema';
+import { auditLog, jobRun, organization, orgMember, property, propertyMember, subscription } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
-import { reactivateOrganization, resyncOrganization, suspendOrganization } from './tenantActions';
+import { changeOrganizationSubscription, extendOrganizationTrial, impersonateMember, reactivateOrganization, resyncOrganization, suspendOrganization } from './tenantActions';
 import { parseAuditFilters, parseOrgFilters } from './tenantModel';
 import { auditPage, listOrganizations, organizationDetail, searchUsers, userDetail } from './tenantQueries';
 
@@ -15,12 +15,13 @@ const h = vi.hoisted(() => ({
   session: {} as Record<string, unknown>,
   user: null as null | { id: string; publicMetadata: Record<string, unknown> },
   clerk: { getOrganization: vi.fn(), getOrganizationMembershipList: vi.fn() },
+  actorTokens: { create: vi.fn() },
 }));
 
 vi.mock('@clerk/nextjs/server', () => ({
   auth: async () => h.session,
   currentUser: async () => h.user,
-  clerkClient: async () => ({ organizations: h.clerk }),
+  clerkClient: async () => ({ organizations: h.clerk, actorTokens: h.actorTokens }),
 }));
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
 vi.mock('@/server/db', () => ({
@@ -83,6 +84,7 @@ describe('platform admin: organizations, users and audit', () => {
     signIn('superadmin');
     h.clerk.getOrganization.mockReset();
     h.clerk.getOrganizationMembershipList.mockReset();
+    h.actorTokens.create.mockReset();
   });
 
   afterAll(async () => {
@@ -228,5 +230,133 @@ describe('platform admin: organizations, users and audit', () => {
     h.clerk.getOrganization.mockRejectedValue(new Error('offline'));
 
     expect(await resyncOrganization({ input: { id: ORG } })).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { clerk: ['unreachable'] } } });
+  });
+
+  const platformAudit = (action: string) => systemTransaction(h.testDb!.db, tx => tx.select().from(auditLog).where(eq(auditLog.action, action)));
+  const sub = async (orgId = ORG) => (await systemTransaction(h.testDb!.db, tx => tx.select().from(subscription).where(eq(subscription.orgId, orgId))))[0];
+
+  it('shows a group\'s subscription, usage, plans and latest failed jobs', async () => {
+    await systemTransaction(h.testDb!.db, tx => tx.insert(jobRun).values([
+      { idempotencyKey: 'k1', orgId: ORG, topic: 'night_audit.run', payload: {}, status: 'dead', attempts: 5, lastError: 'boom', updatedAt: new Date('2026-12-05T00:00:00Z') },
+      { idempotencyKey: 'k2', orgId: ORG, topic: 'invoice.pdf', payload: {}, status: 'failed', attempts: 2, updatedAt: new Date('2026-12-06T00:00:00Z') },
+      { idempotencyKey: 'k3', orgId: ORG, topic: 'invoice.pdf', payload: {}, status: 'succeeded', attempts: 1 },
+      { idempotencyKey: 'k4', orgId: 'org_lakeside', topic: 'invoice.pdf', payload: {}, status: 'dead', attempts: 5 },
+    ]));
+
+    const detail = (await organizationDetail(ctx(), ORG))!;
+
+    // Every new group starts on a Professional trial (migration 0081 trigger)
+    expect(detail.subscription).toMatchObject({ planCode: 'professional', planName: 'Professional', status: 'trialing' });
+    expect(detail.usage.properties).toEqual({ used: 1, max: 3 });
+    expect(detail.plans.map(p => p.code)).toEqual(['starter', 'professional', 'group']);
+    expect(detail.failedJobs.map(j => [j.key, j.status])).toEqual([['k2', 'failed'], ['k1', 'dead']]);
+  });
+
+  it('changes plan, status and period end, recording before and after and naming limits now exceeded', async () => {
+    await systemTransaction(h.testDb!.db, tx => tx.insert(property).values({ orgId: ORG, slug: 'pkr', name: 'Pokhara', currentBusinessDate: '2020-01-01' }));
+
+    const result = await changeOrganizationSubscription({ input: { id: ORG, planCode: 'starter', status: 'active', periodEnd: '2099-01-31' } });
+
+    expect(result).toEqual({ ok: true, data: { planCode: 'starter', status: 'active', periodEnd: '2099-01-31', overLimits: ['properties'] } });
+    // The last second of that day in Nepal (UTC+05:45)
+    expect((await sub())!.currentPeriodEnd.toISOString()).toBe('2099-01-31T18:14:59.000Z');
+
+    const [row] = await platformAudit('tenant.change_subscription');
+
+    expect(row).toMatchObject({ orgId: null, actorType: 'support', entityId: ORG });
+    expect(row!.before).toMatchObject({ planCode: 'professional', status: 'trialing' });
+    expect(row!.after).toEqual({ planCode: 'starter', status: 'active', periodEnd: '2099-01-31' });
+  });
+
+  it('refuses an unknown plan, a past end for a live period, a missing group, and support staff', async () => {
+    const change = (input: Record<string, unknown>) => changeOrganizationSubscription({ input: { id: ORG, planCode: 'starter', status: 'active', periodEnd: '2099-01-31', ...input } });
+
+    expect(await change({ planCode: 'platinum' })).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR', fieldErrors: { planCode: ['unknown'] } } });
+    expect(await change({ periodEnd: '2020-01-01' })).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR', fieldErrors: { periodEnd: ['past'] } } });
+    expect(await change({ periodEnd: '2099-02-30' })).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
+    expect(await change({ id: 'org_missing' })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    // A cancelled or past-due period may have ended already
+    expect(await change({ status: 'cancelled', periodEnd: '2020-01-01' })).toMatchObject({ ok: true });
+
+    signIn('support');
+
+    expect(await change({})).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect((await sub())!.status).toBe('cancelled');
+  });
+
+  it('starts a subscription for a group that has none', async () => {
+    await systemTransaction(h.testDb!.db, tx => tx.delete(subscription).where(eq(subscription.orgId, ORG)));
+
+    expect(await changeOrganizationSubscription({ input: { id: ORG, planCode: 'group', status: 'active', periodEnd: '2099-01-31' } })).toMatchObject({ ok: true, data: { planCode: 'group', overLimits: [] } });
+    expect((await platformAudit('tenant.change_subscription'))[0]!.before).toBeNull();
+  });
+
+  it('extends only a trial, from its end or from now once it has ended', async () => {
+    await systemTransaction(h.testDb!.db, tx => tx.update(subscription).set({ currentPeriodEnd: new Date('2099-01-01T00:00:00Z') }).where(eq(subscription.orgId, ORG)));
+
+    expect(await extendOrganizationTrial({ input: { id: ORG, days: 14 } })).toMatchObject({ ok: true });
+    expect((await sub())!.currentPeriodEnd.toISOString()).toBe('2099-01-15T00:00:00.000Z');
+
+    await systemTransaction(h.testDb!.db, tx => tx.update(subscription).set({ currentPeriodEnd: new Date('2020-01-01T00:00:00Z') }).where(eq(subscription.orgId, ORG)));
+    await extendOrganizationTrial({ input: { id: ORG, days: 10 } });
+    const end = (await sub())!.currentPeriodEnd.getTime();
+
+    expect(end - Date.now()).toBeGreaterThan(9.9 * 86_400_000);
+    expect(end - Date.now()).toBeLessThan(10.1 * 86_400_000);
+    expect(await platformAudit('tenant.extend_trial')).toHaveLength(2);
+
+    expect(await extendOrganizationTrial({ input: { id: ORG, days: 91 } })).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
+
+    await systemTransaction(h.testDb!.db, tx => tx.update(subscription).set({ status: 'active' }).where(eq(subscription.orgId, ORG)));
+
+    expect(await extendOrganizationTrial({ input: { id: ORG, days: 5 } })).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { status: ['active'] } } });
+  });
+
+  it('lets support create a sign-in link as an active member, audited with the reason', async () => {
+    signIn('support');
+    h.actorTokens.create.mockResolvedValue({ id: 'act_1', url: 'https://clerk.example.test/v1/tickets/accept?ticket=t' });
+
+    const result = await impersonateMember({ input: { id: ORG, userId: 'user_bikash', reason: 'Ticket 42: folio total' } });
+
+    expect(result).toEqual({ ok: true, data: { url: 'https://clerk.example.test/v1/tickets/accept?ticket=t', userName: 'Bikash Rai', linkMinutes: 10, sessionMinutes: 60 } });
+    expect(h.actorTokens.create).toHaveBeenCalledWith({ userId: 'user_bikash', actor: { sub: 'user_staff' }, expiresInSeconds: 600, sessionMaxDurationInSeconds: 3600 });
+
+    const [row] = await platformAudit('tenant.impersonate');
+
+    expect(row).toMatchObject({ orgId: null, actorUserId: 'user_staff', actorType: 'support', entityId: ORG, reason: 'Ticket 42: folio total' });
+    expect(row!.after).toMatchObject({ userId: 'user_bikash', name: 'Bikash Rai' });
+    // The link itself is never stored
+    expect(JSON.stringify(row)).not.toContain('ticket=t');
+  });
+
+  it('refuses impersonating yourself, a non-member, a removed member, a deleted group, a short reason and non-staff', async () => {
+    h.actorTokens.create.mockResolvedValue({ id: 'act_1', url: 'https://clerk.example.test/x' });
+    const start = (input: Record<string, unknown>) => impersonateMember({ input: { id: ORG, userId: 'user_bikash', reason: 'Ticket 42: folio total', ...input } });
+    await systemTransaction(h.testDb!.db, async (tx) => {
+      await tx.insert(orgMember).values(member(ORG, 'user_gone', 'Gone', { status: 'removed' }));
+      await tx.insert(organization).values({ id: 'org_deleted', name: 'Deleted', clerkUpdatedAt: 0, status: 'deleted' });
+      await tx.insert(orgMember).values(member('org_deleted', 'user_bikash', 'Bikash Rai'));
+    });
+
+    expect(await start({ userId: 'user_staff' })).toMatchObject({ ok: false, error: { fieldErrors: { userId: ['self'] } } });
+    expect(await start({ userId: 'user_nobody' })).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { userId: ['not_member'] } } });
+    expect(await start({ userId: 'user_gone' })).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { userId: ['not_member'] } } });
+    expect(await start({ id: 'org_deleted' })).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { id: ['deleted'] } } });
+    expect(await start({ reason: 'too short' })).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
+
+    h.session = { userId: 'user_bikash' };
+    h.user = { id: 'user_bikash', publicMetadata: {} };
+
+    expect((await start({ userId: 'user_asha' })).ok).toBe(false);
+    expect(h.actorTokens.create).not.toHaveBeenCalled();
+    expect(await platformAudit('tenant.impersonate')).toHaveLength(0);
+  });
+
+  it('records nothing when Clerk refuses the link', async () => {
+    h.actorTokens.create.mockRejectedValue(new Error('impersonation is not enabled'));
+
+    expect(await impersonateMember({ input: { id: ORG, userId: 'user_bikash', reason: 'Ticket 42: folio total' } }))
+      .toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { clerk: ['impersonation'] } } });
+    expect(await platformAudit('tenant.impersonate')).toHaveLength(0);
   });
 });

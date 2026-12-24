@@ -1,9 +1,11 @@
 import type { Job } from 'bullmq';
+import type { OnDead } from './runJob';
 import type { JobHandler } from '@/server/jobs';
 import type { QueueName } from '@/server/topics';
 import type { DbExecutor } from '@/server/tx';
 import { createServer } from 'node:http';
 import { configureSync, getConsoleSink, getJsonLinesFormatter, getLogger } from '@logtape/logtape';
+import * as Sentry from '@sentry/node';
 import { Queue, Worker } from 'bullmq';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -34,6 +36,20 @@ configureSync({
 });
 const log = getLogger(['worker']);
 
+// Dead jobs go to Sentry when SENTRY_DSN is set (Unit 7.3); /admin/queues lists them either way.
+if (env.SENTRY_DSN) {
+  Sentry.init({ dsn: env.SENTRY_DSN, environment: env.NODE_ENV ?? 'production', initialScope: { tags: { service: 'worker' } } });
+}
+const reportDead: OnDead = (job, error) => {
+  log.error('Job {topic} {id} is dead after {attempts} attempts', { topic: job.topic, id: job.id, attempts: job.attempts });
+  Sentry.captureException(error, {
+    level: 'error',
+    tags: { topic: job.topic, orgId: job.orgId ?? 'platform', jobStatus: 'dead' },
+    extra: { jobId: job.id, attempts: job.attempts },
+    fingerprint: ['dead-job', job.topic],
+  });
+};
+
 const pool = new Pool({ connectionString: env.DATABASE_URL_DIRECT ?? env.DATABASE_URL, max: 10 });
 pool.on('error', error => log.error('Database pool error: {message}', { message: error.message }));
 const db = drizzle({ client: pool, schema }) as unknown as DbExecutor;
@@ -59,6 +75,7 @@ async function processJob(job: Job<JobData>) {
     db,
     { id: job.id, topic: job.name, orgId: job.data.orgId, payload, maxAttempts: definition.attempts },
     HANDLERS[job.name] as JobHandler<typeof payload>,
+    reportDead,
   );
   log.info('Job {topic} {id}: {status}', { topic: job.name, id: job.id, status: outcome.status });
   return outcome;
@@ -148,6 +165,8 @@ async function shutdown(signal: string) {
   await Promise.all(Object.values(queues).map(queue => queue.close()));
   await connection.quit();
   await pool.end();
+  // Send any dead-job reports still buffered
+  await Sentry.close(2_000);
   log.info('Worker stopped');
 }
 

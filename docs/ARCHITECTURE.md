@@ -259,7 +259,7 @@ sequenceDiagram
 **`requirePlatform()`: `/admin`.** *As built (`src/server/platform.ts`, queue dashboard):*
 - It reads Clerk `currentUser().publicMetadata.platformRole` (`support` or `superadmin`; only the Clerk dashboard or backend API can set it) and builds a `PlatformContext`, no tenant. It is memoized per request with `cache()`.
 - Anyone else, including a session that carries an impersonation `act` claim, gets `notFound()`, so `/admin` doesn't reveal itself.
-- Permissions: `platform.queue.read`, `platform.tenant.read`, `platform.audit.read`, `platform.settings.read` (support, superadmin) and `platform.queue.manage`, `platform.tenant.manage`, `platform.settings.manage` (superadmin), per PRD §3 "Platform roles".
+- Permissions: `platform.queue.read`, `platform.tenant.read`, `platform.audit.read`, `platform.settings.read`, `platform.tenant.impersonate` (support, superadmin) and `platform.queue.manage`, `platform.tenant.manage`, `platform.settings.manage` (superadmin), per PRD §3 "Platform roles".
 - Writes use `platformAction()`: platform session → permission (a platform user without it is audited as denied) → Zod → handler in `withSystem()` with `audit()` → `ActionResult`. Platform audit rows have `org_id` null and `actor_type = 'support'`.
 - Reads use `withPlatform(ctx, fn)`, a `withSystem()` that demands a `PlatformContext`. `src/server/platform.ts` is the only file besides the Clerk webhook and the worker that may import `withSystem` (ESLint).
 - Tenant data is reached only through impersonation, which creates a normal `TenantContext`, or through `withSystem()`.
@@ -1436,9 +1436,10 @@ sequenceDiagram
   2. The handler runs in `withTenant(orgId)`, or in a system transaction for platform jobs. In the same transaction it marks the row succeeded, conditionally on it not already being succeeded, so a concurrent duplicate rolls its effects back.
   3. On error the row becomes `failed`, or `dead` once `attempts >= TOPICS[topic].attempts`, and the error is rethrown so BullMQ retries with exponential backoff (5s).
 - **Runtime:** kernel modules import `server-only`, which throws in plain Node. The worker therefore runs with `--conditions=react-server`, which resolves it to an empty module (`worker:dev` via tsx, and `worker:build` via esbuild into `dist/worker/index.mjs` with packages external). The worker never imports `next/*` or React.
-- **Config:** `src/libs/WorkerEnv.ts` (`DATABASE_URL`, `DATABASE_URL_DIRECT`, `REDIS_URL`, `WORKER_PORT`, `WORKER_LOG_LEVEL`). It's separate from `Env.ts`, which requires the app's Clerk keys. Logs go to console as JSON lines (logtape).
+- **Config:** `src/libs/WorkerEnv.ts` (`DATABASE_URL`, `DATABASE_URL_DIRECT`, `REDIS_URL`, `WORKER_PORT`, `WORKER_LOG_LEVEL`, optional `SENTRY_DSN`). It's separate from `Env.ts`, which requires the app's Clerk keys. Logs go to console as JSON lines (logtape).
 - **Deploy:** `Dockerfile.worker`.
-- **Not yet:** Sentry for dead jobs (logged at `error` for now; Unit 7.3) and the remaining schedulers listed above (they arrive with their features). The DLQ UI exists: §8.2.
+- **Dead jobs** (Unit 7.3): `runJob()` takes an optional `onDead` callback, called once, on the attempt that marks the row `dead`. The worker's `reportDead` logs it at `error` and, when `SENTRY_DSN` is set, sends it to Sentry (`@sentry/node`, tags `service=worker`, `topic`, `orgId`; fingerprint `dead-job` + topic, so one issue per topic). The DLQ UI is §8.2; a group's latest failed and dead jobs also show on its admin page (§8.4).
+- **Not yet:** the remaining schedulers listed above (they arrive with their features).
 - *Unit 1.2:* the `JobHandler`/`JobContext` types moved to `src/server/jobs.ts`, so feature `jobs.ts` files don't import from `src/workers`. Feature handlers are exported through the feature's `index.ts` and registered in `src/workers/registry.ts`. Schedulers are declared in `src/server/schedulers.ts` (`SCHEDULERS`, shared with the queue dashboard since §8.2) and upserted by id, so every replica may register them.
 - **Manual check:**
   1. `docker compose up -d redis` (`REDIS_PORT=6380` if 6379 is taken; then set `REDIS_URL=redis://127.0.0.1:6380`).
@@ -1786,7 +1787,7 @@ sequenceDiagram
 - **No per-property group key on `night-audit`.** Every queue's Worker runs 5 jobs at once. A run stays sequential because each step emits the next, and `executeStep` locks the run row.
 - **No payment-expiry tick.** Waiting intents are checked by `payments.poll` every 2 minutes. Webhooks settle inline, without a job.
 - **No `purge:daily`.** `outbox` and `job_run` rows are kept; the only pruning job is `restaurant.prune_guest_attempts`. BullMQ's own copies expire (1 day done, 7 days failed).
-- **The DLQ screen** is `/admin/queues` (§8.2). **Sentry** for dead jobs is still to come (Unit 7.3); they are logged at `error`.
+- **The DLQ screen** is `/admin/queues` (§8.2). Dead jobs are logged at `error` and sent to Sentry when the worker has `SENTRY_DSN` (Unit 7.3).
 - **Imports, payments, invoices and reports** each have their own queue, so a large import never delays a night audit.
 
 
@@ -1840,7 +1841,7 @@ flowchart LR
 
 **For later (not built).**
 - **Purging.** `outbox` and `job_run` grow forever (no `purge:daily`, §8.1). The dashboard's totals and the "sent in the last hour" figure scan them; add the purge, and an index on `job_run (status, updated_at)` if the totals slow down.
-- **Sentry** for dead jobs, and an alert outside the page (the page only shows problems while someone looks).
+- **An alert outside Sentry** (for example a Better Stack monitor on the dead-job count). Sentry for dead jobs is built (§8).
 - **Granting a platform role:** set `{"platformRole": "superadmin"}` (or `"support"`) in the user's public metadata in the Clerk dashboard. There is no UI for it.
 - **Pause/resume a queue** and **remove a job** are deliberately absent; add them as superadmin actions with audit if needed.
 - **The worker's own `/healthz`** (port 8081) isn't polled by the app; the worker count per queue stands in for it.
@@ -1867,25 +1868,29 @@ The admin pages share one layout: the app's workspace sidebar (Platform: Overvie
 
 ### 8.4 Tenants, users and the audit log (`/admin/organizations`, `/admin/users`, `/admin/audit`)
 
-Reads are in `src/features/platform/tenantQueries.ts` (through `withPlatform`); filters and types in `tenantModel.ts`. Support and superadmin read (`platform.tenant.read`, `platform.audit.read`); only superadmin acts (`platform.tenant.manage`).
+Reads are in `src/features/platform/tenantQueries.ts` (through `withPlatform`); filters and types in `tenantModel.ts`. Support and superadmin read (`platform.tenant.read`, `platform.audit.read`) and may impersonate (`platform.tenant.impersonate`); only superadmin changes a group (`platform.tenant.manage`).
 
 - **Paging:** keyset, 50 rows. The cursor is `"<timestamptz text>|<id>"`, compared as a row value `(at, id) < (cursor)`. The time is Postgres's own text, not a JS `Date`, which stops at milliseconds and would skip rows between pages. Search is `ILIKE` with `%`, `_` and `\` escaped. Filters are a GET form, so a view is a shareable link.
-- **Organizations:** search by name, slug or Clerk id, filter by status. The detail page shows each property's business date against the calendar date in its timezone (ahead, or behind), active rooms and in-house stays; members with their Clerk role and property roles; and the latest audit entries about the group (its own, and platform entries whose entity is the organization).
+- **Organizations:** search by name, slug or Clerk id, filter by status. The detail page shows each property's business date against the calendar date in its timezone (ahead, or behind), active rooms and in-house stays; members with their Clerk role and property roles; its plan, billing status and trial or period end with usage against the plan's limits; its latest 10 failed or dead `job_run` rows (linking to `/admin/queues?org=…`); and the latest audit entries about the group (its own, and platform entries whose entity is the organization).
 - **Users:** `org_member` across groups, one row per Clerk user with every membership. The person view adds property roles and the entries they made.
 - **Audit log:** every `audit_log` row, filtered by organization, actor, action prefix, outcome, actor type and UTC days. Each entry opens its before/after JSON in a side sheet.
 - **Actions** (`tenantActions.ts`, `platformAction`, audited as platform entries with `entity_type = 'organization'`):
   - `tenant.suspend` (with a reason, 3–500 characters) and `tenant.reactivate` lock the row and refuse a state that has already changed (`CONFLICT`).
   - `tenant.resync_clerk` reads Clerk with `loadClerkSnapshot()` in `platformAction`'s `prepare` step, outside the transaction, then replays it with `applyClerkSnapshot()`, as the tenant's own "Sync from Clerk" does.
+  - `tenant.change_subscription` (`service/subscriptions.ts`) sets plan, status and period end together. The end is a Nepal date stored as its last second (`23:59:59` Asia/Kathmandu); a trialing or active period can't end before today. A plan below current usage is allowed (nothing is removed; additions are refused by §8.5's limits), and the result lists the limits now exceeded. A group without a subscription row gets one. The sheet warns before saving.
+  - `tenant.extend_trial` adds 1–90 days to a trialing subscription, from its end or from now if it has passed; any other status is `CONFLICT`.
+  - `tenant.impersonate` (support and superadmin; `service/impersonation.ts`) needs a reason (10–500 characters) and an active member of a group that isn't deleted, never yourself. It writes the audit row first, then asks Clerk for an actor token (`actorTokens.create`, `act.sub` = the support user, link valid 10 minutes, session capped at 60). If Clerk refuses (impersonation must be enabled on the Clerk instance), the transaction rolls back and nothing is recorded. The one-time link is shown once in the side sheet and never stored; support opens it in a private window.
+- **Impersonated sessions:** `requireTenant()` sets `impersonatorUserId` from the session's `act.sub`; `action()` records it on every audit row and refuses `BLOCKED_WHILE_IMPERSONATING` (§5.3); `/admin` returns 404 in that session. The workspace shell (`dashboard/Workspace.tsx`) pins `ImpersonationBanner` to the bottom of every staff page: whose account it is, what is blocked, and **End session** (Clerk sign-out).
 - **Suspension:** `assertOrgActive()` (`src/server/suspension.ts`) runs in the transaction of every `action()` and `guestAction()` before the handler and throws `TENANT_SUSPENDED`. Reads, sign-in and scheduled jobs keep working; the workspace shows a read-only banner (`isOrgSuspended()`). The Clerk webhook never touches `status`.
 
 ### 8.5 Plans, limits and the billing page (Unit 7.1, FR-16.1–16.3, ADR-016)
 
 - **Plans** (migration 0081, monthly NPR): Starter (1 property, 20 rooms, NPR 2,500), Professional (3, 150, NPR 7,500) and Group (no limits, NPR 20,000). The prices are placeholders until StayFlo sets its own; change them with a migration, not by hand.
-- **Trial:** the `AFTER INSERT` trigger `organization_start_trial` (`stayflo_start_trial()`, `SECURITY DEFINER`) starts a 30-day Professional trial for every organization row, whichever path inserts it: the Clerk webhook, the admin re-sync, or property creation's placeholder (which runs as `stayflo_app`). Organizations that existed before 0081 got the same trial when it ran. A trial that ends changes nothing by itself; StayFlo moves the group to a paid status or suspends it (Unit 7.3).
+- **Trial:** the `AFTER INSERT` trigger `organization_start_trial` (`stayflo_start_trial()`, `SECURITY DEFINER`) starts a 30-day Professional trial for every organization row, whichever path inserts it: the Clerk webhook, the admin re-sync, or property creation's placeholder (which runs as `stayflo_app`). Organizations that existed before 0081 got the same trial when it ran. A trial that ends changes nothing by itself; a superadmin extends it, moves the group to a paid status (§8.4) or suspends it.
 - **Subscription status is billing state only.** *Deviation from the first plan (and PRD FR-16.2 before this unit), which listed `suspended` as a subscription status:* suspension stays on `organization.status`, which `assertOrgActive()` already checks (§8.4), so there is one switch for read-only, not two that can disagree.
 - **Limits** (`src/server/planLimits.ts`): `assertWithinLimits(tx, orgId, { properties?, rooms? })` counts active properties, and active rooms of active properties, across the group, and refuses with `PLAN_LIMIT` (`fieldErrors.plan` names the limits) when the addition would go over. It first takes `pg_advisory_xact_lock(hashtext('plan_limits:' || org))`, so two creations at once can't both take the last slot. Called by `createProperty`, `setPropertyActive` on reactivation (`assertCanReactivateProperty`, which also brings the property's rooms back into the count), `createRoom` (so room imports too, reported as `plan_limit`), `bulkAddRooms` and `setRoomActive` on reactivation. Deactivating never checks. A group without a subscription row has no limits.
 - **`BillingProvider`** (`features/platform/service/billing.ts`): `upgradePath()` tells the billing page where to send a group that wants to pay or change plan. `manual` (every subscription in the MVP) sends it to StayFlo support by email, paying by bank transfer or Fonepay; a `stripe` provider would return a checkout URL.
-- **Billing page** `/dashboard/billing` (`org.billing.manage`, so org admins only; others see a no-access message): the plan, its status and the trial or period end (with BS), the monthly price, usage meters for properties and rooms (amber at the limit, red past it after a downgrade), the plans side by side, and the payment instructions. Read-only: plan changes and trial extensions are Unit 7.3's.
+- **Billing page** `/dashboard/billing` (`org.billing.manage`, so org admins only; others see a no-access message): the plan, its status and the trial or period end (with BS), the monthly price, usage meters for properties and rooms (amber at the limit, red past it after a downgrade), the plans side by side, and the payment instructions. Read-only: plan changes and trial extensions are made by StayFlo in `/admin` (§8.4).
 
 ### 8.6 Setup wizard (Unit 7.2, FR-1.1, FR-1.3)
 
@@ -2009,6 +2014,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 
 ### ADR-020 Super-admin area + audited Clerk impersonation
 - **Decision:** `/[locale]/admin` sits outside the tenant guard and is gated by Clerk `publicMetadata.platformRole`. Support uses Clerk impersonation with a reason. Every write records `impersonator_user_id`. Destructive financial actions are blocked while impersonating.
+- *As built (Unit 7.3):* the link is a Clerk actor token created by `tenant.impersonate` after its audit row (10-minute link, 60-minute session), and a banner pinned to every staff page ends the session. Requires impersonation to be enabled on the Clerk instance (§8.4).
 
 ### ADR-021 Server Actions via a single `action()` factory; route handlers only at the edges
 - **Decision:** Internal mutations are typed Server Actions built by `action()` (auth → tenant → permission → Zod → service → tx → audit → outbox). Route handlers are used for webhooks and the Phase-3 public `/api/v1`.

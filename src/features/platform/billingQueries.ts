@@ -5,14 +5,12 @@ import { organization, plan, property, subscription } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { planUsage } from '@/server/planLimits';
 import { dateInTimeZone } from '@/utils/BusinessDate';
+import { BILLING_TIME_ZONE } from './billingModel';
 import { billingProvider } from './service/billing';
 import 'server-only';
 
 // Read for the tenant billing page (FR-16.3). A tenant transaction: RLS shows the group only its own
 // subscription; the plan catalogue is readable by every group.
-
-/** Nepal time: StayFlo bills Nepali groups, and a period ends on a Nepali date. */
-const BILLING_TIME_ZONE = 'Asia/Kathmandu';
 
 export async function getBilling(ctx: OrgContext, now: Date = new Date()): Promise<BillingView> {
   return withTenant(ctx, async (tx) => {

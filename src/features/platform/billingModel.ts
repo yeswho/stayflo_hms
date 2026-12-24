@@ -3,6 +3,9 @@ import type { Tone } from '@/components/statusTones';
 // The tenant billing page (/dashboard/billing, FR-16.3): plain JSON from the server to the page. Amounts are
 // minor-unit strings (JSON has no bigint); dates are AD `YYYY-MM-DD` in Nepal time.
 
+/** Nepal time: StayFlo bills Nepali groups, and a trial or period ends on a Nepali date. */
+export const BILLING_TIME_ZONE = 'Asia/Kathmandu';
+
 export type SubscriptionStatus = 'trialing' | 'active' | 'past_due' | 'cancelled';
 
 export const SUBSCRIPTION_TONE: Record<SubscriptionStatus, Tone> = {

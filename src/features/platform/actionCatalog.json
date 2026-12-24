@@ -2452,6 +2452,93 @@
     ]
   },
   {
+    "id": "tenant.change_subscription",
+    "name": "tenant.change_subscription",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.tenant.manage",
+    "idempotent": false,
+    "exportName": "changeOrganizationSubscription",
+    "file": "src/features/platform/tenantActions.ts",
+    "line": 30,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "planCode",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "status",
+        "type": "'active' | 'cancelled' | 'trialing' | 'past_due'",
+        "optional": false
+      },
+      {
+        "name": "periodEnd",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "tenant.extend_trial",
+    "name": "tenant.extend_trial",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.tenant.manage",
+    "idempotent": false,
+    "exportName": "extendOrganizationTrial",
+    "file": "src/features/platform/tenantActions.ts",
+    "line": 36,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "days",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "tenant.impersonate",
+    "name": "tenant.impersonate",
+    "kind": "platform",
+    "feature": "platform",
+    "scope": "platform",
+    "permission": "platform.tenant.impersonate",
+    "idempotent": false,
+    "exportName": "impersonateMember",
+    "file": "src/features/platform/tenantActions.ts",
+    "line": 42,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "userId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "tenant.reactivate",
     "name": "tenant.reactivate",
     "kind": "platform",
@@ -2461,7 +2548,7 @@
     "idempotent": false,
     "exportName": "reactivateOrganization",
     "file": "src/features/platform/tenantActions.ts",
-    "line": 16,
+    "line": 18,
     "input": [
       {
         "name": "id",
@@ -2480,7 +2567,7 @@
     "idempotent": false,
     "exportName": "resyncOrganization",
     "file": "src/features/platform/tenantActions.ts",
-    "line": 22,
+    "line": 24,
     "input": [
       {
         "name": "id",
@@ -2499,7 +2586,7 @@
     "idempotent": false,
     "exportName": "suspendOrganization",
     "file": "src/features/platform/tenantActions.ts",
-    "line": 11,
+    "line": 13,
     "input": [
       {
         "name": "id",

@@ -1,10 +1,12 @@
 import type { NavGroup, NavItem } from '@/features/dashboard/WorkspaceNav';
 import type { OrgContext, TenantContext } from '@/server/tenant';
+import { currentUser } from '@clerk/nextjs/server';
 import { CalendarClock } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { cookies } from 'next/headers';
 import { DualDate } from '@/components/DualDate';
 import { AppHeader } from '@/features/dashboard/AppHeader';
+import { ImpersonationBanner } from '@/features/dashboard/ImpersonationBanner';
 import { SIDEBAR_COOKIE, WorkspaceDrawer, WorkspaceSidebar } from '@/features/dashboard/WorkspaceNav';
 import { PropertySwitcher } from '@/features/tenancy/components/PropertySwitcher';
 import { getAccessibleProperties, isOrgSuspended } from '@/features/tenancy/queries';
@@ -28,6 +30,12 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
   const properties = await getAccessibleProperties(org);
   const suspended = await isOrgSuspended(org);
   const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === 'collapsed';
+  // StayFlo support signed in as this user (Clerk actor token): name whose account it is
+  const impersonated = org.impersonatorUserId ? await currentUser() : null;
+  const impersonatedName = impersonated
+    && ([impersonated.firstName, impersonated.lastName].filter(Boolean).join(' ')
+      || impersonated.primaryEmailAddress?.emailAddress
+      || impersonated.id);
 
   const item = (show: boolean, href: string, label: string, icon: NavItem['icon']): NavItem[] =>
     show ? [{ href, label, icon }] : [];
@@ -173,11 +181,11 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
         <WorkspaceSidebar groups={groups} collapsed={collapsed} />
         <main
           id="main"
-          className="
+          className={cn(`
             min-w-0 flex-1 px-4 pt-6 pb-16
             sm:px-6
             print:p-0
-          "
+          `, impersonatedName && 'pb-28')}
         >
           <div className="mx-auto max-w-[1400px]">
             {suspended && (
@@ -198,6 +206,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
           </div>
         </main>
       </div>
+      {impersonatedName && <ImpersonationBanner userName={impersonatedName} />}
     </>
   );
 }

@@ -14,6 +14,8 @@ const schema = z.object({
   WORKER_PORT: z.coerce.number().int().positive().default(8081),
   WORKER_LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warning', 'error', 'fatal']).default('info'),
   NODE_ENV: z.enum(['test', 'development', 'production']).optional(),
+  /** Sentry project for the worker: dead jobs are reported there. Unset: they are only logged. */
+  SENTRY_DSN: z.string().url().optional(),
   /** Per-property secrets: the worker decrypts gateway keys to verify payments (Unit 4.5). */
   ...keyringSchema,
   /** Object storage: the worker stores invoice PDFs (Unit 4.8). */

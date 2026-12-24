@@ -4,9 +4,11 @@ import type { DbExecutor } from '@/server/db';
 import type { PlatformContext } from '@/server/platform';
 import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { auditLog, organization, orgMember, property, propertyMember, reservation, room } from '@/models/Schema';
+import { auditLog, jobRun, organization, orgMember, plan, property, propertyMember, reservation, room, subscription } from '@/models/Schema';
+import { planUsage } from '@/server/planLimits';
 import { withPlatform } from '@/server/platform';
 import { dateInTimeZone } from '@/utils/BusinessDate';
+import { BILLING_TIME_ZONE } from './billingModel';
 import { ADMIN_PAGE_SIZE } from './tenantModel';
 import 'server-only';
 
@@ -134,8 +136,26 @@ export async function organizationDetail(ctx: PlatformContext, orgId: string): P
       .innerJoin(property, and(eq(property.orgId, propertyMember.orgId), eq(property.id, propertyMember.propertyId)))
       .where(eq(propertyMember.orgId, orgId))
       .orderBy(asc(property.name));
+    const [sub] = await tx
+      .select({ planCode: subscription.planCode, planName: plan.name, status: subscription.status, periodEnd: subscription.currentPeriodEnd })
+      .from(subscription)
+      .innerJoin(plan, eq(plan.code, subscription.planCode))
+      .where(eq(subscription.orgId, orgId));
+    const plans = await tx.select({ code: plan.code, name: plan.name, maxProperties: plan.maxProperties, maxRooms: plan.maxRooms }).from(plan).orderBy(asc(plan.sort), asc(plan.code));
+    const usage = await planUsage(tx, orgId);
+    const failedJobs = await tx
+      .select({ key: jobRun.idempotencyKey, topic: jobRun.topic, status: jobRun.status, attempts: jobRun.attempts, error: jobRun.lastError, updatedAt: jobRun.updatedAt })
+      .from(jobRun)
+      .where(and(eq(jobRun.orgId, orgId), inArray(jobRun.status, ['failed', 'dead'])))
+      .orderBy(desc(jobRun.updatedAt))
+      .limit(10);
     const now = new Date();
     return {
+      subscription: sub ? { planCode: sub.planCode, planName: sub.planName, status: sub.status, periodEnd: dateInTimeZone(sub.periodEnd, BILLING_TIME_ZONE) } : null,
+      usage: { properties: usage.properties, rooms: usage.rooms },
+      plans,
+      today: dateInTimeZone(now, BILLING_TIME_ZONE),
+      failedJobs: failedJobs.map(job => ({ ...job, status: job.status as 'failed' | 'dead', updatedAt: iso(job.updatedAt) })),
       id: org.id,
       name: org.name,
       slug: org.slug,

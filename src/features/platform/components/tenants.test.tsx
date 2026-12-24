@@ -8,6 +8,7 @@ import { page, userEvent } from 'vitest/browser';
 import messages from '@/locales/en.json';
 import { ActionCatalog } from './ActionCatalog';
 import { AuditTable } from './AuditTable';
+import { ImpersonateMember } from './ImpersonateMember';
 import { OrgDetail } from './OrgDetail';
 import '@/styles/global.css';
 
@@ -52,6 +53,15 @@ const org = (extra: Partial<Detail> = {}): Detail => ({
     { userId: 'user_bikash', name: 'Bikash Rai', email: null, clerkRole: 'org:member', status: 'active', roles: [{ propertyName: 'Kathmandu', role: 'front_desk' }] },
   ],
   audit: [entry()],
+  subscription: { planCode: 'starter', planName: 'Starter', status: 'trialing', periodEnd: '2026-12-20' },
+  usage: { properties: { used: 1, max: 1 }, rooms: { used: 24, max: 30 } },
+  plans: [
+    { code: 'starter', name: 'Starter', maxProperties: 1, maxRooms: 30 },
+    { code: 'tiny', name: 'Tiny', maxProperties: 1, maxRooms: 10 },
+    { code: 'group', name: 'Group', maxProperties: null, maxRooms: null },
+  ],
+  today: '2026-12-13',
+  failedJobs: [],
   ...extra,
 });
 
@@ -69,7 +79,7 @@ describe('platform admin: organizations and audit', () => {
   });
 
   it('shows a group\'s properties with business-date drift, members with their roles, and recent activity', async () => {
-    await wrap(<OrgDetail org={org()} actions={null} />);
+    await wrap(<OrgDetail org={org()} actions={null} subscriptionActions={null} impersonate={null} />);
 
     await expect.element(page.getByRole('heading', { name: 'Himalaya Hotels' })).toBeVisible();
     await expect.element(page.getByText('3 days behind')).toBeVisible();
@@ -82,7 +92,7 @@ describe('platform admin: organizations and audit', () => {
 
   it('asks for a reason before suspending, then refreshes', async () => {
     const actions = calls();
-    await wrap(<OrgDetail org={org()} actions={actions} />);
+    await wrap(<OrgDetail org={org()} actions={actions} subscriptionActions={null} impersonate={null} />);
 
     await page.getByRole('button', { name: 'Suspend' }).click();
     await page.getByRole('button', { name: 'Suspend group' }).click();
@@ -100,7 +110,7 @@ describe('platform admin: organizations and audit', () => {
 
   it('shows the suspension and offers reactivation and re-sync', async () => {
     const actions = calls();
-    await wrap(<OrgDetail org={org({ status: 'suspended', suspension: { at: '2026-12-12T08:00:00.000Z', reason: 'Unpaid invoices', by: 'user_staff' } })} actions={actions} />);
+    await wrap(<OrgDetail org={org({ status: 'suspended', suspension: { at: '2026-12-12T08:00:00.000Z', reason: 'Unpaid invoices', by: 'user_staff' } })} actions={actions} subscriptionActions={null} impersonate={null} />);
 
     await expect.element(page.getByText('Unpaid invoices · by user_staff')).toBeVisible();
 
@@ -111,6 +121,103 @@ describe('platform admin: organizations and audit', () => {
     await page.getByRole('button', { name: 'Reactivate' }).click();
 
     await expect.element(page.getByText('Himalaya Hotels is active again.')).toBeInTheDocument();
+  });
+
+  it('shows the plan, trial end and usage, and lists recent job errors linked to the queues', async () => {
+    await wrap(
+      <OrgDetail
+        org={org({ failedJobs: [{ key: 'j1', topic: 'night_audit.run', status: 'dead', attempts: 5, error: 'boom', updatedAt: '2026-12-12T10:00:00.000Z' }] })}
+        actions={null}
+        subscriptionActions={null}
+        impersonate={null}
+      />,
+    );
+
+    await expect.element(page.getByText('Starter', { exact: true })).toBeVisible();
+    await expect.element(page.getByText('7 days left')).toBeVisible();
+    await expect.element(page.getByText('24 of 30')).toBeVisible();
+    await expect.element(page.getByRole('cell', { name: 'boom' })).toBeVisible();
+    await expect.element(page.getByText('Dead')).toBeVisible();
+    await expect.element(page.getByRole('link', { name: 'Open in queues' })).toHaveAttribute('href', '/admin/queues?org=org_himalaya');
+    // No manage permission: no plan buttons; no impersonate permission: no sign-in buttons
+    expect(page.getByRole('button', { name: 'Change plan' }).query()).toBeNull();
+    expect(page.getByRole('button', { name: /Sign in as/ }).query()).toBeNull();
+  });
+
+  it('warns when the chosen plan is below current usage, refuses a past end date, then saves', async () => {
+    const change = vi.fn(async () => ({ ok: true as const, data: {} }));
+    const extend = vi.fn(async () => ({ ok: true as const, data: { periodEnd: '2027-01-03' } }));
+    await wrap(<OrgDetail org={org()} actions={null} subscriptionActions={{ change, extend }} impersonate={null} />);
+
+    await page.getByRole('button', { name: 'Change plan' }).click();
+    await page.getByRole('dialog').getByLabelText(/^Plan/).selectOptions('tiny');
+
+    await expect.element(page.getByText('It has 24 rooms; this plan allows 10.')).toBeVisible();
+
+    await userEvent.fill(page.getByLabelText('Trial ends'), '2026-12-01');
+    await page.getByRole('button', { name: 'Save plan' }).click();
+
+    expect(change).not.toHaveBeenCalled();
+
+    await userEvent.fill(page.getByLabelText('Trial ends'), '2027-01-31');
+    await page.getByLabelText('Billing status').selectOptions('active');
+    await userEvent.fill(page.getByLabelText('Period ends'), '2027-01-31');
+    await page.getByRole('button', { name: 'Save plan' }).click();
+
+    await expect.element(page.getByText('Himalaya Hotels\'s plan is saved.')).toBeInTheDocument();
+    expect(change).toHaveBeenCalledWith({ input: { id: 'org_himalaya', planCode: 'tiny', status: 'active', periodEnd: '2027-01-31' } });
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('extends a trial by a number of days and previews the new end', async () => {
+    const change = vi.fn();
+    const extend = vi.fn(async () => ({ ok: true as const, data: { periodEnd: '2027-01-03' } }));
+    await wrap(<OrgDetail org={org()} actions={null} subscriptionActions={{ change, extend }} impersonate={null} />);
+
+    await page.getByRole('button', { name: 'Extend trial' }).click();
+    await userEvent.fill(page.getByLabelText('Days to add'), '14');
+
+    await expect.element(page.getByText('2027-01-03')).toBeVisible();
+
+    await page.getByRole('dialog').getByRole('button', { name: 'Extend trial' }).click();
+
+    await expect.element(page.getByText('Himalaya Hotels\'s trial now ends on 2027-01-03.')).toBeInTheDocument();
+    expect(extend).toHaveBeenCalledWith({ input: { id: 'org_himalaya', days: 14 } });
+  });
+
+  it('asks support for a reason, then shows the one-time sign-in link', async () => {
+    const call = vi.fn(async () => ({ ok: true as const, data: { url: 'https://clerk.example.test/v1/tickets/accept?ticket=t', userName: 'Bikash Rai', linkMinutes: 10, sessionMinutes: 60 } }));
+    await wrap(<ImpersonateMember orgId="org_himalaya" userId="user_bikash" name="Bikash Rai" call={call} />);
+
+    await page.getByRole('button', { name: /Sign in as.*Bikash Rai/ }).click();
+
+    await expect.element(page.getByText('Refunds, credit notes, night audit and staff changes are blocked during the session.')).toBeVisible();
+
+    await userEvent.fill(page.getByLabelText('Reason'), 'short');
+    await page.getByRole('button', { name: 'Create sign-in link' }).click();
+
+    await expect.element(page.getByText('Give a reason of at least 10 characters.')).toBeVisible();
+    expect(call).not.toHaveBeenCalled();
+
+    await userEvent.fill(page.getByLabelText('Reason'), 'Ticket 42: folio total looks wrong');
+    await page.getByRole('button', { name: 'Create sign-in link' }).click();
+
+    const open = page.getByRole('link', { name: 'Open session' });
+
+    await expect.element(open).toHaveAttribute('href', 'https://clerk.example.test/v1/tickets/accept?ticket=t');
+    await expect.element(open).toHaveAttribute('target', '_blank');
+    expect(call).toHaveBeenCalledWith({ input: { id: 'org_himalaya', userId: 'user_bikash', reason: 'Ticket 42: folio total looks wrong' } });
+  });
+
+  it('explains a Clerk refusal when the link can\'t be made', async () => {
+    const call = vi.fn(async () => ({ ok: false as const, error: { code: 'CONFLICT' as const, message: 'x', fieldErrors: { clerk: ['impersonation'] } } }));
+    await wrap(<ImpersonateMember orgId="org_himalaya" userId="user_bikash" name="Bikash Rai" call={call} />);
+
+    await page.getByRole('button', { name: /Sign in as.*Bikash Rai/ }).click();
+    await userEvent.fill(page.getByLabelText('Reason'), 'Ticket 42: folio total looks wrong');
+    await page.getByRole('button', { name: 'Create sign-in link' }).click();
+
+    await expect.element(page.getByText(/Clerk refused the sign-in link/)).toBeVisible();
   });
 
   it('opens an entry\'s before and after in a side sheet', async () => {

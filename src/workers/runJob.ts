@@ -15,6 +15,9 @@ export type RunJobInput<P = unknown> = {
 
 export type RunJobResult = { status: 'succeeded'; result: unknown } | { status: 'skipped' };
 
+/** Called once a job has used its last attempt and is marked dead (the worker reports it to Sentry). */
+export type OnDead = (job: { id: string; topic: string; orgId: string | null; attempts: number }, error: unknown) => void;
+
 /** Another delivery of the same job committed first: roll this one's effects back. */
 class AlreadySucceeded extends Error {}
 
@@ -23,10 +26,10 @@ class AlreadySucceeded extends Error {}
  * 1. Records the attempt on job_run. A key that already succeeded is skipped.
  * 2. Runs the handler and marks job_run succeeded in the **same** transaction as its effects, so a crash
  *    in between redoes both, and a concurrent duplicate rolls back.
- * 3. On error, marks the row failed, or dead once `maxAttempts` attempts were recorded, and rethrows
- *    so BullMQ retries.
+ * 3. On error, marks the row failed, or dead once `maxAttempts` attempts were recorded (then `onDead` runs),
+ *    and rethrows so BullMQ retries.
  */
-export async function runJob<P>(db: DbExecutor, job: RunJobInput<P>, handler: JobHandler<P>): Promise<RunJobResult> {
+export async function runJob<P>(db: DbExecutor, job: RunJobInput<P>, handler: JobHandler<P>, onDead?: OnDead): Promise<RunJobResult> {
   const claim = await systemTransaction(db, async (tx) => {
     await tx
       .insert(jobRun)
@@ -80,6 +83,9 @@ export async function runJob<P>(db: DbExecutor, job: RunJobInput<P>, handler: Jo
         updatedAt: sql`now()`,
       })
       .where(eq(jobRun.idempotencyKey, job.id)));
+    if (dead) {
+      onDead?.({ id: job.id, topic: job.topic, orgId: job.orgId, attempts: claim.attempts }, error);
+    }
     throw error;
   }
 }

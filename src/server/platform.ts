@@ -23,6 +23,8 @@ const PLATFORM_PERMISSIONS = {
   'platform.queue.manage': ['superadmin'],
   'platform.tenant.read': ['support', 'superadmin'],
   'platform.tenant.manage': ['superadmin'],
+  /** Sign in as a hotel user through Clerk, with a reason (FR-17.4, ADR-020). */
+  'platform.tenant.impersonate': ['support', 'superadmin'],
   'platform.audit.read': ['support', 'superadmin'],
   'platform.settings.read': ['support', 'superadmin'],
   'platform.settings.manage': ['superadmin'],
