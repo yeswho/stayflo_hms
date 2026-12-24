@@ -35,6 +35,7 @@ Clerk **org admin (OA)** has every permission on every property in the group. Ev
 | Permission | OA | GM | FOM | FD | HKS | HKA | ACC | NA | RM | RO | KIT | WTR |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | `org.billing.manage` | ✓ | | | | | | | | | | | |
+| `org.branding.manage` (logo, colour, invoice footer) | ✓ | | | | | | | | | | | |
 | `property.settings.manage` | ✓ | ✓ | | | | | | | | | | |
 | `staff.manage` (grants below GM) | ✓ | ✓ | | | | | | | | | | |
 | `import.manage` | ✓ | ✓ | | | | | | | | | | |

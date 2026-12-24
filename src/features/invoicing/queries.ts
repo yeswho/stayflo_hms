@@ -60,5 +60,8 @@ export function getFolioInvoices(ctx: TenantContext, folioIds: string[]): Promis
 
 /** One invoice as the print view shows it; null when there's no such invoice here. */
 export function getInvoiceDocument(ctx: TenantContext, invoiceId: string) {
-  return withTenant(ctx, async tx => (await loadInvoiceDocument(tx, ctx, invoiceId))?.data ?? null);
+  return withTenant(ctx, async (tx) => {
+    const loaded = await loadInvoiceDocument(tx, ctx, invoiceId);
+    return loaded ? { data: loaded.data, branding: loaded.branding } : null;
+  });
 }

@@ -27,6 +27,7 @@ import {
   Loader2,
   Menu,
   MoonStar,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   QrCode,
@@ -87,6 +88,7 @@ const ICONS = {
   'staff': UserCog,
   'imports': FileUp,
   'billing': Wallet,
+  'branding': Palette,
   'members': UsersRound,
   'organization': Building,
   // Platform admin (/admin)

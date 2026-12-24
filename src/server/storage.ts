@@ -24,6 +24,8 @@ export const UPLOAD_KINDS = {
   report_export: { types: { 'text/csv': 'csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' }, maxBytes: 20 * 1024 * 1024 },
   /** Data migration files (FR-15.1, Unit 6.1): uploaded by the browser, read by the import worker. */
   import_file: { types: { 'text/csv': 'csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' }, maxBytes: 20 * 1024 * 1024 },
+  /** The group's logo (Unit 7.4): printed on invoices and registration cards and shown in the app header. No SVG: it could carry script. */
+  org_logo: { types: { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }, maxBytes: 1024 * 1024 },
 } as const;
 export type UploadKind = keyof typeof UPLOAD_KINDS;
 

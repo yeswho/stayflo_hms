@@ -9,6 +9,7 @@ export const PROPERTY_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const RESERVED_PROPERTY_SLUGS: ReadonlySet<string> = new Set([
   'admin',
   'billing',
+  'branding',
   'guests',
   'imports',
   'new',

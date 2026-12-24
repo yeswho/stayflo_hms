@@ -512,6 +512,7 @@ Test file conventions (set up in Unit 0.2):
 - **Depends on:** 4.8 · **Covers:** Domain 1 (white-label basics)
 - **Build:** `organization.branding` (logo upload, primary color, invoice footer) used on invoices, registration cards and the dashboard header. Settings page.
 - **Tests:** branding rendered on the invoice print view.
+- *Built:* `/dashboard/branding` (ARCHITECTURE §8.7) for org admins (new permission `org.branding.manage`). Logo (private object, type checked from its bytes), colour (≥ 4.5:1 on white) and invoice footer. Used on invoices, credit notes and their PDFs, registration cards (logo and colour) and the dashboard header (logo). The colour is printed only, never used in the staff UI (DESIGN.md).
 - **Done when:** the gate passes.
 
 ### Unit 7.5 — StayFlo marketing site

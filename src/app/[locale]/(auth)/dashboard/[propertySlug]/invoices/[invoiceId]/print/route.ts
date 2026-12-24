@@ -32,13 +32,13 @@ export async function GET(request: Request, { params }: Params) {
   if (!can(ctx, 'folio.read')) {
     return notFound();
   }
-  const data = await getInvoiceDocument(ctx, invoiceId);
-  if (!data) {
+  const doc = await getInvoiceDocument(ctx, invoiceId);
+  if (!doc) {
     return notFound();
   }
   const language = locale === 'ne' ? 'ne' : 'en';
   const messages = await getMessages({ locale: language });
-  const html = invoiceDocumentHtml(data, messages.InvoiceDocument as InvoiceDocumentLabels, language);
+  const html = invoiceDocumentHtml(doc.data, messages.InvoiceDocument as InvoiceDocumentLabels, language, doc.branding);
   // Opened by the Print button: bring up the browser's print dialog once the document has laid out
   const autoPrint = new URL(request.url).searchParams.get('print') === '1';
   return new Response(autoPrint ? html.replace('</body>', '<script>addEventListener(\'load\', () => print());</script>\n</body>') : html, {

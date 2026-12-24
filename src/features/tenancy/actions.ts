@@ -1,7 +1,12 @@
 'use server';
 
 import { action } from '@/server/action';
+import { can } from '@/server/rbac';
+import { newObjectKey, presignUpload, storageConfigured } from '@/server/storage';
+import { requireOrgContext } from '@/server/tenant';
+import { BrandingInput, LogoUploadInput } from './brandingModel';
 import { CreatePropertyInput, PropertySettingsInput, SetPropertyActiveInput, SetPropertyRoleInput } from './model';
+import { updateBranding as updateBrandingService } from './service/branding';
 import {
   createProperty as createPropertyService,
   setPropertyActive as setPropertyActiveService,
@@ -31,4 +36,34 @@ export const updatePropertySettings = action(
 export const setPropertyActive = action(
   { name: 'property.set_active', scope: 'org', permission: 'property.settings.manage', input: SetPropertyActiveInput },
   ({ ctx, tx, input, audit }) => setPropertyActiveService(ctx, tx, input, audit),
+);
+
+/**
+ * Where the browser uploads a new logo: a fresh key under the group's prefix and a five-minute PUT URL signed
+ * for that type and exact size. Nothing changes until `branding.update` names the key, so not an `action()`.
+ * Null without permission or storage, or for a type or size not allowed.
+ */
+export async function requestLogoUpload(input: unknown): Promise<{ key: string; url: string } | null> {
+  const parsed = LogoUploadInput.safeParse(input);
+  if (!parsed.success || !(await storageConfigured())) {
+    return null;
+  }
+  let ctx;
+  try {
+    ctx = await requireOrgContext();
+  } catch {
+    return null;
+  }
+  if (!can(ctx, 'org.branding.manage')) {
+    return null;
+  }
+  const scope = { orgId: ctx.orgId, propertyId: null };
+  const key = await newObjectKey(scope, 'org_logo', parsed.data.contentType);
+  return key ? { key, url: await presignUpload(scope, 'org_logo', key, parsed.data.contentType, parsed.data.bytes) } : null;
+}
+
+/** Branding page (org admins): logo, colour and invoice footer, saved together. */
+export const updateBranding = action(
+  { name: 'branding.update', scope: 'org', permission: 'org.branding.manage', input: BrandingInput },
+  ({ ctx, tx, input, audit }) => updateBrandingService(ctx, tx, input, audit),
 );

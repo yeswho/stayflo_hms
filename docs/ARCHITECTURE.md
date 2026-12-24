@@ -89,7 +89,7 @@ flowchart LR
 | Worker container | Outbox relay, BullMQ consumers, repeatable schedulers | 1–N replicas. The relay uses `FOR UPDATE SKIP LOCKED`, so multiple replicas are safe. Per-queue concurrency is configurable. |
 | Managed Postgres 16 (ADR-028) | System of record. RLS, exclusion constraints, ledger triggers | Single primary. A read replica for reports is a Phase-2 option. |
 | Redis | BullMQ queues only. **Never** a source of truth. | Losing Redis loses only in-flight jobs, which the outbox re-dispatches. |
-| S3-compatible storage (AWS S3, Backblaze B2 or Cloudflare R2; ADR-027) | Import uploads, export files, invoice PDFs, guest ID scans | Private buckets, short-lived presigned URLs, object key prefix `org/{orgId}/…`. Buckets are storage targets set up in /admin, plus the `S3_*` env bucket as fallback; each stored reference names its target. |
+| S3-compatible storage (AWS S3, Backblaze B2 or Cloudflare R2; ADR-027) | Import uploads, export files, invoice PDFs, guest ID scans, group logos | Private buckets, short-lived presigned URLs, object key prefix `org/{orgId}/…`. Buckets are storage targets set up in /admin, plus the `S3_*` env bucket as fallback; each stored reference names its target. |
 | Clerk | Identity, org membership, coarse org roles, impersonation | The app mirrors orgs and members via webhooks for joins and foreign keys. |
 
 **Code sharing:** the worker is a second entrypoint (`src/workers/index.ts`) in the same repo. It imports the same Drizzle schema and domain services, but never UI or `next/*`. It is built with `tsup`/`tsx` into its own container image.
@@ -1899,6 +1899,17 @@ Reads are in `src/features/platform/tenantQueries.ts` (through `withPlatform`); 
 - **Progress comes from the data, not a stored step** (`features/onboarding/service/setup.ts`): an active room type, an active room, a price on the business date for every active room type on the property's first active base plan, and `property.onboarded_at`. So the wizard resumes wherever the hotel stopped, including after setting things up on the regular pages, and a room type added later reopens the base rate step until it has a price. A done step can be opened again; a later one can't be skipped to.
 - **Writes:** the property, room type and bulk room steps call the existing actions (plan limits included, §8.5). `onboarding.set_base_rate` (`rates.manage`) creates `BAR` (EP, free cancellation until a day before, first night's fee) when there is no base plan, then sets one price per room type from the business date to the horizon through the rate grid's `setPrices`. `onboarding.complete` (`property.settings.manage`) confirms the taxes review: refused with `CONFLICT` until the earlier steps are done or when already confirmed, and sets `onboarded_at`. The wizard needs `property.settings.manage`, `inventory.manage` and `rates.manage` (org admins and general managers).
 - **Existing properties:** migration 0083 counts a property with an active room as set up, so only properties without rooms get the banner.
+
+### 8.7 White-label branding (Unit 7.4)
+
+- **Data:** `organization.branding` (jsonb): `logoKey`, `primaryColor`, `invoiceFooter`. Pure rules in `features/tenancy/brandingModel.ts`, shared by the form and the service.
+- **Permission:** `org.branding.manage`, org admins only. *Deviation from the plan:* a new permission rather than `property.settings.manage`, because general managers work per property and branding is group-wide (PRD §3).
+- **Page** `/dashboard/branding` (`branding` is a reserved property slug): logo, colour and footer, saved together by `branding.update`, with a preview of the top of a printed invoice. Without permission it shows a no-access message.
+- **Logo:** upload kind `org_logo` (PNG, JPEG or WebP, up to 1 MB; no SVG, which can carry script), key `org/{org}/org_logo/<uuid>.<ext>`. The browser PUTs it through `requestLogoUpload` (a presigned URL, like imports); `branding.update` then checks the key is the group's own, the object exists and its first bytes match the declared type (`sniffImage`). The object stays private:
+  - documents inline it as a data URI (`loadPrintBranding`), so the PDF renderer needs no network;
+  - the app header and registration card load it from `/dashboard/branding/logo?v=<hash of key>`, a route that reads it for a signed-in member of the group and serves the sniffed type with `nosniff`, a `default-src 'none'` CSP and a one-day private cache (a new logo is a new URL).
+- **Colour:** `#rrggbb` with at least 4.5:1 contrast on white, because it is printed as text (the hotel's name) and as the header rule. *Deviation:* it is used on paper only (invoices, credit notes, PDFs, registration cards), never in the staff UI, where DESIGN.md keeps colour for state (The One Red Pen Rule). The dashboard header shows the group's logo in place of the StayFlo mark.
+- **Invoices:** branding is read when a document is rendered (print view and the PDF job), not snapshotted into the append-only `invoice` row: the legal content (seller, buyer, lines, totals) stays frozen, while a reprint shows the current logo. An archived PDF keeps the branding of the day it was rendered. A logo that can't be read is left out rather than failing the document; the renderer accepts only a raster data URI and a hex colour.
 
 ## 9. Cross-cutting concerns
 

@@ -60,4 +60,27 @@ describe('invoiceDocumentHtml (Unit 4.8)', () => {
     expect(note).toContain('ऋण रुपैयाँ बाह्र हजार चार सय तीस मात्र');
     expect(note).toContain('lang="ne"');
   });
+
+  it('carries the group\'s branding: logo, colour and footer (Unit 7.4)', () => {
+    const logo = 'data:image/png;base64,iVBORw0KGgo=';
+    const html = invoiceDocumentHtml(data, en.InvoiceDocument, 'en', { logoDataUri: logo, primaryColor: '#1d4ed8', footer: 'Pay to NIC Asia 0123\n<Thank you>' });
+
+    expect(html).toContain(`<img class="logo" src="${logo}" alt="">`);
+    expect(html).toContain('color: #1d4ed8');
+    expect(html).toContain('border-bottom: 1px solid #1d4ed8');
+    expect(html).toContain('<p class="brand-footer">Pay to NIC Asia 0123\n&lt;Thank you&gt;</p>');
+    // The logo sits above the hotel's name, the footer after the signature line
+    expect(html.indexOf('class="logo"')).toBeLessThan(html.indexOf('Hotel Pokhara</h1>'));
+    expect(html.indexOf('brand-footer">')).toBeGreaterThan(html.indexOf('<footer>'));
+  });
+
+  it('ignores branding it can\'t trust and prints plain without any', () => {
+    const html = invoiceDocumentHtml(data, en.InvoiceDocument, 'en', { logoDataUri: 'javascript:alert(1)', primaryColor: 'red;}body{display:none', footer: null });
+
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('display:none');
+    expect(html).toContain('color: #18181b');
+    expect(invoiceDocumentHtml(data, en.InvoiceDocument, 'en')).not.toContain('class="logo"');
+    expect(invoiceDocumentHtml(data, en.InvoiceDocument, 'en')).not.toContain('class="brand-footer"');
+  });
 });

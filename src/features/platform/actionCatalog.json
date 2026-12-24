@@ -3819,6 +3819,25 @@
     ]
   },
   {
+    "id": "tenancy.fn.requestLogoUpload",
+    "name": "requestLogoUpload",
+    "kind": "function",
+    "feature": "tenancy",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "requestLogoUpload",
+    "file": "src/features/tenancy/actions.ts",
+    "line": 46,
+    "input": [
+      {
+        "name": "input",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "tenancy.fn.syncMembersFromClerk",
     "name": "syncMembersFromClerk",
     "kind": "function",
@@ -3832,6 +3851,35 @@
     "input": []
   },
   {
+    "id": "branding.update",
+    "name": "branding.update",
+    "kind": "staff",
+    "feature": "tenancy",
+    "scope": "org",
+    "permission": "org.branding.manage",
+    "idempotent": false,
+    "exportName": "updateBranding",
+    "file": "src/features/tenancy/actions.ts",
+    "line": 66,
+    "input": [
+      {
+        "name": "logoKey",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "primaryColor",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "invoiceFooter",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "property.create",
     "name": "property.create",
     "kind": "staff",
@@ -3841,7 +3889,7 @@
     "idempotent": true,
     "exportName": "createProperty",
     "file": "src/features/tenancy/actions.ts",
-    "line": 19,
+    "line": 24,
     "input": [
       {
         "name": "slug",
@@ -3905,7 +3953,7 @@
     "idempotent": false,
     "exportName": "setPropertyActive",
     "file": "src/features/tenancy/actions.ts",
-    "line": 31,
+    "line": 36,
     "input": [
       {
         "name": "propertyId",
@@ -3929,7 +3977,7 @@
     "idempotent": false,
     "exportName": "updatePropertySettings",
     "file": "src/features/tenancy/actions.ts",
-    "line": 25,
+    "line": 30,
     "input": [
       {
         "name": "name",
@@ -3983,7 +4031,7 @@
     "idempotent": false,
     "exportName": "setPropertyRole",
     "file": "src/features/tenancy/actions.ts",
-    "line": 13,
+    "line": 18,
     "input": [
       {
         "name": "userId",

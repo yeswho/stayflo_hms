@@ -228,7 +228,8 @@
     "impersonating_label": "Support session",
     "impersonating_title": "StayFlo support is signed in as {name}.",
     "impersonating_body": "Refunds, credit notes, night audit and staff changes are blocked, and every change is recorded.",
-    "impersonating_end": "End session"
+    "impersonating_end": "End session",
+    "branding": "Branding"
   },
   "PropertyOverviewPage": {
     "description": "Today's arrivals, departures and guests in the house.",
@@ -2799,7 +2800,8 @@
     },
     "tenancy": {
       "fn": {
-        "syncMembersFromClerk": "An org admin reloads their group's members from Clerk. Audited."
+        "syncMembersFromClerk": "An org admin reloads their group's members from Clerk. Audited.",
+        "requestLogoUpload": "Returns a short-lived upload link for the group's logo (org admins)."
       }
     },
     "tenant": {
@@ -2809,6 +2811,9 @@
       "change_subscription": "Sets a group's plan, billing status and period end date (platform superadmin).",
       "extend_trial": "Adds days to a group's trial (platform superadmin).",
       "impersonate": "Creates a one-time Clerk link to sign in as an active member, with a recorded reason (StayFlo support)."
+    },
+    "branding": {
+      "update": "Saves the group's logo, brand colour and invoice footer, used on printed documents and the app header."
     }
   },
   "AdminStorage": {
@@ -3666,5 +3671,42 @@
     "banner_button": "Continue setup",
     "tax_inclusive_fixed": "Set on the {code} plan already. Change it on the Rate plans page.",
     "error_steps_open": "Finish the earlier steps first, or reload: someone may have changed the setup."
+  },
+  "BrandingPage": {
+    "title": "Branding",
+    "description": "Your group's logo, colour and invoice footer. They appear on invoices, credit notes, registration cards and at the top of StayFlo for your staff.",
+    "no_access_title": "Only organization admins can change branding",
+    "no_access_description": "Ask an admin of your hotel group to change the logo, colour or invoice footer.",
+    "logo_label": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 1 MB. A wide logo on a transparent background prints best.",
+    "logo_alt": "Your logo",
+    "no_logo": "No logo",
+    "upload_logo": "Upload logo",
+    "replace_logo": "Replace logo",
+    "remove_logo": "Remove",
+    "no_storage": "File storage isn't set up yet, so a logo can't be uploaded. The colour and footer still work.",
+    "color_label": "Brand colour",
+    "color_hint": "Used for your hotel's name and the top rule on printed documents. It must be dark enough to read on white paper.",
+    "color_picker": "Pick a colour",
+    "clear_color": "Use black",
+    "footer_label": "Invoice footer",
+    "footer_hint": "Printed at the bottom of every invoice and credit note: bank details, a thank-you or terms. Up to {max, number, count} characters.",
+    "save": "Save branding",
+    "saved": "Branding saved. New prints and PDFs use it.",
+    "preview_title": "Preview",
+    "preview_address": "Address · PAN",
+    "preview_tax_invoice": "Tax invoice",
+    "preview_line": "Room night",
+    "preview_total": "Total (NPR)",
+    "preview_note": "Already-issued invoices keep their numbers and amounts; reprints show the current branding.",
+    "error_color_format": "Enter a colour as # and six hex digits, like #1d4ed8.",
+    "error_color_contrast": "Too light to read on white paper ({ratio}:1). Pick a colour with at least {min}:1.",
+    "error_footer_long": "Keep the footer to {max, number, count} characters.",
+    "error_logo_type": "Use a PNG, JPEG or WebP image.",
+    "error_logo_size": "The logo must be 1 MB or smaller.",
+    "error_logo_upload": "The logo didn't upload. Try again.",
+    "error_forbidden": "Only organization admins can change branding.",
+    "error_suspended": "Your group is suspended, so changes can't be saved. Contact StayFlo support.",
+    "error_generic": "Something went wrong. Please try again."
   }
 }

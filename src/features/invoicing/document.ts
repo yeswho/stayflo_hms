@@ -1,4 +1,5 @@
 import type { InvoiceLine, InvoiceSeller, InvoiceTotals } from './schema';
+import type { PrintBranding } from '@/features/tenancy';
 import { amountInWords } from '@/utils/amount-words';
 import { formatMoney } from '@/utils/money';
 import { adToBs, formatAd, formatBs, isAdInBsRange } from '@/utils/nepali-date';
@@ -6,6 +7,9 @@ import { adToBs, formatAd, formatBs, isAdInBsRange } from '@/utils/nepali-date';
 // The printed invoice (FR-13.1, Unit 4.8): one self-contained HTML document with its own styles, used by
 // the print view in the app and by the worker, which prints it to PDF with headless Chromium. Pure: no
 // server-only, no React, no next/*. Labels come from the `InvoiceDocument` locale namespace.
+//
+// Branding (Unit 7.4) is the group's current logo, colour and footer, passed in at render time: it dresses
+// the document but is not part of the invoice's frozen content (seller, buyer, lines, totals).
 
 export type InvoiceDocumentData = {
   series: 'invoice' | 'credit_note';
@@ -35,7 +39,14 @@ export type InvoiceDocumentLabels = Record<
 
 const escape = (text: string) => text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[c]!);
 
-export function invoiceDocumentHtml(data: InvoiceDocumentData, labels: InvoiceDocumentLabels, locale: 'en' | 'ne'): string {
+const HEX = /^#[0-9a-f]{6}$/i;
+// A data URI of a raster image only: the logo was type-checked from its bytes when it was saved and read
+const LOGO = /^data:image\/(?:png|jpeg|webp);base64,[A-Z0-9+/=]+$/i;
+
+export function invoiceDocumentHtml(data: InvoiceDocumentData, labels: InvoiceDocumentLabels, locale: 'en' | 'ne', branding?: PrintBranding): string {
+  const ink = branding?.primaryColor && HEX.test(branding.primaryColor) ? branding.primaryColor : '#18181b';
+  const logo = branding?.logoDataUri && LOGO.test(branding.logoDataUri) ? `<img class="logo" src="${branding.logoDataUri}" alt="">` : '';
+  const brandFooter = branding?.footer ? `<p class="brand-footer">${escape(branding.footer)}</p>` : '';
   const money = (minor: string) => escape(formatMoney(BigInt(minor), data.currency, locale, { symbol: false }));
   const bs = isAdInBsRange(data.issuedBusinessDate) ? formatBs(adToBs(data.issuedBusinessDate), { locale }) : '';
   const credit = data.series === 'credit_note';
@@ -67,8 +78,9 @@ export function invoiceDocumentHtml(data: InvoiceDocumentData, labels: InvoiceDo
   body { margin: 0; color: #18181b; background: #fff; font: 10pt/1.5 ui-sans-serif, system-ui, sans-serif; }
   :lang(ne) body, body:lang(ne) { line-height: 1.7; }
   .page { max-width: 182mm; margin: 0 auto; padding: 8mm 0; }
-  header { display: flex; justify-content: space-between; gap: 8mm; padding-bottom: 4mm; border-bottom: 1px solid #18181b; }
-  h1 { margin: 0; font-size: 15pt; font-weight: 600; letter-spacing: -0.01em; }
+  header { display: flex; justify-content: space-between; gap: 8mm; padding-bottom: 4mm; border-bottom: 1px solid ${ink}; }
+  h1 { margin: 0; font-size: 15pt; font-weight: 600; letter-spacing: -0.01em; color: ${ink}; }
+  .logo { display: block; max-width: 50mm; max-height: 18mm; margin-bottom: 2mm; object-fit: contain; }
   h2 { margin: 0; font-size: 11pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; text-align: right; }
   .muted { color: #71717a; }
   .num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; font-size: 9pt; }
@@ -92,6 +104,7 @@ export function invoiceDocumentHtml(data: InvoiceDocumentData, labels: InvoiceDo
   .words [lang="ne"] { line-height: 1.7; }
   footer { display: flex; justify-content: flex-end; margin-top: 18mm; }
   footer div { width: 60mm; padding-top: 2mm; border-top: 1px solid #18181b; text-align: center; color: #52525b; }
+  .brand-footer { margin: 8mm 0 0; padding-top: 3mm; border-top: 1px solid #e4e4e7; color: #52525b; font-size: 9pt; white-space: pre-line; text-align: center; }
   @media screen { body { background: #fafafa; } .page { background: #fff; margin: 24px auto; padding: 16mm 14mm; border: 1px solid #e4e4e7; } }
 </style>
 </head>
@@ -99,6 +112,7 @@ export function invoiceDocumentHtml(data: InvoiceDocumentData, labels: InvoiceDo
 <main class="page">
 <header>
   <div>
+    ${logo}
     <h1>${escape(data.seller.name)}</h1>
     ${data.seller.address ? `<div class="muted">${escape(data.seller.address)}</div>` : ''}
     <div>${escape(labels.pan)} <span class="num">${escape(data.seller.pan ?? labels.no_pan)}</span></div>
@@ -142,6 +156,7 @@ ${rows}
   <p lang="ne">${escape(amountInWords(total, data.currency, 'ne'))}</p>
 </section>
 <footer><div>${escape(labels.signature)}</div></footer>
+${brandFooter}
 </main>
 </body>
 </html>

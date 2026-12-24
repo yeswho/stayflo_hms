@@ -1,5 +1,6 @@
 import { UserButton } from '@clerk/nextjs';
 import { useLocale } from 'next-intl';
+import { BrandLogo } from '@/components/BrandLogo';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
 import { SlashIcon } from '@/components/SlashIcon';
 import { ThemeSwitcher } from '@/components/ThemeSwitcher';
@@ -18,6 +19,9 @@ export function AppHeader(props: {
   propertySwitcher: React.ReactNode;
   leading?: React.ReactNode;
   status?: React.ReactNode;
+  /** The group's own logo (Unit 7.4), shown in place of the StayFlo mark. */
+  logoUrl?: string | null;
+  orgName?: string | null;
 }) {
   const locale = useLocale();
   return (
@@ -39,9 +43,16 @@ export function AppHeader(props: {
             focus-visible:ring-2 focus-visible:ring-ring
             max-sm:hidden
           "
-          aria-label="StayFlo"
+          aria-label={props.logoUrl ? props.orgName ?? 'StayFlo' : 'StayFlo'}
         >
-          <Logo isTextHidden />
+          {props.logoUrl
+            ? (
+                <BrandLogo
+                  src={props.logoUrl}
+                  className="h-7 max-w-32 object-contain"
+                />
+              )
+            : <Logo isTextHidden />}
         </Link>
         <SlashIcon />
         <OrganizationMenu />

@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { RegistrationCard } from '@/features/frontdesk/components/RegistrationCard';
 import { getRegistrationCard } from '@/features/frontdesk/queries';
+import { getBranding } from '@/features/tenancy/queries';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
 
@@ -34,5 +35,6 @@ export default async function RegistrationCardPage(props: RegistrationCardPagePr
     notFound();
   }
 
-  return <RegistrationCard card={card} calendar={ctx.fiscalCalendar} />;
+  const branding = await getBranding(ctx);
+  return <RegistrationCard card={card} calendar={ctx.fiscalCalendar} branding={{ logoUrl: branding.logoUrl, primaryColor: branding.primaryColor }} />;
 }

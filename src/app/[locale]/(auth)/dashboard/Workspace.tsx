@@ -9,7 +9,7 @@ import { AppHeader } from '@/features/dashboard/AppHeader';
 import { ImpersonationBanner } from '@/features/dashboard/ImpersonationBanner';
 import { SIDEBAR_COOKIE, WorkspaceDrawer, WorkspaceSidebar } from '@/features/dashboard/WorkspaceNav';
 import { PropertySwitcher } from '@/features/tenancy/components/PropertySwitcher';
-import { getAccessibleProperties, isOrgSuspended } from '@/features/tenancy/queries';
+import { getAccessibleProperties, getBranding, isOrgSuspended } from '@/features/tenancy/queries';
 import { can, isOwnRecordsOnly } from '@/server/rbac';
 import { dateInTimeZone } from '@/utils/BusinessDate';
 import { cn } from '@/utils/Helpers';
@@ -29,6 +29,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
   const t = await getTranslations('PropertyLayout');
   const properties = await getAccessibleProperties(org);
   const suspended = await isOrgSuspended(org);
+  const branding = await getBranding(org);
   const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === 'collapsed';
   // StayFlo support signed in as this user (Clerk actor token): name whose account it is
   const impersonated = org.impersonatorUserId ? await currentUser() : null;
@@ -119,6 +120,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
         ...item(can(org, 'staff.manage'), '/dashboard/staff', t('staff'), 'staff'),
         ...item(can(org, 'import.manage'), '/dashboard/imports', t('imports'), 'imports'),
         ...item(can(org, 'org.billing.manage'), '/dashboard/billing', t('billing'), 'billing'),
+        ...item(can(org, 'org.branding.manage'), '/dashboard/branding', t('branding'), 'branding'),
         ...item(true, '/dashboard/organization-profile/organization-members', t('members'), 'members'),
         ...item(true, '/dashboard/organization-profile', t('organization_settings'), 'organization'),
       ],
@@ -132,6 +134,8 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
   return (
     <>
       <AppHeader
+        logoUrl={branding.logoUrl}
+        orgName={branding.orgName}
         propertySwitcher={<PropertySwitcher properties={properties} homeSlug={ctx?.propertySlug} />}
         leading={(
           <>

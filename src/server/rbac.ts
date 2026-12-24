@@ -29,6 +29,7 @@ export type PropertyRole = (typeof PROPERTY_ROLES)[number];
 
 export const PERMISSIONS = [
   'org.billing.manage',
+  'org.branding.manage',
   'property.settings.manage',
   'staff.manage',
   'import.manage',
@@ -91,7 +92,8 @@ const FRONT_DESK_RESERVATIONS: Permission[] = [
 const FOLIO_POSTING: Permission[] = ['folio.post', 'folio.transfer', 'folio.routing'];
 
 export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
-  general_manager: new Set(PERMISSIONS.filter(p => p !== 'org.billing.manage')),
+  // Group-wide settings stay with the org admin: a GM runs one property
+  general_manager: new Set(PERMISSIONS.filter(p => p !== 'org.billing.manage' && p !== 'org.branding.manage')),
   front_office_manager: new Set<Permission>([
     'rates.read',
     'guest.read',

@@ -2,6 +2,7 @@ import type { InvoiceDocumentData } from '../document';
 import type { DbExecutor } from '@/server/db';
 import { and, eq } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { loadPrintBranding } from '@/features/tenancy';
 import { invoice } from '../schema';
 import { invoiceNumber } from './invoices';
 import 'server-only';
@@ -34,5 +35,7 @@ export async function loadInvoiceDocument(tx: DbExecutor, scope: { orgId: string
     totals: inv.totals,
     printNo: inv.printCount,
   };
-  return { data, pdfKey: inv.pdfKey, folioId: inv.folioId };
+  // The group's branding as it is now (Unit 7.4); not part of the frozen invoice
+  const branding = await loadPrintBranding(tx, scope.orgId);
+  return { data, branding, pdfKey: inv.pdfKey, folioId: inv.folioId };
 }

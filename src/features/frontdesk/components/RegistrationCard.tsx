@@ -1,6 +1,7 @@
 import type { RegistrationCardData } from '../queries';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
 import { useLocale, useTranslations } from 'next-intl';
+import { BrandLogo } from '@/components/BrandLogo';
 import { daysBetween } from '@/utils/BusinessDate';
 import { adToBs, formatAd, formatBs, isAdInBsRange } from '@/utils/nepali-date';
 import { PrintButton } from './PrintButton';
@@ -21,10 +22,16 @@ function Line(props: { label: string; children?: React.ReactNode; wide?: boolean
  * on the Nepal calendar, BS. Hotels keep the signed card for the police register. Passport, visa and ID
  * numbers are PII the app doesn't print: the guest writes them in.
  */
-export function RegistrationCard(props: { card: RegistrationCardData; calendar: FiscalCalendar }) {
+export function RegistrationCard(props: {
+  card: RegistrationCardData;
+  calendar: FiscalCalendar;
+  /** The group's logo and colour (Unit 7.4): on paper only, never in the staff UI around it. */
+  branding?: { logoUrl: string | null; primaryColor: string | null };
+}) {
   const t = useTranslations('RegistrationCard');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const c = props.card;
+  const brand = props.branding?.primaryColor && /^#[0-9a-f]{6}$/i.test(props.branding.primaryColor) ? props.branding.primaryColor : null;
   const g = c.guest;
   const dual = (ad: string) => (
     <>
@@ -54,9 +61,18 @@ export function RegistrationCard(props: { card: RegistrationCardData; calendar: 
       print:max-w-none print:rounded-none print:border-0 print:p-0
     "
     >
-      <header className="flex items-start justify-between gap-6 border-b pb-4">
+      <header
+        className="flex items-start justify-between gap-6 border-b pb-4"
+        style={brand ? { borderBottomColor: brand } : undefined}
+      >
         <div>
-          <h1 className="text-lg font-semibold">{c.hotel.name}</h1>
+          {props.branding?.logoUrl && (
+            <BrandLogo
+              src={props.branding.logoUrl}
+              className="mb-2 block max-h-14 max-w-48 object-contain"
+            />
+          )}
+          <h1 className="text-lg font-semibold" style={brand ? { color: brand } : undefined}>{c.hotel.name}</h1>
           {hotelAddress && <p className="text-sm text-muted-foreground">{hotelAddress}</p>}
           {c.hotel.vatPan && <p className="num text-xs text-muted-foreground">{t('pan', { pan: c.hotel.vatPan })}</p>}
         </div>

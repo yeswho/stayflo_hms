@@ -1,9 +1,13 @@
-import type { OrgContext, TenantContext } from '@/server/tenant';
+import type { BrandingView } from './brandingModel';
+import type { AnyContext, OrgContext, TenantContext } from '@/server/tenant';
+import { createHash } from 'node:crypto';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { cache } from 'react';
 import { withTenant } from '@/server/db';
 import { ORG_ROLE } from '@/server/rbac';
+import { storageConfigured } from '@/server/storage';
 import { organization, orgMember, property, propertyMember } from './schema';
+import { loadBranding, readLogo } from './service/branding';
 import 'server-only';
 
 /** Everything the staff page shows: active members, active properties and every property role in the org. */
@@ -101,4 +105,36 @@ export async function getPropertySettings(ctx: TenantContext) {
     .from(property)
     .where(and(eq(property.orgId, ctx.orgId), eq(property.id, ctx.propertyId))));
   return row!;
+}
+
+/** The app's URL of the group's logo (served by /dashboard/branding/logo), versioned by the stored key so browsers can cache it. */
+const logoUrl = (logoKey: string) => `/dashboard/branding/logo?v=${createHash('sha256').update(logoKey).digest('hex').slice(0, 12)}`;
+
+/** The group's branding for the header and the registration card. Memoized per request. */
+export const getBranding = cache(async (ctx: AnyContext) => {
+  const [branding, [org]] = await withTenant(ctx, async tx => [
+    await loadBranding(tx, ctx.orgId),
+    await tx.select({ name: organization.name }).from(organization).where(eq(organization.id, ctx.orgId)),
+  ] as const);
+  return {
+    orgName: org?.name ?? null,
+    logoKey: branding.logoKey ?? null,
+    logoUrl: branding.logoKey ? logoUrl(branding.logoKey) : null,
+    primaryColor: branding.primaryColor ?? null,
+    invoiceFooter: branding.invoiceFooter ?? null,
+  };
+});
+
+/** What the branding settings page shows. */
+export async function getBrandingSettings(ctx: OrgContext): Promise<BrandingView & { logoKey: string | null }> {
+  // Before the transaction: the first storage lookup may need its own connection
+  const storage = await storageConfigured();
+  const { logoKey, logoUrl, primaryColor, invoiceFooter } = await getBranding(ctx);
+  return { logoKey, logoUrl, primaryColor, invoiceFooter, storage };
+}
+
+/** The group's logo bytes and real type, for /dashboard/branding/logo; null when there is none or it can't be read. */
+export async function getLogo(ctx: OrgContext) {
+  const { logoKey } = await getBranding(ctx);
+  return readLogo(ctx.orgId, logoKey);
 }

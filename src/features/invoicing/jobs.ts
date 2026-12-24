@@ -28,7 +28,7 @@ export const renderInvoicePdf: JobHandler<TopicPayload<'invoice.render_pdf'>> = 
     return { status: 'skipped', reason: 'storage_not_configured' };
   }
   // The archived PDF is the original (print #0), in English with the amount also in Nepali words
-  const html = invoiceDocumentHtml({ ...loaded.data, printNo: 0 }, messages.InvoiceDocument, 'en');
+  const html = invoiceDocumentHtml({ ...loaded.data, printNo: 0 }, messages.InvoiceDocument, 'en', loaded.branding);
   const pdf = await htmlToPdf(html);
   await putObject(scope, 'invoice_pdf', key, pdf, 'application/pdf');
   await tx.update(invoice).set({ pdfKey: key }).where(eq(invoice.id, payload.invoiceId));
