@@ -31,5 +31,6 @@ export const getI18nPath = (url: string, locale: string) => {
     return url;
   }
 
-  return `/${locale}${url}`;
+  // The home page is `/ne`, not `/ne/`
+  return url === '/' ? `/${locale}` : `/${locale}${url}`;
 };

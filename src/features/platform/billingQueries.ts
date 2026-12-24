@@ -1,8 +1,8 @@
-import type { BillingView } from './billingModel';
+import type { BillingView, PlanView } from './billingModel';
 import type { OrgContext } from '@/server/tenant';
 import { and, asc, eq } from 'drizzle-orm';
 import { organization, plan, property, subscription } from '@/models/Schema';
-import { withTenant } from '@/server/db';
+import { withAnonymous, withTenant } from '@/server/db';
 import { planUsage } from '@/server/planLimits';
 import { dateInTimeZone } from '@/utils/BusinessDate';
 import { BILLING_TIME_ZONE } from './billingModel';
@@ -38,4 +38,21 @@ export async function getBilling(ctx: OrgContext, now: Date = new Date()): Promi
       upgrade: billingProvider(sub?.provider ?? 'manual').upgradePath(),
     };
   });
+}
+
+/** Every group's free trial (migration 0081): how long, and on which plan. */
+export const TRIAL = { days: 30, planCode: 'professional' } as const;
+
+/**
+ * The plan catalogue for the public home page (FR-19.1, Unit 7.5), read as `stayflo_app` with no tenant:
+ * `plan` has no RLS and is granted to it. An empty list when the database can't be reached (a build
+ * without one), so the page falls back to "ask us" instead of failing.
+ */
+export async function getPublicPlans(): Promise<PlanView[]> {
+  try {
+    const plans = await withAnonymous(tx => tx.select().from(plan).orderBy(asc(plan.sort), asc(plan.code)));
+    return plans.map(p => ({ code: p.code, name: p.name, maxProperties: p.maxProperties, maxRooms: p.maxRooms, priceMinor: String(p.priceMinor), currency: p.currency }));
+  } catch {
+    return [];
+  }
 }

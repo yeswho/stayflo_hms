@@ -36,7 +36,7 @@ export const Footer = () => {
         </div>
         <nav aria-label={t('nav_label')}>
           <ul className="flex flex-wrap gap-x-6">
-            {(['product', 'nepal', 'faq'] as const).map(id => (
+            {(['product', 'nepal', 'pricing', 'faq', 'contact'] as const).map(id => (
               <li key={id}><a href={`#${id}`} className={link}>{nav(id)}</a></li>
             ))}
             <li><Link href="/sign-in" className={link}>{nav('sign_in')}</Link></li>

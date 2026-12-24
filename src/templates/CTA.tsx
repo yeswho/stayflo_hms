@@ -2,13 +2,15 @@ import { ArrowRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { buttonVariants } from '@/components/ui/buttonVariants';
 import { Link } from '@/libs/I18nNavigation';
+import { AppConfig } from '@/utils/AppConfig';
 import { Wrap } from './Wrap';
 
+/** The close: start a group, or write to StayFlo first (the page's contact, FR-19.1). */
 export const CTA = () => {
   const t = useTranslations('CTA');
 
   return (
-    <section>
+    <section id="contact" className="scroll-mt-14">
       <Wrap className="
         py-24
         sm:py-32
@@ -34,6 +36,21 @@ export const CTA = () => {
           {t('button_text')}
           <ArrowRight aria-hidden="true" />
         </Link>
+        <div className="mt-14 max-w-xl border-t pt-6">
+          <h3 className="font-medium">{t('contact_title')}</h3>
+          <p className="mt-2 text-pretty text-muted-foreground">{t('contact_description')}</p>
+          <a
+            href={`mailto:${AppConfig.email.support}?subject=${encodeURIComponent(t('contact_subject'))}`}
+            className="
+              mt-3 inline-flex min-h-11 items-center rounded-sm font-medium
+              underline underline-offset-4 outline-none
+              hover:decoration-2
+              focus-visible:ring-2 focus-visible:ring-ring
+            "
+          >
+            {AppConfig.email.support}
+          </a>
+        </div>
       </Wrap>
     </section>
   );

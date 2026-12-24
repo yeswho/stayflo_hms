@@ -4,9 +4,12 @@ import { setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { routing } from '@/libs/I18nRouting';
+import { getBaseUrl } from '@/utils/Helpers';
 import '@/styles/global.css';
 
 export const metadata: Metadata = {
+  // Resolves relative canonical, alternate and share-image URLs (Unit 7.5)
+  metadataBase: new URL(getBaseUrl()),
   icons: [
     {
       rel: 'apple-touch-icon',

@@ -3,7 +3,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import { sectionHeading } from './landing';
 import { Wrap } from './Wrap';
 
-const FAQ_ITEMS = ['multi_property', 'nepal', 'migration'] as const;
+const FAQ_ITEMS = ['multi_property', 'nepal', 'migration', 'trial', 'payment'] as const;
 
 export const FAQ = () => {
   const t = useTranslations('FAQ');

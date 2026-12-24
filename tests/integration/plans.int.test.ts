@@ -4,10 +4,10 @@ import { createTestDb } from '@tests/support/db';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bulkAddRooms, createRoom, createRoomType, setRoomActive } from '@/features/inventory/actions';
-import { getBilling } from '@/features/platform/billingQueries';
+import { getBilling, getPublicPlans, TRIAL } from '@/features/platform/billingQueries';
 import { createProperty, setPropertyActive } from '@/features/tenancy/actions';
 import { organization, orgMember, plan, property, room, subscription } from '@/models/Schema';
-import { systemTransaction, tenantTransaction } from '@/server/tx';
+import { anonymousTransaction, systemTransaction, tenantTransaction } from '@/server/tx';
 
 const h = vi.hoisted(() => ({
   testDb: undefined as TestDb | undefined,
@@ -19,6 +19,7 @@ vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
 vi.mock('@/server/db', () => ({
   withTenant: <T>(scope: TenantScope, fn: (tx: DbExecutor) => Promise<T>) => tenantTransaction(h.testDb!.db, scope, fn),
   withSystem: <T>(fn: (tx: DbExecutor) => Promise<T>) => systemTransaction(h.testDb!.db, fn),
+  withAnonymous: <T>(fn: (tx: DbExecutor) => Promise<T>) => anonymousTransaction(h.testDb!.db, fn),
 }));
 
 const ORG = 'org_bhumija';
@@ -186,5 +187,22 @@ describe('plans, subscriptions and limits (Unit 7.1)', () => {
       upgrade: { kind: 'contact', methods: ['bank_transfer', 'fonepay'] },
     });
     expect(billing.plans.map(p => [p.code, p.priceMinor])).toEqual([['starter', '250000'], ['professional', '750000'], ['group', '2000000']]);
+  });
+
+  it('shows the public home page the plan catalogue with no tenant, matching the trial the trigger starts (Unit 7.5)', async () => {
+    expect(await getPublicPlans()).toEqual([
+      { code: 'starter', name: 'Starter', maxProperties: 1, maxRooms: 20, priceMinor: '250000', currency: 'NPR' },
+      { code: 'professional', name: 'Professional', maxProperties: 3, maxRooms: 150, priceMinor: '750000', currency: 'NPR' },
+      { code: 'group', name: 'Group', maxProperties: null, maxRooms: null, priceMinor: '2000000', currency: 'NPR' },
+    ]);
+
+    // The page's trial wording follows what migration 0081 does
+    await systemTransaction(db(), tx => tx.insert(organization).values({ id: 'org_new', name: 'New', clerkUpdatedAt: 0 }));
+    const [sub] = await systemTransaction(db(), tx => tx
+      .select({ planCode: subscription.planCode, days: sql<number>`round(extract(epoch from (${subscription.currentPeriodEnd} - now())) / 86400)::int` })
+      .from(subscription)
+      .where(eq(subscription.orgId, 'org_new')));
+
+    expect(sub).toEqual({ planCode: TRIAL.planCode, days: TRIAL.days });
   });
 });

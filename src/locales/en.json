@@ -10,7 +10,9 @@
     "nepal": "Made for Nepal",
     "faq": "Questions",
     "sign_in": "Sign in",
-    "sign_up": "Set up your hotel"
+    "sign_up": "Set up your hotel",
+    "pricing": "Pricing",
+    "contact": "Contact"
   },
   "LocaleSwitcher": {
     "button_label": "Change language"
@@ -85,12 +87,19 @@
     "nepal_question": "Does StayFlo support Nepali requirements?",
     "nepal_answer": "StayFlo supports NPR, service charge and VAT, Bikram Sambat dates, the Nepali fiscal year, and local payment methods such as Khalti and Fonepay.",
     "migration_question": "Can I bring my existing data?",
-    "migration_answer": "Yes. Import rooms, guests, future reservations and your menu from CSV or Excel files, review the results before committing, and roll back an import if needed."
+    "migration_answer": "Yes. Import rooms, guests, future reservations and your menu from CSV or Excel files, review the results before committing, and roll back an import if needed.",
+    "trial_question": "How does the free trial work?",
+    "trial_answer": "Your group starts on the Professional plan for 30 days, free and without a card. Before it ends, choose the plan that fits your properties and rooms and we switch it on.",
+    "payment_question": "How do I pay?",
+    "payment_answer": "StayFlo bills your group each month. Pay by bank transfer or Fonepay, and your plan stays active. Guests' payments to your hotel are separate: cash, card, Khalti or Fonepay on the folio."
   },
   "CTA": {
     "title": "Start with one hotel and add the rest later",
     "description": "Create your group, add a property and its rooms, then invite your staff by role.",
-    "button_text": "Set up your hotel"
+    "button_text": "Set up your hotel",
+    "contact_title": "Talk to us first",
+    "contact_description": "Questions about your hotel, moving from another system or a plan for a larger group? Write to the StayFlo team.",
+    "contact_subject": "StayFlo for my hotel"
   },
   "Footer": {
     "nav_label": "Footer",
@@ -3708,5 +3717,19 @@
     "error_forbidden": "Only organization admins can change branding.",
     "error_suspended": "Your group is suspended, so changes can't be saved. Contact StayFlo support.",
     "error_generic": "Something went wrong. Please try again."
+  },
+  "Pricing": {
+    "title": "Plans for one hotel or a whole group",
+    "description": "Every plan has every module: front desk, housekeeping, folios, invoices, night audit and room service. Plans differ only in how many properties and rooms they cover.",
+    "trial_badge": "Free trial plan",
+    "per_month": "/ month",
+    "properties": "{count, plural, one {{n} property} other {Up to {n} properties}}",
+    "properties_any": "Any number of properties",
+    "rooms": "Up to {n} rooms",
+    "rooms_any": "Any number of rooms",
+    "every_module": "Every module and both languages",
+    "no_catalogue": "Prices are being updated. Email us for this month's plans:",
+    "trial_note": "Every new hotel group starts on Professional free for {days} days, with no card. Then pick a plan and pay by bank transfer or Fonepay.",
+    "trial_button": "Start your {days}-day trial"
   }
 }

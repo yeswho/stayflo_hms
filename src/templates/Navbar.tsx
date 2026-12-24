@@ -7,7 +7,7 @@ import { Link } from '@/libs/I18nNavigation';
 import { Logo } from './Logo';
 import { Wrap } from './Wrap';
 
-const SECTIONS = ['product', 'nepal', 'faq'] as const;
+const SECTIONS = ['product', 'nepal', 'pricing', 'faq'] as const;
 
 /**
  * The home page's top bar: a translucent layer the page scrolls under, with the same theme and language

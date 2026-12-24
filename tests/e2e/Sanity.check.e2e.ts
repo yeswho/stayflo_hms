@@ -12,7 +12,25 @@ test.describe('Sanity', () => {
     test('should display the homepage', async ({ page }) => {
       await page.goto('/');
 
-      await expect(page.getByRole('heading', { level: 1, name: 'The hotel management system made for Nepal' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'HMS Nepal' })).toBeVisible();
+    });
+
+    test('should show pricing and a way to contact StayFlo', async ({ page }) => {
+      await page.goto('/');
+
+      await expect(page.getByRole('heading', { level: 2, name: 'Plans for one hotel or a whole group' })).toBeVisible();
+      await expect(page.getByText('Starter', { exact: true })).toBeVisible();
+      await expect(page.locator('#contact').getByRole('link', { name: 'support@stayflo.com' })).toBeVisible();
+    });
+
+    test('should serve robots.txt and the sitemap', async ({ page }) => {
+      const robots = await page.request.get('/robots.txt');
+
+      expect(await robots.text()).toContain('Disallow: /dashboard');
+
+      const sitemap = await page.request.get('/sitemap.xml');
+
+      expect(sitemap.ok()).toBe(true);
     });
   });
 });

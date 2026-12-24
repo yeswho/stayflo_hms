@@ -17,5 +17,10 @@ describe('Helpers', () => {
 
       expect(getI18nPath(url, locale)).toBe(`/ne${url}`);
     });
+
+    it('gives the home page without a trailing slash', () => {
+      expect(getI18nPath('/', 'ne')).toBe('/ne');
+      expect(getI18nPath('/', routing.defaultLocale)).toBe('/');
+    });
   });
 });

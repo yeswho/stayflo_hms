@@ -520,6 +520,7 @@ Test file conventions (set up in Unit 0.2):
 - **Build:** Replace the marketing templates with StayFlo content (hero, features by module, pricing from the `plan` table, FAQ, contact) in `en` and `ne`. SEO metadata, sitemap and robots updates.
 - **Tests:** existing E2E sanity and visual updated.
 - **Done when:** the gate passes. **MVP complete.**
+- *Built:* hero, modules, Nepal and integrity sections were already StayFlo copy (commit b74e0d7). Added pricing read from the `plan` table through `withAnonymous` (`getPublicPlans`; falls back to a support email when the database can't be read), FAQ on the trial and payment, a contact block in the close, and nav and footer links. SEO: `metadataBase`, canonical and `hreflang` alternates (with `x-default`), OpenGraph and Twitter tags, schema.org `SoftwareApplication` with one offer per plan, a sitemap of `/` and `/ne` that name each other, and robots that disallow the private routes (dashboard, admin, onboarding, sign-in and sign-up, guest QR, payment returns, API) in both locales. `getI18nPath('/', 'ne')` now gives `/ne`.
 
 ---
 
