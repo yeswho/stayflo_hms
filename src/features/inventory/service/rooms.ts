@@ -11,10 +11,11 @@ import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, count, eq, inArray, ne } from 'drizzle-orm';
 import { DomainError } from '@/server/errors';
+import { emit } from '@/server/outbox';
 import { assertWithinLimits } from '@/server/planLimits';
 import { bulkRoomNumbers } from '../model';
 import { room, roomType } from '../schema';
-import { ensureHorizon, recomputePhysical } from './inventory';
+import { ensureHorizon, horizonEnd, recomputePhysical } from './inventory';
 import 'server-only';
 
 // Room types and rooms of the context's property (PRD FR-3.1). Every query filters by org and property;
@@ -145,6 +146,8 @@ export async function setRoomTypeActive(ctx: TenantContext, tx: DbExecutor, inpu
     // Nights since deactivation were never created; physical is 0 until rooms are reactivated
     await ensureHorizon(tx, inventoryScope(ctx), [input.id]);
   }
+  // An inactive room type sells nothing on any channel (Unit 9.3)
+  await emit(tx, 'ari.changed', { propertyId: ctx.propertyId, roomTypeId: input.id, from: ctx.businessDate, to: horizonEnd(ctx.businessDate), availabilityOnly: true });
 
   await audit({
     action: input.active ? 'room_type.reactivated' : 'room_type.deactivated',

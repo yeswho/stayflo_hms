@@ -593,6 +593,8 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 |---|---|---|
 | `channel_connection` | `org`, `prop`, `id`, `provider channex/fake`, `status draft/active/paused/error/disconnected`, `test_mode`, `partner_property_id`, `partner_property_name`, `last_checked_at`, `last_ok_at`, `last_error`, `connected_by`, `disconnected_at` | `unique(org, prop, id)` (FK target for mappings and bookings). Partial unique `(prop, provider) WHERE status <> 'disconnected'`: one live connection per partner. CHECK `fake` only in test mode; CHECK `disconnected_at` set exactly when disconnected. RLS; the app role has no DELETE (a connection is disconnected, never deleted). The API key is the `property_secret` `channex.credentials`, deleted on disconnect. `catalog jsonb` + `catalog_fetched_at` (set together): the partner's rooms and rates as last read (9.2). Unit 9.1. |
 | `channel_mapping` | `org`, `prop`, `id`, `connection_id`, `channel_room_code`, `channel_rate_code` (null: a room row), `room_type_id`, `rate_plan_id`, `occupancy`, `markup_bps`, `active`, `updated_by` | Composite FKs to the connection, room type and plan. Partial uniques: a channel room maps once and a room type is sold as one channel room (room rows); a channel rate maps once (rate rows). CHECK a room row has no plan, occupancy or markup; occupancy 1–20; markup −5000…10000 bps. Configuration, not ledger: the app role may DELETE (saving replaces a connection's rows for codes in the catalogue). Unit 9.2. |
+| `channel_ari_dirty` | `org`, `prop`, `connection_id`, `room_type_id`, `rate_plan_id` (null: the room's availability), `stay_date`, `dirty_since` (`clock_timestamp()`) | Composite FKs to the connection, room type and plan. `unique(connection, room_type, rate_plan, stay_date) NULLS NOT DISTINCT`: a night waits once, however often it changes. Work queue, not history: the app role may DELETE (the push deletes what it sent). Unit 9.3. |
+| `channel_sync_log` | `org`, `prop`, `id`, `connection_id`, `started_at`, `duration_ms`, `dirty_rows`, `items`, `rejected`, `rejections jsonb` (`{code, date, reason}`, first 20), `error` | Indexes `(connection, started_at)` and `(started_at)`. CHECK counts ≥ 0. One row per push that reached a result (sent, refused, or a permanent failure); a transient failure rolls back and retries without a row. SELECT and INSERT only for the app role; the nightly platform job prunes rows over 30 days. Unit 9.3. |
 
 #### Restaurant (`features/restaurant`)
 
@@ -1418,6 +1420,16 @@ sequenceDiagram
 - **Starting and pausing.** `channel.set_status` starts syncing (`draft`/`paused` → `active`) only with at least one sold rate still in the catalogue, and not from `error` (check the connection first); pauses `active` or `error`. A syncing connection can't save a mapping with no sold rate. Until Unit 9.3 nothing is pushed: `active` only marks the connection for the push.
 - **UI:** "Map rooms and rates" opens a wide side sheet: a table grouped by channel room, selects for room type and plan, guests, markup in percent and a Sell box; problems show on their row; broken mappings are listed below. The card shows mapped rates out of the channel's and the number broken, and a Start/Pause button.
 
+*As built (Unit 9.3):* the outbound diagram below is as built, with these specifics.
+- **Change capture.** `ari.changed {propertyId, roomTypeId?, ratePlanId?, from, to, availabilityOnly?}` (inclusive nights) is emitted in the business transaction by: reservation create, change (dates, type, cancel, no-show: `adjustInventory`), room blocks, inventory materialization and physical recount, room type (de)activation, the rate grid, restrictions, and rate plan edits and (de)activation. `availabilityOnly` (bookings, blocks) marks only the room rows, so a booking never re-sends prices. The handler (`captureChange`) marks every mapped pair the change can touch, for each `active` or `error` connection; a plan filter also matches the plans derived from it.
+- **Debounce.** Marking queues `channel.push` with dedupe key `<connection>:<10-second bucket>` and a 10 s delay: at most six pushes a minute per connection, each at most two partner calls (availability, restrictions), under Channex's limit of 10 calls a minute per endpoint. A push that leaves rows (more than 20,000 dirty) queues the next. `channel.sweep` (every minute) queues a push for any connection with a change waiting over 30 s, a safety net.
+- **The push** (`pushConnection`, in the job's tenant transaction) locks the connection row, so pushes serialize; drops past nights; reads the dirty rows; computes from `ariGrid` (`features/rates/ari.ts`); merges equal consecutive nights into date ranges; calls `pushAri`; deletes exactly the rows whose `dirty_since` is unchanged (a night changed during the push stays dirty); writes `channel_sync_log`.
+- **Values.** Availability = `physical − out_of_order − sold`, at least 0, and 0 for a night without inventory or an inactive type. **The overbooking allowance is excluded**: OTAs never sell into a deliberate overbooking. Each channel rate gets a price per occupancy the partner's catalogue lists for it (else the mapping's occupancy): the derived plan price plus the base plan's extra-adult amount for guests over the base occupancy, then the markup (`channelPrice`). Restrictions are `mergeRestrictions` (strictest wins). A rate is pushed closed (stop sell, no price) when the connection is paused, the mapping is not sold, the plan or its parent is inactive, or any of its occupancies has no price. Prices are sent as stored (tax-inclusive or not per the property), as decimal strings.
+- **Horizon:** 365 nights from the business date, capped by the inventory horizon.
+- **Status.** Starting (`channel.set_status` → `active`), saving a mapping on a syncing connection, and `channel.resync` mark the whole horizon. Pausing marks it too, so every rate goes out closed once; while paused, changes are not captured. A check that brings an `error` connection back pushes what was waiting; disconnecting forgets it. A nightly `channel.resync_all` (20:30 UTC, 02:15 NPT) resyncs every syncing connection, spread 5 s apart, and prunes the log.
+- **Failures.** `unavailable` and `rate_limited` throw: the job retries with backoff and the rows stay dirty (no log row, the transaction rolls back); a job out of attempts is a dead job (§8.2) in Sentry. `unauthorized`, `not_found` and `rejected` are logged with the reason, set the connection to `error` (a paused one stays paused) with `last_error`, and keep the rows. Items the partner refuses inside a 200 (Channex `meta.warnings`) are logged per code and night; they set an `active` connection to `error` with `last_error = rejected`, and the next clean push sets it back to `active`.
+- **UI:** the card shows the last push (time and items), nights waiting, its error, the first refused items with the partner's reason, and "Send everything again" (`channel.resync`).
+
 StayFlo talks to OTAs (Booking.com, Expedia, Agoda and others) through **one channel-manager aggregator** behind a `ChannelProvider` interface (ADR-030), the way payments sit behind `PaymentProvider` (ADR-012). There are two directions:
 
 - **Out:** availability, rates and restrictions (ARI) go from StayFlo to the partner, which fans them out to the OTAs.
@@ -1445,7 +1457,7 @@ sequenceDiagram
   S->>DB: business change + emit ari.changed {property, type?, plan?, from, to}
   Note over S,DB: Same transaction: a rollback emits nothing
   W->>DB: handler: upsert channel_ari_dirty per active connection, per (type, plan, date)
-  W->>W: schedule channel.push for the connection (debounce ~5 s, one at a time)
+  W->>W: schedule channel.push for the connection (debounce 10 s, one at a time)
   W->>DB: read dirty rows, then compute current values:<br/>sellable count, price per mapped plan + markup, restrictions
   W->>CM: pushAri(batch), within the provider's rate limit
   CM-->>W: per-item accepted / rejected
@@ -1454,7 +1466,7 @@ sequenceDiagram
 
 - **Events say *what* changed, never the new value.** The push recomputes from the database at push time, so an out-of-order or duplicated event can't send a stale number. This is the property that makes coalescing safe.
 - **Coalescing:** 50 edits to one date make one pushed item. A row dirtied again during a push keeps its newer `dirty_since` and is pushed next time.
-- **Availability** is the type's sellable count from `room_type_inventory` (physical − sold − blocked + allowance), shared across channels. Per-channel allotments are not planned.
+- **Availability** is the type's sellable count from `room_type_inventory` (physical − sold − blocked, *without* the allowance: as built 9.3), shared across channels. Per-channel allotments are not planned.
 - **Closed** is pushed for a paused connection, an inactive plan, or a stop-sell date.
 - **Repair:** `channel.resync` (an action, and a nightly job) marks the whole horizon dirty.
 - **Failures:** transient errors retry with backoff. A rejected item is logged with the partner's reason and sets the connection to `error`. A permanent job failure goes to the dead-job list (§8.2) and Sentry.
@@ -1534,7 +1546,7 @@ sequenceDiagram
 ```
 
 - **Exactly-once effect = at-least-once delivery + idempotent handlers.** Two layers deduplicate: the BullMQ `jobId` (while the job is retained) and `job_run.idempotency_key` (permanent). Handlers that write the DB mark `job_run` succeeded **in the same tx** as their effects.
-- **Queues:** `default`, `night-audit` (concurrency 1 per property via a group key), `imports` (CPU/IO heavy, low concurrency), `exports`, `payments` (verification polling, expiry).
+- **Queues:** `default`, `night-audit` (concurrency 1 per property via a group key), `imports` (CPU/IO heavy, low concurrency), `exports`, `payments` (verification polling, expiry), `channels` (ARI push, Unit 9.3).
 - **Schedulers (BullMQ job schedulers, `upsertJobScheduler`):**
   - `tick:1m`: finds properties due for a scheduled night audit, and expires stale payment intents.
   - `inventory.materialize:daily`: extends `room_type_inventory` to +730 days. *As built (Unit 1.2):* registered by the worker at 00:30 UTC and once at startup (`immediately`). It runs the platform job `inventory.materialize_all`, which only reads active property ids in a system transaction and emits one `inventory.materialize` per property (under the property's org, deduplicated per business date). Each of those runs under `withTenant` and calls `ensureHorizon()`. This fan-out is the one scheduler use of a system transaction; it never writes tenant data.
@@ -1569,7 +1581,7 @@ sequenceDiagram
 
 ### 8.1 Every queue flow, as built (through Unit 6.4)
 
-The diagrams below trace the code, not the plan: `src/server/outbox.ts` (`emit`), `src/workers/relay.ts` (`relayOnce`), `src/workers/index.ts` (queues, workers, schedulers, health, shutdown), `src/workers/runJob.ts` (idempotent execution), `src/server/topics.ts` (17 topics, 5 queues) and each feature's `jobs.ts`.
+The diagrams below trace the code, not the plan: `src/server/outbox.ts` (`emit`), `src/workers/relay.ts` (`relayOnce`), `src/workers/index.ts` (queues, workers, schedulers, health, shutdown), `src/workers/runJob.ts` (idempotent execution), `src/server/topics.ts` (22 topics, 6 queues) and each feature's `jobs.ts`.
 
 #### The whole pipeline
 
@@ -1725,6 +1737,11 @@ flowchart TB
 | imports | `import.validate` | `startValidation` | `validateImport` | 3 |
 | imports | `import.commit` | `startCommit`, `commitChunk` | `commitImport` → `commitChunk` | 3 |
 | imports | `import.rollback` | `startRollback` | `rollbackImport` → `rollbackBatch` | 3 |
+| channels | `ari.changed` | reservation, inventory and rate services (§7.5) | `ariChanged` → `captureChange` | 5 |
+| channels | `channel.push` | `captureChange`, `resyncConnection`, `testChannel`, `pushConnection`, `channelSweep` | `channelPush` → `pushConnection` | 6 |
+| channels | `channel.resync` | `channelResyncAll` | `channelResync` → `resyncConnection` | 3 |
+| channels | `channel.sweep` | scheduler (every minute) | `channelSweep` → `staleConnections` | 3 |
+| channels | `channel.resync_all` | scheduler (20:30 UTC) | `channelResyncAll` → `syncingConnections`, `pruneSyncLogs` | 3 |
 
 #### Reservations
 

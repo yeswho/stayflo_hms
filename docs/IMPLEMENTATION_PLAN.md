@@ -680,6 +680,14 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
   - Rate-limit batching and a resync of the whole horizon, both against the fake adapter.
   - A `pg` test: concurrent bookings and pushes never push a count above what the DB holds after commit.
 - **Done when:** a change in StayFlo reaches the fake channel and the partner sandbox within the NFR target (p95 under 60 seconds), the resync repairs a wiped channel, and failures are visible per connection. The gate passes.
+- *Built:* `channel_ari_dirty` and `channel_sync_log` (migrations `0090`, `0091`), the `channels` queue with `ari.changed`, `channel.push`, `channel.resync`, `channel.sweep` and `channel.resync_all`; `ariGrid` in `features/rates/ari.ts`; `pushAri` on both adapters (the fake keeps what it was sent and enforces the 10-a-minute limit); `features/channels/service/ari.ts`; action `channel.resync`; the last push on the Settings → Channels card. ARCHITECTURE §6.3, §7.5 "As built (Unit 9.3)", §8.1; PRD FR-21.3 and the NFR "OTA sync latency". Tested against the fake channel and Channex request bodies; the partner sandbox run is left for the deploy checklist. *Deviations:*
+  - **Debounce 10 s, not about 5 s,** so a connection's pushes stay under Channex's 10 calls a minute per endpoint. A minute sweep queues a push for anything waiting over 30 s.
+  - **Availability excludes the overbooking allowance.** Overbooking is a front-desk decision; an OTA should never sell into it.
+  - **Push horizon 365 nights** (capped by the 730-night inventory horizon), inside Channex's 500-day limit for a full sync.
+  - **`availabilityOnly` on the event**, so bookings and blocks don't re-send prices.
+  - **A paused connection is pushed closed once, at pause,** and its changes aren't captured while paused; starting again sends everything.
+  - **Transient failures leave no log row** (the job's transaction rolls back and retries); permanent failures and refusals are logged and shown. Dead jobs go to Sentry as for every topic.
+  - The listed "inventory allowance edits" emit nothing: the allowance isn't pushed.
 
 ### Unit 9.4 — OTA reservation pull: new, modified and cancelled bookings
 - **Depends on:** 9.3, 2.3 (modify and cancel), 2.1 (guests) · **Covers:** FR-21.4, FR-21.5

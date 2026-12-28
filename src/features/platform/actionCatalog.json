@@ -351,6 +351,25 @@
     ]
   },
   {
+    "id": "channel.resync",
+    "name": "channel.resync",
+    "kind": "staff",
+    "feature": "channels",
+    "scope": "property",
+    "permission": "channel.manage",
+    "idempotent": true,
+    "exportName": "resyncChannel",
+    "file": "src/features/channels/actions.ts",
+    "line": 42,
+    "input": [
+      {
+        "name": "connectionId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "channel.save_mapping",
     "name": "channel.save_mapping",
     "kind": "staff",
@@ -2445,7 +2464,7 @@
     "input": [
       {
         "name": "id",
-        "type": "'inventory.materialize:daily' | 'payments.poll' | 'night_audit.tick' | 'restaurant.prune_…",
+        "type": "'inventory.materialize:daily' | 'channel.sweep' | 'payments.poll' | 'night_audit.tick' | …",
         "optional": false
       }
     ]

@@ -10,6 +10,7 @@ import { mappingProblems } from '../model';
 import { channelProviderFor } from '../providers';
 import { ChannelError } from '../providers/types';
 import { channelConnection, channelMapping } from '../schema';
+import { resyncConnection } from './ari';
 import { ownConnection, storedKey } from './connections';
 import 'server-only';
 
@@ -161,13 +162,17 @@ export async function saveMapping(ctx: TenantContext, tx: DbExecutor, input: Sav
     rates: view.rates.map(rate => ({ code: rate.channelRateCode, plan: rate.ratePlanId, occupancy: rate.occupancy, markupBps: rate.markupBps, active: rate.active })),
   });
   const after = await mappingView(tx, ctx, row.id);
+  // A syncing connection sends its new mapping in full (Unit 9.3)
+  if (row.status === 'active' || row.status === 'error') {
+    await resyncConnection(tx, ctx, row.id);
+  }
   await audit({ action: 'channel.save_mapping', entityType: 'channel_connection', entityId: row.id, before: summary(before), after: summary(after) });
   return { rooms: after.rooms.length, rates: after.rates.length, sellable: sellableRates(catalog, after.rates) };
 }
 
 /**
  * Starts or pauses syncing. Starting needs a working connection (not `error`: check it first) and at least
- * one sellable mapped rate. The push itself is Unit 9.3.
+ * one sellable mapped rate, and pushes the whole window; pausing pushes every rate closed.
  */
 export async function setChannelStatus(ctx: TenantContext, tx: DbExecutor, input: { connectionId: string; status: 'active' | 'paused' }, audit: Audit) {
   const row = await ownConnection(tx, ctx, input.connectionId);
@@ -187,7 +192,20 @@ export async function setChannelStatus(ctx: TenantContext, tx: DbExecutor, input
   }
   if (row.status !== input.status) {
     await tx.update(channelConnection).set({ status: input.status, updatedAt: new Date() }).where(eq(channelConnection.id, row.id));
+    // Starting sends everything; pausing sends every rate closed (Unit 9.3)
+    await resyncConnection(tx, ctx, row.id);
   }
   await audit({ action: 'channel.set_status', entityType: 'channel_connection', entityId: row.id, before: { status: row.status }, after: { status: input.status } });
   return { id: row.id, status: input.status };
+}
+
+/** `channel.resync`: sends the whole push window again now, to repair a channel that lost or garbled data. */
+export async function resyncChannel(ctx: TenantContext, tx: DbExecutor, connectionId: string, audit: Audit) {
+  const row = await ownConnection(tx, ctx, connectionId);
+  if (row.status !== 'active' && row.status !== 'paused' && row.status !== 'error') {
+    throw new DomainError('CONFLICT', 'Start syncing first.', { fieldErrors: { status: ['not_syncing'] } });
+  }
+  const marked = await resyncConnection(tx, ctx, row.id);
+  await audit({ action: 'channel.resync', entityType: 'channel_connection', entityId: row.id, after: marked });
+  return { id: row.id, ...marked };
 }

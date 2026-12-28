@@ -1,0 +1,50 @@
+import type { JobHandler } from '@/server/jobs';
+import type { TopicPayload } from '@/server/topics';
+import { emit } from '@/server/outbox';
+import { captureChange, pruneSyncLogs, pushConnection, requestPush, resyncConnection, staleConnections, syncingConnections } from './service/ari';
+import 'server-only';
+
+// Background jobs of the channels feature (Unit 9.3; registered in src/workers/registry.ts). All are
+// idempotent: marking dirty is an upsert, a push sends current values and deletes what it sent.
+
+/** A nightly resync per connection is spread this far apart, so partners aren't hit all at once. */
+const RESYNC_SPACING_MS = 5_000;
+
+/** `ari.changed` (tenant): marks the change dirty for the property's syncing connections and queues pushes. */
+export const ariChanged: JobHandler<TopicPayload<'ari.changed'>> = async ({ tx, orgId, payload }) => {
+  const { propertyId, ...change } = payload;
+  return captureChange(tx, { orgId: orgId!, propertyId }, change);
+};
+
+/** `channel.push` (tenant): sends one connection's dirty ARI. */
+export const channelPush: JobHandler<TopicPayload<'channel.push'>> = async ({ tx, orgId, payload }) =>
+  pushConnection(tx, { orgId: orgId!, propertyId: payload.propertyId }, payload.connectionId);
+
+/** `channel.resync` (tenant): the whole push window again, for a connection. */
+export const channelResync: JobHandler<TopicPayload<'channel.resync'>> = async ({ tx, orgId, payload }) =>
+  resyncConnection(tx, { orgId: orgId!, propertyId: payload.propertyId }, payload.connectionId);
+
+/** A change waiting this long gets a push from the sweep, whatever happened to its own. */
+const STALE_SECONDS = 30;
+
+/** `channel.sweep` (platform, every minute): a push for each connection with changes waiting too long. */
+export const channelSweep: JobHandler<TopicPayload<'channel.sweep'>> = async ({ tx }) => {
+  const stale = await staleConnections(tx, STALE_SECONDS);
+  for (const connection of stale) {
+    await requestPush(tx, { orgId: connection.orgId, propertyId: connection.propertyId }, connection.id, { orgId: connection.orgId });
+  }
+  return { connections: stale.length };
+};
+
+/**
+ * `channel.resync_all` (platform, nightly): one `channel.resync` per syncing connection, each under its
+ * own org and a few seconds apart; then prunes sync logs older than 30 days.
+ */
+export const channelResyncAll: JobHandler<TopicPayload<'channel.resync_all'>> = async ({ tx }) => {
+  const connections = await syncingConnections(tx);
+  const day = new Date().toISOString().slice(0, 10);
+  for (const [i, connection] of connections.entries()) {
+    await emit(tx, 'channel.resync', { propertyId: connection.propertyId, connectionId: connection.id }, { orgId: connection.orgId, dedupeKey: `${connection.id}:${day}`, delayMs: i * RESYNC_SPACING_MS });
+  }
+  return { connections: connections.length, pruned: await pruneSyncLogs(tx) };
+};

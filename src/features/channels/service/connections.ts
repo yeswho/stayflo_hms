@@ -3,14 +3,15 @@ import type { ChannelConfig, ChannelErrorReason, Http, PartnerProperty } from '.
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
-import { and, desc, eq, ne } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, ne } from 'drizzle-orm';
 import { loadKeyring } from '@/libs/KeyringEnv';
 import { propertySecret } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { decryptSecret, encryptSecret } from '@/server/secrets';
 import { channelProviderFor } from '../providers';
 import { ChannelError } from '../providers/types';
-import { channelConnection } from '../schema';
+import { channelAriDirty, channelConnection, channelSyncLog } from '../schema';
+import { forgetDirty, requestPush } from './ari';
 import 'server-only';
 
 // A property's connection to the channel-manager partner (Unit 9.1, ADR-030). The API key is a
@@ -80,8 +81,36 @@ export async function listConnections(tx: DbExecutor, scope: Scope) {
     .select({ name: propertySecret.name, updatedAt: propertySecret.updatedAt })
     .from(propertySecret)
     .where(and(eq(propertySecret.orgId, scope.orgId), eq(propertySecret.propertyId, scope.propertyId)));
+  const ids = rows.map(row => row.id);
+  // The latest push of each connection, and what is still waiting to be sent (Unit 9.3)
+  const syncs = ids.length === 0
+    ? []
+    : await tx
+        .selectDistinctOn([channelSyncLog.connectionId], {
+          connectionId: channelSyncLog.connectionId,
+          startedAt: channelSyncLog.startedAt,
+          items: channelSyncLog.items,
+          rejected: channelSyncLog.rejected,
+          rejections: channelSyncLog.rejections,
+          error: channelSyncLog.error,
+        })
+        .from(channelSyncLog)
+        .where(and(eq(channelSyncLog.orgId, scope.orgId), inArray(channelSyncLog.connectionId, ids)))
+        .orderBy(channelSyncLog.connectionId, desc(channelSyncLog.startedAt));
+  const waiting = ids.length === 0
+    ? []
+    : await tx
+        .select({ connectionId: channelAriDirty.connectionId, n: count() })
+        .from(channelAriDirty)
+        .where(and(eq(channelAriDirty.orgId, scope.orgId), inArray(channelAriDirty.connectionId, ids)))
+        .groupBy(channelAriDirty.connectionId);
   return rows.map(row => ({
     ...row,
+    lastSync: (() => {
+      const sync = syncs.find(s => s.connectionId === row.id);
+      return sync ? { at: sync.startedAt.toISOString(), items: sync.items, rejected: sync.rejected, rejections: sync.rejections.slice(0, 3), error: sync.error } : null;
+    })(),
+    waiting: waiting.find(w => w.connectionId === row.id)?.n ?? 0,
     lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
     lastOkAt: row.lastOkAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
@@ -202,6 +231,10 @@ export async function testChannel(ctx: TenantContext, tx: DbExecutor, connection
       ? { status, partnerPropertyName: outcome.partnerPropertyName, lastCheckedAt: now, lastOkAt: now, lastError: null, updatedAt: now }
       : { status, lastCheckedAt: now, lastError: outcome.reason, updatedAt: now })
     .where(eq(channelConnection.id, row.id));
+  // Back from `error`: send what piled up while it failed (Unit 9.3)
+  if (outcome.ok && row.status === 'error') {
+    await requestPush(tx, ctx, row.id);
+  }
   await audit({ action: 'channel.test', entityType: 'channel_connection', entityId: row.id, after: { ok: outcome.ok, status, ...(outcome.ok ? {} : { reason: outcome.reason }) } });
   return { ...outcome, status };
 }
@@ -211,6 +244,7 @@ export async function disconnectChannel(ctx: TenantContext, tx: DbExecutor, conn
   const row = await ownConnection(tx, ctx, connectionId);
   const now = new Date();
   await tx.update(channelConnection).set({ status: 'disconnected', disconnectedAt: now, updatedAt: now }).where(eq(channelConnection.id, row.id));
+  await forgetDirty(tx, ctx, row.id);
   await tx.delete(propertySecret).where(and(eq(propertySecret.orgId, ctx.orgId), eq(propertySecret.propertyId, ctx.propertyId), eq(propertySecret.name, secretName(row.provider))));
   await audit({ action: 'channel.disconnect', entityType: 'channel_connection', entityId: row.id, before: { status: row.status } });
   return { id: row.id };

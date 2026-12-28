@@ -15,6 +15,10 @@ export const SCHEDULERS = [
   { id: 'night_audit.tick', queue: 'night-audit', topic: 'night_audit.tick', pattern: '* * * * *', tz: 'UTC' },
   // Guest QR attempts past their week (Unit 5.7); 21:00 UTC is 02:45 in Kathmandu
   { id: 'restaurant.prune_guest_attempts:daily', queue: 'default', topic: 'restaurant.prune_guest_attempts', pattern: '0 21 * * *', tz: 'UTC' },
+  // Full channel resync, the one a day Channex allows, off-peak: 20:30 UTC is 02:15 in Kathmandu (Unit 9.3)
+  // Changes the debounced push missed (Unit 9.3)
+  { id: 'channel.sweep', queue: 'channels', topic: 'channel.sweep', pattern: '* * * * *', tz: 'UTC' },
+  { id: 'channel.resync_all:daily', queue: 'channels', topic: 'channel.resync_all', pattern: '30 20 * * *', tz: 'UTC' },
 ] as const satisfies readonly SchedulerDefinition[];
 
 export type SchedulerId = (typeof SCHEDULERS)[number]['id'];

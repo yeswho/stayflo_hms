@@ -4,7 +4,9 @@ import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, count, eq, ne } from 'drizzle-orm';
+import { horizonEnd } from '@/features/inventory';
 import { DomainError } from '@/server/errors';
+import { emit } from '@/server/outbox';
 import { derivationProblem, toDerivation, toStoredPolicy } from '../model';
 import { ratePlan } from '../schema';
 import 'server-only';
@@ -149,6 +151,8 @@ export async function updateRatePlan(ctx: TenantContext, tx: DbExecutor, input: 
 
   // Price changes apply to new bookings only: reservations snapshot their nightly amounts (ADR-007)
   await tx.update(ratePlan).set(values).where(and(scoped(ctx), eq(ratePlan.id, id)));
+  // A new derivation or parent changes this plan's price on every channel night (Unit 9.3)
+  await planChanged(ctx, tx, id);
 
   const keys = Object.keys(values) as (keyof Stored)[];
   const changed = keys.filter(key => canonical(before[key]) !== canonical(values[key]));
@@ -166,6 +170,11 @@ export async function updateRatePlan(ctx: TenantContext, tx: DbExecutor, input: 
  * Deactivating a base plan requires its active derived plans to be deactivated first; reactivating a
  * derived plan requires its parent to be active.
  */
+/** Marks a plan's whole channel window for the push (Unit 9.3): an activated, retired or re-derived plan. */
+function planChanged(ctx: TenantContext, tx: DbExecutor, ratePlanId: string) {
+  return emit(tx, 'ari.changed', { propertyId: ctx.propertyId, ratePlanId, from: ctx.businessDate, to: horizonEnd(ctx.businessDate) });
+}
+
 export async function setRatePlanActive(ctx: TenantContext, tx: DbExecutor, input: z.infer<typeof SetRatePlanActiveInput>, audit: Audit) {
   const [plan] = await tx
     .select({ id: ratePlan.id, parentId: ratePlan.parentId })
@@ -190,6 +199,7 @@ export async function setRatePlanActive(ctx: TenantContext, tx: DbExecutor, inpu
   }
 
   await tx.update(ratePlan).set({ isActive: input.active }).where(and(scoped(ctx), eq(ratePlan.id, plan.id)));
+  await planChanged(ctx, tx, plan.id);
   await audit({
     action: input.active ? 'rate_plan.reactivated' : 'rate_plan.deactivated',
     entityType: 'rate_plan',

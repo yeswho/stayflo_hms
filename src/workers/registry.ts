@@ -1,5 +1,6 @@
 import type { JobHandler } from '@/server/jobs';
 import type { Topic, TopicPayload } from '@/server/topics';
+import { ariChanged, channelPush, channelResync, channelResyncAll, channelSweep } from '@/features/channels';
 import { commitImport, parseImport, rollbackImport, validateImport } from '@/features/imports';
 import { materializeAll, materializeProperty } from '@/features/inventory';
 import { renderInvoicePdf } from '@/features/invoicing';
@@ -30,4 +31,9 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'import.commit': commitImport,
   'import.rollback': rollbackImport,
   'restaurant.prune_guest_attempts': pruneGuestAttempts,
+  'ari.changed': ariChanged,
+  'channel.push': channelPush,
+  'channel.resync': channelResync,
+  'channel.resync_all': channelResyncAll,
+  'channel.sweep': channelSweep,
 };

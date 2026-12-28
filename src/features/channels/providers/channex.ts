@@ -1,10 +1,14 @@
-import type { ChannelCatalog, ChannelConfig, ChannelProvider, Http, PartnerProperty } from './types';
+import type { AriBatch, AriResult, ChannelCatalog, ChannelConfig, ChannelProvider, Http, PartnerProperty } from './types';
+import { toDecimalString } from '@/utils/money';
 import { ChannelError } from './types';
 
-// Channex API v1 (ADR-030; Unit 9.1). JSON:API responses; the key goes in the `user-api-key` header, raw.
-// Staging and production differ only by host. Unit 9.1 reads the property, its room types and its rate
-// plans; ARI and bookings come in Units 9.3–9.4.
+// Channex API v1 (ADR-030; Units 9.1–9.3). JSON:API responses; the key goes in the `user-api-key` header,
+// raw. Staging and production differ only by host. Reads the property, its room types and its rate plans,
+// and pushes ARI: POST /availability and POST /restrictions, each with a `values` array of date ranges
+// (10 calls a minute per property and endpoint). Channex answers 200 even when it refuses some items, and
+// lists them in `meta.warnings`. Prices go as decimal strings ("2500.00"), never floats. Bookings: 9.4.
 // https://docs.channex.io/api-v.1-documentation/api-reference
+// https://docs.channex.io/api-v.1-documentation/ari
 
 const HOST = { test: 'https://staging.channex.io', live: 'https://app.channex.io' } as const;
 const TIMEOUT_MS = 15_000;
@@ -27,27 +31,28 @@ const REASON_BY_STATUS: Record<number, ConstructorParameters<typeof ChannelError
   429: 'rate_limited',
 };
 
-async function get<T>(config: ChannelConfig, path: string, http: Http): Promise<T> {
+async function call<T>(config: ChannelConfig, path: string, http: Http, body?: unknown): Promise<T> {
   const url = `${config.testMode ? HOST.test : HOST.live}/api/v1${path}`;
   let response: Response;
   try {
     response = await http(url, {
-      method: 'GET',
-      headers: { 'user-api-key': config.apiKey, 'Accept': 'application/json' },
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'user-api-key': config.apiKey, 'Accept': 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (error) {
     throw new ChannelError('unavailable', 'Channex could not be reached.', error instanceof Error ? error.message : error);
   }
-  const body = await response.json().catch(() => null) as { errors?: { code?: string; title?: string } } | null;
+  const answer = await response.json().catch(() => null) as { errors?: { code?: string; title?: string } } | null;
   if (!response.ok) {
     const reason = REASON_BY_STATUS[response.status] ?? (response.status >= 500 ? 'unavailable' : 'rejected');
-    throw new ChannelError(reason, body?.errors?.title ?? `Channex answered ${response.status}.`, body?.errors);
+    throw new ChannelError(reason, answer?.errors?.title ?? `Channex answered ${response.status}.`, answer?.errors);
   }
-  if (!body) {
+  if (!answer) {
     throw new ChannelError('unavailable', 'Channex sent an unreadable answer.');
   }
-  return body as T;
+  return answer as T;
 }
 
 /** Every page of a filtered collection, in order. */
@@ -59,7 +64,7 @@ async function all<A>(config: ChannelConfig, collection: string, http: Http): Pr
       'pagination[page]': String(page),
       'pagination[limit]': String(PAGE_LIMIT),
     });
-    const body = await get<Page<A>>(config, `/${collection}?${query}`, http);
+    const body = await call<Page<A>>(config, `/${collection}?${query}`, http);
     rows.push(...body.data);
     const total = body.meta?.total ?? rows.length;
     if (body.data.length < PAGE_LIMIT || rows.length >= total) {
@@ -68,6 +73,16 @@ async function all<A>(config: ChannelConfig, collection: string, http: Http): Pr
   }
   throw new ChannelError('rejected', `The Channex property has more than ${MAX_PAGES * PAGE_LIMIT} ${collection}.`);
 }
+
+type Warning = { room_type_id?: string; rate_plan_id?: string; date?: string; date_from?: string; warning?: Record<string, string[] | string> };
+type Accepted = { data?: unknown; meta?: { warnings?: Warning[] } };
+
+/** A refused item as StayFlo shows it: the code, the first night, and the partner's words. */
+const refusal = (warning: Warning) => ({
+  code: warning.rate_plan_id ?? warning.room_type_id ?? '?',
+  date: warning.date_from ?? warning.date ?? '?',
+  reason: Object.entries(warning.warning ?? {}).map(([field, words]) => `${field}: ${Array.isArray(words) ? words.join(', ') : words}`).join('; ').slice(0, 300) || 'refused',
+});
 
 const belongsTo = (resource: Resource<unknown>, propertyId: string) => {
   const owner = resource.relationships?.property?.data?.id;
@@ -79,7 +94,7 @@ export const channex: ChannelProvider = {
   live: true,
 
   async checkConnection(config: ChannelConfig, http: Http = fetch): Promise<PartnerProperty> {
-    const body = await get<{ data: Resource<PropertyAttributes> }>(config, `/properties/${encodeURIComponent(config.partnerPropertyId)}`, http);
+    const body = await call<{ data: Resource<PropertyAttributes> }>(config, `/properties/${encodeURIComponent(config.partnerPropertyId)}`, http);
     const attributes = body.data.attributes;
     return { name: attributes.title ?? config.partnerPropertyId, currency: attributes.currency ?? null, timezone: attributes.timezone ?? null };
   },
@@ -106,5 +121,36 @@ export const channex: ChannelProvider = {
           occupancies: [...new Set((rate.attributes.options ?? []).map(option => option.occupancy).filter((n): n is number => typeof n === 'number'))].sort((a, b) => a - b),
         })),
     };
+  },
+
+  async pushAri(config: ChannelConfig, batch: AriBatch, http: Http = fetch): Promise<AriResult> {
+    const property_id = config.partnerPropertyId;
+    const money = (minor: bigint) => toDecimalString(minor, batch.currency);
+    const rejected: AriResult['rejected'] = [];
+    if (batch.availability.length > 0) {
+      const values = batch.availability.map(item => ({ property_id, room_type_id: item.roomCode, date_from: item.dateFrom, date_to: item.dateTo, availability: item.availability }));
+      const answer = await call<Accepted>(config, '/availability', http, { values });
+      rejected.push(...(answer.meta?.warnings ?? []).map(refusal));
+    }
+    if (batch.restrictions.length > 0) {
+      const values = batch.restrictions.map(item => ({
+        property_id,
+        rate_plan_id: item.rateCode,
+        date_from: item.dateFrom,
+        date_to: item.dateTo,
+        // One price, or one per number of guests for a multi-occupancy rate plan
+        ...(item.prices.length === 1 ? { rate: money(item.prices[0]!.amountMinor) } : {}),
+        ...(item.prices.length > 1 ? { rates: item.prices.map(price => ({ occupancy: price.occupancy, rate: money(price.amountMinor) })) } : {}),
+        // Channex has no "none": a minimum of 1 night and a maximum of 0 mean no limit
+        min_stay_arrival: item.minLos ?? 1,
+        max_stay: item.maxLos ?? 0,
+        closed_to_arrival: item.cta,
+        closed_to_departure: item.ctd,
+        stop_sell: item.stopSell,
+      }));
+      const answer = await call<Accepted>(config, '/restrictions', http, { values });
+      rejected.push(...(answer.meta?.warnings ?? []).map(refusal));
+    }
+    return { rejected };
   },
 };

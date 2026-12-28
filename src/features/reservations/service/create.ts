@@ -9,6 +9,7 @@ import { guest, roomTypeInventory } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { emit } from '@/server/outbox';
 import { can } from '@/server/rbac';
+import { addDays } from '@/utils/BusinessDate';
 import { toDecimalString, toMinor } from '@/utils/money';
 import { confirmationPrefix } from '../model';
 import { confirmationSequence, reservation, reservationNight } from '../schema';
@@ -99,6 +100,8 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
       eq(roomTypeInventory.stopSell, false),
     ))
     .returning({ night: roomTypeInventory.stayDate });
+  // The channel push follows what is sellable (Unit 9.3); the push recomputes, the event only says what changed
+  await emit(tx, 'ari.changed', { propertyId: ctx.propertyId, roomTypeId: type.id, from: input.arrival, to: addDays(input.departure, -1), availabilityOnly: true });
   if (sold.length !== nights) {
     throw new DomainError('NO_AVAILABILITY', 'Some nights of this stay can\'t be sold.', { fieldErrors: { roomTypeId: ['sold_out'] } });
   }

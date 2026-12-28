@@ -111,8 +111,12 @@ describe('create reservation (Unit 2.2)', () => {
     ]);
     expect(await db().select({ window: folio.windowNo, payee: folio.payeeName, status: folio.status }).from(folio).where(eq(folio.reservationId, id)))
       .toEqual([{ window: 1, payee: 'Asha Gurung', status: 'open' }]);
-    expect(await db().select({ topic: outbox.topic, payload: outbox.payload }).from(outbox))
-      .toEqual([{ topic: 'reservation.created', payload: { propertyId: ids.pokhara, reservationId: id } }]);
+    // The channel push hears about the two nights sold (Unit 9.3)
+    expect(await db().select({ topic: outbox.topic, payload: outbox.payload }).from(outbox).orderBy(outbox.topic))
+      .toEqual([
+        { topic: 'ari.changed', payload: { propertyId: ids.pokhara, roomTypeId: ids.dlx, from: TODAY, to: addDays(TODAY, 1), availabilityOnly: true } },
+        { topic: 'reservation.created', payload: { propertyId: ids.pokhara, reservationId: id } },
+      ]);
 
     const [entry] = await db().select().from(auditLog).where(eq(auditLog.action, 'reservation.create'));
 

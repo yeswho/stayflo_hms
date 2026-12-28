@@ -60,6 +60,7 @@ export function ChannelSettings(props: {
   refreshCatalog: PropertyAction;
   saveMapping: PropertyAction;
   setStatus: PropertyAction;
+  resync: PropertyAction;
 }) {
   const t = useTranslations('Channels');
   const [mappingOf, setMappingOf] = useState<ChannelConnectionView | null>(null);
@@ -106,6 +107,7 @@ export function ChannelSettings(props: {
           timezone={props.timezone}
           test={props.test}
           setStatus={props.setStatus}
+          resync={props.resync}
           mapping={props.mappings[connection.id]}
           onMap={() => setMappingOf(connection)}
           onEdit={() => setEditing({ provider: connection.provider, connection })}
@@ -187,6 +189,7 @@ function ConnectionCard(props: {
   timezone: string;
   test: PropertyAction;
   setStatus: PropertyAction;
+  resync: PropertyAction;
   mapping: ChannelMappingView | undefined;
   onMap: () => void;
   onEdit: () => void;
@@ -215,6 +218,18 @@ function ConnectionCard(props: {
       router.refresh();
     });
   };
+  const [resyncing, startResync] = useTransition();
+  const resyncAll = () => {
+    setResult(null);
+    startResync(async () => {
+      const response = await props.resync({ ...props.property, input: { connectionId: connection.id }, idempotencyKey: crypto.randomUUID() });
+      setResult(response.ok ? t('resync_queued') : t('status_failed'));
+      router.refresh();
+    });
+  };
+  const sync = connection.lastSync;
+  // Items the channel refused set `rejected`; the last push explains it, not the last check
+  const pushRefused = connection.lastError === 'rejected' && (sync?.rejected ?? 0) > 0;
   const nextStep = !summary?.read || summary.mapped === 0
     ? t('next_step_mapping')
     : connection.status === 'draft' || connection.status === 'paused' ? t('next_step_start') : null;
@@ -276,7 +291,7 @@ function ConnectionCard(props: {
           <dt className="text-muted-foreground">{t('last_check')}</dt>
           <dd>
             <span className="num">{when(connection.lastCheckedAt) ?? '—'}</span>
-            {connection.lastError && (
+            {connection.lastError && !pushRefused && (
               <span className="block text-xs text-destructive">{t(reasonKey(connection.lastError))}</span>
             )}
           </dd>
@@ -312,6 +327,57 @@ function ConnectionCard(props: {
             )}
           </dd>
         </div>
+        {connection.status !== 'draft' && (
+          <div className="sm:col-span-2">
+            <dt className="
+              flex items-center justify-between gap-3 text-muted-foreground
+            "
+            >
+              {t('last_sync')}
+              <Button
+                variant="link"
+                size="sm"
+                className="
+                  h-auto p-0 underline decoration-border underline-offset-4
+                  hover:decoration-current
+                "
+                pending={resyncing}
+                onClick={resyncAll}
+              >
+                {t('resync')}
+              </Button>
+            </dt>
+            <dd>
+              {sync
+                ? t.rich('last_sync_value', { date: when(sync.at)!, items: sync.items, n: chunks => (
+                    <span className="num">
+                      {chunks}
+                    </span>
+                  ) })
+                : t('last_sync_none')}
+              {connection.waiting > 0 && (
+                <span className="block text-xs text-muted-foreground">
+                  {t('waiting', { count: connection.waiting })}
+                </span>
+              )}
+              {sync?.error && <span className="block text-xs text-destructive">{t(reasonKey(sync.error))}</span>}
+              {sync && sync.rejected > 0 && (
+                <span className="block text-xs text-destructive">
+                  {t('rejected_count', { count: sync.rejected })}
+                  {sync.rejections.map(r => (
+                    <span
+                      key={`${r.code}|${r.date}`}
+                      className="block text-muted-foreground"
+                    >
+                      <span className="num">{`${r.code} · ${r.date}`}</span>
+                      {` — ${r.reason}`}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </dd>
+          </div>
+        )}
         {nextStep && (
           <div>
             <dt className="text-muted-foreground">{t('next_step')}</dt>

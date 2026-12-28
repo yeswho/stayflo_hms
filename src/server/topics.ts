@@ -3,7 +3,7 @@ import * as z from 'zod';
 // Outbox topics (ARCHITECTURE §8): the payload contract shared by emit() in the app and the worker.
 // Every topic needs a handler in src/workers/registry.ts; the type system enforces it.
 
-export const QUEUES = ['default', 'night-audit', 'imports', 'exports', 'payments'] as const;
+export const QUEUES = ['default', 'night-audit', 'imports', 'exports', 'payments', 'channels'] as const;
 export type QueueName = (typeof QUEUES)[number];
 
 type TopicDefinition = {
@@ -33,8 +33,8 @@ export const TOPICS = {
     attempts: 3,
   },
   /**
-   * A reservation was booked (Unit 2.2). No consumer yet: the confirmation message (Phase 2) and the
-   * channel manager's availability push (Phase 2) subscribe here.
+   * A reservation was booked (Unit 2.2). No consumer yet: the confirmation message (Phase 2) subscribes
+   * here. The channel push follows `ari.changed`, emitted with it.
    */
   'reservation.created': {
     queue: 'default',
@@ -49,6 +49,44 @@ export const TOPICS = {
     queue: 'default',
     payload: z.object({ propertyId: z.uuid(), reservationId: z.uuid(), kind: z.enum(['cancelled', 'no_show']), feeMinor: z.string().regex(/^\d+$/), currency: z.string() }),
     attempts: 5,
+  },
+  /**
+   * Something sellable changed for a property (Unit 9.3, ARCHITECTURE §7.5): bookings and their changes,
+   * room blocks, rooms added or removed, prices, restrictions, plans. Says *what* changed, never the new
+   * value: the channel push recomputes from the database. Nights `from`…`to`, both included; no room type
+   * or plan means all of them. Emitted inside the business transaction (rule 8).
+   */
+  'ari.changed': {
+    queue: 'channels',
+    payload: z.object({ propertyId: z.uuid(), roomTypeId: z.uuid().optional(), ratePlanId: z.uuid().optional(), from: z.iso.date(), to: z.iso.date(), availabilityOnly: z.boolean().optional() }),
+    attempts: 5,
+  },
+  /** Sends a channel connection's dirty ARI to its partner in one batch (Unit 9.3, tenant job, debounced). */
+  'channel.push': {
+    queue: 'channels',
+    payload: z.object({ propertyId: z.uuid(), connectionId: z.uuid() }),
+    attempts: 6,
+  },
+  /** Marks a connection's whole push horizon dirty and pushes it: start, pause, mapping, nightly repair (tenant job). */
+  'channel.resync': {
+    queue: 'channels',
+    payload: z.object({ propertyId: z.uuid(), connectionId: z.uuid() }),
+    attempts: 3,
+  },
+  /**
+   * Every minute (platform): queues a push for any connection with changes waiting over 30 seconds, a safety
+   * net for a push the debounce skipped (a long transaction, clock skew) (Unit 9.3).
+   */
+  'channel.sweep': {
+    queue: 'channels',
+    payload: z.object({}),
+    attempts: 3,
+  },
+  /** Nightly (platform): one `channel.resync` per syncing connection, spread out; prunes old sync logs (Unit 9.3). */
+  'channel.resync_all': {
+    queue: 'channels',
+    payload: z.object({}),
+    attempts: 3,
   },
   /** Every 2 minutes (platform): fans out one `payments.verify` per waiting gateway intent (Unit 4.5). */
   'payments.poll': {

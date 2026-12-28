@@ -4,8 +4,8 @@ import { channex } from './channex';
 import { fake } from './fake';
 import { ChannelError } from './types';
 
-// The Channex adapter against a mocked HTTP layer (Unit 9.1): hosts, the key header, JSON:API mapping,
-// paging and every failure; and the fake channel's scripted failures.
+// The Channex adapter against a mocked HTTP layer (Units 9.1–9.3): hosts, the key header, JSON:API mapping,
+// paging, every failure and the ARI push bodies; and the fake channel's scripted failures.
 
 const PROPERTY = '716305c4-561a-4561-a187-7f5b8aeb5920';
 const test = { apiKey: 'test_channex_key_0001', testMode: true, partnerPropertyId: PROPERTY };
@@ -95,6 +95,53 @@ describe('Channex adapter', () => {
     expect(catalog.rooms).toHaveLength(101);
     expect(catalog.rooms.at(-1)).toEqual({ code: 'suite', name: 'Suite', occupancy: 3, rooms: 5 });
     expect(catalog.rates).toEqual([{ code: 'bar-suite', name: 'Best available', roomCode: 'suite', currency: 'NPR', occupancies: [2, 3] }]);
+  });
+});
+
+describe('Channex ARI push (Unit 9.3)', () => {
+  const batch = {
+    currency: 'NPR',
+    availability: [{ roomCode: 'room-a', dateFrom: '2026-12-07', dateTo: '2026-12-09', availability: 3 }],
+    restrictions: [
+      { rateCode: 'rate-a', dateFrom: '2026-12-07', dateTo: '2026-12-07', prices: [{ occupancy: 2, amountMinor: 11_557_50n }], minLos: null, maxLos: null, cta: false, ctd: false, stopSell: false },
+      { rateCode: 'rate-b', dateFrom: '2026-12-08', dateTo: '2026-12-10', prices: [{ occupancy: 2, amountMinor: 20_000_00n }, { occupancy: 3, amountMinor: 22_000_05n }], minLos: 2, maxLos: 7, cta: true, ctd: false, stopSell: false },
+      { rateCode: 'rate-c', dateFrom: '2026-12-08', dateTo: '2026-12-08', prices: [], minLos: null, maxLos: null, cta: false, ctd: false, stopSell: true },
+    ],
+  };
+  const ok = { data: [{ id: 'task-1', type: 'task' }], meta: { message: 'Success', warnings: [] } };
+
+  it('sends one availability call and one restrictions call, as date ranges with decimal-string prices', async () => {
+    const http = vi.fn<Http>().mockResolvedValueOnce(json(200, ok)).mockResolvedValueOnce(json(200, ok));
+
+    expect(await channex.pushAri(test, batch, http)).toEqual({ rejected: [] });
+    expect(http).toHaveBeenCalledTimes(2);
+
+    const [availabilityUrl, availability] = http.mock.calls[0] as [string, RequestInit];
+    const [restrictionsUrl, restrictions] = http.mock.calls[1] as [string, RequestInit];
+
+    expect(availabilityUrl).toBe('https://staging.channex.io/api/v1/availability');
+    expect(availability).toMatchObject({ method: 'POST', headers: { 'user-api-key': test.apiKey, 'Content-Type': 'application/json' } });
+    expect(JSON.parse(String(availability.body))).toEqual({ values: [{ property_id: PROPERTY, room_type_id: 'room-a', date_from: '2026-12-07', date_to: '2026-12-09', availability: 3 }] });
+    expect(restrictionsUrl).toBe('https://staging.channex.io/api/v1/restrictions');
+    expect(JSON.parse(String(restrictions.body))).toEqual({ values: [
+      { property_id: PROPERTY, rate_plan_id: 'rate-a', date_from: '2026-12-07', date_to: '2026-12-07', rate: '11557.50', min_stay_arrival: 1, max_stay: 0, closed_to_arrival: false, closed_to_departure: false, stop_sell: false },
+      { property_id: PROPERTY, rate_plan_id: 'rate-b', date_from: '2026-12-08', date_to: '2026-12-10', rates: [{ occupancy: 2, rate: '20000.00' }, { occupancy: 3, rate: '22000.05' }], min_stay_arrival: 2, max_stay: 7, closed_to_arrival: true, closed_to_departure: false, stop_sell: false },
+      { property_id: PROPERTY, rate_plan_id: 'rate-c', date_from: '2026-12-08', date_to: '2026-12-08', min_stay_arrival: 1, max_stay: 0, closed_to_arrival: false, closed_to_departure: false, stop_sell: true },
+    ] });
+  });
+
+  it('reads refused items from the warnings of a 200 answer, and skips an empty kind', async () => {
+    const warned = { data: [], meta: { message: 'Success', warnings: [{ property_id: PROPERTY, rate_plan_id: 'rate-a', date_from: '2026-12-07', rate: '-2', warning: { rate: ['must be greater than 0'] } }] } };
+    const http = vi.fn<Http>().mockResolvedValueOnce(json(200, warned));
+
+    expect(await channex.pushAri(test, { ...batch, availability: [] }, http)).toEqual({ rejected: [{ code: 'rate-a', date: '2026-12-07', reason: 'rate: must be greater than 0' }] });
+    expect(http).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws on throttling, so the push retries with its rows kept', async () => {
+    const error = await failure(channex.pushAri(test, batch, reply(429, { errors: { code: 'http_too_many_requests', title: 'Too Many Requests: retry after 30' } })));
+
+    expect(error).toMatchObject({ reason: 'rate_limited' });
   });
 });
 

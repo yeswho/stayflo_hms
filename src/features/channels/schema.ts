@@ -1,13 +1,13 @@
 import type { ChannelCatalog } from './providers/types';
 // drizzle-kit through src/models/Schema.ts: relative or package imports only.
 import { sql } from 'drizzle-orm';
-import { boolean, check, foreignKey, index, integer, jsonb, pgEnum, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { roomType } from '../inventory/schema';
 import { ratePlan } from '../rates/schema';
 import { property } from '../tenancy/schema';
 
 // OTA channel manager (Phase 2, P9; ARCHITECTURE §7.5, ADR-030). Unit 9.1: a property's connection to the
-// channel-manager partner; Unit 9.2: its catalogue and mapping. The partner's API key is a `property_secret` (features/payments), never a column.
+// channel-manager partner; Unit 9.2: its catalogue and mapping; Unit 9.3: the ARI push queue and its log. The partner's API key is a `property_secret` (features/payments), never a column.
 
 /** `fake` is the deterministic test adapter, allowed only in test mode (checked below). */
 export const channelProviderEnum = pgEnum('channel_provider', ['channex', 'fake']);
@@ -98,5 +98,60 @@ export const channelMapping = pgTable(
     check('channel_mapping_occupancy', sql`${t.occupancy} is null or ${t.occupancy} between 1 and 20`),
     check('channel_mapping_markup', sql`${t.markupBps} between -5000 and 10000`),
     check('channel_mapping_codes', sql`length(${t.channelRoomCode}) between 1 and 100 and (${t.channelRateCode} is null or length(${t.channelRateCode}) between 1 and 100)`),
+  ],
+);
+
+/**
+ * What a connection still has to send (Unit 9.3): one row per room type and night for availability
+ * (`rate_plan_id` null) and per room type, plan and night for rates and restrictions. `ari.changed`
+ * upserts rows, bumping `dirty_since`; the push reads them, sends the values current at push time, and
+ * deletes only rows whose `dirty_since` it read, so a row dirtied again meanwhile is sent next time.
+ */
+export const channelAriDirty = pgTable(
+  'channel_ari_dirty',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    roomTypeId: uuid('room_type_id').notNull(),
+    ratePlanId: uuid('rate_plan_id'),
+    stayDate: date('stay_date').notNull(),
+    dirtySince: timestamp('dirty_since', { withTimezone: true }).default(sql`clock_timestamp()`).notNull(),
+  },
+  t => [
+    foreignKey({ name: 'channel_ari_dirty_connection_fk', columns: [t.orgId, t.propertyId, t.connectionId], foreignColumns: [channelConnection.orgId, channelConnection.propertyId, channelConnection.id] }),
+    foreignKey({ name: 'channel_ari_dirty_room_type_fk', columns: [t.orgId, t.propertyId, t.roomTypeId], foreignColumns: [roomType.orgId, roomType.propertyId, roomType.id] }),
+    foreignKey({ name: 'channel_ari_dirty_rate_plan_fk', columns: [t.orgId, t.propertyId, t.ratePlanId], foreignColumns: [ratePlan.orgId, ratePlan.propertyId, ratePlan.id] }),
+    unique('channel_ari_dirty_key').on(t.connectionId, t.roomTypeId, t.ratePlanId, t.stayDate).nullsNotDistinct(),
+  ],
+);
+
+/**
+ * One row per push to the partner (Unit 9.3): how many items, how many the partner refused and why, or the
+ * error that stopped it. Settings → Channels shows the latest; rows older than 30 days are pruned nightly.
+ */
+export const channelSyncLog = pgTable(
+  'channel_sync_log',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    connectionId: uuid('connection_id').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    durationMs: integer('duration_ms').notNull(),
+    /** Dirty rows the push covered, and the items (date ranges) sent for them. */
+    dirtyRows: integer('dirty_rows').notNull(),
+    items: integer('items').notNull(),
+    rejected: integer('rejected').default(0).notNull(),
+    /** The first refusals: `{ code, date, reason }`. */
+    rejections: jsonb('rejections').$type<{ code: string; date: string; reason: string }[]>().default([]).notNull(),
+    /** Why nothing was sent (`unauthorized`, `not_found`, `rejected`), or null. */
+    error: text('error'),
+  },
+  t => [
+    foreignKey({ name: 'channel_sync_log_connection_fk', columns: [t.orgId, t.propertyId, t.connectionId], foreignColumns: [channelConnection.orgId, channelConnection.propertyId, channelConnection.id] }),
+    index('channel_sync_log_connection_idx').on(t.connectionId, t.startedAt),
+    index('channel_sync_log_started_idx').on(t.startedAt),
+    check('channel_sync_log_counts', sql`${t.dirtyRows} >= 0 and ${t.items} >= 0 and ${t.rejected} between 0 and ${t.items} and ${t.durationMs} >= 0`),
   ],
 );

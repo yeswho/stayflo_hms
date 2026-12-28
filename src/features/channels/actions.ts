@@ -22,7 +22,7 @@ export const disconnectChannel = action(
   ({ ctx, tx, input, audit }) => connections.disconnectChannel(ctx, tx, input.connectionId, audit),
 );
 
-// Mapping and syncing state (Unit 9.2)
+// Mapping, syncing state and resync (Units 9.2–9.3)
 
 export const refreshChannelCatalog = action(
   { name: 'channel.refresh_catalog', scope: 'property', permission: 'channel.manage', input: ChannelConnectionInput, idempotent: false },
@@ -37,4 +37,9 @@ export const saveChannelMapping = action(
 export const setChannelStatus = action(
   { name: 'channel.set_status', scope: 'property', permission: 'channel.manage', input: ChannelStatusInput, idempotent: true },
   ({ ctx, tx, input, audit }) => mappings.setChannelStatus(ctx, tx, input, audit),
+);
+
+export const resyncChannel = action(
+  { name: 'channel.resync', scope: 'property', permission: 'channel.manage', input: ChannelConnectionInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => mappings.resyncChannel(ctx, tx, input.connectionId, audit),
 );

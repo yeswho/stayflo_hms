@@ -23,6 +23,8 @@ const connection = (extra: Partial<ChannelConnectionView> = {}): ChannelConnecti
   lastError: null,
   createdAt: '2026-12-07T10:00:00Z',
   keySavedAt: '2026-12-07T10:00:00Z',
+  lastSync: null,
+  waiting: 0,
   ...extra,
 });
 const actions = () => ({
@@ -32,6 +34,7 @@ const actions = () => ({
   refreshCatalog: vi.fn().mockResolvedValue({ ok: true, data: {} }),
   saveMapping: vi.fn().mockResolvedValue({ ok: true, data: {} }),
   setStatus: vi.fn().mockResolvedValue({ ok: true, data: {} }),
+  resync: vi.fn().mockResolvedValue({ ok: true, data: {} }),
 });
 const choices = { roomTypes: [], plans: [] };
 const settings = (props: { connections?: ChannelConnectionView[]; allowFake?: boolean; actions: ReturnType<typeof actions> }) => (

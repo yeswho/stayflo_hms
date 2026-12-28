@@ -6,6 +6,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { horizonEnd } from '@/features/inventory';
 import { roomType } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
+import { emit } from '@/server/outbox';
 import { toMinor } from '@/utils/money';
 import { isRestricted, percentToBps } from '../model';
 import { ratePlan } from '../schema';
@@ -149,6 +150,8 @@ export async function setPrices(ctx: TenantContext, tx: DbExecutor, input: SetPr
   }
 
   // Bulk edits audit the change itself, not every previous price (one entry per edit)
+  // The channel push follows prices (Unit 9.3); derived plans of this one are marked with it
+  await emit(tx, 'ari.changed', { propertyId: ctx.propertyId, ratePlanId: input.ratePlanId, ...(typeIds.length === 1 && { roomTypeId: typeIds[0] }), from: input.from, to: input.to });
   await audit({
     action: change.mode === 'set' ? 'rate_price.set' : 'rate_price.adjusted',
     entityType: 'rate_plan',
@@ -204,6 +207,7 @@ export async function setRestrictions(ctx: TenantContext, tx: DbExecutor, input:
   }
   const nights = rowsOf<{ n: number }>(result)[0]!.n;
 
+  await emit(tx, 'ari.changed', { propertyId: ctx.propertyId, ...(input.ratePlanId && { ratePlanId: input.ratePlanId }), ...(input.roomTypeId && { roomTypeId: input.roomTypeId }), from: input.from, to: input.to });
   await audit({
     action: clear ? 'rate_restriction.cleared' : 'rate_restriction.set',
     entityType: 'property',

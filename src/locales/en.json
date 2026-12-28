@@ -2045,7 +2045,14 @@
     "map_problem_currency_mismatch": "This channel rate is in a different currency.",
     "map_problem_occupancy_not_offered": "The channel rate has no price for this many guests.",
     "map_problem_occupancy_too_high": "More guests than the room type takes.",
-    "map_problem_markup": "Use a percentage from −50 to 100, such as 15 or 12.5."
+    "map_problem_markup": "Use a percentage from −50 to 100, such as 15 or 12.5.",
+    "resync": "Send everything again",
+    "resync_queued": "Queued: the next push sends the next 365 nights.",
+    "last_sync": "Last push",
+    "last_sync_value": "<n>{date}</n> · {items, plural, one {# item} other {# items}}",
+    "last_sync_none": "Nothing sent yet",
+    "waiting": "{count, plural, one {# night} other {# nights}} waiting to be sent",
+    "rejected_count": "The channel refused {count, plural, one {# item} other {# items}}:"
   },
   "PaymentResult": {
     "meta_title": "Payment",
@@ -2746,6 +2753,7 @@
       "connect": "Connects a property to the OTA channel manager (Channex) after checking the key and property with it.",
       "disconnect": "Disconnects a property from the channel manager and deletes its saved key.",
       "refresh_catalog": "Reads a channel's rooms and rates again for mapping.",
+      "resync": "Sends a channel connection's whole push window again (the next 365 nights), to repair a channel.",
       "save_mapping": "Saves which room types and rate plans each channel room and rate sells as, with markups.",
       "set_status": "Starts or pauses syncing a mapped channel connection.",
       "test": "Checks a property's channel-manager connection again and records the result."

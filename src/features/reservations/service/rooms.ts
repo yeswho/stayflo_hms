@@ -6,6 +6,7 @@ import { and, asc, desc, eq, gt, gte, isNull, lt, ne, notExists, or, sql } from 
 import { horizonEnd } from '@/features/inventory';
 import { room, roomTypeInventory } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
+import { emit } from '@/server/outbox';
 import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { reservation, roomAssignment } from '../schema';
 import 'server-only';
@@ -351,6 +352,9 @@ export async function createBlock(ctx: TenantContext, tx: DbExecutor, input: Cre
     if (updated.length !== nights) {
       throw new Error(`Inventory rows missing for an out-of-order block on room type ${target.roomTypeId}`);
     }
+    if (nights > 0) {
+      await emit(tx, 'ari.changed', { propertyId: ctx.propertyId, roomTypeId: target.roomTypeId, from: input.from, to: addDays(input.to, -1), availabilityOnly: true });
+    }
   } else {
     const overlapping = (await holdsOn(tx, ctx, target.id, range, { includeOutOfService: true })).filter(h => h.blockType === 'out_of_service');
     if (overlapping.length > 0) {
@@ -407,6 +411,7 @@ export async function removeBlock(ctx: TenantContext, tx: DbExecutor, input: Rem
       .update(roomTypeInventory)
       .set({ outOfOrder: sql`${roomTypeInventory.outOfOrder} - 1` })
       .where(and(eq(roomTypeInventory.orgId, ctx.orgId), eq(roomTypeInventory.roomTypeId, target!.roomTypeId), gte(roomTypeInventory.stayDate, from), lt(roomTypeInventory.stayDate, block.endDate)));
+    await emit(tx, 'ari.changed', { propertyId: ctx.propertyId, roomTypeId: target!.roomTypeId, from, to: addDays(block.endDate, -1), availabilityOnly: true });
   }
   await audit({ action: 'room.unblock', entityType: 'room', entityId: block.roomId, before: { number: target!.number, type: block.blockType, from: block.startDate, to: block.endDate }, after: { endsOn: from } });
   return { id: block.id };

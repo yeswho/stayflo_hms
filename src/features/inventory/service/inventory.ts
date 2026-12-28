@@ -4,6 +4,7 @@ import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import { DomainError } from '@/server/errors';
+import { emit } from '@/server/outbox';
 import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { HORIZON_DAYS } from '../model';
 import { roomType, roomTypeInventory } from '../schema';
@@ -55,7 +56,12 @@ async function materialize(
       returning 1
     )
     select count(*)::int as n from created`);
-  return rowsOf<{ n: number }>(result)[0]?.n ?? 0;
+  const created = rowsOf<{ n: number }>(result)[0]?.n ?? 0;
+  if (created > 0) {
+    // New nights are new availability for the channel push (Unit 9.3), which only sends its own window
+    await emit(tx, 'ari.changed', { propertyId: scope.propertyId, ...(roomTypeIds?.length === 1 && { roomTypeId: roomTypeIds[0] }), from, to: addDays(to, -1), availabilityOnly: true });
+  }
+  return created;
 }
 
 /** Makes sure the full horizon exists, from the business date. */
@@ -116,6 +122,7 @@ export async function recomputePhysical(tx: DbExecutor, scope: InventoryScope, r
         gte(roomTypeInventory.stayDate, scope.businessDate),
         sql`${roomTypeInventory.physical} <> ${physical}`,
       ));
+    await emit(tx, 'ari.changed', { propertyId: scope.propertyId, roomTypeId: id, from: scope.businessDate, to: horizonEnd(scope.businessDate), availabilityOnly: true });
   }
 }
 

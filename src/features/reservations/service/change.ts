@@ -99,6 +99,9 @@ export async function adjustInventory(tx: DbExecutor, ctx: TenantContext, change
       }
       throw new Error(`Inventory rows missing for reservation release on room type ${change.roomTypeId}`);
     }
+    // The channel push follows what is sellable (Unit 9.3): modifications, cancellations, no-shows, stay changes
+    const nights = [...change.sell, ...change.release].sort();
+    await emit(tx, 'ari.changed', { propertyId: ctx.propertyId, roomTypeId: change.roomTypeId, from: nights[0]!, to: nights.at(-1)!, availabilityOnly: true });
   }
 }
 

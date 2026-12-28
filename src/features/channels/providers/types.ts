@@ -1,6 +1,6 @@
 // The channel-manager contract (ADR-030, ARCHITECTURE §7.5). An adapter only talks to its partner: no
-// database. Unit 9.1 needs the connection check and the catalogue read; ARI push (9.3) and bookings
-// (9.4) extend this type when they are built.
+// database. Units 9.1–9.2: the connection check and the catalogue read; 9.3: the ARI push. Bookings (9.4)
+// extend this type when they are built.
 
 export type Http = typeof fetch;
 
@@ -16,6 +16,31 @@ type CatalogRate = { code: string; name: string; roomCode: string; currency: str
 /** What can be mapped (Unit 9.2): the partner's rooms, and its rates per room. */
 export type ChannelCatalog = { rooms: CatalogRoom[]; rates: CatalogRate[] };
 
+/** Rooms left for a channel room over a range of nights (`dateFrom`…`dateTo`, both included). */
+export type AriAvailability = { roomCode: string; dateFrom: string; dateTo: string; availability: number };
+
+/**
+ * A channel rate over a range of nights: its price per number of guests in minor units, and its
+ * restrictions. `prices` is empty when the rate is closed (`stopSell`), e.g. a paused connection or no price.
+ */
+export type AriRestriction = {
+  rateCode: string;
+  dateFrom: string;
+  dateTo: string;
+  prices: { occupancy: number; amountMinor: bigint }[];
+  minLos: number | null;
+  maxLos: number | null;
+  cta: boolean;
+  ctd: boolean;
+  stopSell: boolean;
+};
+
+/** One push: everything a connection has to send now, in the property currency. */
+export type AriBatch = { currency: string; availability: AriAvailability[]; restrictions: AriRestriction[] };
+
+/** Items the partner refused (the rest were accepted): which channel code, from which night, and why. */
+export type AriResult = { rejected: { code: string; date: string; reason: string }[] };
+
 export type ChannelProvider = {
   name: 'channex' | 'fake';
   /** Whether a live (non-test) connection is allowed. */
@@ -23,6 +48,11 @@ export type ChannelProvider = {
   /** Reads the property at the partner: proves the key and the property ID work together. */
   checkConnection: (config: ChannelConfig, http?: Http) => Promise<PartnerProperty>;
   listCatalog: (config: ChannelConfig, http?: Http) => Promise<ChannelCatalog>;
+  /**
+   * Sends availability, rates and restrictions: at most one call per kind, within the partner's rate limit.
+   * Throws a ChannelError when nothing was taken; refused items come back in the result.
+   */
+  pushAri: (config: ChannelConfig, batch: AriBatch, http?: Http) => Promise<AriResult>;
 };
 
 export type ChannelErrorReason = 'unauthorized' | 'not_found' | 'rate_limited' | 'rejected' | 'unavailable';

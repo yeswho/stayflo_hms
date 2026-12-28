@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
-import { connectChannel, disconnectChannel, refreshChannelCatalog, saveChannelMapping, setChannelStatus, testChannel } from '@/features/channels/actions';
+import { connectChannel, disconnectChannel, refreshChannelCatalog, resyncChannel, saveChannelMapping, setChannelStatus, testChannel } from '@/features/channels/actions';
 import { ChannelSettings } from '@/features/channels/components/ChannelSettings';
 import { getChannelConnections, getChannelMappings } from '@/features/channels/queries';
 import { loadKeyring } from '@/libs/KeyringEnv';
@@ -47,6 +47,7 @@ export default async function ChannelsSettingsPage(props: ChannelsPageProps) {
         refreshCatalog={refreshChannelCatalog}
         saveMapping={saveChannelMapping}
         setStatus={setChannelStatus}
+        resync={resyncChannel}
       />
     </>
   );
