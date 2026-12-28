@@ -69,6 +69,11 @@ Clerk **org admin (OA)** has every permission on every property in the group. Ev
 | `accounting.read` | ✓ | ✓ | | | | | ✓ | ✓ | | ✓ | | |
 | `accounting.manage` (COA, charge codes, taxes) | ✓ | ✓ | | | | | ✓ | | | | | |
 | `payment_provider.manage` | ✓ | ✓ | | | | | ✓ | | | | | |
+| `city_ledger.read` (company accounts, what they owe) | ✓ | ✓ | ✓ | | | | ✓ | ✓ | | ✓ | | |
+| `city_ledger.transfer` (bill a window to a company account) | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | |
+| `city_ledger.manage` (accounts, credit limits, statements) | ✓ | ✓ | | | | | ✓ | | | | | |
+| `city_ledger.payment` | ✓ | ✓ | | | | | ✓ | | | | | |
+| `city_ledger.write_off` | ✓ | ✓ | | | | | ✓ | | | | | |
 | `channel.manage` (OTA channel connection, mapping, sync) | ✓ | ✓ | | | | | | | | | | |
 | `night_audit.run` | ✓ | ✓ | | | | | ✓ | ✓ | | | | |
 | `reports.read` | ✓ | ✓ | ✓ | | | | ✓ | ✓ | ✓ | ✓ | | |
@@ -87,7 +92,7 @@ Clerk **org admin (OA)** has every permission on every property in the group. Ev
 - `support`: read tenants, the platform audit log, system health and settings; view the DLQ; impersonate with a reason.
 - `superadmin`: everything `support` can do, plus change plans, suspend tenants, retry dead jobs, and manage platform settings (storage targets).
 - As built: `platform.queue.read`, `platform.tenant.read`, `platform.audit.read`, `platform.settings.read`, `platform.tenant.impersonate` (both roles); `platform.queue.manage`, `platform.tenant.manage`, `platform.settings.manage` (superadmin).
-- While impersonating, `payment.refund`, `night_audit.run`, `invoice.credit_note` and `staff.manage` are **blocked**.
+- While impersonating, `payment.refund`, `night_audit.run`, `invoice.credit_note`, `city_ledger.write_off` and `staff.manage` are **blocked**.
 
 ## 4. MVP functional requirements (Phase 1)
 
@@ -302,6 +307,7 @@ In-room dining for the MVP: a menu per property, ordering by the guest from a QR
 - **IRD CBMS real-time sync** of invoices and credit notes, plus the certification report pack.
   - **FR-23.1** A property in Nepal sends every invoice and credit note to IRD's CBMS as it's issued, with the CBMS login IRD gave it (Settings → IRD (CBMS), stored encrypted and never shown again). A document IRD can't be reached for is tried again by itself for about a day; one IRD refuses (a wrong login, invalid details, a credit note whose bill IRD doesn't have), or that can't be sent (no login, no PAN), waits with its reason. The IRD page lists the documents not in CBMS with why and when they were last tried, and sends one or all again; saving the login sends again everything that waited for it. Each invoice shows whether it is in CBMS. A credit note goes after its invoice. Properties outside Nepal never send. The certification pack is four Nepal-only reports, exportable to CSV and Excel: the sales register, IRD's materialized view, the audit trail and the documents not in CBMS. Saving the login needs `property.settings.manage`, sending again `invoice.issue`; both, and each document reaching or failing CBMS, are audited. *(Unit 11.1)*
 - **City ledger / AR:** company accounts, transfers from folios, statements, aging.
+  - **FR-23.3** A property keeps company and OTA accounts (name, tax ID, credit limit, payment terms, statement email). A stay or house account window billed to an account is invoiced to the company and moves to the city ledger at check-out (or at once), refused over the credit limit; a prepaid OTA booking bills its OTA's account by itself. Accounts receive payments (to their oldest items first, never more than they owe, a bank payment with its reference) and write-offs to an expense account with a reason. Each account shows what it owes by age (0–30, 31–60, 61–90, over 90 days) and what is overdue, prints a statement and emails it as a PDF; the `ar_aging` report gives the aging on any date. Billing needs `city_ledger.transfer`, accounts and statements `city_ledger.manage`, payments `city_ledger.payment`, write-offs `city_ledger.write_off`; every change is audited and journaled. *(Unit 11.3)*
 - **Multi-currency group consolidation**, FX revaluation.
 - **Corporate & travel agent portal (B2B):** negotiated rates, allotments, commissions.
 - **Dynamic pricing rules:** occupancy and lead-time based adjustments, with a forecast-driven version later.

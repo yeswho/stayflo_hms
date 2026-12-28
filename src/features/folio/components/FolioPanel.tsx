@@ -366,7 +366,9 @@ export function FolioPanel(props: Props) {
                                 ? t('moved_to', { description: p.description, place: where(p.counterpart) })
                                 : p.payment
                                   ? (p.kind === 'refund' ? t('refund_line', { method: methodLabel(p.payment.method) }) : t('payment_line', { method: methodLabel(p.payment.method) }))
-                                  : p.description}
+                                  : p.kind === 'transfer'
+                                    ? t('city_ledger_line', { account: p.description })
+                                    : p.description}
                             {p.payment && (p.payment.cardLast4 || p.payment.reference) && (
                               <span className="
                                 block text-xs text-muted-foreground

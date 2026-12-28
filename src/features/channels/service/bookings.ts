@@ -6,6 +6,7 @@ import type { DbExecutor } from '@/server/db';
 import type { OrgContext, TenantContext } from '@/server/tenant';
 import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import * as z from 'zod';
+import { otaAccount } from '@/features/city-ledger';
 import { addRoutingRule, addWindow } from '@/features/folio';
 import { normalizePhone } from '@/features/guests';
 import { createGuest, ImportedGuestInput } from '@/features/guests/server';
@@ -409,8 +410,10 @@ async function applyRevision(tx: DbExecutor, ctx: TenantContext, connectionId: s
       await tx.insert(channelBookingRoom).values({ orgId: ctx.orgId, propertyId: ctx.propertyId, connectionId, bookingId: revision.bookingId, roomKey: room.key, reservationId: made.id });
     }
     if (revision.paymentCollect === 'ota') {
-      // Prepaid on the OTA: the room is billed to the OTA on window 2; extras stay with the guest (window 1)
-      const window = await addWindow(ctx, tx, { reservationId: made.id, payeeType: 'company', payeeName: revision.otaName.length >= 2 ? revision.otaName.slice(0, 120) : 'OTA', payeePan: null }, audit);
+      // Prepaid on the OTA: the room is billed to the OTA on window 2, which settles in the city ledger under
+      // the OTA's company account (Unit 11.3); extras stay with the guest (window 1)
+      const ota = await otaAccount(tx, ctx, revision.otaName);
+      const window = await addWindow(ctx, tx, { reservationId: made.id, payeeType: 'company', payeeName: ota.name, payeePan: ota.taxId }, audit, { companyAccountId: ota.id });
       await addRoutingRule(ctx, tx, { reservationId: made.id, match: { kind: 'category', category: 'room' }, targetFolioId: window.id, validFrom: null, validTo: null }, audit);
     }
   }

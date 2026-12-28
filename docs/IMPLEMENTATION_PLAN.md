@@ -849,6 +849,12 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
   - OTA prepaid stays from 9.4 settle here: the OTA is a company account.
 - **Tests:** journal balance on transfer, payment and write-off; aging at a date; credit limit enforcement.
 - **Done when:** accounts can bill companies and OTAs, collect and age what they owe. The gate passes.
+- **Built** (ARCHITECTURE §7.8, ADR-035):
+  - `company_account`, `ar_item`, `ar_payment`, `ar_allocation`, `ar_write_off` and `folio.company_account_id` (migration `0107`, RLS, append-only and business-date triggers in `0108`). Posting kind `transfer` (source `city_ledger`) moves a window's balance; night audit journals it Dr city ledger, Cr guest ledger. Payments and write-offs are journaled when recorded.
+  - Check-out bills linked windows first; reservation and house account pages bill a window or move its balance now. Finance → City ledger lists accounts with aging; each account has payments, write-offs, a print statement and an emailed PDF statement (`city_ledger.statement`). Report `ar_aging`. Prepaid OTA bookings (9.4) now bill an OTA account found or made by name.
+  - New permissions `city_ledger.read/transfer/manage/payment/write_off` (PRD §3). New template accounts 5200 Bad debts and 5300 Commissions (21 accounts).
+  - **Deviations:** accounts are per property, not shared by a group; "reusing house accounts" became a link from any window (house account or stay) to an account; aging counts from the billing date, not the due date; a payment can't exceed what is owed (no credit on account).
+  - Not built: reversing a transfer, payment or write-off; a credit note after a transfer reducing the item; 5200/5300 on existing properties (any expense account can be picked); statements emailed in Nepali.
 
 ### Unit 11.4 — Multi-currency group consolidation
 - **Depends on:** 8.1, 4.7 · **Covers:** PRD §6 "Multi-currency group consolidation"; new FR-23.4

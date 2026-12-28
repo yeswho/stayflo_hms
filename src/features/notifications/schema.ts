@@ -14,7 +14,7 @@ export const emailLog = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     /** What the email is for, unique per org: `booking_confirmed:<reservation>:<event>`, `notification:<…>:<user>`. */
     dedupeKey: text('dedupe_key').notNull(),
-    /** booking_confirmed, booking_modified, booking_cancelled or staff_alert. */
+    /** booking_confirmed, booking_modified, booking_cancelled, staff_alert or statement (Unit 11.3). */
     kind: text('kind').notNull(),
     recipient: text('recipient').notNull(),
     language: text('language').notNull(),
@@ -28,7 +28,7 @@ export const emailLog = pgTable(
     foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
     unique('email_log_dedupe_unique').on(t.orgId, t.dedupeKey),
     index('email_log_reservation_idx').on(t.reservationId),
-    check('email_log_kind', sql`${t.kind} in ('booking_confirmed', 'booking_modified', 'booking_cancelled', 'staff_alert')`),
+    check('email_log_kind', sql`${t.kind} in ('booking_confirmed', 'booking_modified', 'booking_cancelled', 'staff_alert', 'statement')`),
     check('email_log_language', sql`${t.language} in ('en', 'ne')`),
   ],
 );

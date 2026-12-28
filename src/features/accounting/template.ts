@@ -38,6 +38,9 @@ const accounts = (wallets: string, taxAccounts: readonly AccountTemplate[]): Acc
   { code: '4300', name: 'Other revenue', type: 'revenue' },
   { code: '5000', name: 'Bank and gateway charges', type: 'expense' },
   { code: '5100', name: 'Rounding differences', type: 'expense', systemKey: 'rounding' },
+  // Where city ledger write-offs go (Unit 11.3): debts that won't be paid, and what an OTA keeps
+  { code: '5200', name: 'Bad debts', type: 'expense' },
+  { code: '5300', name: 'Commissions', type: 'expense' },
 ];
 
 const charges = (taxes: { room: readonly ChargeTaxTemplate[]; fnb: readonly ChargeTaxTemplate[]; service: readonly ChargeTaxTemplate[]; other: readonly ChargeTaxTemplate[]; cancellation: readonly ChargeTaxTemplate[] }): ChargeTemplate[] => [

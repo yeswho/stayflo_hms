@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   BedDouble,
   BookOpenText,
+  Briefcase,
   Building,
   Building2,
   Building2 as Buildings,
@@ -82,6 +83,7 @@ const ICONS = {
   'menu': BookOpenText,
   'room-qr': QrCode,
   'house-accounts': Receipt,
+  'city-ledger': Briefcase,
   'night-audit': MoonStar,
   'trial-balance': Scale,
   'reports': ChartColumn,

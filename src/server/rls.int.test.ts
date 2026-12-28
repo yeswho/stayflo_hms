@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, auditLog, businessDay, cbmsSync, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, confirmationSequence, dailyStat, emailLog, folio, folioPosting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, website, websiteDomain, websiteMedia } from '@/models/Schema';
+import { account, arAllocation, arItem, arPayment, arWriteOff, auditLog, businessDay, cbmsSync, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, companyAccount, confirmationSequence, dailyStat, emailLog, folio, folioPosting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, website, websiteDomain, websiteMedia } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -117,6 +117,14 @@ describe('tenant isolation with RLS', () => {
         await tx.insert(invoicePosting).values({ orgId: type.orgId, propertyId: type.propertyId, invoiceId: billed!.id, postingId: paid!.id });
         await tx.insert(invoiceSequence).values({ orgId: type.orgId, propertyId: type.propertyId, fiscalYear: '2083/84', series: 'invoice', nextNo: 2 });
         await tx.insert(cbmsSync).values({ orgId: type.orgId, propertyId: type.propertyId, invoiceId: billed!.id });
+        // City ledger (Unit 11.3): an account, an item billed to it, a payment allocated to it and a write-off
+        const [entry] = await tx.select({ id: journalEntry.id }).from(journalEntry).where(eq(journalEntry.propertyId, type.propertyId));
+        const [ledgerAccount] = await tx.select({ id: account.id }).from(account).where(eq(account.propertyId, type.propertyId));
+        const [company] = await tx.insert(companyAccount).values({ orgId: type.orgId, propertyId: type.propertyId, name: 'Everest Treks', createdBy: 'seed' }).returning({ id: companyAccount.id });
+        const [owed] = await tx.insert(arItem).values({ orgId: type.orgId, propertyId: type.propertyId, companyAccountId: company!.id, folioId: window!.id, postingId: paid!.id, amountMinor: 100n, currency: 'NPR', businessDate: '2026-12-07', dueDate: '2027-01-06', description: 'x', createdBy: 'seed' }).returning({ id: arItem.id });
+        const [settled] = await tx.insert(arPayment).values({ orgId: type.orgId, propertyId: type.propertyId, companyAccountId: company!.id, method: 'bank', amountMinor: 50n, currency: 'NPR', reference: 'r', businessDate: '2026-12-07', journalEntryId: entry!.id, createdBy: 'seed' }).returning({ id: arPayment.id });
+        await tx.insert(arAllocation).values({ orgId: type.orgId, propertyId: type.propertyId, paymentId: settled!.id, itemId: owed!.id, amountMinor: 50n });
+        await tx.insert(arWriteOff).values({ orgId: type.orgId, propertyId: type.propertyId, itemId: owed!.id, accountId: ledgerAccount!.id, amountMinor: 10n, reason: 'seed', businessDate: '2026-12-07', journalEntryId: entry!.id, createdBy: 'seed' });
         const [run] = await tx.insert(nightAuditRun).values({ orgId: type.orgId, propertyId: type.propertyId, businessDate: '2026-12-07', trigger: 'manual', startedBy: 'seed' }).returning({ id: nightAuditRun.id });
         await tx.insert(nightAuditStep).values({ orgId: type.orgId, propertyId: type.propertyId, runId: run!.id, step: 'no_shows' });
         await tx.insert(nightAuditAck).values({ orgId: type.orgId, propertyId: type.propertyId, businessDate: '2026-12-07', check: 'house_folio', itemId: window!.id, acknowledgedBy: 'seed' });
@@ -210,6 +218,11 @@ describe('tenant isolation with RLS', () => {
       journalLines: await tx.select({ orgId: journalLine.orgId }).from(journalLine),
       invoices: await tx.select({ orgId: invoice.orgId }).from(invoice),
       cbmsSyncs: await tx.select({ orgId: cbmsSync.orgId }).from(cbmsSync),
+      companyAccounts: await tx.select({ orgId: companyAccount.orgId }).from(companyAccount),
+      arItems: await tx.select({ orgId: arItem.orgId }).from(arItem),
+      arPayments: await tx.select({ orgId: arPayment.orgId }).from(arPayment),
+      arAllocations: await tx.select({ orgId: arAllocation.orgId }).from(arAllocation),
+      arWriteOffs: await tx.select({ orgId: arWriteOff.orgId }).from(arWriteOff),
       invoicePostings: await tx.select({ orgId: invoicePosting.orgId }).from(invoicePosting),
       invoiceSequences: await tx.select({ orgId: invoiceSequence.orgId }).from(invoiceSequence),
       nightAuditRuns: await tx.select({ orgId: nightAuditRun.orgId }).from(nightAuditRun),
@@ -277,6 +290,11 @@ describe('tenant isolation with RLS', () => {
       journalLines: [{ orgId: ORG_A }, { orgId: ORG_A }],
       invoices: [{ orgId: ORG_A }],
       cbmsSyncs: [{ orgId: ORG_A }],
+      companyAccounts: [{ orgId: ORG_A }],
+      arItems: [{ orgId: ORG_A }],
+      arPayments: [{ orgId: ORG_A }],
+      arAllocations: [{ orgId: ORG_A }],
+      arWriteOffs: [{ orgId: ORG_A }],
       invoicePostings: [{ orgId: ORG_A }],
       invoiceSequences: [{ orgId: ORG_A }],
       nightAuditRuns: [{ orgId: ORG_A }],

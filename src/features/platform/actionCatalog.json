@@ -686,6 +686,205 @@
     ]
   },
   {
+    "id": "city_ledger.account.save",
+    "name": "city_ledger.account.save",
+    "kind": "staff",
+    "feature": "city-ledger",
+    "scope": "property",
+    "permission": "city_ledger.manage",
+    "idempotent": false,
+    "exportName": "saveCompanyAccount",
+    "file": "src/features/city-ledger/actions.ts",
+    "line": 11,
+    "input": [
+      {
+        "name": "id",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "taxId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "email",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "address",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "contactName",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "creditLimit",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "paymentTermsDays",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "isActive",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "city_ledger.payment",
+    "name": "city_ledger.payment",
+    "kind": "staff",
+    "feature": "city-ledger",
+    "scope": "property",
+    "permission": "city_ledger.payment",
+    "idempotent": true,
+    "exportName": "recordArPayment",
+    "file": "src/features/city-ledger/actions.ts",
+    "line": 28,
+    "input": [
+      {
+        "name": "companyAccountId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "method",
+        "type": "'cash' | 'bank' | 'card_terminal' | 'other'",
+        "optional": false
+      },
+      {
+        "name": "amount",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reference",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "allocations",
+        "type": "{ itemId: string; amount: string; }[] | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "city_ledger.statement.send",
+    "name": "city_ledger.statement.send",
+    "kind": "staff",
+    "feature": "city-ledger",
+    "scope": "property",
+    "permission": "city_ledger.manage",
+    "idempotent": true,
+    "exportName": "sendStatement",
+    "file": "src/features/city-ledger/actions.ts",
+    "line": 39,
+    "input": [
+      {
+        "name": "companyAccountId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "city_ledger.transfer",
+    "name": "city_ledger.transfer",
+    "kind": "staff",
+    "feature": "city-ledger",
+    "scope": "property",
+    "permission": "city_ledger.transfer",
+    "idempotent": true,
+    "exportName": "transferToCityLedger",
+    "file": "src/features/city-ledger/actions.ts",
+    "line": 23,
+    "input": [
+      {
+        "name": "folioId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "companyAccountId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "city_ledger.window.link",
+    "name": "city_ledger.window.link",
+    "kind": "staff",
+    "feature": "city-ledger",
+    "scope": "property",
+    "permission": "city_ledger.transfer",
+    "idempotent": false,
+    "exportName": "linkWindow",
+    "file": "src/features/city-ledger/actions.ts",
+    "line": 17,
+    "input": [
+      {
+        "name": "folioId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "companyAccountId",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "city_ledger.write_off",
+    "name": "city_ledger.write_off",
+    "kind": "staff",
+    "feature": "city-ledger",
+    "scope": "property",
+    "permission": "city_ledger.write_off",
+    "idempotent": true,
+    "exportName": "writeOffItem",
+    "file": "src/features/city-ledger/actions.ts",
+    "line": 33,
+    "input": [
+      {
+        "name": "itemId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "accountId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "amount",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "folio.add_window",
     "name": "folio.add_window",
     "kind": "staff",

@@ -42,7 +42,7 @@ async function accountMap(tx: DbExecutor, scope: Scope): Promise<AccountMap> {
   const methods = Object.fromEntries(Object.entries(METHOD_ROLE).flatMap(([method, role]) => (roles.has(role) ? [[method, roles.get(role)!]] : [])));
   const revenue = new Map((await tx.select({ id: chargeCode.id, account: chargeCode.revenueAccountId }).from(chargeCode).where(where(chargeCode))).map(r => [r.id, r.account]));
   const taxes = new Map((await tx.select({ id: taxCode.id, account: taxCode.accountId }).from(taxCode).where(where(taxCode))).map(r => [r.id, r.account]));
-  return { guestLedger, rounding, methods, revenue, taxes };
+  return { guestLedger, rounding, methods, revenue, taxes, cityLedger: roles.get('city_ledger') };
 }
 
 /**
@@ -120,4 +120,36 @@ export async function journalizeThrough(tx: DbExecutor, scope: Scope & { userId:
     await audit({ action: 'journal.post', entityType: 'journal_entry', entityId: scope.propertyId, after: { entries: 0 } });
   }
   return { entries: entries.map(entry => ({ ...entry, totalMinor: entry.totalMinor.toString() })) };
+}
+
+/** The property's role accounts (`city_ledger`, `cash`, `bank`, …) by role, for entries written directly. */
+export async function roleAccounts(tx: DbExecutor, scope: Scope): Promise<ReadonlyMap<string, string>> {
+  const rows = await tx.select({ id: account.id, key: account.systemKey }).from(account).where(and(eq(account.orgId, scope.orgId), eq(account.propertyId, scope.propertyId)));
+  return new Map(rows.flatMap(row => (row.key ? [[row.key, row.id] as const] : [])));
+}
+
+/** The account a payment method's money sits in (cash → cash, card → card clearing, bank and other → bank). */
+export const METHOD_ACCOUNT_ROLE = METHOD_ROLE;
+
+/**
+ * Writes one balanced entry now, on the property's business date (Unit 11.3: a company's payment or a
+ * write-off, which are not folio postings). The deferred trigger refuses an unbalanced entry at COMMIT;
+ * this refuses one before it is written.
+ */
+export async function postJournalEntry(
+  tx: DbExecutor,
+  scope: Scope,
+  entry: { businessDate: string; source: 'city_ledger'; memo: string; createdBy: string; lines: ReadonlyArray<{ accountId: string; debitMinor: bigint; creditMinor: bigint }> },
+): Promise<string> {
+  const debits = entry.lines.reduce((sum, line) => sum + line.debitMinor, 0n);
+  const credits = entry.lines.reduce((sum, line) => sum + line.creditMinor, 0n);
+  if (entry.lines.length === 0 || debits !== credits || debits === 0n) {
+    throw new Error(`Unbalanced journal entry: debits ${debits}, credits ${credits}`);
+  }
+  const [row] = await tx
+    .insert(journalEntry)
+    .values({ orgId: scope.orgId, propertyId: scope.propertyId, businessDate: entry.businessDate, source: entry.source, memo: entry.memo.slice(0, 200), createdBy: entry.createdBy })
+    .returning({ id: journalEntry.id });
+  await tx.insert(journalLine).values(entry.lines.map(line => ({ orgId: scope.orgId, propertyId: scope.propertyId, entryId: row!.id, ...line })));
+  return row!.id;
 }

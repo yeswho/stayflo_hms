@@ -136,7 +136,8 @@ export const taxRule = pgTable(
   ],
 );
 
-export const journalSourceEnum = pgEnum('journal_source', ['folio_postings']);
+/** `city_ledger` (Unit 11.3): a company account's payment or write-off, journaled when it is recorded. */
+export const journalSourceEnum = pgEnum('journal_source', ['folio_postings', 'city_ledger']);
 
 /**
  * A balanced journal entry (FR-12.3, ADR-008, Unit 4.7). **Append-only**. Its lines' debits equal their

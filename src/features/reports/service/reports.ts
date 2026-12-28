@@ -3,6 +3,7 @@ import type { DbExecutor } from '@/server/db';
 import { and, asc, between, desc, eq, gt, inArray, isNotNull, lte, notInArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { trialBalanceRows } from '@/features/accounting';
+import { agingByAccount } from '@/features/city-ledger';
 import { cbmsDate, invoiceNumber, salesSplit } from '@/features/invoicing';
 import { auditLog, cbmsSync, channelBooking, channelBookingRoom, chargeCode, dailyStat, folioPosting, guest, invoice, orgMember, payment, property, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
 import { divRoundHalfUp } from '@/utils/money';
@@ -562,6 +563,25 @@ async function cbmsUnsynced(tx: DbExecutor, scope: Scope, from: string, to: stri
   })), null];
 }
 
+/** What each company account owed on the date, by age (Unit 11.3); the credit limit isn't summed. */
+async function arAging(tx: DbExecutor, scope: Scope, asOf: string): Promise<[ReportRow[], Totals]> {
+  const accounts = await agingByAccount(tx, scope, asOf);
+  const sum = (key: 'days_0_30' | 'days_31_60' | 'days_61_90' | 'days_90_plus' | 'total') => accounts.reduce((total, a) => total + a.aging[key], 0n).toString();
+  return [
+    accounts.map(a => ({
+      account: a.name,
+      kind: a.kind,
+      days_0_30: a.aging.days_0_30.toString(),
+      days_31_60: a.aging.days_31_60.toString(),
+      days_61_90: a.aging.days_61_90.toString(),
+      days_90_plus: a.aging.days_90_plus.toString(),
+      total: a.aging.total.toString(),
+      credit_limit: a.creditLimitMinor?.toString() ?? null,
+    })),
+    accounts.length === 0 ? null : { days_0_30: sum('days_0_30'), days_31_60: sum('days_31_60'), days_61_90: sum('days_61_90'), days_90_plus: sum('days_90_plus'), total: sum('total') },
+  ];
+}
+
 /** Runs one report. An as-of report (in-house, trial balance) uses `to` and reports it as both ends. */
 export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQueryData, options: { page?: boolean } = {}): Promise<ReportTable> {
   const { report, to } = query;
@@ -582,6 +602,7 @@ export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQuery
     materialized_view: () => materializedView(tx, scope, from, to, limit),
     audit_trail: () => auditTrail(tx, scope, from, to, limit),
     cbms_unsynced: () => cbmsUnsynced(tx, scope, from, to, limit),
+    ar_aging: () => arAging(tx, scope, to),
   }[report]();
   const truncated = options.page === true && rows.length > PAGE_ROWS;
   // A cut list's totals would add up only what is shown, so they go with the cut

@@ -14,6 +14,8 @@ export type EmailMessage = {
   text: string;
   /** Stable per email: the same key twice is one email at the provider. */
   idempotencyKey: string;
+  /** Files sent with it (a city ledger statement's PDF, Unit 11.3), their bytes base64-encoded. */
+  attachments?: Array<{ filename: string; contentBase64: string }>;
 };
 
 export type EmailProvider = {

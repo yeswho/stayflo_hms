@@ -23,6 +23,7 @@ export function resend(apiKey: string): EmailProvider {
             html: message.html,
             text: message.text,
             ...(message.replyTo && { reply_to: message.replyTo }),
+            ...(message.attachments?.length && { attachments: message.attachments.map(file => ({ filename: file.filename, content: file.contentBase64 })) }),
           }),
           signal: AbortSignal.timeout(TIMEOUT_MS),
           cache: 'no-store',

@@ -2,6 +2,7 @@ import type { JobHandler } from '@/server/jobs';
 import type { Topic, TopicPayload } from '@/server/topics';
 import { bookingHoldExpired, bookingRefund, paymentSettled } from '@/features/booking';
 import { ariChanged, channelAck, channelAlertsJob, channelApply, channelPull, channelPullAll, channelPush, channelResync, channelResyncAll, channelSweep } from '@/features/channels';
+import { cityLedgerStatement } from '@/features/city-ledger';
 import { commitImport, parseImport, rollbackImport, validateImport } from '@/features/imports';
 import { materializeAll, materializeProperty } from '@/features/inventory';
 import { cbmsCreditNoteIssued, cbmsInvoiceIssued, cbmsSyncJob, renderInvoicePdf } from '@/features/invoicing';
@@ -24,6 +25,7 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'reservation.cancelled': reservationCancelled,
   'payments.poll': pollIntents,
   'payments.verify': verifyIntent,
+  'city_ledger.statement': cityLedgerStatement,
   'invoice.render_pdf': renderInvoicePdf,
   'invoice.issued': cbmsInvoiceIssued,
   'credit_note.issued': cbmsCreditNoteIssued,

@@ -9,7 +9,7 @@ import { bookChannelBookingAs, connectChannel, overbookChannelBooking, refreshCh
 import { fakeBooking, fakeChannelState, wipeFakeChannel } from '@/features/channels/providers/fake';
 import { pullBookings, systemContext } from '@/features/channels/service/bookings';
 import { ensureWebhook, receiveWebhook } from '@/features/channels/service/webhooks';
-import { auditLog, channelBooking, channelBookingRoom, channelConnection, folio, guest, organization, orgMember, outbox, property, propertyMember, ratePlan, ratePrice, reservation, reservationNight, roomType, roomTypeInventory, routingRule } from '@/models/Schema';
+import { auditLog, channelBooking, channelBookingRoom, channelConnection, companyAccount, folio, guest, organization, orgMember, outbox, property, propertyMember, ratePlan, ratePrice, reservation, reservationNight, roomType, roomTypeInventory, routingRule } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
 import { HANDLERS } from '@/workers/registry';
@@ -279,6 +279,12 @@ describe('OTA bookings in (Unit 9.4)', () => {
     expect(await db().select({ windowNo: folio.windowNo, payee: folio.payeeName, type: folio.payeeType }).from(folio).where(eq(folio.reservationId, booked!.id)).orderBy(folio.windowNo))
       .toEqual([{ windowNo: 1, payee: 'Mira Shah', type: 'guest' }, { windowNo: 2, payee: 'Booking.com', type: 'company' }]);
     expect(await db().select({ category: routingRule.matchCategory }).from(routingRule)).toEqual([{ category: 'room' }]);
+
+    // Window 2 settles in the city ledger under the OTA's company account (Unit 11.3), made once
+    const ota = await db().select({ id: companyAccount.id, kind: companyAccount.kind, name: companyAccount.name }).from(companyAccount);
+
+    expect(ota).toEqual([{ id: expect.any(String), kind: 'ota', name: 'Booking.com' }]);
+    expect((await db().select({ account: folio.companyAccountId }).from(folio).where(and(eq(folio.reservationId, booked!.id), eq(folio.windowNo, 2))))[0]).toEqual({ account: ota[0]!.id });
   });
 
   it('another currency or an unreadable revision waits for a person', async () => {

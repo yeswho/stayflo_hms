@@ -97,7 +97,14 @@ describe('buildJournal', () => {
     expect(buildJournal([charge(0n)], map)).toEqual([]);
     expect(() => buildJournal([charge(100n, 'spa')], map)).toThrow(JournalMappingError);
     expect(() => buildJournal([p('payment', -100n)], map)).toThrow(/payment method/);
-    expect(() => buildJournal([p('transfer', 100n)], map)).toThrow(/kind transfer/);
+    expect(() => buildJournal([p('transfer', -100n)], map)).toThrow(/city ledger/);
+  });
+
+  it('bills a window\'s balance to the city ledger: Dr City ledger, Cr Guest ledger (Unit 11.3)', () => {
+    const lines = buildJournal([charge(5_000_00n), p('transfer', -5_000_00n)], { ...map, cityLedger: 'CITY' });
+    balanced(lines);
+
+    expect(net(lines)).toEqual({ GL: 0n, REV_ROOM: -5_000_00n, CITY: 5_000_00n });
   });
 
   it('stays balanced over a busy day of random postings', () => {

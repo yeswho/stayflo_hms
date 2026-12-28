@@ -87,6 +87,10 @@ export function translatePgError(error: unknown): DomainError | undefined {
   if (pg?.code === '23505' && pg.constraint === 'website_domain_active_unique') {
     return new DomainError('CONFLICT', 'Another hotel\'s site already uses this domain.', { fieldErrors: { hostname: ['taken'] }, cause: error });
   }
+  // Two company accounts with one name at a property (Unit 11.3), saved at the same moment
+  if (pg?.code === '23505' && pg.constraint === 'company_account_name_unique') {
+    return new DomainError('CONFLICT', 'Another company account already has this name.', { fieldErrors: { name: ['taken'] }, cause: error });
+  }
   // A posting while the day's night audit runs (ADR-018): it waits until the audit closes the day
   if (pg?.code === 'SF002') {
     return new DomainError('CONFLICT', 'Night audit is running: postings are paused until it closes the day.', { fieldErrors: { businessDate: ['auditing'] }, cause: error });

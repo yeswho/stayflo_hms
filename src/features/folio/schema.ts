@@ -26,6 +26,11 @@ export const folio = pgTable(
     payeeName: text('payee_name').notNull(),
     payeePan: text('payee_pan'),
     status: folioStatusEnum('status').default('open').notNull(),
+    /**
+     * The city ledger account this window is billed to (Unit 11.3): its balance moves there at check-out.
+     * The FK to company_account is in the custom migration (that schema imports this one).
+     */
+    companyAccountId: uuid('company_account_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
   },
@@ -41,7 +46,8 @@ export const folio = pgTable(
 );
 
 export const postingKindEnum = pgEnum('posting_kind', ['charge', 'tax', 'payment', 'refund', 'adjustment', 'transfer']);
-export const postingSourceEnum = pgEnum('posting_source', ['manual', 'night_audit', 'payment', 'transfer', 'import', 'cancellation', 'restaurant']);
+/** `city_ledger` (Unit 11.3): a window's balance moved to a company account, as one `transfer` posting. */
+export const postingSourceEnum = pgEnum('posting_source', ['manual', 'night_audit', 'payment', 'transfer', 'import', 'cancellation', 'restaurant', 'city_ledger']);
 
 /**
  * One line on a folio (ADR-008, FR-10.2, FR-10.5). **Append-only**: a trigger refuses UPDATE and DELETE

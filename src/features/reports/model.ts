@@ -7,7 +7,7 @@ import { marketOf } from '@/utils/markets';
 // A report is a table of typed columns; values cross as JSON: money as minor-unit digit strings, counts and
 // basis points as numbers, dates as `YYYY-MM-DD`, and `enum` values as keys translated as `Reports.value_<key>`.
 
-export const REPORTS = ['revenue', 'occupancy', 'movements', 'in_house', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced'] as const;
+export const REPORTS = ['revenue', 'occupancy', 'movements', 'in_house', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging'] as const;
 export type ReportName = (typeof REPORTS)[number];
 
 type ColumnKind = 'text' | 'date' | 'money' | 'count' | 'bps' | 'enum';
@@ -93,6 +93,11 @@ export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: bo
     asOf: false,
     market: 'NP',
     columns: [col('date', 'date'), col('number', 'text'), extra('buyer', 'text'), extra('total', 'money'), col('status', 'enum'), col('reason', 'enum'), extra('attempts', 'count'), extra('last_code', 'text'), extra('last_attempt', 'text')],
+  },
+  // Unit 11.3: what each company account owed on the date, by how old its open items were
+  ar_aging: {
+    asOf: true,
+    columns: [col('account', 'text'), extra('kind', 'enum'), extra('days_0_30', 'money'), extra('days_31_60', 'money'), extra('days_61_90', 'money'), extra('days_90_plus', 'money'), col('total', 'money'), extra('credit_limit', 'money')],
   },
 };
 

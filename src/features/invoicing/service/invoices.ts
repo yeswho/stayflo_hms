@@ -169,15 +169,27 @@ export async function issueReservationInvoices(ctx: TenantContext, tx: DbExecuto
     .orderBy(asc(folio.windowNo));
   const issued = [];
   for (const window of windows) {
-    try {
-      issued.push(await issueInvoice(ctx, tx, { folioId: window.id, buyerName: null, buyerPan: null }, audit));
-    } catch (error) {
-      if (!(error instanceof DomainError && error.fieldErrors?.folioId?.[0] === 'nothing_to_invoice')) {
-        throw error;
-      }
+    const made = await invoiceWindow(ctx, tx, window.id, audit);
+    if (made) {
+      issued.push(made);
     }
   }
   return issued;
+}
+
+/**
+ * Invoices what is left on one window to its payee, or returns null when there is nothing to invoice
+ * (check-out, and a transfer to the city ledger, Unit 11.3).
+ */
+export async function invoiceWindow(ctx: TenantContext, tx: DbExecutor, folioId: string, audit: Audit) {
+  try {
+    return await issueInvoice(ctx, tx, { folioId, buyerName: null, buyerPan: null }, audit);
+  } catch (error) {
+    if (error instanceof DomainError && error.fieldErrors?.folioId?.[0] === 'nothing_to_invoice') {
+      return null;
+    }
+    throw error;
+  }
 }
 
 /**

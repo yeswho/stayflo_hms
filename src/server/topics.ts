@@ -224,6 +224,15 @@ export const TOPICS = {
     payload: z.object({ propertyId: z.uuid(), invoiceId: z.uuid(), seq: z.number().int().min(1) }),
     attempts: 5,
   },
+  /**
+   * Emails a company account's statement as of a business date, with its PDF (Unit 11.3, tenant job).
+   * `requestId` is the staff request: the send is deduplicated on it.
+   */
+  'city_ledger.statement': {
+    queue: 'exports',
+    payload: z.object({ propertyId: z.uuid(), companyAccountId: z.uuid(), asOf: z.iso.date(), requestId: z.uuid() }),
+    attempts: 5,
+  },
   /** Renders an invoice or credit note to PDF with headless Chromium and stores it (Unit 4.8, tenant job). */
   'invoice.render_pdf': {
     queue: 'exports',

@@ -3,6 +3,7 @@ import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, eq, sql } from 'drizzle-orm';
+import { billLinkedWindows } from '@/features/city-ledger';
 import { reservationBalance } from '@/features/folio';
 import { ensureDepartureTask } from '@/features/housekeeping';
 import { markRoomDirty } from '@/features/inventory';
@@ -113,7 +114,8 @@ export async function walkIn(ctx: TenantContext, tx: DbExecutor, input: WalkInDa
 
 /**
  * Check-out (FR-8.4): refused while the folios owe money, unless the user may leave a balance and says so.
- * Refused too while room-service orders are open (Unit 5.4). The room the guest leaves becomes dirty. Invoices arrive with Unit 4.x.
+ * Refused too while room-service orders are open (Unit 5.4). The room the guest leaves becomes dirty. Each
+ * window is invoiced (Unit 4.8); a window billed to a company account is billed to the city ledger (Unit 11.3).
  */
 export async function checkOut(ctx: TenantContext, tx: DbExecutor, input: CheckOutData, audit: Audit) {
   // Room service still cooking or not yet delivered would be left unbilled (ARCHITECTURE §7.4, Unit 5.4)
@@ -121,6 +123,8 @@ export async function checkOut(ctx: TenantContext, tx: DbExecutor, input: CheckO
   if (kitchen.length > 0) {
     throw new DomainError('CONFLICT', 'Deliver or cancel the room-service orders before checking out.', { fieldErrors: { kitchenOrders: kitchen.map(order => String(order.kotNo)) } });
   }
+  // Windows billed to a company account move what they owe to the city ledger first (Unit 11.3)
+  const billed = await billLinkedWindows(ctx, tx, input.reservationId, audit);
   const balance = await reservationBalance(tx, ctx, input.reservationId);
   if (balance !== 0n) {
     if (!input.settleWithBalance) {
@@ -140,7 +144,7 @@ export async function checkOut(ctx: TenantContext, tx: DbExecutor, input: CheckO
   if (balance !== 0n) {
     await audit({ action: 'frontdesk.checkout_with_balance', entityType: 'reservation', entityId: stay.id, after: { balance: toDecimalString(balance, ctx.currency) } });
   }
-  return { id: stay.id, version: stay.version, early: stay.early, departure: stay.departure, invoices: invoices.map(i => i.number) };
+  return { id: stay.id, version: stay.version, early: stay.early, departure: stay.departure, invoices: [...billed.flatMap(b => (b.invoiced ? [b.invoiced] : [])), ...invoices.map(i => i.number)], cityLedger: billed.length };
 }
 
 /** A one-minute link to an ID scan of a registration. ID scans are PII: every view is audited. */

@@ -226,8 +226,11 @@ export async function reversePosting(ctx: TenantContext, tx: DbExecutor, input: 
   return { id: reversal!.id, totalMinor: (-total).toString() };
 }
 
-/** Another window on a reservation, e.g. the company that pays the room (FR-10.1). Up to 9. */
-export async function addWindow(ctx: TenantContext, tx: DbExecutor, input: AddWindowData, audit: Audit) {
+/**
+ * Another window on a reservation, e.g. the company that pays the room (FR-10.1). Up to 9. A window billed to
+ * a city ledger account (Unit 11.3: an OTA's prepaid stay) names it in `companyAccountId`.
+ */
+export async function addWindow(ctx: TenantContext, tx: DbExecutor, input: AddWindowData, audit: Audit, options: { companyAccountId?: string } = {}) {
   checkTaxId(ctx.country, 'payeePan', input.payeePan);
   const [booking] = await tx
     .select({ id: reservation.id })
@@ -244,9 +247,9 @@ export async function addWindow(ctx: TenantContext, tx: DbExecutor, input: AddWi
   }
   const [created] = await tx
     .insert(folio)
-    .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, reservationId: input.reservationId, windowNo, payeeType: input.payeeType, payeeName: input.payeeName, payeePan: input.payeePan })
+    .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, reservationId: input.reservationId, windowNo, payeeType: input.payeeType, payeeName: input.payeeName, payeePan: input.payeePan, companyAccountId: options.companyAccountId ?? null })
     .returning({ id: folio.id });
-  await audit({ action: 'folio.add_window', entityType: 'folio', entityId: created!.id, after: { ...input, windowNo } });
+  await audit({ action: 'folio.add_window', entityType: 'folio', entityId: created!.id, after: { ...input, windowNo, companyAccountId: options.companyAccountId } });
   return { id: created!.id, windowNo };
 }
 
@@ -511,4 +514,36 @@ export async function transferPostings(ctx: TenantContext, tx: DbExecutor, input
   }
   await audit({ action: 'folio.transfer', entityType: 'folio', entityId: targetId, after: { transferId, postingIds: ids, from: [...new Set(roots.map(r => r.folioId))], total: total.toString() } });
   return { transferId, moved: roots.length, totalMinor: total.toString() };
+}
+
+/**
+ * Moves a window's balance to the city ledger (Unit 11.3, ADR-035): one `transfer` posting of −balance on
+ * today's business date, journaled at night audit as Dr City ledger, Cr Guest ledger. `itemId` is the
+ * city ledger item it makes (its source ref). The caller holds the folio's lock and checked the balance.
+ */
+export async function postCityLedgerTransfer(
+  tx: DbExecutor,
+  scope: Scope & { businessDate: string; currency: string; userId: string },
+  input: { folioId: string; amountMinor: bigint; accountName: string; itemId: string },
+) {
+  const [posting] = await tx
+    .insert(folioPosting)
+    .values({
+      orgId: scope.orgId,
+      propertyId: scope.propertyId,
+      folioId: input.folioId,
+      businessDate: scope.businessDate,
+      kind: 'transfer',
+      quantity: 1,
+      unitAmountMinor: input.amountMinor,
+      amountMinor: -input.amountMinor,
+      currency: scope.currency,
+      // The account it went to; the folio shows it as "Billed to <account>"
+      description: input.accountName.slice(0, 200),
+      source: 'city_ledger',
+      sourceRef: input.itemId,
+      createdBy: scope.userId,
+    })
+    .returning({ id: folioPosting.id });
+  return posting!.id;
 }

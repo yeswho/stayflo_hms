@@ -94,6 +94,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
           label: t('group_finance'),
           items: [
             ...item(can(ctx, 'folio.read'), `${base}/house-accounts`, t('house_accounts'), 'house-accounts'),
+            ...item(can(ctx, 'city_ledger.read'), `${base}/city-ledger`, t('city_ledger'), 'city-ledger'),
             ...item(can(ctx, 'night_audit.run'), `${base}/night-audit`, t('night_audit'), 'night-audit'),
             ...item(can(ctx, 'accounting.read'), `${base}/accounting/trial-balance`, t('trial_balance'), 'trial-balance'),
             ...item(can(ctx, 'reports.read'), `${base}/reports`, t('reports'), 'reports'),

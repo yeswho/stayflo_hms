@@ -5,6 +5,7 @@
 //   tax                  Dr Guest ledger   Cr the tax code's liability (VAT, service charge payable)
 //   payment (−)          Dr cash / bank / card or wallet clearing   Cr Guest ledger
 //   refund (+)           Dr Guest ledger   Cr the account the money left from
+//   transfer (−)         Dr City ledger    Cr Guest ledger (a window's balance billed to a company, Unit 11.3)
 // A reversal or a line moved out is negative, so its sides swap. Lines are then summed per account and
 // side, so an entry shows a day's gross debits and credits on each account.
 
@@ -30,6 +31,8 @@ export type AccountMap = {
   taxes: ReadonlyMap<string, string>;
   /** Where an adjustment without a charge code goes. */
   rounding: string;
+  /** Where a `transfer` posting's balance goes: what companies owe (Unit 11.3). */
+  cityLedger?: string;
 };
 
 export type JournalLineDraft = { accountId: string; debitMinor: bigint; creditMinor: bigint };
@@ -61,8 +64,8 @@ function counterAccount(posting: JournalPosting, map: AccountMap): string {
     case 'refund':
       return need(posting.method ? map.methods[posting.method] : undefined, `payment method ${posting.method}`);
     case 'transfer':
-      // Reserved for the city ledger (Phase 2); Unit 4.3's transfers post charge and tax lines
-      throw new JournalMappingError(posting.id, 'kind transfer');
+      // A window's balance moved to the city ledger (Unit 11.3); Unit 4.3's moves post charge and tax lines
+      return need(map.cityLedger, 'the city ledger account');
     default:
       return posting.kind satisfies never;
   }

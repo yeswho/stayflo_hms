@@ -18,6 +18,19 @@ import 'server-only';
 
 type Scope = { orgId: string; propertyId: string };
 
+type OutgoingEmail = {
+  dedupeKey: string;
+  kind: string;
+  to: string;
+  replyTo?: string | null;
+  language: 'en' | 'ne';
+  reservationId?: string;
+  subject: string;
+  html: string;
+  text: string;
+  attachments?: Array<{ filename: string; contentBase64: string }>;
+};
+
 async function sent(tx: Parameters<JobHandler>[0]['tx'], scope: Scope, dedupeKey: string) {
   const [row] = await tx.select({ id: emailLog.id }).from(emailLog).where(and(eq(emailLog.orgId, scope.orgId), eq(emailLog.dedupeKey, dedupeKey)));
   return row !== undefined;
@@ -26,7 +39,7 @@ async function sent(tx: Parameters<JobHandler>[0]['tx'], scope: Scope, dedupeKey
 async function deliver(
   tx: Parameters<JobHandler>[0]['tx'],
   scope: Scope,
-  email: { dedupeKey: string; kind: string; to: string; replyTo?: string | null; language: 'en' | 'ne'; reservationId?: string; subject: string; html: string; text: string },
+  email: OutgoingEmail,
 ) {
   const provider = emailProvider();
   try {
@@ -38,6 +51,7 @@ async function deliver(
       html: email.html,
       text: email.text,
       idempotencyKey: `${scope.orgId}:${email.dedupeKey}`,
+      attachments: email.attachments,
     });
     await tx.insert(emailLog).values({
       orgId: scope.orgId,
@@ -102,3 +116,14 @@ export const notify: JobHandler<TopicPayload<'notification'>> = async ({ tx, org
   }
   return { kind: payload.kind, audience: payload.audience, recipients: managers.length, sent: results.filter(r => r.sent).length };
 };
+
+/**
+ * Sends one email another feature's job built (a city ledger statement, Unit 11.3), once per dedupe key:
+ * a key already sent is skipped. Refused by the provider: `{ sent: false }`; unreachable: throws (retried).
+ */
+export async function sendEmailOnce(tx: Parameters<JobHandler>[0]['tx'], scope: Scope, email: OutgoingEmail) {
+  if (await sent(tx, scope, email.dedupeKey)) {
+    return { sent: false as const, skipped: 'already_sent' as const };
+  }
+  return deliver(tx, scope, email);
+}

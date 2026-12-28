@@ -5,6 +5,9 @@ import { z } from 'zod';
 import { PageHeader } from '@/components/PageHeader';
 import { ChannelOrigin } from '@/features/channels/components/ChannelOrigin';
 import { getReservationChannel } from '@/features/channels/queries';
+import { linkWindow, transferToCityLedger } from '@/features/city-ledger/actions';
+import { WindowBilling } from '@/features/city-ledger/components/WindowBilling';
+import { getBillingOptions } from '@/features/city-ledger/queries';
 import { addRoutingRule, addWindow, postCharge, recordPayment, refundPayment, removeRoutingRule, reversePosting, transferPostings } from '@/features/folio/actions';
 import { FolioPanel } from '@/features/folio/components/FolioPanel';
 import { getFolios, getPostableCharges, getRoutingRules } from '@/features/folio/queries';
@@ -139,6 +142,14 @@ export default async function ReservationPage(props: ReservationPageProps) {
           rules={await getRoutingRules(ctx, reservation.id)}
           can={{ post: canPost, reverse: can(ctx, 'folio.reverse'), transfer: can(ctx, 'folio.transfer'), routing: canRoute, collect: can(ctx, 'payment.collect'), refund: can(ctx, 'payment.refund') }}
           actions={{ post: postCharge, reverse: reversePosting, addWindow, transfer: transferPostings, addRule: addRoutingRule, removeRule: removeRoutingRule, pay: recordPayment, refund: refundPayment, createIntent: createPaymentIntent, checkIntent: checkPaymentIntent, gatewayRefund: refundViaGateway }}
+        />
+      )}
+      {can(ctx, 'folio.read') && (can(ctx, 'city_ledger.transfer') || can(ctx, 'city_ledger.read')) && windows.length > 0 && (
+        <WindowBilling
+          options={await getBillingOptions(ctx, windows)}
+          currency={ctx.currency}
+          property={property}
+          actions={can(ctx, 'city_ledger.transfer') ? { link: linkWindow, transfer: transferToCityLedger } : null}
         />
       )}
       {can(ctx, 'folio.read') && (
