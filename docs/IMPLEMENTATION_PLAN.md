@@ -646,6 +646,12 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
   - Activating a connection needs at least one mapped room type with a plan.
 - **Tests:** markup arithmetic in minor units; mapping validation; catalogue drift (a code removed on the channel shows as broken, not deleted); UI test of the mapping sheet.
 - **Done when:** every room type and plan the hotel sells online can be mapped, and an incomplete mapping is visible before going live. The gate passes, with the design workflow.
+- *Built:* `channel_mapping` (migrations `0088`, `0089`; RLS, DELETE granted because mapping is configuration) and the catalogue on `channel_connection`; `mappingProblems` and `channelPrice` in `features/channels/model.ts`; actions `channel.refresh_catalog`, `channel.save_mapping`, `channel.set_status`; the mapping sheet and Start/Pause on Settings → Channels. ARCHITECTURE §6.3 and §7.5 "As built (Unit 9.2)", PRD FR-21.2. `percentToBps`/`bpsToPercent` moved from the rates model to `src/utils/money.ts` (rates re-exports them) so channels can use them without crossing the feature boundary. *Deviations:*
+  - **Start and pause are one action, `channel.set_status`,** and carry the pause/resume moved here from 9.1. Starting needs a sold rate and a connection not in `error`.
+  - **The catalogue is a `jsonb` column on the connection,** not a table: it is read whole, replaced whole and only drives the sheet and drift flags.
+  - **One mapping row per channel rate,** with `occupancy` as the guests its price is quoted for. A channel rate offering several occupancies gets the other prices in 9.3 from the plan's extra-adult amounts.
+  - **The markup range is −50 % to +100 %** (DB CHECK and input), not open-ended.
+  - **A room row is required for each sold rate,** and a room type can be sold as only one channel room (a unique index), so a room's availability is never pushed twice.
 
 ### Unit 9.3 — ARI push (availability, rates, restrictions)
 - **Depends on:** 9.2, 0.7 (outbox) · **Covers:** FR-21.3, and a new NFR "OTA sync latency" (p95 under 60 seconds)

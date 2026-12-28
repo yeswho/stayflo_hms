@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
-import { connectChannel, disconnectChannel, testChannel } from '@/features/channels/actions';
+import { connectChannel, disconnectChannel, refreshChannelCatalog, saveChannelMapping, setChannelStatus, testChannel } from '@/features/channels/actions';
 import { ChannelSettings } from '@/features/channels/components/ChannelSettings';
-import { getChannelConnections } from '@/features/channels/queries';
+import { getChannelConnections, getChannelMappings } from '@/features/channels/queries';
 import { loadKeyring } from '@/libs/KeyringEnv';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
@@ -18,7 +18,7 @@ export async function generateMetadata(props: ChannelsPageProps): Promise<Metada
   return { title: t('title_bar') };
 }
 
-/** The property's OTA channel-manager connection (Unit 9.1, ADR-030): channel.manage. */
+/** The property's OTA channel-manager connection and its mapping (Units 9.1–9.2, ADR-030): channel.manage. */
 export default async function ChannelsSettingsPage(props: ChannelsPageProps) {
   const { locale, propertySlug } = await props.params;
   setRequestLocale(locale);
@@ -28,6 +28,7 @@ export default async function ChannelsSettingsPage(props: ChannelsPageProps) {
     notFound();
   }
   const connections = await getChannelConnections(ctx);
+  const { mappings, choices } = await getChannelMappings(ctx, connections.map(connection => connection.id));
 
   return (
     <>
@@ -41,6 +42,11 @@ export default async function ChannelsSettingsPage(props: ChannelsPageProps) {
         connect={connectChannel}
         test={testChannel}
         disconnect={disconnectChannel}
+        mappings={mappings}
+        choices={choices}
+        refreshCatalog={refreshChannelCatalog}
+        saveMapping={saveChannelMapping}
+        setStatus={setChannelStatus}
       />
     </>
   );

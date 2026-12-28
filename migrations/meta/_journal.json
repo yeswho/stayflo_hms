@@ -617,6 +617,20 @@
       "when": 1798440746044,
       "tag": "0087_channel-connection-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1798441393297,
+      "tag": "0088_channel-mapping",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1798441400013,
+      "tag": "0089_channel-mapping-rls",
+      "breakpoints": true
     }
   ]
 }

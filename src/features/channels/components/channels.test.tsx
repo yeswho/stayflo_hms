@@ -29,9 +29,13 @@ const actions = () => ({
   connect: vi.fn().mockResolvedValue({ ok: true, data: { id: 'x', status: 'draft' } }),
   test: vi.fn().mockResolvedValue({ ok: true, data: { ok: true, status: 'draft' } }),
   disconnect: vi.fn().mockResolvedValue({ ok: true, data: {} }),
+  refreshCatalog: vi.fn().mockResolvedValue({ ok: true, data: {} }),
+  saveMapping: vi.fn().mockResolvedValue({ ok: true, data: {} }),
+  setStatus: vi.fn().mockResolvedValue({ ok: true, data: {} }),
 });
+const choices = { roomTypes: [], plans: [] };
 const settings = (props: { connections?: ChannelConnectionView[]; allowFake?: boolean; actions: ReturnType<typeof actions> }) => (
-  <ChannelSettings connections={props.connections ?? []} property={property} timezone="Asia/Kathmandu" encryptionReady allowFake={props.allowFake ?? false} {...props.actions} />
+  <ChannelSettings connections={props.connections ?? []} property={property} timezone="Asia/Kathmandu" encryptionReady allowFake={props.allowFake ?? false} mappings={{}} choices={choices} {...props.actions} />
 );
 
 describe('ChannelSettings (Unit 9.1)', () => {
@@ -104,5 +108,100 @@ describe('ChannelSettings (Unit 9.1)', () => {
     await page.getByRole('button', { name: 'Save and check' }).click();
 
     expect(a.connect).toHaveBeenCalledWith(expect.objectContaining({ input: { provider: 'fake', testMode: true, partnerPropertyId: 'fake-demo', apiKey: null } }));
+  });
+});
+
+describe('mapping sheet (Unit 9.2)', () => {
+  const catalog = {
+    rooms: [{ code: 'ch-dbl', name: 'Double room', occupancy: 2, rooms: 10 }, { code: 'ch-twn', name: 'Twin room', occupancy: 2, rooms: 8 }],
+    rates: [
+      { code: 'ch-dbl-bar', name: 'Best available', roomCode: 'ch-dbl', currency: null, occupancies: [1, 2] },
+      { code: 'ch-twn-bar', name: 'Twin flexible', roomCode: 'ch-twn', currency: null, occupancies: [2] },
+    ],
+  };
+  const mappingChoices = {
+    roomTypes: [{ id: '00000000-0000-4000-8000-0000000000a1', code: 'DLX', name: 'Deluxe', baseOccupancy: 2, maxOccupancy: 2, isActive: true }],
+    plans: [{ id: '00000000-0000-4000-8000-0000000000b1', code: 'BAR', name: 'Best available', parentId: null, isActive: true }],
+  };
+  const render2 = (a: ReturnType<typeof actions>, mapping: object) => render(wrap(
+    <ChannelSettings connections={[connection()]} property={property} timezone="Asia/Kathmandu" encryptionReady allowFake={false} mappings={{ [connection().id]: { catalog, catalogFetchedAt: '2026-12-07T10:00:00Z', rooms: [], rates: [], ...mapping } as never }} choices={mappingChoices} {...a} />,
+  ));
+
+  it('maps a channel room and rate with a markup, and saves the whole table', async () => {
+    const a = actions();
+    await render2(a, {});
+
+    await expect.element(page.getByText('0 of 2 channel rates mapped')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Map rooms and rates' }).click();
+    const sheet = page.getByRole('dialog');
+
+    await expect.element(sheet.getByLabelText('Rate plan for Best available, Double room')).toBeDisabled();
+
+    await sheet.getByLabelText('Room type for Double room').selectOptions('DLX · Deluxe');
+    await sheet.getByLabelText('Rate plan for Best available, Double room').selectOptions('BAR · Best available');
+    await sheet.getByLabelText('Markup for Best available, in percent').fill('15');
+
+    await expect.element(sheet.getByText('1 of 2 rates sold')).toBeVisible();
+
+    await sheet.getByRole('button', { name: 'Save mapping' }).click();
+
+    expect(a.saveMapping).toHaveBeenCalledWith(expect.objectContaining({ input: {
+      connectionId: connection().id,
+      rooms: [{ channelRoomCode: 'ch-dbl', roomTypeId: mappingChoices.roomTypes[0]!.id }, { channelRoomCode: 'ch-twn', roomTypeId: null }],
+      rates: [
+        { channelRateCode: 'ch-dbl-bar', ratePlanId: mappingChoices.plans[0]!.id, occupancy: 2, markupBps: 1500, active: true },
+        { channelRateCode: 'ch-twn-bar', ratePlanId: null, occupancy: 2, markupBps: 0, active: true },
+      ],
+    } }));
+  });
+
+  it('checks the markup before sending, shows server problems on their row, and lists broken mappings', async () => {
+    const a = actions();
+    a.saveMapping.mockResolvedValue({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'x', fieldErrors: { 'rates.0.ratePlanId': ['parent_not_pushable'] } } });
+    await render2(a, {
+      rooms: [{ channelRoomCode: 'ch-dbl', roomTypeId: mappingChoices.roomTypes[0]!.id, broken: false }],
+      rates: [
+        { channelRoomCode: 'ch-dbl', channelRateCode: 'ch-dbl-bar', ratePlanId: mappingChoices.plans[0]!.id, occupancy: 2, markupBps: 0, active: true, broken: false },
+        { channelRoomCode: 'ch-old', channelRateCode: 'ch-old-bar', ratePlanId: mappingChoices.plans[0]!.id, occupancy: 2, markupBps: 0, active: true, broken: true },
+      ],
+    });
+
+    await expect.element(page.getByText('1 mapping is no longer on the channel')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Map rooms and rates' }).click();
+    const sheet = page.getByRole('dialog');
+
+    await expect.element(sheet.getByText('No longer on Channex')).toBeVisible();
+    await expect.element(sheet.getByText('ch-old-bar')).toBeVisible();
+
+    await sheet.getByLabelText('Markup for Best available, in percent').fill('200');
+    await sheet.getByRole('button', { name: 'Save mapping' }).click();
+
+    await expect.element(sheet.getByText('Use a percentage from −50 to 100, such as 15 or 12.5.')).toBeVisible();
+    expect(a.saveMapping).not.toHaveBeenCalled();
+
+    await sheet.getByLabelText('Markup for Best available, in percent').fill('-10');
+    await sheet.getByRole('button', { name: 'Save mapping' }).click();
+
+    await expect.element(sheet.getByText('This plan\'s price comes from a plan that is switched off.')).toBeVisible();
+    await expect.element(sheet.getByLabelText('Rate plan for Best available, Double room')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('reads the catalogue when there is none, and starts syncing from the card', async () => {
+    const a = actions();
+    a.setStatus.mockResolvedValue({ ok: false, error: { code: 'CONFLICT', message: 'x', fieldErrors: { status: ['needs_mapping'] } } });
+    await render2(a, { catalog: null, catalogFetchedAt: null });
+
+    await expect.element(page.getByText('Not read yet')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start syncing' }).click();
+
+    await expect.element(page.getByText('Map at least one room type with a rate plan first.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Map rooms and rates' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Read rooms and rates' }).click();
+
+    expect(a.refreshCatalog).toHaveBeenCalledWith(expect.objectContaining({ input: { connectionId: connection().id } }));
   });
 });

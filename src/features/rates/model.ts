@@ -1,7 +1,9 @@
 import * as z from 'zod';
 import { daysBetween } from '@/utils/BusinessDate';
-import { percentOf, toMinor } from '@/utils/money';
+import { percentOf, percentToBps, toMinor } from '@/utils/money';
 import { CancellationPolicySchema } from './policy';
+
+export { bpsToPercent, percentToBps } from '@/utils/money';
 
 // Rate plans (PRD FR-4.1, ADR-007). Codes follow the room type rules (stored uppercase). Amounts enter as
 // decimal strings in the property currency and are stored as minor units; percentages as basis points.
@@ -15,24 +17,6 @@ export const MEAL_PLANS = ['EP', 'CP', 'MAP', 'AP'] as const;
 const PERCENT = /^[-+]?\d{1,3}(?:\.\d{1,2})?$/;
 /** A signed amount with at most the currency's decimals (checked when converted): `"-500"`, `"250.50"`. */
 const AMOUNT = /^[-+]?\d{1,9}(?:\.\d{1,3})?$/;
-
-/** `"-12.5"` → `-1250` basis points. */
-export function percentToBps(percent: string): number {
-  const match = /^([-+])?(\d{1,3})(?:\.(\d{1,2}))?$/.exec(percent.trim());
-  if (!match) {
-    throw new RangeError(`Not a percentage: ${percent}`);
-  }
-  const bps = Number.parseInt(match[2]!, 10) * 100 + Number.parseInt((match[3] ?? '').padEnd(2, '0'), 10);
-  return match[1] === '-' ? -bps : bps;
-}
-
-/** `-1250` → `"-12.5"`. */
-export function bpsToPercent(bps: number): string {
-  const sign = bps < 0 ? '-' : '';
-  const abs = Math.abs(bps);
-  const fraction = String(abs % 100).padStart(2, '0').replace(/0+$/, '');
-  return `${sign}${Math.trunc(abs / 100)}${fraction ? `.${fraction}` : ''}`;
-}
 
 /** A signed percentage change, not 0, above −100 % and at most +100 % (FR-4.1, FR-4.2). */
 const percentChange = z.string().trim().regex(PERCENT).refine((value) => {

@@ -288,7 +288,7 @@
     "idempotent": true,
     "exportName": "connectChannel",
     "file": "src/features/channels/actions.ts",
-    "line": 9,
+    "line": 10,
     "input": [
       {
         "name": "provider",
@@ -322,11 +322,83 @@
     "idempotent": true,
     "exportName": "disconnectChannel",
     "file": "src/features/channels/actions.ts",
-    "line": 19,
+    "line": 20,
     "input": [
       {
         "name": "connectionId",
         "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "channel.refresh_catalog",
+    "name": "channel.refresh_catalog",
+    "kind": "staff",
+    "feature": "channels",
+    "scope": "property",
+    "permission": "channel.manage",
+    "idempotent": false,
+    "exportName": "refreshChannelCatalog",
+    "file": "src/features/channels/actions.ts",
+    "line": 27,
+    "input": [
+      {
+        "name": "connectionId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "channel.save_mapping",
+    "name": "channel.save_mapping",
+    "kind": "staff",
+    "feature": "channels",
+    "scope": "property",
+    "permission": "channel.manage",
+    "idempotent": true,
+    "exportName": "saveChannelMapping",
+    "file": "src/features/channels/actions.ts",
+    "line": 32,
+    "input": [
+      {
+        "name": "connectionId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "rooms",
+        "type": "{ channelRoomCode: string; roomTypeId: string | null; }[]",
+        "optional": false
+      },
+      {
+        "name": "rates",
+        "type": "{ channelRateCode: string; ratePlanId: string | null; occupancy: number; markupBps: numbe…",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "channel.set_status",
+    "name": "channel.set_status",
+    "kind": "staff",
+    "feature": "channels",
+    "scope": "property",
+    "permission": "channel.manage",
+    "idempotent": true,
+    "exportName": "setChannelStatus",
+    "file": "src/features/channels/actions.ts",
+    "line": 37,
+    "input": [
+      {
+        "name": "connectionId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "status",
+        "type": "'active' | 'paused'",
         "optional": false
       }
     ]
@@ -341,7 +413,7 @@
     "idempotent": false,
     "exportName": "testChannel",
     "file": "src/features/channels/actions.ts",
-    "line": 14,
+    "line": 15,
     "input": [
       {
         "name": "connectionId",
@@ -2974,7 +3046,7 @@
       },
       {
         "name": "report",
-        "type": "'revenue' | 'tax' | 'payments' | 'occupancy' | 'movements' | 'in_house' | 'trial_balance'",
+        "type": "'revenue' | 'tax' | 'occupancy' | 'payments' | 'movements' | 'in_house' | 'trial_balance'",
         "optional": false
       },
       {

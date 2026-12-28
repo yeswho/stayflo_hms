@@ -1,6 +1,6 @@
 'use client';
 
-import type { ChannelConnectionView } from '../queries';
+import type { ChannelConnectionView, ChannelMappingChoices, ChannelMappingView } from '../queries';
 import type { ActionCall, ActionResult } from '@/server/action';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
@@ -13,7 +13,8 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { useRouter } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
 import { formatInstant } from '@/utils/nepali-date';
-import { ConnectChannelInput } from '../model';
+import { ConnectChannelInput, mappingSummary } from '../model';
+import { MappingForm } from './ChannelMapping';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type Provider = 'channex' | 'fake';
@@ -53,8 +54,15 @@ export function ChannelSettings(props: {
   connect: PropertyAction;
   test: PropertyAction;
   disconnect: PropertyAction;
+  /** Each connection's catalogue and mapping, by connection ID, and the property's room types and plans. */
+  mappings: Record<string, ChannelMappingView>;
+  choices: ChannelMappingChoices;
+  refreshCatalog: PropertyAction;
+  saveMapping: PropertyAction;
+  setStatus: PropertyAction;
 }) {
   const t = useTranslations('Channels');
+  const [mappingOf, setMappingOf] = useState<ChannelConnectionView | null>(null);
   const [editing, setEditing] = useState<{ provider: Provider; connection: ChannelConnectionView | null } | null>(null);
   const [removing, setRemoving] = useState<ChannelConnectionView | null>(null);
   const [key, setKey] = useState(() => crypto.randomUUID());
@@ -63,6 +71,7 @@ export function ChannelSettings(props: {
   const close = () => {
     setEditing(null);
     setRemoving(null);
+    setMappingOf(null);
     setKey(crypto.randomUUID());
   };
 
@@ -96,6 +105,9 @@ export function ChannelSettings(props: {
           property={props.property}
           timezone={props.timezone}
           test={props.test}
+          setStatus={props.setStatus}
+          mapping={props.mappings[connection.id]}
+          onMap={() => setMappingOf(connection)}
           onEdit={() => setEditing({ provider: connection.provider, connection })}
           onDisconnect={() => setRemoving(connection)}
         />
@@ -130,6 +142,30 @@ export function ChannelSettings(props: {
         </SheetContent>
       </Sheet>
 
+      <Sheet open={mappingOf !== null} onOpenChange={open => !open && close()}>
+        <SheetContent className="
+          w-full gap-0 overflow-y-auto
+          sm:max-w-3xl
+        "
+        >
+          {mappingOf && props.mappings[mappingOf.id] && (
+            <MappingForm
+              key={props.mappings[mappingOf.id]!.catalogFetchedAt ?? 'unread'}
+              connectionId={mappingOf.id}
+              providerName={t(`provider_${mappingOf.provider}`)}
+              mapping={props.mappings[mappingOf.id]!}
+              choices={props.choices}
+              property={props.property}
+              timezone={props.timezone}
+              refresh={props.refreshCatalog}
+              save={props.saveMapping}
+              submissionKey={key}
+              onDone={close}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+
       <Sheet open={removing !== null} onOpenChange={open => !open && close()}>
         <SheetContent className="
           w-full gap-0 overflow-y-auto
@@ -150,6 +186,9 @@ function ConnectionCard(props: {
   property: { propertySlug: string; propertyId: string };
   timezone: string;
   test: PropertyAction;
+  setStatus: PropertyAction;
+  mapping: ChannelMappingView | undefined;
+  onMap: () => void;
   onEdit: () => void;
   onDisconnect: () => void;
 }) {
@@ -161,6 +200,24 @@ function ConnectionCard(props: {
   const { connection } = props;
   const when = (iso: string | null) => (iso ? formatInstant(iso, locale, props.timezone) : null);
   const headingId = `channel-${connection.id}`;
+  const summary = props.mapping ? mappingSummary(props.mapping) : null;
+  const syncing = connection.status === 'active' || connection.status === 'error';
+  const [switching, startSwitch] = useTransition();
+  const switchSync = () => {
+    setResult(null);
+    startSwitch(async () => {
+      const response = await props.setStatus({ ...props.property, input: { connectionId: connection.id, status: syncing ? 'paused' : 'active' }, idempotencyKey: crypto.randomUUID() });
+      if (!response.ok) {
+        const reason = response.error.fieldErrors?.status?.[0];
+        setResult(reason === 'needs_mapping' ? t('status_needs_mapping') : reason === 'check_first' ? t('status_check_first') : t('status_failed'));
+        return;
+      }
+      router.refresh();
+    });
+  };
+  const nextStep = !summary?.read || summary.mapped === 0
+    ? t('next_step_mapping')
+    : connection.status === 'draft' || connection.status === 'paused' ? t('next_step_start') : null;
 
   const runTest = () => {
     setResult(null);
@@ -192,6 +249,10 @@ function ConnectionCard(props: {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant={syncing || !summary?.mapped ? 'outline' : 'default'} size="sm" pending={switching} onClick={switchSync}>
+            {syncing ? t('pause') : t('start')}
+          </Button>
+          <Button variant="outline" size="sm" onClick={props.onMap}>{t('map')}</Button>
           <Button variant="outline" size="sm" pending={pending} onClick={runTest}>
             {pending ? t('testing') : t('test')}
           </Button>
@@ -235,9 +296,28 @@ function ConnectionCard(props: {
           </div>
         )}
         <div>
-          <dt className="text-muted-foreground">{t('next_step')}</dt>
-          <dd className="text-pretty">{t('next_step_mapping')}</dd>
+          <dt className="text-muted-foreground">{t('rooms_and_rates')}</dt>
+          <dd>
+            {summary?.read
+              ? t.rich('mapped_count', { mapped: summary.mapped, total: summary.total, n: chunks => (
+                  <span className="num">
+                    {chunks}
+                  </span>
+                ) })
+              : t('catalog_unread')}
+            {summary && summary.broken > 0 && (
+              <span className="block text-xs text-destructive">
+                {t('broken_count', { count: summary.broken })}
+              </span>
+            )}
+          </dd>
         </div>
+        {nextStep && (
+          <div>
+            <dt className="text-muted-foreground">{t('next_step')}</dt>
+            <dd className="text-pretty">{nextStep}</dd>
+          </div>
+        )}
       </dl>
       <p
         role="status"

@@ -5,14 +5,16 @@ import { randomBytes } from 'node:crypto';
 import { createTestDb } from '@tests/support/db';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { connectChannel, disconnectChannel, testChannel } from '@/features/channels/actions';
+import { connectChannel, disconnectChannel, refreshChannelCatalog, saveChannelMapping, setChannelStatus, testChannel } from '@/features/channels/actions';
 import { connectChannel as connectChannelService } from '@/features/channels/service/connections';
-import { auditLog, channelConnection, organization, orgMember, property, propertyMember, propertySecret } from '@/models/Schema';
+import { refreshCatalog } from '@/features/channels/service/mappings';
+import { auditLog, channelConnection, channelMapping, organization, orgMember, property, propertyMember, propertySecret, ratePlan, roomType } from '@/models/Schema';
 import { requireTenant } from '@/server/tenant';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 
-// Channel connections end to end (Unit 9.1, ADR-030): connect after the partner says yes, never store a
-// key the partner refused, keep the key out of reach and out of the audit, check again, disconnect.
+// Channel connections end to end (Units 9.1–9.2, ADR-030): connect after the partner says yes, never store a
+// key the partner refused, keep the key out of reach and out of the audit, check again, disconnect; read
+// the partner's catalogue, map it, and start or pause syncing.
 
 const h = vi.hoisted(() => ({ testDb: undefined as TestDb | undefined, session: {} as Record<string, unknown> }));
 
@@ -31,6 +33,7 @@ type Result = { ok: boolean; data?: any; error?: any };
 describe('channel connections (Unit 9.1)', () => {
   const db = () => h.testDb!.db;
   let propertyId = '';
+  const ids = { dlx: '', ste: '', old: '', bar: '', nrf: '', gone: '', orphan: '' };
   const as = (userId: string) => {
     h.session = { userId, orgId: ORG, orgRole: 'org:member' };
   };
@@ -54,6 +57,22 @@ describe('channel connections (Unit 9.1)', () => {
         { orgId: ORG, propertyId, userId: 'user_gm', role: 'general_manager', grantedBy: 'x' },
         { orgId: ORG, propertyId, userId: 'user_fd', role: 'front_desk', grantedBy: 'x' },
       ]);
+      const types = await tx.insert(roomType).values([
+        { orgId: ORG, propertyId, code: 'DLX', name: 'Deluxe', baseOccupancy: 2, maxOccupancy: 2, maxAdults: 2 },
+        { orgId: ORG, propertyId, code: 'STE', name: 'Suite', baseOccupancy: 2, maxOccupancy: 3, maxAdults: 3 },
+        { orgId: ORG, propertyId, code: 'OLD', name: 'Old wing', baseOccupancy: 2, maxOccupancy: 2, maxAdults: 2, isActive: false },
+      ]).returning({ id: roomType.id });
+      Object.assign(ids, { dlx: types[0]!.id, ste: types[1]!.id, old: types[2]!.id });
+      const policy = { type: 'non_refundable' } as const;
+      const [bar, gone] = await tx.insert(ratePlan).values([
+        { orgId: ORG, propertyId, code: 'BAR', name: 'Best available', cancellationPolicy: policy },
+        { orgId: ORG, propertyId, code: 'GONE', name: 'Retired', cancellationPolicy: policy, isActive: false },
+      ]).returning({ id: ratePlan.id });
+      const [nrf, orphan] = await tx.insert(ratePlan).values([
+        { orgId: ORG, propertyId, code: 'NRF', name: 'Non-refundable', cancellationPolicy: policy, parentId: bar!.id, derivation: 'percent', derivationValue: -1000n },
+        { orgId: ORG, propertyId, code: 'ORPHAN', name: 'Child of retired', cancellationPolicy: policy, parentId: gone!.id, derivation: 'percent', derivationValue: -1000n },
+      ]).returning({ id: ratePlan.id });
+      Object.assign(ids, { bar: bar!.id, gone: gone!.id, nrf: nrf!.id, orphan: orphan!.id });
     });
     as('user_gm');
   });
@@ -159,10 +178,111 @@ describe('channel connections (Unit 9.1)', () => {
       expect(await db().select({ id: channelConnection.id }).from(channelConnection)).toEqual([]);
     });
 
+    it('reads Channex rooms and rates, and refuses a rate in another currency', async () => {
+      const { id } = await connect({ apiKey: KEY }, channexAnswers({ status: 200, body: { data: { type: 'property', id: CHANNEX_ID, attributes: { title: 'x', currency: 'NPR' } } } }));
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      const http = vi.fn<Http>()
+        .mockResolvedValueOnce(json({ data: [{ type: 'room_type', id: 'ch-dbl', attributes: { title: 'Double', default_occupancy: 2, count_of_rooms: 4 }, relationships: { property: { data: { id: CHANNEX_ID } } } }], meta: { page: 1, limit: 100, total: 1 } }))
+        .mockResolvedValueOnce(json({ data: [{ type: 'rate_plan', id: 'ch-dbl-bar', attributes: { title: 'BAR', currency: 'INR', options: [{ occupancy: 2 }] }, relationships: { room_type: { data: { id: 'ch-dbl' } }, property: { data: { id: CHANNEX_ID } } } }], meta: { page: 1, limit: 100, total: 1 } }));
+      const tenant = await ctx();
+
+      expect(await tenantTransaction(db(), tenant, tx => refreshCatalog(tenant, tx, id, audit, http))).toMatchObject({ rooms: 1, rates: 1 });
+      expect(http.mock.calls[0]![1]!.headers).toMatchObject({ 'user-api-key': KEY });
+      expect(await call(saveChannelMapping, { connectionId: id, rooms: [{ channelRoomCode: 'ch-dbl', roomTypeId: ids.dlx }], rates: [{ channelRateCode: 'ch-dbl-bar', ratePlanId: ids.bar, occupancy: 2, markupBps: 0, active: true }] }))
+        .toMatchObject({ ok: false, error: { fieldErrors: { 'rates.0.ratePlanId': ['currency_mismatch'] } } });
+
+      // A partner outage while reading is a conflict, and the stored catalogue stays
+      const down = vi.fn<Http>().mockRejectedValue(new TypeError('fetch failed'));
+
+      await expect(tenantTransaction(db(), tenant, tx => refreshCatalog(tenant, tx, id, audit, down))).rejects.toMatchObject({ code: 'CONFLICT', fieldErrors: { catalog: ['unavailable'] } });
+    });
+
     it('needs ENCRYPTION_KEY to save a key', async () => {
       vi.stubEnv('ENCRYPTION_KEY', '');
 
       await expect(connect({ apiKey: KEY }, channexAnswers({ status: 200, body: {} }))).rejects.toMatchObject({ code: 'CONFLICT', fieldErrors: { apiKey: ['no_encryption'] } });
+    });
+  });
+
+  describe('mapping (Unit 9.2)', () => {
+    const connectFake = async () => (await call(connectChannel, { provider: 'fake', testMode: true, partnerPropertyId: 'fake-demo', apiKey: '' })).data.id as string;
+    const rate = (channelRateCode: string, ratePlanId: string | null, occupancy = 2, extra = {}) => ({ channelRateCode, ratePlanId, occupancy, markupBps: 0, active: true, ...extra });
+    const full = (connectionId: string) => ({
+      connectionId,
+      rooms: [{ channelRoomCode: 'fake-dbl', roomTypeId: ids.dlx }, { channelRoomCode: 'fake-twn', roomTypeId: null }, { channelRoomCode: 'fake-ste', roomTypeId: ids.ste }],
+      rates: [rate('fake-dbl-bar', ids.bar, 2, { markupBps: 1500 }), rate('fake-dbl-nrf', ids.nrf), rate('fake-twn-bar', null), rate('fake-ste-bar', ids.bar, 3, { active: false })],
+    });
+    const rows = (connectionId: string) => db().select().from(channelMapping).where(eq(channelMapping.connectionId, connectionId));
+
+    it('reads the catalogue, saves a mapping, and starts and pauses syncing', async () => {
+      const id = await connectFake();
+
+      expect(await call(saveChannelMapping, full(id))).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { catalog: ['no_catalog'] } } });
+      expect(await call(refreshChannelCatalog, { connectionId: id })).toMatchObject({ ok: true, data: { rooms: 3, rates: 4 } });
+      // Nothing mapped yet: syncing can't start
+      expect(await call(setChannelStatus, { connectionId: id, status: 'active' })).toMatchObject({ ok: false, error: { fieldErrors: { status: ['needs_mapping'] } } });
+
+      expect(await call(saveChannelMapping, full(id))).toMatchObject({ ok: true, data: { rooms: 2, rates: 3, sellable: 2 } });
+      expect(await rows(id)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ channelRoomCode: 'fake-dbl', channelRateCode: null, roomTypeId: ids.dlx, ratePlanId: null }),
+        expect.objectContaining({ channelRoomCode: 'fake-dbl', channelRateCode: 'fake-dbl-bar', roomTypeId: ids.dlx, ratePlanId: ids.bar, occupancy: 2, markupBps: 1500, active: true }),
+        expect.objectContaining({ channelRoomCode: 'fake-ste', channelRateCode: 'fake-ste-bar', roomTypeId: ids.ste, occupancy: 3, active: false }),
+      ]));
+
+      expect(await call(setChannelStatus, { connectionId: id, status: 'active' })).toMatchObject({ ok: true, data: { status: 'active' } });
+
+      // A syncing connection keeps at least one sold rate
+      const empty = { ...full(id), rates: full(id).rates.map(r => ({ ...r, ratePlanId: null })) };
+
+      expect(await call(saveChannelMapping, empty)).toMatchObject({ ok: false, error: { fieldErrors: { rates: ['needs_mapping'] } } });
+      expect(await call(setChannelStatus, { connectionId: id, status: 'paused' })).toMatchObject({ ok: true, data: { status: 'paused' } });
+      expect(await call(saveChannelMapping, empty)).toMatchObject({ ok: true, data: { rates: 0 } });
+      expect(await call(setChannelStatus, { connectionId: id, status: 'paused' })).toMatchObject({ ok: false, error: { fieldErrors: { status: ['not_active'] } } });
+
+      const audited = await db().select({ action: auditLog.action }).from(auditLog).where(eq(auditLog.entityId, id));
+
+      expect(audited.map(a => a.action)).toEqual(expect.arrayContaining(['channel.refresh_catalog', 'channel.save_mapping', 'channel.set_status']));
+    });
+
+    it('refuses a mapping that can\'t be priced or would sell rooms twice, saving nothing', async () => {
+      const id = await connectFake();
+      await call(refreshChannelCatalog, { connectionId: id });
+      const bad = {
+        connectionId: id,
+        rooms: [{ channelRoomCode: 'fake-dbl', roomTypeId: ids.dlx }, { channelRoomCode: 'fake-twn', roomTypeId: ids.dlx }, { channelRoomCode: 'fake-ste', roomTypeId: ids.old }],
+        rates: [rate('fake-dbl-bar', ids.orphan), rate('fake-dbl-nrf', ids.gone), rate('fake-twn-bar', null), rate('fake-ste-bar', ids.bar, 1)],
+      };
+
+      expect(await call(saveChannelMapping, bad)).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR', fieldErrors: {
+        'rooms.1.roomTypeId': ['room_type_twice'],
+        'rooms.2.roomTypeId': ['room_type_inactive'],
+        'rates.0.ratePlanId': ['parent_not_pushable'],
+        'rates.1.ratePlanId': ['plan_inactive'],
+        'rates.3.occupancy': ['occupancy_not_offered'],
+      } } });
+      expect(await rows(id)).toEqual([]);
+    });
+
+    it('keeps a mapping whose code left the catalogue, as broken, until it is mapped again', async () => {
+      const id = await connectFake();
+      await call(refreshChannelCatalog, { connectionId: id });
+      await call(saveChannelMapping, full(id));
+      // The partner drops the suite and its rate
+      await systemTransaction(db(), async (tx) => {
+        const [row] = await tx.select({ catalog: channelConnection.catalog }).from(channelConnection).where(eq(channelConnection.id, id));
+        const catalog = row!.catalog!;
+        await tx.update(channelConnection).set({ catalog: { rooms: catalog.rooms.filter(r => r.code !== 'fake-ste'), rates: catalog.rates.filter(r => r.roomCode !== 'fake-ste') } }).where(eq(channelConnection.id, id));
+      });
+      const saved = await call(saveChannelMapping, { ...full(id), rooms: full(id).rooms.slice(0, 2), rates: full(id).rates.slice(0, 3) });
+
+      expect(saved).toMatchObject({ ok: true, data: { rooms: 2, rates: 3, sellable: 2 } });
+      expect((await rows(id)).filter(r => r.channelRoomCode === 'fake-ste')).toHaveLength(2);
+
+      // Mapping the suite's room type to another channel room replaces the broken room row
+      const moved = await call(saveChannelMapping, { ...full(id), rooms: [{ channelRoomCode: 'fake-dbl', roomTypeId: ids.dlx }, { channelRoomCode: 'fake-twn', roomTypeId: ids.ste }], rates: full(id).rates.slice(0, 3) });
+
+      expect(moved).toMatchObject({ ok: true });
+      expect((await rows(id)).filter(r => r.channelRoomCode === 'fake-ste').map(r => r.channelRateCode)).toEqual(['fake-ste-bar']);
     });
   });
 });

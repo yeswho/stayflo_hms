@@ -43,7 +43,7 @@ async function liveConnection(tx: DbExecutor, scope: Scope, provider: Provider) 
   return row;
 }
 
-async function storedKey(tx: DbExecutor, scope: Scope, provider: Provider): Promise<string | null> {
+export async function storedKey(tx: DbExecutor, scope: Scope, provider: Provider): Promise<string | null> {
   const [secret] = await tx
     .select({ ciphertext: propertySecret.ciphertext, keyVersion: propertySecret.keyVersion })
     .from(propertySecret)
@@ -159,7 +159,7 @@ export async function connectChannel(ctx: TenantContext, tx: DbExecutor, input: 
   return { id: saved!.id, status: saved!.status, partnerPropertyName: partner.name };
 }
 
-async function ownConnection(tx: DbExecutor, ctx: TenantContext, connectionId: string) {
+export async function ownConnection(tx: DbExecutor, ctx: TenantContext, connectionId: string) {
   const [row] = await tx
     .select()
     .from(channelConnection)

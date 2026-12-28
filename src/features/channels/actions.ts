@@ -1,10 +1,11 @@
 'use server';
 
 import { action } from '@/server/action';
-import { ChannelConnectionInput, ConnectChannelInput } from './model';
+import { ChannelConnectionInput, ChannelStatusInput, ConnectChannelInput, SaveMappingInput } from './model';
 import * as connections from './service/connections';
+import * as mappings from './service/mappings';
 
-// OTA channel connections (Unit 9.1, ADR-030): channel.manage (GM and org admin).
+// OTA channel connections and their mapping (Units 9.1–9.2, ADR-030): channel.manage (GM and org admin).
 
 export const connectChannel = action(
   { name: 'channel.connect', scope: 'property', permission: 'channel.manage', input: ConnectChannelInput, idempotent: true },
@@ -19,4 +20,21 @@ export const testChannel = action(
 export const disconnectChannel = action(
   { name: 'channel.disconnect', scope: 'property', permission: 'channel.manage', input: ChannelConnectionInput, idempotent: true },
   ({ ctx, tx, input, audit }) => connections.disconnectChannel(ctx, tx, input.connectionId, audit),
+);
+
+// Mapping and syncing state (Unit 9.2)
+
+export const refreshChannelCatalog = action(
+  { name: 'channel.refresh_catalog', scope: 'property', permission: 'channel.manage', input: ChannelConnectionInput, idempotent: false },
+  ({ ctx, tx, input, audit }) => mappings.refreshCatalog(ctx, tx, input.connectionId, audit),
+);
+
+export const saveChannelMapping = action(
+  { name: 'channel.save_mapping', scope: 'property', permission: 'channel.manage', input: SaveMappingInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => mappings.saveMapping(ctx, tx, input, audit),
+);
+
+export const setChannelStatus = action(
+  { name: 'channel.set_status', scope: 'property', permission: 'channel.manage', input: ChannelStatusInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => mappings.setChannelStatus(ctx, tx, input, audit),
 );
