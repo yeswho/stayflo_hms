@@ -21,7 +21,7 @@
 
 ## 1. System context & goals
 
-StayFlo HMS is a multi-tenant SaaS for hotel groups. Nepal is the primary launch market. A **tenant** is a hotel group: one Clerk Organization (`orgId`) that owns one or more **properties** (hotels).
+StayFlo HMS is a multi-tenant SaaS for hotel groups. It launches in Nepal and India and works in any country through per-property markets (ADR-029). A **tenant** is a hotel group: one Clerk Organization (`orgId`) that owns one or more **properties** (hotels).
 
 **Architectural goals, in priority order**
 
@@ -30,8 +30,9 @@ StayFlo HMS is a multi-tenant SaaS for hotel groups. Nepal is the primary launch
 3. **Operability.** Long-running work (night audit, imports, exports) is asynchronous, idempotent, resumable and observable.
 4. **Incremental delivery.** Feature-sliced modules with strict boundaries, so ~50 small vertical units can land independently.
 5. **Keep the boilerplate stack.** Next.js App Router, Clerk, Drizzle, Tailwind/shadcn, next-intl, Vitest, Playwright.
+6. **External systems at arm's length.** Payment gateways, the channel manager and tax authorities sit behind provider interfaces (ADR-012, ADR-030). StayFlo calls them only from the worker, through the outbox, and accepts their callbacks only as signed webhooks that are checked again before anything changes. A partner outage delays sync; it never corrupts inventory or money.
 
-**Non-goals for MVP:** OTA channel manager, the direct booking website, full POS (multiple outlets, bar tabs, table floor plans, walk-in restaurant billing), recipe and inventory costing, HR/payroll, CRM, the public API, and CBMS real-time sync. These are designed for, but not built. See PRD §6. **In scope** since the restaurant phase (P5): the menu, room QR ordering by guests, staff room-service orders, kitchen order tickets (KOT) and billing of delivered orders to the folio (PRD M20, ADR-026).
+**Not in the MVP (P0–P8):** the OTA channel manager, the direct booking website, CBMS real-time sync, the city ledger, multi-currency consolidation, full POS (multiple outlets, bar tabs, table floor plans, walk-in restaurant billing), recipe and inventory costing, HR/payroll, CRM and the public API. **Phase 2 is now planned as units P9–P13** (IMPLEMENTATION_PLAN), with the **OTA channel manager (P9) as the priority**; its design is §7.5. Phase 3 stays at epic level (PRD §6). **In scope** since the restaurant phase (P5): the menu, room QR ordering by guests, staff room-service orders, kitchen order tickets (KOT) and billing of delivered orders to the folio (PRD M20, ADR-026).
 
 ---
 
@@ -52,7 +53,7 @@ flowchart LR
 
   subgraph Worker["Worker container - Railway or Fly"]
     RL["Outbox relay"]
-    WK["BullMQ workers<br/>night-audit, import,<br/>export, inventory, payments"]
+    WK["BullMQ workers<br/>night-audit, import,<br/>export, inventory, payments,<br/>channels (planned, P9)"]
     SC["Job schedulers<br/>tick, materialize"]
   end
 
@@ -61,6 +62,7 @@ flowchart LR
   S3[("S3-compatible storage<br/>imports, exports, PDFs")]
   CK["Clerk<br/>identity, orgs, impersonation"]
   PAY["Khalti / Fonepay"]
+  CM["Channel manager partner<br/>OTAs behind it<br/>(planned, P9; ADR-030)"]
   OBS["Sentry + Better Stack"]
 
   B --> NX
@@ -71,6 +73,7 @@ flowchart LR
   NX -->|"presigned URLs"| S3
   CK -->|"svix webhooks"| WH
   PAY -->|"callbacks"| WH
+  CM -.->|"signed booking webhooks"| WH
   WH --> PG
   RL -->|"poll outbox"| PG
   RL -->|"queue.add jobId=outbox.id"| RD
@@ -78,6 +81,7 @@ flowchart LR
   WK -->|"Drizzle, direct"| PG
   WK --> S3
   WK --> PAY
+  WK -.->|"ARI push, booking fetch, ack"| CM
   SC --> RD
   NX -.-> OBS
   WK -.-> OBS
@@ -87,10 +91,11 @@ flowchart LR
 |---|---|---|
 | Next.js on Vercel | UI (RSC), Server Actions (all internal mutations), webhooks | Stateless. Uses the provider's **pooled** endpoint (PgBouncer or equivalent, transaction mode; ADR-028). Only `SET LOCAL` and `set_config(…, true)` are used, which are transaction-scoped and so pooling-safe. |
 | Worker container | Outbox relay, BullMQ consumers, repeatable schedulers | 1–N replicas. The relay uses `FOR UPDATE SKIP LOCKED`, so multiple replicas are safe. Per-queue concurrency is configurable. |
-| Managed Postgres 16 (ADR-028) | System of record. RLS, exclusion constraints, ledger triggers | Single primary. A read replica for reports is a Phase-2 option. |
+| Managed Postgres 16 (ADR-028) | System of record. RLS, exclusion constraints, ledger triggers | Single primary. A read replica for reports is planned in Unit 13.1. |
 | Redis | BullMQ queues only. **Never** a source of truth. | Losing Redis loses only in-flight jobs, which the outbox re-dispatches. |
 | S3-compatible storage (AWS S3, Backblaze B2 or Cloudflare R2; ADR-027) | Import uploads, export files, invoice PDFs, guest ID scans, group logos | Private buckets, short-lived presigned URLs, object key prefix `org/{orgId}/…`. Buckets are storage targets set up in /admin, plus the `S3_*` env bucket as fallback; each stored reference names its target. |
 | Clerk | Identity, org membership, coarse org roles, impersonation | The app mirrors orgs and members via webhooks for joins and foreign keys. |
+| Channel manager partner (planned, P9; ADR-030) | Fans StayFlo's availability, rates and restrictions out to the OTAs, and sends their bookings back | Called only by the worker, within the partner's rate limit. Its webhooks are verified, stored raw and acknowledged at once; work happens in jobs (§7.5). Dashed lines in the diagram are planned. |
 
 **Code sharing:** the worker is a second entrypoint (`src/workers/index.ts`) in the same repo. It imports the same Drizzle schema and domain services, but never UI or `next/*`. It is built with `tsup`/`tsx` into its own container image.
 
@@ -465,7 +470,7 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 
 | Table | Key columns | Constraints & indexes |
 |---|---|---|
-| `organization` | `id text PK` (Clerk org id), `name`, `slug unique null` (Phase-2 subdomain), `status active/suspended/deleted`, `suspended_at`, `suspended_reason`, `suspended_by` (platform user id), `branding jsonb` (logo key, colors, invoice footer), `clerk_updated_at bigint` (Clerk ms), `deleted_at` | Mirror of Clerk via webhook. `suspended` is set only by StayFlo (§8.4); `stayflo_app` may UPDATE only `name`, `branding` and `updated_at` (column grants, migration 0079), so a tenant can never lift its own suspension. `deleted` is terminal and frees the slug. RLS on `id`. Property creation inserts a placeholder row (`name = id`, `clerk_updated_at = 0`, on conflict do nothing) when the webhook hasn't arrived yet. The webhook then overwrites it, so `stayflo_app` has INSERT on this table, limited to its own org by the policy. |
+| `organization` | `id text PK` (Clerk org id), `name`, `slug unique null` (a subdomain hook; hotel sites use property slugs, Unit 10.2), `status active/suspended/deleted`, `suspended_at`, `suspended_reason`, `suspended_by` (platform user id), `branding jsonb` (logo key, colors, invoice footer), `clerk_updated_at bigint` (Clerk ms), `deleted_at` | Mirror of Clerk via webhook. `suspended` is set only by StayFlo (§8.4); `stayflo_app` may UPDATE only `name`, `branding` and `updated_at` (column grants, migration 0079), so a tenant can never lift its own suspension. `deleted` is terminal and frees the slug. RLS on `id`. Property creation inserts a placeholder row (`name = id`, `clerk_updated_at = 0`, on conflict do nothing) when the webhook hasn't arrived yet. The webhook then overwrites it, so `stayflo_app` has INSERT on this table, limited to its own org by the policy. |
 | `org_member` | `org`, `user_id`, `clerk_membership_id`, `clerk_role`, `display_name`, `email`, `status active/removed`, `clerk_created_at`, `clerk_updated_at` | PK `(org, user_id)`, index `(user_id)`. Mirrored from Clerk membership webhooks. Removal is terminal for that membership id; a re-invite (new id, later `created_at`) reactivates the row. |
 | `property` | `org`, `id`, `slug`, `name`, `country char(2)` (ISO alpha-2, fixed; picks the market, ADR-029), `timezone`, `currency char(3)`, `current_business_date date`, `fiscal_calendar` (`nepal` \| `april` \| `gregorian`), `night_audit_time time null` (auto-run), `checkin_time`, `checkout_time`, `tax_id` (PAN, GSTIN or other, in the market's format), `address jsonb`, `settings jsonb`, `is_active`, `onboarded_at timestamptz null` (setup wizard finished; §8.6) | `unique(org, id)` (composite FK target), `unique(org, slug)`, RLS |
 | `property_member` | `org`, `prop`, `user_id`, `role property_role`, `granted_by` | PK `(prop, user_id)`, FK `(org, prop)` → `property`, FK `(org, user_id)` → `org_member`, index `(org, user_id)`, RLS |
@@ -629,7 +634,7 @@ Enum changes in this phase: `property_role` gains `kitchen_staff` and `waiter` (
 
 Booking is a two-level guarantee:
 
-- **Type-level counters.** These protect sellable inventory for unassigned bookings, which is how most bookings arrive, including from OTAs in Phase 2.
+- **Type-level counters.** These protect sellable inventory for unassigned bookings, which is how most bookings arrive, including from OTAs (§7.5, Units 9.1–9.5).
 - **Room-level exclusion.** This protects physical rooms once a booking is assigned.
 
 ```mermaid
@@ -677,7 +682,7 @@ sequenceDiagram
 - **`NO_AVAILABILITY`** is a new `ErrorCode`. The service raises it when the snapshot already shows no room left, or when the `UPDATE` returns fewer rows than nights (a night became stop-sell after the quote; the horizon check means rows always exist). `translatePgError` maps a `23514` on `room_type_inventory_capacity` (a race lost at the CHECK) to the same code, with `fieldErrors.roomTypeId = ['sold_out']`. The booking form re-searches availability when it gets it.
 - The audit entry records `overbooked: true` when the sale used the overbooking allowance.
 - Room assignment at booking time is left to Unit 2.4 (tape chart and assignment): Unit 2.2 books unassigned.
-- `reservation.created` is in `topics.ts` with a no-op, idempotent handler (`features/reservations/jobs.ts`). Confirmation messages (Unit 6.x) and the channel push (Phase 2) will hang off it.
+- `reservation.created` is in `topics.ts` with a no-op, idempotent handler (`features/reservations/jobs.ts`). Guest confirmation emails (Unit 10.3) will hang off it. The channel push uses its own `ari.changed` topic (§7.5).
 - **UI composition:** the booking page (`/dashboard/[slug]/reservations/new`, `reservation.create`) uses three features' client components: the availability panel (rates), the guest picker and the new-guest sheet (guests), and the booking form (reservations). Features may not import each other's components, so it is composed by a route-level client component, `reservations/new/BookingWorkspace.tsx`. The panel searches through `lookupAvailability()`, a read-only server function in `features/rates/actions.ts` like `lookupGuests()`. The guest profile gets its stay history the same way: the route passes `<GuestStays>` (reservations) into `GuestProfile` (guests) as a slot. `features/guests/index.ts` now exports only client-safe code (`formatPhone`).
 - The reservation page is `/dashboard/[slug]/reservations/[id]` (`reservation.read`). Guest search accepts a confirmation number or its start (`POK-1000`), matching the guest's reservations at any of the group's properties.
 
@@ -931,7 +936,7 @@ sequenceDiagram
   - Append-only: `SELECT, INSERT` only, and the shared `stayflo_reject_mutation` trigger (`SF001`) on both. In the isolation tests.
   - **Balance at COMMIT:** `DEFERRABLE INITIALLY DEFERRED` constraint triggers on both tables (`stayflo_journal_balanced`, `SECURITY DEFINER`) refuse an entry with no lines or with Σdebit ≠ Σcredit (`23514`). An entry may be built over several statements.
   - `folio_posting.journal_entry_id` now has its composite FK to `journal_entry`, and a partial index on `(property_id, business_date) WHERE journal_entry_id IS NULL` for finding unjournaled postings. The 4.2 trigger already allows setting it once.
-- **Mapping** (`features/accounting/journal.ts`, `buildJournal`, pure): every posting is two equal sides, the guest ledger by its signed amount and a counter account by the opposite. Counter accounts: a charge's revenue account, a tax version's liability, the payment method's account (cash → cash; card terminal → card clearing; bank and **other → bank**; Khalti and Fonepay → wallet clearing), and an adjustment without a charge code → rounding. Reversals and moved-out lines are negative, so their sides swap; a transfer between windows nets to nothing on revenue and tax. Lines are summed per account and side (gross: a day's debits and credits on an account stay visible). Kind `transfer` is refused (city ledger, Phase 2), as is anything without an account (`JournalMappingError` → CONFLICT `accounts: ['unmapped', …]`). House accounts and company windows are guest ledger too; the city ledger is Phase 2.
+- **Mapping** (`features/accounting/journal.ts`, `buildJournal`, pure): every posting is two equal sides, the guest ledger by its signed amount and a counter account by the opposite. Counter accounts: a charge's revenue account, a tax version's liability, the payment method's account (cash → cash; card terminal → card clearing; bank and **other → bank**; Khalti and Fonepay → wallet clearing), and an adjustment without a charge code → rounding. Reversals and moved-out lines are negative, so their sides swap; a transfer between windows nets to nothing on revenue and tax. Lines are summed per account and side (gross: a day's debits and credits on an account stay visible). Kind `transfer` is refused (city ledger, Unit 11.3), as is anything without an account (`JournalMappingError` → CONFLICT `accounts: ['unmapped', …]`). House accounts and company windows are guest ledger too; the city ledger is Unit 11.3.
 - **Service** (`service/journal.ts`): `journalizeBusinessDate(tx, scope, date, createdBy)` selects the day's postings with no entry `FOR UPDATE OF folio_posting`, writes one entry with its lines and marks each posting. Idempotent: a second run finds nothing; a run racing it waits on the row locks, then finds them journaled (real-Postgres test: four at once write one entry). A day with more postings after a run gets a second entry for them. Zero-amount postings ride along with the next real entry. `journalizeThrough` does every waiting day up to the business date.
 - **Action** `journal.post` (`accounting.manage`): "Post to journal" until night audit (4.10) calls `journalizeBusinessDate` itself (4.10 adds it to the feature's `index.ts`; nothing outside uses it yet). Audited per entry.
 - **Trial balance** (`getTrialBalance`, page `/accounting/trial-balance`, `accounting.read`): per account the net of its journal lines on or before the chosen business date, on its debit or credit side; equal totals; how many postings on or before it wait to be journaled and from when; the latest date journaled. The other FR-12.3 reports (revenue by charge code, tax summary, payments by method) stay with the reports unit.
@@ -988,7 +993,7 @@ sequenceDiagram
   - The worker now reads storage (`libs/StorageEnv.ts`, shared by `Env.ts` and `WorkerEnv.ts`) and `PDF_CHROMIUM_PATH`.
   - Its image needs Chromium (`npx playwright install chromium`) and a Devanagari system font (e.g. `fonts-noto-core`).
   - Download links are one-minute presigned GETs.
-- **UI:** an Invoices section under the folio on the reservation and house-account pages. It has issue and credit-note side sheets, plus Print and PDF per row. The folio's reverse and move forms explain the `invoiced` refusal. Email delivery (FR-13.4, optional) and the CBMS sync (ADR-014, Phase 2) are not built.
+- **UI:** an Invoices section under the folio on the reservation and house-account pages. It has issue and credit-note side sheets, plus Print and PDF per row. The folio's reverse and move forms explain the `invoiced` refusal. Email delivery (FR-13.4, optional; the email channel arrives in Unit 10.3) and the CBMS sync (ADR-014, Unit 11.1) are not built.
 
 *As built (Unit 4.9), night audit pre-checks:*
 - **Schema** (`features/night-audit/schema.ts`, migrations `0051`/`0052`):
@@ -1337,7 +1342,7 @@ flowchart TD
 - **Journal:** each business day's postings are summarized into balanced entries:
   - Dr Guest Ledger / Cr Revenue / Cr VAT Payable / Cr Service Charge Payable.
   - Payments: Dr Cash/Bank/Wallet Clearing / Cr Guest Ledger.
-  - City ledger transfer is Phase 2.
+  - City ledger transfer is Unit 11.3.
 - **Check-out** requires every folio of the reservation to have balance 0, or the user to have `folio.settle_with_balance`. It then issues invoices: one per folio, with a gap-free number.
 - **Credit notes** replace voids. A credit note references the original invoice and reverses its postings.
 
@@ -1385,6 +1390,98 @@ sequenceDiagram
   3. set each item's `posting_id`; audit.
   A second delivery finds the order `delivered` and does nothing; a duplicate posting would hit the source unique index anyway. While the business day is `auditing`, the posting trigger refuses with `SF002` → `CONFLICT` and the whole delivery rolls back, so the waiter retries after the audit. Postings use the business date at delivery, which can be the day after the KOT's date.
 - **Guards elsewhere:** check-out is refused while the stay has orders that are not `delivered` or `cancelled` (the check-out page lists them). Night audit gains the pre-check "open kitchen orders" (FR-14.1): acknowledging one carries it over to the next day. Room moves don't affect orders, which belong to the reservation.
+
+### 7.5 OTA channel sync (planned: Units 9.1–9.5, ADR-030)
+
+*Status: design. Nothing in this section is built yet. Each P9 unit replaces the part it builds with an "As built" note, and adds its tables to §6.3, its topics and queues to §8.1, and `channel.manage` to §5.3.*
+
+StayFlo talks to OTAs (Booking.com, Expedia, Agoda and others) through **one channel-manager aggregator** behind a `ChannelProvider` interface (ADR-030), the way payments sit behind `PaymentProvider` (ADR-012). There are two directions:
+
+- **Out:** availability, rates and restrictions (ARI) go from StayFlo to the partner, which fans them out to the OTAs.
+- **In:** new, modified and cancelled bookings come from the partner into StayFlo.
+
+Four rules from the rest of this document constrain the design. ARI sync must not weaken any of them.
+
+| Rule | What it means for channel sync |
+|---|---|
+| Inventory is guaranteed by the DB (§6.4, ADR-005) | An OTA booking goes through the same reservation service as a staff booking. It never bypasses the capacity CHECK or the room EXCLUDE. A booking that doesn't fit is **held for a person**, not forced in. |
+| Async work only through the outbox (§8) | No feature calls the partner. Services emit `ari.changed` in their transaction; the worker pushes. |
+| Handlers are idempotent (`job_run`) | Pushes are keyed by dirty rows; incoming bookings by `(connection, channel_booking_id, revision)`. |
+| Tenant from a trusted source (§3.1) | The webhook's tenant comes from the connection it is addressed to and a signature under that connection's secret, never from the payload. |
+
+#### Outbound: ARI push
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant S as Domain service<br/>(booking, rates, inventory)
+  participant DB as Postgres
+  participant W as Worker (channels queue)
+  participant CM as Channel manager partner
+
+  S->>DB: business change + emit ari.changed {property, type?, plan?, from, to}
+  Note over S,DB: Same transaction: a rollback emits nothing
+  W->>DB: handler: upsert channel_ari_dirty per active connection, per (type, plan, date)
+  W->>W: schedule channel.push for the connection (debounce ~5 s, one at a time)
+  W->>DB: read dirty rows, then compute current values:<br/>sellable count, price per mapped plan + markup, restrictions
+  W->>CM: pushAri(batch), within the provider's rate limit
+  CM-->>W: per-item accepted / rejected
+  W->>DB: delete pushed rows whose dirty_since is unchanged, write channel_sync_log
+```
+
+- **Events say *what* changed, never the new value.** The push recomputes from the database at push time, so an out-of-order or duplicated event can't send a stale number. This is the property that makes coalescing safe.
+- **Coalescing:** 50 edits to one date make one pushed item. A row dirtied again during a push keeps its newer `dirty_since` and is pushed next time.
+- **Availability** is the type's sellable count from `room_type_inventory` (physical − sold − blocked + allowance), shared across channels. Per-channel allotments are not planned.
+- **Closed** is pushed for a paused connection, an inactive plan, or a stop-sell date.
+- **Repair:** `channel.resync` (an action, and a nightly job) marks the whole horizon dirty.
+- **Failures:** transient errors retry with backoff. A rejected item is logged with the partner's reason and sets the connection to `error`. A permanent job failure goes to the dead-job list (§8.2) and Sentry.
+
+#### Inbound: booking pull
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant CM as Channel manager partner
+  participant WH as /api/webhooks/channels/[provider]
+  participant DB as Postgres
+  participant W as Worker (channels queue)
+  participant R as Reservation service
+
+  CM->>WH: booking revision (signed)
+  WH->>WH: verify signature under the connection's secret (else 401)
+  WH->>DB: insert channel_booking (raw payload, PII encrypted) ON CONFLICT DO NOTHING + emit channel.apply
+  WH-->>CM: 200 at once
+  W->>DB: channel.poll (schedule): fetchBookings(since cursor), same insert, catches lost webhooks
+  W->>DB: channel.apply: next revision for the connection, in order
+  W->>R: new / modify / cancel through the existing services, withTenant(connection's tenant)
+  alt fits
+    R->>DB: reservation (source ota, channel_ref), inventory taken, audit (actor_type system)
+    W->>CM: ackBooking (only after commit)
+  else refused (NO_AVAILABILITY, unmapped, closed)
+    W->>DB: channel_booking.status = needs_attention, reason; no inventory taken
+    W->>CM: ackBooking (received; the hotel resolves it)
+  end
+```
+
+- **Exactly once:** `channel_booking` is unique on `(connection_id, channel_booking_id, revision)`. Webhook and poll write the same rows, so a booking that arrives both ways is stored once.
+- **In order:** revisions of one booking apply in revision order, and one connection applies one booking at a time (a single BullMQ job group per connection). A modify that arrives before its new waits.
+- **Acknowledged after commit,** so a crash between apply and ack means a re-delivery, which the unique key absorbs.
+- **Applied as the system.** The worker builds a `TenantContext` for the connection's property and calls the same services as `action()` would, with `actor_type = 'system'` and the connection and OTA booking ID in the audit entry.
+- **Prices:** the OTA's nightly prices are kept, recorded as a rate override with reason "OTA price".
+- **Cancellation fees** come from the OTA, not the property's policy, because the OTA collects them.
+
+**Never oversell: the "needs attention" queue.** OTAs treat a confirmed booking as final, and most don't let a hotel decline through the API. StayFlo still never forces it past the database:
+
+- The booking is stored with status `needs_attention` and a reason. Staff see it on the front-desk dashboard and in a "Channel bookings" queue.
+- Staff resolve it by:
+  - booking another room type (re-quote);
+  - **overbooking deliberately:** permission `reservation.overbook` raises the allowance for those nights through the inventory service (so the capacity CHECK still holds), audited with a reason, then books;
+  - or rejecting it, with a prompt to contact the OTA.
+- Alerts fire when a booking waits more than 30 minutes (Unit 9.5).
+
+**Payments and PCI.** Prepaid (OTA-collected) stays are billed to the OTA as a company payee and settle in the city ledger (Unit 11.3). Hotel-collect stays may carry a card **token** from the partner. StayFlo stores only the token reference and the last 4 digits, never a card number, which keeps StayFlo out of PCI card-data scope.
+
+**Webhook tenant resolution.** The preferred design follows the Fonepay notifications (§7.1, "As built (Unit 4.6)"): each connection gets its own webhook URL carrying the org and connection IDs, and the signature is checked under that connection's secret, so intake runs in `withTenant` like everything else. If the chosen partner supports only one webhook URL per account, intake needs a narrow `withSystem()` lookup of the connection by the partner's property ID. That would be a new, documented exception to CLAUDE.md rule 1, decided in Unit 9.4.
 
 ## 8. Async processing: outbox, BullMQ, worker
 
@@ -1618,7 +1715,7 @@ sequenceDiagram
 
   U->>A: book (reservation.create)
   A->>DB: createReservation: stay, nights, inventory, folio + emit reservation.created
-  W->>DB: reservationCreated: nothing yet (hook for confirmations, channel push in Phase 2)
+  W->>DB: reservationCreated: nothing yet (hook for confirmation emails, Unit 10.3)
   U->>A: cancel or mark no-show
   A->>DB: endReservation: status, inventory back + emit reservation.cancelled {kind, feeMinor}
   W->>DB: reservationCancelled: postCancellationFee to window 1, taxed like its charge code
@@ -1940,6 +2037,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 - **Decision:** The MVP is tenancy, properties, RBAC, inventory/rates, reservations/tape chart, front desk, housekeeping/maintenance (basic), folios/payments/ledger/invoices/night audit, room-service dining (menu, guest QR ordering, KOT, billing on delivery; added after P4, ADR-026), the CSV migration engine, SaaS plans and super-admin. Distribution (OTA, direct booking site) is Phase 2. Full POS (outlets, tables, bar tabs, walk-in billing), recipe/inventory costing, HR, CRM and the public API are Phase 3.
 - **Consequences:** The MVP is sellable to independent hotels and small groups that use OTA extranets manually. Schema hooks such as `reservation.source/channel_ref` and `organization.slug` keep Phase 2 cheap.
 - **Rejected:** a thin PMS without finance (a retrofit is costly), and including a channel manager (highest integration risk).
+- **Update (after P8):** with the MVP built, the channel manager is the Phase 2 priority (P9). The risk that kept it out is handled by ADR-030 and the design in §7.5: one aggregator, a provider seam with a fake adapter for tests, and OTA bookings that go through the same database guarantees as every other booking.
 
 ### ADR-002 Tenant = Clerk organization = hotel group; properties are rows
 - **Context:** Groups run multiple hotels with shared staff and guests.
@@ -1960,7 +2058,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 
 ### ADR-005 Double booking: inventory counters + exclusion constraint
 - **Decision:** `room_type_inventory` counters guarded by a CHECK constraint and conditional update, plus a gist `EXCLUDE` on `room_assignment` (needs `btree_gist`). OOO blocks share the exclusion table.
-- **Consequences:** Correctness holds under any code path, including imports and future OTA sync. It needs the inventory materialization job and the btree_gist extension (migration `0002_enable-btree-gist`).
+- **Consequences:** Correctness holds under any code path, including imports and OTA sync (§7.5). It needs the inventory materialization job and the btree_gist extension (migration `0002_enable-btree-gist`).
 - **Verified (Unit 0.2):** PGlite 0.5.3 loads `btree_gist` 1.8 (`pglite-server -e btree_gist`, and in-process via `@electric-sql/pglite/contrib/btree_gist`). The same EXCLUDE as `room_assignment` rejects overlaps with `23P01`, allows back-to-back stays and ignores released rows (`tests/integration/btree-gist.int.test.ts`). On Postgres 16, two concurrent transactions booking overlapping nights leave exactly one committed (`btree-gist.pg.test.ts`). PGlite was then enough for local dev too; local dev later moved to the Docker Compose Postgres (`stayflo_dev`, §2.1) for real multi-connection behaviour, and PGlite remains for `build-local`, e2e and integration tests.
 - **Rejected:** room-level only (can't sell by type), and app-level locks only (fragile).
 
@@ -1970,7 +2068,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 
 ### ADR-007 Rate model: plan × room type × date grid with derivation and restrictions
 - **Decision:** Base plans store per-date prices. Derived plans compute from their parent (± % or amount). Restrictions are LOS/CTA/CTD/stop-sell. Nightly amounts are **snapshotted** at booking.
-- **Consequences:** Future price changes don't alter existing bookings. The same model maps 1:1 to OTA ARI in Phase 2.
+- **Consequences:** Future price changes don't alter existing bookings. The same model maps 1:1 to OTA ARI (§7.5, Unit 9.3).
 - **Rejected:** seasonal tables or a flat rate (insufficient for revenue management and OTA parity).
 
 ### ADR-008 Append-only ledger with reversals; day locking via night audit
@@ -1979,7 +2077,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 - **Rejected:** editable-until-audit (weak audit trail).
 
 ### ADR-009 Money as bigint minor units; one base currency per property
-- **Decision:** All amounts are `bigint` minor units with a currency. Each property has one base currency, chosen at creation from its market's default (NPR in Nepal, INR in India; ADR-029). The app sends it explicitly; the DB column default `NPR` is only for rows written outside the app. Foreign-currency payments store the original amount + FX rate. Group consolidation across currencies is Phase 2.
+- **Decision:** All amounts are `bigint` minor units with a currency. Each property has one base currency, chosen at creation from its market's default (NPR in Nepal, INR in India; ADR-029). The app sends it explicitly; the DB column default `NPR` is only for rows written outside the app. Foreign-currency payments store the original amount + FX rate. Group consolidation across currencies is Unit 11.4.
 - **Rejected:** a full multi-currency ledger in MVP (revaluation complexity), and a single currency per tenant (blocks cross-border groups).
 
 ### ADR-010 Configurable, compound-capable tax engine
@@ -1988,7 +2086,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 - **Rejected:** a flat % per charge (can't express compounding or slabs), and an external tax engine (cost, latency, no Nepal coverage).
 
 ### ADR-011 Split folios with routing rules
-- **Decision:** Multiple folio windows per reservation and routing rules by category or charge code. City ledger/AR is Phase 2.
+- **Decision:** Multiple folio windows per reservation and routing rules by category or charge code. City ledger/AR is Unit 11.3.
 
 ### ADR-012 Payment provider abstraction; Khalti + Fonepay first
 - **Context:** Stripe doesn't onboard Nepal merchants. Nepali hotels use wallets, QR and card terminals.
@@ -2000,7 +2098,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 - **Consequences:** Invoice issuance serializes per property (fine at hotel volumes).
 
 ### ADR-014 Design for IRD/CBMS; sync in Phase 2
-- **Decision:** The MVP meets the structural IRD requirements: sequential numbers, no deletion, audit logs, buyer PAN, print counts, and BS dates on invoices. CBMS real-time sync becomes an outbox consumer (`invoice.issued → cbms.sync`) in Phase 2, followed by software certification.
+- **Decision:** The MVP meets the structural IRD requirements: sequential numbers, no deletion, audit logs, buyer PAN, print counts, and BS dates on invoices. CBMS real-time sync becomes an outbox consumer (`invoice.issued → cbms.sync`) in Unit 11.1, followed by software certification.
 
 ### ADR-015 Store AD; display BS; Nepal fiscal year
 - **Decision:** All persisted dates are Gregorian. BS is presentation only, through a tested conversion table. Fiscal year logic is configurable per property (`nepal` | `gregorian`).
@@ -2051,7 +2149,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
     - `emil-design-eng` and `apple-design` (emilkowalski/skills).
     - `design-taste-frontend` (Leonxlnx/taste-skill 2.5.1).
   - Product context lives in `PRODUCT.md`, and later the visual system in `DESIGN.md` (impeccable's files).
-  - CLAUDE.md's "Frontend & UI design workflow" sets the house visual rules. Staff screens are impeccable's *Operate* mode. `design-taste-frontend` is a marketing-site skill, so it applies to marketing pages only (Unit 7.5 and the Phase 2 hotel sites). The guest QR menu (Unit 5.3) is a task screen on a phone, so it is *Operate* mode, not taste-skill.
+  - CLAUDE.md's "Frontend & UI design workflow" sets the house visual rules. Staff screens are impeccable's *Operate* mode. `design-taste-frontend` is a marketing-site skill, so it applies to marketing pages only (Unit 7.5 and the hotel website templates, Unit 10.1). The guest QR menu (Unit 5.3) is a task screen on a phone, so it is *Operate* mode, not taste-skill.
   - Every UI unit ends with `/impeccable audit` and `/impeccable polish`.
   - A project `PreToolUse` hook (`.claude/hooks/ui-design-reminder.mjs`) reminds the agent of this before UI file edits.
 - **Consequences:**
@@ -2113,3 +2211,19 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
   - **Payments:** gateways are offered only for the currencies they declare (`gatewaysFor`).
 - **Consequences:** A new market is a `MARKETS` entry, an accounting template and locale strings. The DB keeps a consistent Nepal default (`country 'NP'`, `NPR`, `Asia/Kathmandu`, `nepal`) for rows written outside the app, and the app always sends all four. Columns named `buyer_pan` and `payee_pan` keep their names; they hold whatever tax ID the market uses.
 - **Rejected:** a country column per tenant (cross-border groups exist), and branching on `currency === 'NPR'` in each feature (scattered and untestable).
+
+### ADR-030 One channel-manager aggregator behind a `ChannelProvider` seam (Proposed)
+- **Status:** Proposed. Unit 9.1 records the partner chosen and marks this Accepted.
+- **Context:** Hotels sell most room nights through OTAs. Integrating each OTA directly means separate certification, content rules and APIs per OTA, which is years of work and constant upkeep. A channel manager (an aggregator such as Channex, STAAH or SiteMinder) already holds those connections.
+- **Decision:**
+  - StayFlo integrates with **one** aggregator, through a `ChannelProvider` interface in `features/channels`: `listCatalog`, `pushAri`, `fetchBookings`, `parseWebhook`, `ackBooking`, plus declared `currencies` and `rateLimit`.
+  - A deterministic **fake adapter**, allowed only in test mode, backs tests, e2e and demos.
+  - Credentials live in `property_secret`. One connection per property and provider.
+  - Sync follows §7.5: outbound through the outbox with values recomputed at push time; inbound stored once per revision, applied in order through the existing services, and held in a "needs attention" queue when the database refuses it.
+  - The partner is chosen in Unit 9.1 on: ARI and booking API completeness (including webhooks with revisions), coverage of the OTAs Nepal and India hotels use, sandbox access, price per property, and certification effort.
+- **Consequences:** OTA coverage depends on the partner, and switching partner is a new adapter plus re-mapping, not a schema change. StayFlo inherits the partner's latency and outages; the outbox and nightly resync make those delays, not errors. A per-property partner fee becomes part of the plan pricing.
+- **Rejected:**
+  - Direct integrations per OTA (cost and certification per OTA).
+  - Building on a single OTA's API first (leaves every other OTA manual).
+  - Pushing ARI synchronously from Server Actions (couples a booking's latency and success to a partner, and breaks rule 8).
+  - Letting OTA bookings bypass the inventory CHECK to "never lose a booking" (silent overbooking; the needs-attention queue makes the trade-off explicit instead).

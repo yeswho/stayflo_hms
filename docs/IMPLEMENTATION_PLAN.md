@@ -596,6 +596,233 @@ Test file conventions (set up in Unit 0.2):
 
 ---
 
+## Phase 2 — Distribution, compliance, finance depth
+
+Phase 2 follows the MVP (P0–P8). The order below is the priority order: **the OTA channel manager first (P9)**, then the direct booking site (P10), compliance and finance (P11), commercial tools (P12), and reporting at scale (P13). Each phase can start once its own dependencies are done; P10–P13 don't depend on P9 unless a unit says so. The PRD backlog (§6, Phase 2) has no FR numbers yet. Each unit adds its FRs to the PRD as it is built.
+
+## Phase P9 — OTA channel manager (priority)
+
+StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one channel-manager aggregator**, not one integration per OTA. The aggregator handles OTA certification, content and per-OTA quirks. StayFlo pushes availability, rates and restrictions (ARI) and pulls reservations. The rule from ARCHITECTURE §7 still holds: inventory is guaranteed by the database, so an OTA booking can never oversell silently. A booking that doesn't fit is held for a person to decide.
+
+### Unit 9.1 — Channel provider seam, partner decision and connection
+- **Depends on:** 8.1, 4.5 (the `property_secret` pattern) · **Covers:** PRD §6 "OTA channel manager"; new FR-21.1
+- **Why:** every later P9 unit needs one interface to the aggregator, credentials stored safely, and a fake adapter that lets tests run without a partner account.
+- **Build:**
+  - **ADR-030 "One channel-manager aggregator behind a `ChannelProvider` seam".** Compare at least Channex, STAAH and SiteMinder on:
+    - API completeness (ARI push, booking webhooks with revisions, room and rate catalogue reads);
+    - coverage of the OTAs Nepal and India hotels use;
+    - sandbox access, pricing per property, and certification effort.
+    Record the choice. The code depends on the interface only, so switching partner is a new adapter.
+  - `features/channels`, with a `ChannelProvider` interface modelled on `PaymentProvider` (ADR-012):
+    - `listCatalog(connection)` returns the channel's rooms and rates for mapping;
+    - `pushAri(connection, batch)` returns a per-item result;
+    - `fetchBookings(connection, since)` and `parseWebhook(request)` return normalized booking revisions;
+    - `ackBooking(connection, id, revision)`;
+    - `currencies` and `rateLimit` declare what the provider takes.
+  - A **fake adapter** (`provider: 'fake'`), in-memory and deterministic, for tests, e2e and demos. It can be switched on only in test mode.
+  - The chosen partner's adapter: auth, catalogue read and a connection health check only. ARI and bookings come in 9.3 and 9.4.
+  - Schema `channel_connection`: `org_id`, `property_id`, `provider`, `status` (`draft` | `active` | `paused` | `error`), `test_mode`, `partner_property_id`, `last_ok_at`, `last_error`. Credentials go in `property_secret` (AES-256-GCM, bound to property and name). Apply RLS, the `tenant_isolation` policy, grants, and add it to the isolation tests.
+  - Permission `channel.manage` (GM and org admin), added to the PRD §3 matrix and `rbac.ts`.
+  - Actions `channel.connect`, `channel.pause`, `channel.resume` and `channel.disconnect`, each audited. Disconnecting stops ARI pushes and keeps the booking history.
+  - UI: Settings → Channels (Operate mode). A side sheet to connect (partner property ID and API key, test mode), a connection status row and "Test connection". Strings in en and ne.
+- **Out of scope:** mapping (9.2), pushes (9.3), bookings (9.4).
+- **Tests:** adapter tests with a mocked HTTP layer; credentials never returned to the client; RLS isolation of `channel_connection`; permission matrix; the fake adapter refused outside test mode.
+- **Done when:** a property can connect to the partner's sandbox and to the fake channel, see the connection healthy, and disconnect. The gate passes, with the design workflow on Settings → Channels.
+
+### Unit 9.2 — Room type and rate plan mapping
+- **Depends on:** 9.1 · **Covers:** FR-21.2
+- **Build:**
+  - Schema `channel_mapping`: `connection_id`, `room_type_id`, `rate_plan_id` (null for a room-only mapping), `channel_room_code`, `channel_rate_code`, `occupancy` (the price per occupancy the channel expects), `markup_bps` (signed, 0 by default), `active`. Unique per connection and channel codes. Composite FKs, RLS, grants.
+  - A mapping service that reads the channel catalogue (`listCatalog`) and saves mappings. It refuses:
+    - a rate plan whose currency is not one the channel takes;
+    - two StayFlo plans mapped to one channel rate;
+    - a derived plan mapped without its parent being pushable.
+  - The channel price is the StayFlo price per night with the markup applied: `percentOf`, rounded half away from zero (`money.ts`). Markups cover OTA commission without a second rate grid.
+  - UI: a mapping table per connection. Channel rooms and rates sit on the left, StayFlo room types and plans in selects on the right. Unmapped rows and catalogue items that disappeared on the channel are flagged. "Refresh catalogue" reloads the channel's list.
+  - Activating a connection needs at least one mapped room type with a plan.
+- **Tests:** markup arithmetic in minor units; mapping validation; catalogue drift (a code removed on the channel shows as broken, not deleted); UI test of the mapping sheet.
+- **Done when:** every room type and plan the hotel sells online can be mapped, and an incomplete mapping is visible before going live. The gate passes, with the design workflow.
+
+### Unit 9.3 — ARI push (availability, rates, restrictions)
+- **Depends on:** 9.2, 0.7 (outbox) · **Covers:** FR-21.3, and a new NFR "OTA sync latency" (p95 under 60 seconds)
+- **Why:** an OTA sells what StayFlo last told it. Stale availability is how hotels get overbooked.
+- **Build:**
+  - **Change capture through the outbox.** Topic `ari.changed {propertyId, roomTypeId?, ratePlanId?, from, to}` is emitted inside the business transaction by every service that changes what is sellable:
+    - reservation create, modify, cancel and no-show;
+    - inventory allowance edits and materialization, room blocks;
+    - rate grid and restriction edits;
+    - rate plan activation.
+    No feature calls a channel directly (rule 8).
+  - **Coalescing.** `channel_ari_dirty` (`connection_id`, `room_type_id`, `rate_plan_id`, `stay_date`, `dirty_since`, unique per key). The `ari.changed` handler upserts dirty rows for every active connection. A debounced `channel.push` job per connection (about 5 seconds after the first change) reads the dirty rows, computes current values, pushes one batch within the provider's rate limit, and deletes the rows it pushed. A row dirtied again during the push stays dirty, because the delete compares `dirty_since`.
+  - **Values computed at push time, never from the event:**
+    - availability = `room_type_inventory` sellable for the date (pooled across channels; no per-channel allotments in MVP);
+    - the rate for each mapped plan and occupancy, with the markup;
+    - restrictions (`min_los`, `max_los`, CTA, CTD, stop sell);
+    - closed when the connection is paused or the plan inactive.
+  - The push horizon is the property's inventory horizon (default 365 days).
+  - **Full resync:** action `channel.resync` and a nightly job push the whole horizon, which repairs anything a partner lost.
+  - `channel_sync_log` records each batch: items, accepted, rejected with the partner's reason, duration. It is pruned after 30 days. Rejections set the connection to `error` with the message shown in Settings.
+  - Retries with backoff on transient errors. A permanent error goes to the dead-job list (Unit 7.3) and Sentry. Handlers are idempotent (`job_run`).
+- **Tests:**
+  - Each listed service emits `ari.changed` in its transaction: a rolled-back booking emits nothing.
+  - Coalescing: 50 edits to one date make one pushed item, and an edit during a push is pushed next time.
+  - Values: a booking lowers the pushed availability, stop sell closes, the markup applies, a paused connection pushes closed.
+  - Rate-limit batching and a resync of the whole horizon, both against the fake adapter.
+  - A `pg` test: concurrent bookings and pushes never push a count above what the DB holds after commit.
+- **Done when:** a change in StayFlo reaches the fake channel and the partner sandbox within the NFR target (p95 under 60 seconds), the resync repairs a wiped channel, and failures are visible per connection. The gate passes.
+
+### Unit 9.4 — OTA reservation pull: new, modified and cancelled bookings
+- **Depends on:** 9.3, 2.3 (modify and cancel), 2.1 (guests) · **Covers:** FR-21.4, FR-21.5
+- **Build:**
+  - **Intake.** `/api/webhooks/channels/[provider]` verifies the partner's signature, stores the raw message and returns 200 at once. A `channel.poll` job fetches bookings since the last cursor, as a safety net for lost webhooks. Both feed one path.
+  - Schema `channel_booking`:
+    - `connection_id`, `channel` (the OTA's name, e.g. Booking.com), `channel_booking_id` and `revision`, with a unique key on all three, so a repeated message is a no-op;
+    - `kind` (`new` | `modify` | `cancel`) and `payload jsonb` (raw, PII-encrypted at rest like other guest data);
+    - `status` (`received` | `applied` | `needs_attention` | `ignored`), `reservation_id`, `error`.
+    The table is append-only for revisions; only status fields change.
+  - **Apply** (`channel.apply` job, one booking at a time per connection, in revision order). It runs through the existing services as a system actor, with `withTenant` on the connection's tenant, so every inventory rule and the audit trail stay as they are.
+    - **new:** match or create the guest by email or phone (`normalizePhone` with the property's country), then create the reservation with source `ota`, `channel_ref` set to the OTA's booking ID, the room type and plan from the mapping, and the nightly prices the OTA sent (a recorded rate override with reason "OTA price").
+    - **modify:** use the 2.3 modify path, with the same version and lock rules.
+    - **cancel:** cancel with the OTA's fee or none, never the property's own cancellation policy, because the OTA collects it.
+  - Acknowledge to the partner only after the apply commits.
+  - **Never oversell.** If the DB refuses a new or modified booking (`NO_AVAILABILITY`, an unmapped room or plan, a closed date), the booking becomes `needs_attention` and no inventory is taken. Staff get:
+    - a notification on the front-desk dashboard;
+    - a "Channel bookings" queue showing the guest, dates, price and reason;
+    - resolve actions: book it into another room type (re-quote), book it with an allowance override (the existing `reservation.override_rate` style permission, now `reservation.overbook`, audited with a reason), or reject it.
+    A reject isn't sent to the OTA automatically. The queue says to contact the OTA, because most OTAs don't allow a hotel to decline a confirmed booking through the API.
+  - **Payment and guarantee:**
+    - an OTA-collected booking (prepaid) is marked guarantee `company`, with a house-account style payee for the OTA on window 2, so the stay is billed to the OTA;
+    - a hotel-collect booking is guarantee `card` when the partner sends a card token. StayFlo never stores the card number (PCI); only the token reference and last 4.
+    - The commission the OTA reports is stored on `channel_booking` for the reconciliation report.
+  - Reservation page: the OTA's name and booking ID, and the original payload in a side sheet (masked PII, revealed through the audited PII action).
+- **Tests:**
+  - Idempotency: the same revision twice creates one reservation, and out-of-order revisions apply in order.
+  - New, modify and cancel through the fake channel, end to end.
+  - A booking for a sold-out date lands in `needs_attention` with inventory untouched; resolving with an override books it and audits the reason.
+  - Signature verification; PII encrypted in `payload`; guest matching by phone and email.
+  - A `pg` test: a direct booking and an OTA booking race for the last room, exactly one wins, and the other ends in `needs_attention`.
+- **Done when:** OTA bookings from the fake channel and the partner sandbox arrive, change and cancel in StayFlo without staff typing them in, and none can oversell. The gate passes, with the design workflow on the queue.
+
+### Unit 9.5 — Channel dashboard, reconciliation and alerts
+- **Depends on:** 9.4, 4.11 (reports) · **Covers:** FR-21.6
+- **Build:**
+  - Settings → Channels shows each connection's health: last successful push and pull, items waiting, rejections in the last 24 hours, and bookings needing attention. One click reaches the sync log filtered to errors.
+  - Alerts: a connection in `error` for more than 15 minutes, or a booking in `needs_attention` for more than 30 minutes, notifies GMs (dashboard banner and the outbox `notification` topic, delivered by email when 10.3's email channel exists) and shows in `/admin` for the platform team.
+  - Reports:
+    - "Production by channel": room nights, revenue, ADR and commission per OTA and per source, for a date range;
+    - "Channel reconciliation": OTA bookings against StayFlo reservations for a month, flagging missing, cancelled-only-on-one-side or price differences. CSV export through `report.export`.
+  - Tape chart and reservation list: a channel badge (the OTA's name, `tabular-nums` reference) and a filter by source.
+- **Tests:** report figures from seeded bookings in minor units; reconciliation flags each mismatch kind; alert thresholds with a fake clock; the e2e flow: connect the fake channel, map, change a rate, receive a booking, see it on the tape chart.
+- **Done when:** a GM can see at a glance whether every channel is in sync, and accounts can reconcile a month of OTA bookings and commission. The gate passes, with the design workflow.
+
+## Phase P10 — Direct booking website
+
+### Unit 10.1 — Website content model and templates
+- **Depends on:** 7.4 (branding), 8.1 · **Covers:** PRD §6 "Direct booking site"; new FR-22.1
+- **Build:**
+  - Schema `website` per property: `template`, `published`, `content jsonb` validated by a versioned Zod schema (hero, about, rooms shown, gallery, amenities, policies, contact, SEO title and description, in en and ne).
+  - Media in the existing storage targets (ADR-027), resized on upload.
+  - Three templates (Persuade mode; load `design-taste-frontend` for these pages only), each rendering only from the content JSON and live room types.
+  - Editor: Settings → Website (Operate mode), with a form per section, a draft preview and publish. Action `website.publish`, audited.
+- **Tests:** content schema versions and migration; template rendering with missing optional content; the editor UI.
+- **Done when:** a property can build and preview a site from a template without code. The gate passes, with the design workflow (marketing rules for the templates).
+
+### Unit 10.2 — Host routing, public availability and SEO
+- **Depends on:** 10.1, 1.5 (quote) · **Covers:** FR-22.2
+- **Build:**
+  - `src/proxy.ts` rewrites `{slug}.stayflo.com` to the public site route; unknown hosts 404.
+  - A public availability search through `withAnonymous` and the 1.5 quote service, limited to plans marked bookable online. Rate-limited per IP (Redis).
+  - SEO: per-site metadata, sitemap, schema.org `Hotel` and `Offer`, and OpenGraph images.
+- **Tests:** host rewrite matrix; RLS keeps the anonymous query to one property's public data; rate limit; quote parity with the staff booking page.
+- **Done when:** a published site is reachable on its subdomain and shows live prices. The gate passes.
+
+### Unit 10.3 — Online booking, payment and guest emails
+- **Depends on:** 10.2, 4.5–4.6, 9.3 (so web bookings update the OTAs) · **Covers:** FR-22.3
+- **Build:**
+  - Checkout: guest details, a hold that reserves inventory for 15 minutes (released by a job), then payment through the property's gateway for its currency (Khalti and Fonepay for NPR; Stripe from Unit 12.4 for others; "pay at hotel" when the property allows it).
+  - Reservations with source `direct`, through the reservation service.
+  - Transactional email via an `EmailProvider` seam (outbox topic `notification.email`): booking confirmation, modification and cancellation, in the guest's language. The provider is chosen in this unit and recorded as an ADR.
+  - Guest self-service cancel through a signed link, within the plan's policy.
+- **Tests:** an expired hold returns inventory; a payment callback after hold expiry refunds or re-books; email idempotency; the e2e booking with the fake payment provider.
+- **Done when:** a guest can find, pay for and cancel a stay on the hotel's own site, and the OTAs see the change. The gate passes.
+
+### Unit 10.4 — Custom domains and SSL
+- **Depends on:** 10.2 · **Covers:** FR-22.4
+- **Build:** add and verify a custom domain (DNS instructions, a verification job), SSL through the hosting provider's domains API, canonical redirects from the subdomain, and removal.
+- **Tests:** verification state machine with a mocked provider API; host routing for verified domains only.
+- **Done when:** a hotel serves its site on its own domain with HTTPS. The gate passes.
+
+## Phase P11 — Compliance and finance depth
+
+### Unit 11.1 — IRD CBMS real-time invoice sync (Nepal)
+- **Depends on:** 4.8, 8.1 · **Covers:** PRD §6 "IRD CBMS"; new FR-23.1
+- **Build:**
+  - Outbox topics `invoice.issued` and `credit_note.issued` for NP properties only. A handler posts each document to CBMS, with retries and an idempotent `cbms_sync` row (status, response, attempts).
+  - The CBMS credentials per property in `property_secret`. A sync status on each invoice, and a "not synced" report.
+  - The IRD certification report pack (sales register, materialized view report, audit trail export) as `report.export` formats.
+- **Tests:** payload mapping against IRD's spec; retry and idempotency; IN and OTHER properties never sync.
+- **Done when:** every Nepal invoice and credit note reaches CBMS or is listed as pending with its reason, and the certification pack exports. The gate passes.
+
+### Unit 11.2 — India GST compliance: e-invoicing and returns
+- **Depends on:** 8.1, 4.8 · **Covers:** new FR-23.2 (out of scope in 8.1)
+- **Build:** IRN generation through an IRP or GSP partner for B2B invoices above the threshold, the signed QR code on the invoice, cancellation within the allowed window, and a GSTR-1 export (B2B, B2C and HSN/SAC summary). Confirm the rules with an Indian CA first.
+- **Tests:** payload mapping, IRN stored on the snapshot, B2C invoices skipped, GSTR-1 totals match the journal.
+- **Done when:** an Indian property can issue e-invoices and file GSTR-1 from StayFlo's export. The gate passes.
+
+### Unit 11.3 — City ledger (accounts receivable)
+- **Depends on:** 4.3 (routing and transfers), 4.7 (journal) · **Covers:** PRD §6 "City ledger / AR"; new FR-23.3
+- **Build:**
+  - Company accounts (name, tax ID in the market's format, credit limit, payment terms), reusing house accounts where they fit.
+  - Transfer from a guest folio to the city ledger at check-out, posted to `city_ledger` in the journal.
+  - Statements (PDF and email), payments against open items, aging buckets (0–30, 31–60, 61–90, 90+), and write-off with permission.
+  - OTA prepaid stays from 9.4 settle here: the OTA is a company account.
+- **Tests:** journal balance on transfer, payment and write-off; aging at a date; credit limit enforcement.
+- **Done when:** accounts can bill companies and OTAs, collect and age what they owe. The gate passes.
+
+### Unit 11.4 — Multi-currency group consolidation
+- **Depends on:** 8.1, 4.7 · **Covers:** PRD §6 "Multi-currency group consolidation"; new FR-23.4
+- **Build:** a group reporting currency, an FX rate table (manual entry and an optional rates feed), consolidated reports (revenue, occupancy, trial balance) converted at the period's rate, and FX revaluation entries for open foreign-currency balances.
+- **Tests:** conversion rounding in minor units; consolidation of an NPR and an INR property; revaluation entries balance.
+- **Done when:** a group with properties in two currencies sees one set of numbers. The gate passes.
+
+## Phase P12 — Commercial tools
+
+### Unit 12.1 — Group blocks and deposit schedules
+- **Depends on:** 2.3, 4.4 · **Covers:** PRD §6 "Group blocks / allotments"; new FR-24.1
+- **Build:** a group block holding rooms per type and night (taking inventory like reservations), a pick-up list of named reservations, a release date that returns unpicked rooms (job), and deposit schedules with due dates and reminders. ARI from 9.3 reflects blocks.
+- **Tests:** inventory taken and released; pick-up never exceeds the block; the release job is idempotent.
+- **Done when:** sales can hold rooms for a wedding or tour group and fill them over time. The gate passes.
+
+### Unit 12.2 — Corporate and travel agent portal (B2B)
+- **Depends on:** 11.3, 12.1 · **Covers:** PRD §6 "B2B portal"; new FR-24.2
+- **Build:** agent and corporate users (Clerk, a separate role kind), negotiated rate plans visible only to their account, booking through the portal, commissions per booking, and statements through the city ledger.
+- **Tests:** rate visibility isolation; commission arithmetic; the portal never sees other accounts' bookings (RLS).
+- **Done when:** a partner agency can book its negotiated rates itself. The gate passes.
+
+### Unit 12.3 — Dynamic pricing rules
+- **Depends on:** 1.4 (rate grid), 9.3 · **Covers:** PRD §6 "Dynamic pricing rules"; new FR-24.3
+- **Build:** rules by occupancy and lead time (for example, +10% above 80% occupancy), evaluated by a job that writes the rate grid through the rates service (so 9.3 pushes the result), with a floor and ceiling per plan, a preview before activation, and an audit of every automatic change.
+- **Tests:** rule evaluation; floor and ceiling; a manual price lock wins over rules; the job is idempotent.
+- **Done when:** a revenue manager can set rules once and see prices follow demand on every channel. The gate passes.
+
+### Unit 12.4 — Stripe and Indian payment gateways; StayFlo billing outside Nepal
+- **Depends on:** 7.1 (BillingProvider seam), 4.5, 8.1 · **Covers:** PRD §6 "Stripe Billing adapter"; new FR-24.4
+- **Build:**
+  - A Stripe `PaymentProvider` for guest payments in non-NPR currencies, and Razorpay for INR. Both declare their currencies, so 8.1's gateway filter offers them.
+  - A Stripe `BillingProvider` for StayFlo subscriptions billed in INR or USD by a non-Nepal entity, with plan prices per currency.
+- **Tests:** adapter tests with mocked HTTP; webhook idempotency; currency filtering in Settings → Payments; billing in two currencies.
+- **Done when:** an Indian or international property can take online payments, and StayFlo can bill groups outside Nepal. The gate passes.
+
+## Phase P13 — Reporting at scale
+
+### Unit 13.1 — Read replica, MIS dashboards and forecasting
+- **Depends on:** 4.11, 11.4 · **Covers:** PRD §6 "Read replica"; new FR-25.1
+- **Build:** route report queries to a read replica (a `withTenantRead()` that keeps RLS), MIS dashboards (occupancy, ADR, RevPAR, pick-up and pace, channel mix), and a simple forecast of occupancy from bookings on the books and last year's pace.
+- **Tests:** RLS on the replica path; dashboard figures from seeded data; the forecast against a known series.
+- **Done when:** owners see trends without slowing the front desk. The gate passes.
+
+---
+
 ## Dependency overview
 
 ```mermaid
@@ -616,20 +843,18 @@ flowchart LR
   U06 --> P7["P7 platform"]
   P4 --> P7
   P7 --> P8["P8 international (8.1 markets, INR)"]
+  P8 --> P9["P9 OTA channel manager (9.1–9.5, priority)"]
+  P9 --> P10["P10 direct booking site"]
+  P8 --> P11["P11 compliance and finance"]
+  P9 --> P12["P12 commercial tools"]
+  P11 --> P12
+  P11 --> P13["P13 reporting at scale"]
 ```
 
-## Phase 2–3 roadmap (epic level; to be split into units after MVP)
+## Phase 3 roadmap (epic level; Phase 2 is split into units P9–P13 above)
 
 | Epic | Phase | Notes |
 |---|---|---|
-| Direct booking site: templates, JSON config, `[slug].stayflo.com` host routing, booking + Khalti checkout | 2 | Reuses quote, reservation and payments services. `proxy.ts` host rewrite. Custom domain + SSL through the Vercel API later. |
-| OTA channel manager (aggregator integration) | 2 | ARI push from rate, inventory and restriction outbox events. Reservation pull through webhooks. Mapping UI. |
-| IRD CBMS sync & certification pack | 2 | Outbox consumer `invoice.issued` / `credit_note.issued`. |
-| City ledger / AR, company accounts | 2 | Transfers from folios, statements, aging. |
-| Group consolidation, multi-currency | 2 | FX tables, reporting currency. |
-| B2B portal, negotiated rates, allotments | 2 | |
-| Dynamic pricing rules | 2 | Writes to the rate grid through the same services. |
-| Read replica & advanced MIS/forecasting | 2 | |
 | Full POS (outlets, bar tabs, tables and floor plans, walk-in billing, minibar stock) | 3 | Extends MVP room service (P5). Posts to folios through the posting service. Kitchen printers via the hardware hub. |
 | Banquets, spa, concierge & transport | 3 | |
 | Inventory & procurement | 3 | |

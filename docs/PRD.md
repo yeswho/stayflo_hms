@@ -285,7 +285,7 @@ In-room dining for the MVP: a menu per property, ordering by the guest from a QR
 
 ### Phase 2 — Distribution, compliance, finance depth
 - **Direct booking site (Domain 7):** 3–5 Next.js hotel templates configured through structured JSON (branding, content, gallery, amenities), served at `[slug].stayflo.com` through middleware host rewrite. Live availability and booking with the same quote and reservation services, plus online payment. Hooks for custom domains + auto-SSL (Vercel domains API) and SEO.
-- **OTA channel manager:** 2-way ARI push and reservation pull through an aggregator (e.g. SiteMinder or STAAH-type partner, decided in Phase 2). Mapping of room types and plans. Sync queues are built on the outbox.
+- **OTA channel manager:** 2-way ARI push and reservation pull through an aggregator (e.g. Channex, STAAH or SiteMinder; decided in Unit 9.1, ADR-030). Mapping of room types and plans. Sync queues are built on the outbox. **Phase 2 priority**, planned as Units 9.1–9.5.
 - **IRD CBMS real-time sync** of invoices and credit notes, plus the certification report pack.
 - **City ledger / AR:** company accounts, transfers from folios, statements, aging.
 - **Multi-currency group consolidation**, FX revaluation.
