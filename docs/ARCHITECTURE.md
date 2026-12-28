@@ -583,6 +583,7 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 | `journal_line` | `org`, `prop`, `entry_id`, `account_id`, `debit_minor`, `credit_minor` | Append-only. `CHECK (debit_minor >= 0 AND credit_minor >= 0 AND (debit_minor = 0) <> (credit_minor = 0))`. **Deferred constraint trigger: Σdebit = Σcredit per entry at COMMIT.** |
 | `invoice_sequence` | `org`, `prop`, `fiscal_year text` (e.g. `2082/83`), `series invoice/credit_note`, `next_no bigint` | PK `(prop, fiscal_year, series)`. Locked `FOR UPDATE` in the issuing tx, so numbers are gap-free. |
 | `invoice` | `org`, `prop`, `id`, `series`, `fiscal_year`, `number`, `folio_id`, `ref_invoice_id null` (credit note), `buyer_name`, `buyer_pan`, `totals jsonb` (taxable, VAT, service charge, grand), `issued_at`, `issued_business_date`, `print_count`, `last_printed_at`, `pdf_key` | `unique(prop, fiscal_year, series, number)`. Immutable except `print_count`/`last_printed_at`/`pdf_key` (trigger). |
+| `cbms_sync` | `org`, `prop`, `invoice_id` (PK; composite FK to `invoice`), `status pending/synced/failed`, `reason null` (`waiting_for_invoice`, `not_configured`, `no_seller_pan`, `credentials`, `invalid`, `no_original`, `unreachable`, `rejected`), `last_code`, `last_error`, `seq`, `attempts`, `realtime`, `last_attempt_at`, `synced_at`, `created_at` | One per Nepal invoice and credit note, created in the issuing transaction. Index `(property_id, status)`. CHECK `synced` ⇔ `synced_at`, `failed` ⇒ `reason`. RLS; SELECT, INSERT, UPDATE (never deleted). Unit 11.1, ADR-034. |
 | `business_day` | `org`, `prop`, `business_date`, `status open/auditing/closed`, `opened_at`, `closed_at`, `closed_by` | PK `(prop, business_date)`. FK `(org, prop)` → `property`. At most one `open`/`auditing` row per property (partial unique index). RLS. Grants: SELECT, INSERT, UPDATE (never deleted). Defined in `features/tenancy/schema.ts`, because property creation opens the first day (today in the property's time zone). Night audit (Unit 4.10) uses it through `@/features/tenancy`. |
 | `night_audit_run` | `org`, `prop`, `id`, `business_date`, `trigger manual/scheduled`, `status pending/running/succeeded/failed`, `started_by`, `started_at`, `finished_at`, `error` | Partial unique `(prop, business_date) where status in ('pending','running','succeeded')` |
 | `night_audit_step` | `run_id`, `step`, `status`, `attempts`, `output jsonb`, `finished_at` | PK `(run_id, step)` |
@@ -1596,6 +1597,17 @@ sequenceDiagram
 - **Editor.** Settings → Website gains "Custom domain" (its own buttons, no save bar): add (field errors `invalid`, `taken`, `exists`), the status badge, the records to set (ownership first, then the provider's) with copy buttons and what the last check found, "Check now", and remove with an inline confirmation. While pending, the page refreshes every 20 seconds.
 - **Not built:** emailing the general managers when a domain connects or fails (the editor shows it); a `www` and root redirect pair (one hostname per site); rechecking active domains (a domain whose DNS later moves away stops reaching us, and the subdomain keeps redirecting until the domain is removed).
 
+### 7.7 IRD CBMS real-time sync (Nepal; Unit 11.1 built; ADR-034)
+
+- **What is sent.** Every invoice and credit note of a property whose country is Nepal (`marketOf = NP`). India and other markets never sync. `queueCbms`, called by `issueInvoice` and `issueCreditNote` in their transaction, inserts the `cbms_sync` row (`pending`, `seq` 1) and emits `invoice.issued` or `credit_note.issued`. Documents issued before Unit 11.1 have no row and are not sent.
+- **The job** (`runCbmsSync`, tenant, under the row's lock). It stops on a row that is `synced` or `failed`, or whose `seq` isn't the job's (a newer chain exists). A credit note waits (`waiting_for_invoice`) while its invoice's row is `pending`; an invoice with no row or a failed one doesn't hold it back (CBMS answers for itself). Then it needs the property's login (`property_secret` `cbms.credentials`, a JSON `{username, password}` encrypted under ADR-022's keyring) and the seller's PAN on the invoice, else it fails at once (`not_configured`, `no_seller_pan`). It builds the request (`cbms/payload.ts`, pure) and posts it (`cbms/client.ts`).
+- **Replies** (`replyCode`, `cbmsOutcome`). A bare code or JSON holding one. `200` synced; `101` on a bill synced (an earlier attempt saved it); `100` `credentials`, `104` `invalid`, `105` (and `101` on a return) `no_original`: failed, a person must act. `102`, `103`, HTTP 5xx and 429, a timeout (20 s) or a network error: another attempt, delayed 1, 2, 5, 10 and 30 minutes, then 1, 2, 4 and 8 hours, as a new `cbms.sync {propertyId, invoiceId, seq}` (dedupe `cbms:<id>:<seq>:<attempt>`); the tenth failed attempt marks it `failed` with that reason. Synced and failed are audited as the system (`invoice.cbms_synced`, `invoice.cbms_failed`).
+- **The request.** `POST {CBMS_URL}/api/bill` or `/api/billreturn`, JSON: the login, `seller_pan`, `buyer_pan` (or empty), `buyer_name`, `fiscal_year` (`2083.084`), the printed number (`invoice_number`, or `credit_note_number` and `ref_invoice_number`), the BS date (`2083.08.21`), `reason_for_return`, the amounts as bare JSON numbers built from minor units without floating point (`total_sales`, `taxable_sales_vat`, `vat`, `tax_exempted_sales`; excise, HST, ESF and export sales `0`), always positive, `isrealtime` and `datetimeClient` (Kathmandu wall clock). VAT is the output layer of the invoice's taxes; a document without it is all exempt. **Unverified:** IRD's own API document wasn't available; field names, formats and codes follow the community documentation of CBMS and are confined to those two files.
+- **Staff.** Settings → IRD (CBMS) (Nepal, `property.settings.manage`): the login, write-only (`cbms.login.save`; saving it sends every document not yet synced again), the counts, and the documents not in CBMS with their reason, last attempt and code, each with "Send again" (`cbms.retry`, `invoice.issue`; one document or all). Sending again starts a new chain: `seq + 1`, attempts 0, `realtime = false`. The Invoices section shows each Nepal document's state.
+- **Certification pack** (Nepal-only reports, `REPORT_SPEC.market`; on the page and as CSV/XLSX exports): `sales_register` (the sales book: each invoice and credit note with its BS date, buyer PAN, total, exempt, export, taxable and VAT; credit notes negative), `materialized_view` (IRD's columns: fiscal year, bill number, customer, PAN, BS date, amount, discount, taxable, tax, total, synced with IRD, printed, active, printed time, entered by, printed by (the last print in the audit log), real time; StayFlo records no discount, payment method, VAT refund or transaction ID per bill, so those are empty), `audit_trail` (the property's audit log by its wall-clock days: time, user, actor type, action, record, outcome; never the before/after data) and `cbms_unsynced`. The page shows the first 500 rows of a report (`truncated`); exports have them all.
+- **Environment** (worker only, `CbmsEnv.ts`): `CBMS_URL` (default `https://cbapi.ird.gov.np`; IRD uses one URL for its test account and live logins) and `CBMS_FAKE=1` for a fake CBMS outside production (usernames `fake-100`, `fake-104`, `fake-105` get those codes; `fake-down` never answers).
+- **Not built:** sending documents issued before Unit 11.1; a split of VAT-able and exempt charges on one invoice (it counts as all taxable); alerts to general managers when a document fails (the IRD page and the report show them); duplicate protection beyond the row lock (a post IRD saved whose transaction then failed is sent again: a bill comes back `101`, a return may be recorded twice).
+
 ## 8. Async processing: outbox, BullMQ, worker
 
 ```mermaid
@@ -1832,6 +1844,9 @@ flowchart TB
 | payments | `booking.refund` | `onPaymentSettled`, `cancelByGuest` | `bookingRefund` → `refundBooking` | 6 |
 | default | `website_domain.check` | `website.domain.add`, `website.domain.check`, itself (delayed) | `websiteDomainCheck` → `runDomainCheck` | 5 |
 | default | `website_domain.release` | `website.domain.remove` | `websiteDomainRelease` → `releaseDomain` | 8 |
+| default | `invoice.issued` | `issueInvoice` (Nepal) | `cbmsInvoiceIssued` → `runCbmsSync` | 5 |
+| default | `credit_note.issued` | `issueCreditNote` (Nepal) | `cbmsCreditNoteIssued` → `runCbmsSync` | 5 |
+| default | `cbms.sync` | `runCbmsSync` (retry, delayed), `cbms.retry`, `cbms.login.save` | `cbmsSyncJob` → `runCbmsSync` | 5 |
 
 #### Reservations
 
@@ -2228,7 +2243,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 - **Consequences:** Invoice issuance serializes per property (fine at hotel volumes).
 
 ### ADR-014 Design for IRD/CBMS; sync in Phase 2
-- **Decision:** The MVP meets the structural IRD requirements: sequential numbers, no deletion, audit logs, buyer PAN, print counts, and BS dates on invoices. CBMS real-time sync becomes an outbox consumer (`invoice.issued → cbms.sync`) in Unit 11.1, followed by software certification.
+- **Decision:** The MVP meets the structural IRD requirements: sequential numbers, no deletion, audit logs, buyer PAN, print counts, and BS dates on invoices. CBMS real-time sync becomes an outbox consumer (`invoice.issued → cbms.sync`) in Unit 11.1, followed by software certification. *Built in Unit 11.1 (§7.7, ADR-034).*
 
 ### ADR-015 Store AD; display BS; Nepal fiscal year
 - **Decision:** All persisted dates are Gregorian. BS is presentation only, through a tested conversion table. Fiscal year logic is configurable per property (`nepal` | `gregorian`).
@@ -2404,3 +2419,18 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
   - Relying on the provider's verification alone (Vercel only asks for a TXT record when another Vercel account uses the name, so it proves nothing to us).
   - A unique hostname across all claims (first-come squatting), and calling the provider from the action (latency and failures inside the user's transaction, and names added before ownership is shown).
   - Resolving the domain in the proxy with a database call (the proxy stays pure; the page already resolves the site).
+
+### ADR-034 IRD CBMS: a sync row per document, retried by delayed outbox jobs, the IRD format in one adapter
+- **Status:** Accepted (Unit 11.1).
+- **Context:** IRD requires certified billing software to post each sales bill and sales return to CBMS in real time (ADR-014). CBMS is an external HTTP service that can be down, slow or refuse a document, and a hotel must be able to see what didn't arrive. IRD's own API document wasn't available while building; the only detailed description was community documentation.
+- **Decision:**
+  - A `cbms_sync` row is created with each Nepal document, in the issuing transaction, so "not in CBMS" is a query, not the absence of a log line. The post happens in the worker (`invoice.issued`, `credit_note.issued`), never in the action.
+  - Retries are our own chain of delayed `cbms.sync` jobs with a sequence number and the row lock (as ADR-033's checks), recording each attempt, its code and error, so the state is visible and a staff "send again" cleanly replaces a chain. Refusals that need a person (login, fields, unknown bill) stop at once.
+  - The property's CBMS login lives in `property_secret`, encrypted, write-only; saving it re-sends what waited for it.
+  - Everything that depends on IRD's format (fields, dates, fiscal year, amounts, reply codes and their meaning) is in `cbms/payload.ts` and `cbms/client.ts`, pinned by unit tests, to be checked against IRD's document or test account before go-live.
+  - The certification pack is four Nepal-only reports on the existing report and export machinery.
+- **Consequences:** a document is posted after its transaction commits, usually within seconds (the relay's delay), not inside it. A post that IRD saved but whose transaction then failed is sent again (a bill answers `101`; a duplicate return is possible). Documents from before the unit are not sent. Mixed VAT and exempt charges on one invoice are reported as taxable.
+- **Rejected:**
+  - Posting from the issuing action (a CBMS outage would block invoicing, and the post can't be rolled back with the transaction).
+  - BullMQ's own retries only (the attempts, codes and reasons would live in Redis, not where staff and reports can see them).
+  - Waiting for IRD's document before building (the structure doesn't depend on it; the format is one adapter).

@@ -12,6 +12,7 @@ import { checkTaxId } from '@/server/taxId';
 import { fiscalYearOf } from '@/utils/fiscal-year';
 import { marketOf, MARKETS } from '@/utils/markets';
 import { invoice, invoicePosting, invoiceSequence } from '../schema';
+import { queueCbms } from './cbms';
 import 'server-only';
 
 // Issuing invoices and credit notes (FR-13.1–13.3, ADR-013/014, Unit 4.8). An invoice bills every charge
@@ -150,6 +151,7 @@ export async function issueInvoice(ctx: TenantContext, tx: DbExecutor, input: Is
     .returning({ id: invoice.id });
   await tx.insert(invoicePosting).values(billable.map(p => ({ orgId: ctx.orgId, propertyId: ctx.propertyId, invoiceId: issued!.id, postingId: p.id })));
   await emit(tx, 'invoice.render_pdf', { propertyId: ctx.propertyId, invoiceId: issued!.id });
+  await queueCbms(tx, ctx, issued!.id, 'invoice');
   const display = invoiceNumber({ series: 'invoice', fiscalYear, number });
   await audit({ action: 'invoice.issue', entityType: 'invoice', entityId: issued!.id, after: { number: display, folioId: window.id, totalMinor: summary.total.toString() } });
   return { id: issued!.id, number: display, totalMinor: summary.total.toString() };
@@ -258,6 +260,7 @@ export async function issueCreditNote(ctx: TenantContext, tx: DbExecutor, input:
     await tx.insert(invoicePosting).values(reversalRows.map(p => ({ orgId: ctx.orgId, propertyId: ctx.propertyId, invoiceId: note!.id, postingId: p.id })));
   }
   await emit(tx, 'invoice.render_pdf', { propertyId: ctx.propertyId, invoiceId: note!.id });
+  await queueCbms(tx, ctx, note!.id, 'credit_note');
   const display = invoiceNumber({ series: 'credit_note', fiscalYear, number });
   await audit({ action: 'invoice.credit_note', entityType: 'invoice', entityId: note!.id, before: { invoice: invoiceNumber(original) }, after: { number: display, reason: input.reason, reversed: reversals.length } });
   return { id: note!.id, number: display };

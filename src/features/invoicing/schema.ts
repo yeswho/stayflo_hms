@@ -2,7 +2,7 @@
 // src/models/Schema.ts, so only relative or package imports here.
 import type { TaxIdKind } from '../../utils/markets';
 import { sql } from 'drizzle-orm';
-import { bigint, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { folio, folioPosting } from '../folio/schema';
 import { property } from '../tenancy/schema';
 
@@ -122,5 +122,47 @@ export const invoicePosting = pgTable(
     foreignKey({ name: 'invoice_posting_invoice_fk', columns: [t.orgId, t.propertyId, t.invoiceId], foreignColumns: [invoice.orgId, invoice.propertyId, invoice.id] }),
     foreignKey({ name: 'invoice_posting_posting_fk', columns: [t.postingId], foreignColumns: [folioPosting.id] }),
     index('invoice_posting_invoice_idx').on(t.invoiceId),
+  ],
+);
+
+export const cbmsSyncStatusEnum = pgEnum('cbms_sync_status', ['pending', 'synced', 'failed']);
+
+/**
+ * Why a document isn't in IRD's CBMS yet (Unit 11.1). Pending: `waiting_for_invoice` (a credit note waits
+ * for its invoice), `unreachable` or `rejected` (a retry is queued). Failed: `not_configured` (no CBMS
+ * login saved), `no_seller_pan`, `credentials` (IRD code 100), `invalid` (104), `no_original` (105), and
+ * `unreachable` or `rejected` once the retries ran out.
+ */
+export type CbmsReason = 'waiting_for_invoice' | 'not_configured' | 'no_seller_pan' | 'credentials' | 'invalid' | 'no_original' | 'unreachable' | 'rejected';
+
+/**
+ * One Nepal invoice or credit note on its way to IRD's CBMS (Unit 11.1, ADR-034), created in the issuing
+ * transaction. `seq` names the current chain of attempts (a retry by staff starts a new one and retires the
+ * old); `attempts` counts this chain's. `realtime` is false once staff re-send it. Never deleted.
+ */
+export const cbmsSync = pgTable(
+  'cbms_sync',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    invoiceId: uuid('invoice_id').notNull(),
+    status: cbmsSyncStatusEnum('status').default('pending').notNull(),
+    reason: text('reason').$type<CbmsReason>(),
+    /** IRD's last reply code (`200`, `101`, `104`, …) or the HTTP status of a reply it didn't recognise. */
+    lastCode: text('last_code'),
+    lastError: text('last_error'),
+    seq: integer('seq').default(1).notNull(),
+    attempts: integer('attempts').default(0).notNull(),
+    realtime: boolean('realtime').default(true).notNull(),
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+    syncedAt: timestamp('synced_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    primaryKey({ columns: [t.invoiceId] }),
+    foreignKey({ name: 'cbms_sync_invoice_fk', columns: [t.orgId, t.propertyId, t.invoiceId], foreignColumns: [invoice.orgId, invoice.propertyId, invoice.id] }),
+    index('cbms_sync_property_status_idx').on(t.propertyId, t.status),
+    check('cbms_sync_counts', sql`${t.seq} >= 1 and ${t.attempts} >= 0`),
+    check('cbms_sync_synced', sql`(${t.status} = 'synced') = (${t.syncedAt} is not null) and (${t.status} <> 'failed' or ${t.reason} is not null)`),
   ],
 );

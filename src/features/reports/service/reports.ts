@@ -3,9 +3,10 @@ import type { DbExecutor } from '@/server/db';
 import { and, asc, between, desc, eq, gt, inArray, isNotNull, lte, notInArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { trialBalanceRows } from '@/features/accounting';
-import { channelBooking, channelBookingRoom, chargeCode, dailyStat, folioPosting, guest, payment, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
+import { cbmsDate, invoiceNumber, salesSplit } from '@/features/invoicing';
+import { auditLog, cbmsSync, channelBooking, channelBookingRoom, chargeCode, dailyStat, folioPosting, guest, invoice, orgMember, payment, property, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
 import { divRoundHalfUp } from '@/utils/money';
-import { REPORT_SPEC } from '../model';
+import { PAGE_ROWS, REPORT_SPEC } from '../model';
 import 'server-only';
 
 // The reports (FR-14.5, FR-12.3, Unit 4.11). Each returns rows keyed by its REPORT_SPEC columns, over the
@@ -417,10 +418,156 @@ async function channelReconciliation(tx: DbExecutor, scope: Scope, from: string,
   return [rows, rows.length === 0 ? null : { ota_amount: total('ota_amount'), stayflo_amount: total('stayflo_amount'), difference: total('difference'), commission: total('commission') }];
 }
 
+// Nepal (Unit 11.1): IRD's certification pack and the documents not yet in CBMS.
+
+/** An instant as the property's wall clock: `2026-12-28 14:05:09`. */
+const localTime = (at: Date | null, timeZone: string) => at
+  ? new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(at)
+  : null;
+
+async function timeZoneOf(tx: DbExecutor, scope: Scope) {
+  const [row] = await tx.select({ timezone: property.timezone }).from(property).where(eq(property.id, scope.propertyId));
+  return row?.timezone ?? 'Asia/Kathmandu';
+}
+
+const issuedIn = (scope: Scope, from: string, to: string) =>
+  and(eq(invoice.orgId, scope.orgId), eq(invoice.propertyId, scope.propertyId), between(invoice.issuedBusinessDate, from, to));
+
+/** The sales book: every invoice and credit note issued in the range, with its VAT split. */
+async function salesRegister(tx: DbExecutor, scope: Scope, from: string, to: string, limit: number | null): Promise<[ReportRow[], Totals]> {
+  const docs = await tx
+    .select()
+    .from(invoice)
+    .where(issuedIn(scope, from, to))
+    .orderBy(asc(invoice.issuedBusinessDate), asc(invoice.issuedAt), asc(invoice.series), asc(invoice.number))
+    .limit(limit ?? Number.MAX_SAFE_INTEGER);
+  const sums = { total_sales: 0n, exempt_sales: 0n, taxable: 0n, vat: 0n };
+  const rows = docs.map((doc) => {
+    const split = salesSplit(doc.totals);
+    sums.total_sales += split.total;
+    sums.exempt_sales += split.exempt;
+    sums.taxable += split.taxable;
+    sums.vat += split.vat;
+    return {
+      date: doc.issuedBusinessDate,
+      date_bs: cbmsDate(doc.issuedBusinessDate),
+      number: invoiceNumber(doc),
+      document: doc.series,
+      buyer: doc.buyerName,
+      buyer_pan: doc.buyerPan,
+      total_sales: split.total.toString(),
+      exempt_sales: split.exempt.toString(),
+      export_sales: '0',
+      taxable: split.taxable.toString(),
+      vat: split.vat.toString(),
+    };
+  });
+  return [rows, rows.length === 0 ? null : { ...Object.fromEntries(Object.entries(sums).map(([key, value]) => [key, value.toString()])), export_sales: '0' }];
+}
+
+/**
+ * IRD's materialized view of the bills: each document with whether it reached CBMS, was printed and is
+ * still active (an invoice with a credit note isn't), who issued and who last printed it. StayFlo has no
+ * discounts on invoices, and doesn't record a payment method, VAT refund or transaction ID per bill.
+ */
+async function materializedView(tx: DbExecutor, scope: Scope, from: string, to: string, limit: number | null): Promise<[ReportRow[], Totals]> {
+  const timeZone = await timeZoneOf(tx, scope);
+  const credited = alias(invoice, 'credited');
+  const printedBy = sql<string | null>`(
+    select coalesce(m.display_name, a.actor_user_id) from ${auditLog} a
+    left join ${orgMember} m on m.org_id = a.org_id and m.user_id = a.actor_user_id
+    where a.org_id = ${invoice.orgId} and a.entity_type = 'invoice' and a.entity_id = ${invoice.id}::text and a.action in ('invoice.print', 'invoice.download')
+    order by a.at desc limit 1)`;
+  const docs = await tx
+    .select({ doc: invoice, sync: { status: cbmsSync.status, realtime: cbmsSync.realtime }, creditNote: credited.id, enteredBy: orgMember.displayName, printedBy })
+    .from(invoice)
+    .leftJoin(cbmsSync, eq(cbmsSync.invoiceId, invoice.id))
+    .leftJoin(credited, eq(credited.refInvoiceId, invoice.id))
+    .leftJoin(orgMember, and(eq(orgMember.orgId, invoice.orgId), eq(orgMember.userId, invoice.issuedBy)))
+    .where(issuedIn(scope, from, to))
+    .orderBy(asc(invoice.issuedBusinessDate), asc(invoice.issuedAt), asc(invoice.series), asc(invoice.number))
+    .limit(limit ?? Number.MAX_SAFE_INTEGER);
+  const yes = (value: boolean) => (value ? 'yes' : 'no');
+  const rows = docs.map(({ doc, sync, creditNote, enteredBy, printedBy: printer }) => {
+    const split = salesSplit(doc.totals);
+    return {
+      fiscal_year: doc.fiscalYear,
+      bill_no: invoiceNumber(doc),
+      customer_name: doc.buyerName,
+      customer_pan: doc.buyerPan,
+      bill_date: cbmsDate(doc.issuedBusinessDate),
+      amount: (split.taxable + split.exempt).toString(),
+      discount: '0',
+      taxable_amount: split.taxable.toString(),
+      tax_amount: split.vat.toString(),
+      total_amount: split.total.toString(),
+      sync_with_ird: yes(sync?.status === 'synced'),
+      is_bill_printed: yes(doc.printCount > 0),
+      is_bill_active: yes(creditNote === null),
+      printed_time: localTime(doc.lastPrintedAt, timeZone),
+      entered_by: enteredBy ?? doc.issuedBy,
+      printed_by: printer,
+      is_realtime: yes(sync?.status === 'synced' && sync.realtime),
+      payment_method: null,
+      vat_refund_amount: null,
+      transaction_id: null,
+    };
+  });
+  const total = (key: 'amount' | 'taxable_amount' | 'tax_amount' | 'total_amount') => rows.reduce((sum, r) => sum + big(r[key]), 0n).toString();
+  return [rows, rows.length === 0 ? null : { amount: total('amount'), discount: '0', taxable_amount: total('taxable_amount'), tax_amount: total('tax_amount'), total_amount: total('total_amount') }];
+}
+
+/** The audit trail of the property over the range's days (property time): who did what, without the data. */
+async function auditTrail(tx: DbExecutor, scope: Scope, from: string, to: string, limit: number | null): Promise<[ReportRow[], Totals]> {
+  const timeZone = await timeZoneOf(tx, scope);
+  const day = sql`(${auditLog.at} at time zone ${timeZone})::date`;
+  const rows = await tx
+    .select({ at: auditLog.at, actor: auditLog.actorType, userId: auditLog.actorUserId, name: orgMember.displayName, action: auditLog.action, entity: auditLog.entityType, entityId: auditLog.entityId, outcome: auditLog.outcome })
+    .from(auditLog)
+    .leftJoin(orgMember, and(eq(orgMember.orgId, auditLog.orgId), eq(orgMember.userId, auditLog.actorUserId)))
+    .where(and(eq(auditLog.orgId, scope.orgId), eq(auditLog.propertyId, scope.propertyId), sql`${day} between ${from}::date and ${to}::date`))
+    .orderBy(asc(auditLog.at), asc(auditLog.id))
+    .limit(limit ?? Number.MAX_SAFE_INTEGER);
+  return [rows.map(r => ({
+    time: localTime(r.at, timeZone),
+    user: r.name ?? r.userId,
+    actor: r.actor,
+    action: r.action,
+    entity: r.entity,
+    entity_id: r.entityId,
+    outcome: r.outcome,
+  })), null];
+}
+
+/** Documents issued in the range that aren't in CBMS yet, and why. */
+async function cbmsUnsynced(tx: DbExecutor, scope: Scope, from: string, to: string, limit: number | null): Promise<[ReportRow[], Totals]> {
+  const timeZone = await timeZoneOf(tx, scope);
+  const docs = await tx
+    .select({ doc: invoice, sync: cbmsSync })
+    .from(cbmsSync)
+    .innerJoin(invoice, eq(invoice.id, cbmsSync.invoiceId))
+    .where(and(issuedIn(scope, from, to), sql`${cbmsSync.status} <> 'synced'`))
+    .orderBy(asc(invoice.issuedBusinessDate), asc(invoice.issuedAt), asc(invoice.series), asc(invoice.number))
+    .limit(limit ?? Number.MAX_SAFE_INTEGER);
+  return [docs.map(({ doc, sync }) => ({
+    date: doc.issuedBusinessDate,
+    number: invoiceNumber(doc),
+    buyer: doc.buyerName,
+    total: doc.totals.totalMinor,
+    status: sync.status,
+    reason: sync.reason ?? 'queued',
+    attempts: sync.attempts,
+    last_code: sync.lastCode,
+    last_attempt: localTime(sync.lastAttemptAt, timeZone),
+  })), null];
+}
+
 /** Runs one report. An as-of report (in-house, trial balance) uses `to` and reports it as both ends. */
-export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQueryData): Promise<ReportTable> {
+export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQueryData, options: { page?: boolean } = {}): Promise<ReportTable> {
   const { report, to } = query;
   const from = REPORT_SPEC[report].asOf ? to : query.from;
+  // The long lists ask for one row more than the page shows, to know there are more
+  const limit = options.page ? PAGE_ROWS + 1 : null;
   const [rows, totals] = await {
     revenue: () => revenue(tx, scope, from, to),
     occupancy: () => occupancy(tx, scope, from, to),
@@ -431,6 +578,12 @@ export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQuery
     trial_balance: () => trialBalance(tx, scope, to),
     channel_production: () => channelProduction(tx, scope, from, to),
     channel_reconciliation: () => channelReconciliation(tx, scope, from, to),
+    sales_register: () => salesRegister(tx, scope, from, to, limit),
+    materialized_view: () => materializedView(tx, scope, from, to, limit),
+    audit_trail: () => auditTrail(tx, scope, from, to, limit),
+    cbms_unsynced: () => cbmsUnsynced(tx, scope, from, to, limit),
   }[report]();
-  return { report, from, to, columns: REPORT_SPEC[report].columns, rows, totals };
+  const truncated = options.page === true && rows.length > PAGE_ROWS;
+  // A cut list's totals would add up only what is shown, so they go with the cut
+  return { report, from, to, columns: REPORT_SPEC[report].columns, rows: truncated ? rows.slice(0, PAGE_ROWS) : rows, totals: truncated ? null : totals, truncated };
 }

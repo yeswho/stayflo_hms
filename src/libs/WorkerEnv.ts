@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { cbmsSchema } from './CbmsEnv';
 import { fakePaymentsSchema } from './FakePaymentsEnv';
 import { hostingSchema } from './HostingEnv';
 import { keyringSchema } from './KeyringEnv';
@@ -41,6 +42,8 @@ const schema = z.object({
   VERCEL_API_TOKEN: z.string().min(1).optional(),
   VERCEL_PROJECT_ID: z.string().min(1).optional(),
   VERCEL_TEAM_ID: z.string().min(1).optional(),
+  /** IRD's CBMS (Unit 11.1, ADR-034): Nepal invoices and credit notes are posted there. */
+  ...cbmsSchema,
   /** Object storage: the worker stores invoice PDFs (Unit 4.8). */
   ...storageSchema,
   /** Chromium for invoice PDFs; default: the browser Playwright installed (`npx playwright install chromium`). */

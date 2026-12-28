@@ -14,6 +14,7 @@ import { getAccessibleProperties, getBranding, isOrgSuspended } from '@/features
 import { can, isOwnRecordsOnly } from '@/server/rbac';
 import { dateInTimeZone } from '@/utils/BusinessDate';
 import { cn } from '@/utils/Helpers';
+import { marketOf } from '@/utils/markets';
 
 /**
  * The staff app's one shell, shared by the property workspace (`[propertySlug]/layout.tsx`) and the
@@ -105,6 +106,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
             ...item(true, `${base}/settings/rooms`, t('rooms'), 'rooms'),
             ...item(can(ctx, 'accounting.read'), `${base}/settings/accounting`, t('accounting'), 'accounting'),
             ...item(can(ctx, 'payment_provider.manage'), `${base}/settings/payments`, t('payment_gateways'), 'payments'),
+            ...item(marketOf(ctx.country) === 'NP' && can(ctx, 'property.settings.manage'), `${base}/settings/ird`, t('ird'), 'ird'),
             ...item(can(ctx, 'channel.manage'), `${base}/settings/channels`, t('channels'), 'channels'),
             ...item(can(ctx, 'property.settings.manage'), `${base}/settings/website`, t('website'), 'website'),
             ...item(can(ctx, 'property.settings.manage'), `${base}/settings`, t('settings'), 'settings'),

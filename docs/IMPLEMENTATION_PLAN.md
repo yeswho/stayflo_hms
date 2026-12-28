@@ -827,6 +827,12 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
   - The IRD certification report pack (sales register, materialized view report, audit trail export) as `report.export` formats.
 - **Tests:** payload mapping against IRD's spec; retry and idempotency; IN and OTHER properties never sync.
 - **Done when:** every Nepal invoice and credit note reaches CBMS or is listed as pending with its reason, and the certification pack exports. The gate passes.
+- **Built** (ARCHITECTURE §7.7, ADR-034):
+  - `cbms_sync` (migration `0105`, RLS `0106`): one row per Nepal document, created when it's issued; `invoice.issued` and `credit_note.issued` start its first chain, delayed `cbms.sync` jobs retry (ten attempts over about 28 hours), and staff start new chains.
+  - The IRD format (fields, BS dates, fiscal year, amounts, reply codes) is one adapter, `invoicing/cbms`, built to community documentation of CBMS because IRD's document wasn't available: **check it against IRD's document or test account before go-live.** `CBMS_FAKE=1` fakes IRD in development.
+  - The login is `property_secret` `cbms.credentials`; Settings → IRD (CBMS) saves it and lists and re-sends what isn't in CBMS (`cbms.login.save`, `cbms.retry`). Invoices show their CBMS state.
+  - The certification pack: Nepal-only reports `sales_register`, `materialized_view`, `audit_trail` and `cbms_unsynced` (report names added in `0105`). The reports page now shows at most 500 rows (exports have all).
+  - Not built: sending documents issued before this unit, splitting exempt charges on a VAT invoice, alerts on failures.
 
 ### Unit 11.2 — India GST compliance: e-invoicing and returns
 - **Depends on:** 8.1, 4.8 · **Covers:** new FR-23.2 (out of scope in 8.1)

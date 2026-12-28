@@ -7,6 +7,7 @@ import { Fragment, useState, useTransition } from 'react';
 import { Field } from '@/components/form/Field';
 import { describedBy, selectClass, textareaClass } from '@/components/form/fieldProps';
 import { useActionForm } from '@/components/form/useActionForm';
+import { StatusDot } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -17,6 +18,9 @@ import { formatMoney } from '@/utils/money';
 import { formatAd } from '@/utils/nepali-date';
 import { withTaxIdCheck } from '@/utils/taxIdField';
 import { CreditNoteInput, IssueInvoiceInput } from '../model';
+
+/** IRD CBMS sync (Nepal, Unit 11.1): in CBMS, on its way, or waiting for staff. */
+const CBMS_TONE = { synced: 'ok', pending: 'info', failed: 'danger' } as const;
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type Window = { id: string; windowNo: number; payeeName: string; payeePan: string | null };
@@ -164,6 +168,16 @@ export function Invoices(props: Props) {
                                 ? t('cancels', { number: inv.related ?? '' })
                                 : credited ? t('cancelled_by', { number: inv.related ?? '' }) : t('tax_invoice')}
                             </span>
+                            {inv.cbms && (
+                              <span className="
+                                mt-0.5 flex items-center gap-1.5 text-xs
+                                text-muted-foreground
+                              "
+                              >
+                                <StatusDot tone={CBMS_TONE[inv.cbms.status]} />
+                                {t(`cbms_${inv.cbms.status}`)}
+                              </span>
+                            )}
                           </td>
                           <td className="
                             hidden px-4 py-2 align-top

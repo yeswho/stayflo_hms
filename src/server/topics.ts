@@ -206,6 +206,24 @@ export const TOPICS = {
     payload: z.object({ propertyId: z.uuid(), intentId: z.uuid() }),
     attempts: 5,
   },
+  /** A Nepal invoice was issued (Unit 11.1, tenant job): it is posted to IRD's CBMS. */
+  'invoice.issued': {
+    queue: 'default',
+    payload: z.object({ propertyId: z.uuid(), invoiceId: z.uuid() }),
+    attempts: 5,
+  },
+  /** A Nepal credit note was issued (Unit 11.1, tenant job): it is posted to CBMS as a sales return. */
+  'credit_note.issued': {
+    queue: 'default',
+    payload: z.object({ propertyId: z.uuid(), invoiceId: z.uuid() }),
+    attempts: 5,
+  },
+  /** Another attempt at posting a document to CBMS: a delayed retry, or a new chain started by staff (Unit 11.1). */
+  'cbms.sync': {
+    queue: 'default',
+    payload: z.object({ propertyId: z.uuid(), invoiceId: z.uuid(), seq: z.number().int().min(1) }),
+    attempts: 5,
+  },
   /** Renders an invoice or credit note to PDF with headless Chromium and stores it (Unit 4.8, tenant job). */
   'invoice.render_pdf': {
     queue: 'exports',

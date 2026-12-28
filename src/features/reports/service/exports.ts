@@ -11,7 +11,9 @@ import { DomainError } from '@/server/errors';
 import { emit } from '@/server/outbox';
 import { toCsv, toXlsx } from '@/server/spreadsheet';
 import { keyPrefix, objectRef, presignDownload, putObject, storageConfigured } from '@/server/storage';
+import { marketOf } from '@/utils/markets';
 import { toDecimalString } from '@/utils/money';
+import { REPORT_SPEC } from '../model';
 import { reportExport } from '../schema';
 import { runReport } from './reports';
 import 'server-only';
@@ -35,6 +37,10 @@ async function requireStorage() {
 
 /** Queues an export of a report over a range. */
 export async function requestExport(ctx: TenantContext, tx: DbExecutor, input: ExportReportData, audit: Audit) {
+  const market = REPORT_SPEC[input.report].market;
+  if (market && market !== marketOf(ctx.country)) {
+    throw new DomainError('VALIDATION_ERROR', 'This report isn\'t available for this property\'s country.', { fieldErrors: { report: ['market'] } });
+  }
   await requireStorage();
   const [row] = await tx
     .insert(reportExport)

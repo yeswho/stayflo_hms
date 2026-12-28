@@ -26,3 +26,16 @@ export const PrintInvoiceInput = z.object({
   invoiceId: z.uuid(),
   pdf: z.boolean().default(false),
 });
+
+/** The property's CBMS login (Unit 11.1): IRD's username and password for this seller PAN. */
+export const SaveCbmsLoginInput = z.object({
+  username: z.string().trim().min(1).max(100),
+  password: z.string().min(1).max(200),
+});
+export type SaveCbmsLoginData = z.output<typeof SaveCbmsLoginInput>;
+
+/** Send one document to CBMS again, or every one that isn't there yet (`invoiceId` null). */
+export const RetryCbmsInput = z.object({
+  invoiceId: z.uuid().nullable().default(null),
+});
+export type RetryCbmsData = z.output<typeof RetryCbmsInput>;

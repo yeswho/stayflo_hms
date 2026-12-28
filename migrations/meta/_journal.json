@@ -736,6 +736,20 @@
       "when": 1798479295803,
       "tag": "0104_website-domain-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1798480739434,
+      "tag": "0105_cbms-sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1798480746767,
+      "tag": "0106_cbms-sync-rls",
+      "breakpoints": true
     }
   ]
 }

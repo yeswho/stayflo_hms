@@ -33,6 +33,7 @@ const row = (extra: Partial<InvoiceRow> = {}): InvoiceRow => ({
   printCount: 0,
   pdfReady: true,
   related: null,
+  cbms: null,
   ...extra,
 });
 const wrap = (node: React.ReactNode) => <NextIntlClientProvider locale="en" messages={messages}>{node}</NextIntlClientProvider>;
@@ -41,6 +42,28 @@ const actions = (extra: object = {}) => ({ issue: vi.fn(), creditNote: vi.fn(), 
 describe('Invoices (Unit 4.8)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('shows where each Nepal document is with IRD\'s CBMS (Unit 11.1)', async () => {
+    await render(wrap(
+      <Invoices
+        invoices={[
+          row({ cbms: { status: 'synced', reason: null } }),
+          row({ id: 'i2', number: '2083/84-000002', cbms: { status: 'failed', reason: 'not_configured' } }),
+          row({ id: 'i3', number: '2083/84-000003' }),
+        ]}
+        windows={windows}
+        currency="NPR"
+        property={property}
+        can={{ issue: true, creditNote: false }}
+        actions={actions()}
+      />,
+    ));
+
+    await expect.element(page.getByRole('row').filter({ hasText: '2083/84-000001' }).first()).toHaveTextContent('In CBMS');
+    await expect.element(page.getByRole('row').filter({ hasText: '2083/84-000002' }).first()).toHaveTextContent('Not in CBMS');
+    // Before CBMS sync, or outside Nepal: nothing is said
+    await expect.element(page.getByRole('row').filter({ hasText: '2083/84-000003' }).first()).not.toHaveTextContent('CBMS');
   });
 
   it('lists invoices and credit notes with what cancelled what', async () => {

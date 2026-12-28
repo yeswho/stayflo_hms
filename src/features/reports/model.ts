@@ -1,11 +1,13 @@
+import type { Market } from '@/utils/markets';
 import * as z from 'zod';
 import { daysBetween } from '@/utils/BusinessDate';
+import { marketOf } from '@/utils/markets';
 
 // Report definitions (FR-14.5, FR-12.3, Unit 4.11), shared by the page, the queries and the export job.
 // A report is a table of typed columns; values cross as JSON: money as minor-unit digit strings, counts and
 // basis points as numbers, dates as `YYYY-MM-DD`, and `enum` values as keys translated as `Reports.value_<key>`.
 
-export const REPORTS = ['revenue', 'occupancy', 'movements', 'in_house', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation'] as const;
+export const REPORTS = ['revenue', 'occupancy', 'movements', 'in_house', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced'] as const;
 export type ReportName = (typeof REPORTS)[number];
 
 type ColumnKind = 'text' | 'date' | 'money' | 'count' | 'bps' | 'enum';
@@ -21,13 +23,18 @@ export type ReportTable = {
   rows: ReportRow[];
   /** Sums (and recomputed ratios) of the numeric columns; null when a total means nothing. */
   totals: ReportRow | null;
+  /** The page shows at most PAGE_ROWS rows; the export has them all. */
+  truncated: boolean;
 };
+
+/** The most rows the reports page shows; exports have no limit. */
+export const PAGE_ROWS = 500;
 
 const col = (key: string, kind: ColumnKind): ReportColumn => ({ key, kind });
 const extra = (key: string, kind: ColumnKind): ReportColumn => ({ key, kind, secondary: true });
 
 /** Each report's columns, and whether it is as of one date (`to`) rather than over a range. */
-export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: boolean }> = {
+export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: boolean; market?: Market }> = {
   revenue: { asOf: false, columns: [col('date', 'date'), col('code', 'text'), extra('name', 'text'), extra('net', 'money'), extra('tax', 'money'), col('total', 'money')] },
   occupancy: {
     asOf: false,
@@ -44,7 +51,56 @@ export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: bo
     asOf: false,
     columns: [col('arrival', 'date'), col('channel', 'text'), col('ota_code', 'text'), extra('guest', 'text'), extra('ota_status', 'enum'), col('confirmation', 'text'), extra('stayflo_status', 'enum'), extra('ota_amount', 'money'), extra('stayflo_amount', 'money'), col('difference', 'money'), extra('commission', 'money'), col('flag', 'enum')],
   },
+  // Unit 11.1, Nepal only: IRD's certification pack (the sales book, the materialized view and the audit
+  // trail) and the documents not yet in CBMS. Credit notes count negative.
+  sales_register: {
+    asOf: false,
+    market: 'NP',
+    columns: [col('date', 'date'), extra('date_bs', 'text'), col('number', 'text'), extra('document', 'enum'), col('buyer', 'text'), extra('buyer_pan', 'text'), col('total_sales', 'money'), extra('exempt_sales', 'money'), extra('export_sales', 'money'), col('taxable', 'money'), col('vat', 'money')],
+  },
+  materialized_view: {
+    asOf: false,
+    market: 'NP',
+    columns: [
+      extra('fiscal_year', 'text'),
+      col('bill_no', 'text'),
+      col('customer_name', 'text'),
+      extra('customer_pan', 'text'),
+      col('bill_date', 'text'),
+      extra('amount', 'money'),
+      extra('discount', 'money'),
+      extra('taxable_amount', 'money'),
+      extra('tax_amount', 'money'),
+      col('total_amount', 'money'),
+      col('sync_with_ird', 'enum'),
+      extra('is_bill_printed', 'enum'),
+      extra('is_bill_active', 'enum'),
+      extra('printed_time', 'text'),
+      extra('entered_by', 'text'),
+      extra('printed_by', 'text'),
+      extra('is_realtime', 'enum'),
+      extra('payment_method', 'text'),
+      extra('vat_refund_amount', 'money'),
+      extra('transaction_id', 'text'),
+    ],
+  },
+  audit_trail: {
+    asOf: false,
+    market: 'NP',
+    columns: [col('time', 'text'), col('user', 'text'), extra('actor', 'enum'), col('action', 'text'), extra('entity', 'text'), extra('entity_id', 'text'), col('outcome', 'enum')],
+  },
+  cbms_unsynced: {
+    asOf: false,
+    market: 'NP',
+    columns: [col('date', 'date'), col('number', 'text'), extra('buyer', 'text'), extra('total', 'money'), col('status', 'enum'), col('reason', 'enum'), extra('attempts', 'count'), extra('last_code', 'text'), extra('last_attempt', 'text')],
+  },
 };
+
+/** The reports a property in this country can see: every market's, and its own market's. */
+export function reportsFor(country: string): ReportName[] {
+  const market = marketOf(country);
+  return REPORTS.filter(report => !REPORT_SPEC[report].market || REPORT_SPEC[report].market === market);
+}
 
 /** The longest range a report or export covers, in days (a year, leap day included). */
 const MAX_RANGE_DAYS = 366;

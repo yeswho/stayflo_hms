@@ -28,7 +28,7 @@ export type ReportsView = { table: ReportTable; exports: ExportView[]; canExport
 export async function getReports(ctx: TenantContext, query: ReportQueryData): Promise<ReportsView> {
   const canExport = await storageConfigured(); // outside the transaction: it may read the storage targets
   return withTenant(ctx, async (tx) => {
-    const table = await runReport(tx, ctx, query);
+    const table = await runReport(tx, ctx, query, { page: true });
     const rows = await tx
       .select({
         id: reportExport.id,

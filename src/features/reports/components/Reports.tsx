@@ -11,11 +11,13 @@ import { Label } from '@/components/ui/label';
 import { Link, useRouter } from '@/libs/I18nNavigation';
 import { formatMoney } from '@/utils/money';
 import { formatAd, toDevanagariDigits } from '@/utils/nepali-date';
-import { REPORT_SPEC, REPORTS } from '../model';
+import { PAGE_ROWS, REPORT_SPEC } from '../model';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type Props = {
   data: ReportsView;
+  /** The reports this property's market has (Unit 11.1: Nepal adds IRD's). */
+  reports: readonly ReportName[];
   /** Why the range asked for wasn't used (the default is shown instead). */
   rangeError: 'before_from' | 'too_long' | null;
   businessDate: string;
@@ -114,7 +116,7 @@ export function Reports(props: Props) {
     <div className="space-y-6">
       <nav aria-label={t('title_bar')} className="-mx-1 overflow-x-auto">
         <ul className="flex gap-1 border-b text-sm whitespace-nowrap">
-          {REPORTS.map(report => (
+          {props.reports.map(report => (
             <li key={report}>
               <Link
                 href={href(report)}
@@ -260,6 +262,7 @@ export function Reports(props: Props) {
                 </table>
               </div>
             )}
+        {table.truncated && <p className="text-sm text-muted-foreground">{t('truncated', { count: PAGE_ROWS })}</p>}
       </section>
 
       <section aria-labelledby="exports-title" className="space-y-2">

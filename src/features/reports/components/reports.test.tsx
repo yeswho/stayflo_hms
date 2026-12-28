@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import messages from '@/locales/en.json';
-import { REPORT_SPEC } from '../model';
+import { REPORT_SPEC, REPORTS } from '../model';
 import { Reports } from './Reports';
 import '@/styles/global.css';
 
@@ -28,6 +28,7 @@ const view = (extra: Partial<ReportsView> = {}): ReportsView => ({
       { method: 'khalti', payments: 3, received: '930000', refunds: 0, refunded: '0', net: '930000' },
     ],
     totals: { payments: 15, received: '5750000', refunds: 1, refunded: '50000', net: '5700000' },
+    truncated: false,
   },
   exports: [
     { id: EXPORT, report: 'revenue', from: '2026-12-07', to: '2026-12-07', format: 'xlsx', status: 'succeeded', rowCount: 6, requestedBy: null, createdAt: '2026-12-07T20:20:00Z' },
@@ -36,7 +37,7 @@ const view = (extra: Partial<ReportsView> = {}): ReportsView => ({
   ...extra,
 });
 const wrap = (node: React.ReactNode) => <NextIntlClientProvider locale="en" messages={messages}>{node}</NextIntlClientProvider>;
-const props = { rangeError: null, businessDate: '2026-12-08', currency: 'NPR', property };
+const props = { rangeError: null, businessDate: '2026-12-08', currency: 'NPR', property, reports: REPORTS.filter(report => !REPORT_SPEC[report].market) };
 
 describe('Reports (Unit 4.11)', () => {
   it('shows the report with translated values, totals, and links to the other reports', async () => {
@@ -80,7 +81,7 @@ describe('Reports (Unit 4.11)', () => {
   });
 
   it('says why exports are off, and when a day has no figures yet', async () => {
-    const table = { report: 'occupancy' as const, from: '2026-12-08', to: '2026-12-08', columns: REPORT_SPEC.occupancy.columns, rows: [], totals: null };
+    const table = { report: 'occupancy' as const, from: '2026-12-08', to: '2026-12-08', columns: REPORT_SPEC.occupancy.columns, rows: [], totals: null, truncated: false };
     await render(wrap(<Reports {...props} rangeError="too_long" data={view({ canExport: false, table, exports: [] })} exportReport={vi.fn()} downloadExport={vi.fn()} />));
 
     await expect.element(page.getByRole('button', { name: 'Export CSV' })).toBeDisabled();
@@ -91,7 +92,7 @@ describe('Reports (Unit 4.11)', () => {
   });
 
   it('asks for one date on an as-of report', async () => {
-    const table = { report: 'in_house' as const, from: '2026-12-07', to: '2026-12-07', columns: REPORT_SPEC.in_house.columns, rows: [{ room: '101', confirmation: 'R-1', guest: 'Asha Gurung', arrival: '2026-12-06', departure: '2026-12-08', guests: 2 }], totals: { guests: 2 } };
+    const table = { report: 'in_house' as const, from: '2026-12-07', to: '2026-12-07', columns: REPORT_SPEC.in_house.columns, rows: [{ room: '101', confirmation: 'R-1', guest: 'Asha Gurung', arrival: '2026-12-06', departure: '2026-12-08', guests: 2 }], totals: { guests: 2 }, truncated: false };
     await render(wrap(<Reports {...props} data={view({ table })} exportReport={vi.fn()} downloadExport={vi.fn()} />));
 
     await expect.element(page.getByLabelText('As of')).toHaveValue('2026-12-07');

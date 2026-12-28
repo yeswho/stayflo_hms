@@ -4,7 +4,7 @@ import { bookingHoldExpired, bookingRefund, paymentSettled } from '@/features/bo
 import { ariChanged, channelAck, channelAlertsJob, channelApply, channelPull, channelPullAll, channelPush, channelResync, channelResyncAll, channelSweep } from '@/features/channels';
 import { commitImport, parseImport, rollbackImport, validateImport } from '@/features/imports';
 import { materializeAll, materializeProperty } from '@/features/inventory';
-import { renderInvoicePdf } from '@/features/invoicing';
+import { cbmsCreditNoteIssued, cbmsInvoiceIssued, cbmsSyncJob, renderInvoicePdf } from '@/features/invoicing';
 import { runAuditStep, runScheduledAudit, tickAudits } from '@/features/night-audit';
 import { notify, sendBookingEmail } from '@/features/notifications';
 import { pollIntents, verifyIntent } from '@/features/payments';
@@ -25,6 +25,9 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'payments.poll': pollIntents,
   'payments.verify': verifyIntent,
   'invoice.render_pdf': renderInvoicePdf,
+  'invoice.issued': cbmsInvoiceIssued,
+  'credit_note.issued': cbmsCreditNoteIssued,
+  'cbms.sync': cbmsSyncJob,
   'night_audit.step': runAuditStep,
   'night_audit.tick': tickAudits,
   'night_audit.scheduled': runScheduledAudit,

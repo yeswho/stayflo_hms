@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
 import { downloadExport, exportReport } from '@/features/reports/actions';
 import { Reports } from '@/features/reports/components/Reports';
-import { ReportQuery, REPORTS } from '@/features/reports/model';
+import { ReportQuery, reportsFor } from '@/features/reports/model';
 import { getReports } from '@/features/reports/queries';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
@@ -35,7 +35,8 @@ export default async function ReportsPage(props: ReportsPageProps) {
   const params = await props.searchParams;
   // Default: the last seven closed days (the business date itself is still open)
   const lastClosed = addDays(ctx.businessDate, -1);
-  const report = REPORTS.find(name => name === params.report) ?? 'revenue';
+  const reports = reportsFor(ctx.country);
+  const report = reports.find(name => name === params.report) ?? 'revenue';
   const fallback: ReportQueryData = { report, from: addDays(lastClosed, -6), to: lastClosed };
   const parsed = ReportQuery.safeParse({ report, from: params.from ?? fallback.from, to: params.to ?? fallback.to });
   // A range the page can explain; anything else (a malformed date) falls back to the default quietly
@@ -47,6 +48,7 @@ export default async function ReportsPage(props: ReportsPageProps) {
       <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
       <Reports
         data={await getReports(ctx, parsed.success ? parsed.data : fallback)}
+        reports={reports}
         rangeError={rangeError}
         businessDate={ctx.businessDate}
         currency={ctx.currency}
