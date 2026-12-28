@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { fakePaymentsSchema } from './FakePaymentsEnv';
+import { hostingSchema } from './HostingEnv';
 import { keyringSchema } from './KeyringEnv';
 import { storageSchema } from './StorageEnv';
 
@@ -31,6 +32,15 @@ const schema = z.object({
   EMAIL_FROM: z.string().min(3).default('StayFlo <bookings@stayflo.com>'),
   /** Hotel websites' domain (ADR-031), for the booking links in guests' emails; unset: no link. */
   SITE_DOMAIN: z.string().regex(/^[a-z0-9.-]+(?::\d{1,5})?$/).optional(),
+  /**
+   * Hotels' own domains (Unit 10.4, ADR-033): the worker checks their DNS and adds them to the hosting project.
+   * With `vercel`: an API token allowed to manage the project's domains, the project's ID and, for a team
+   * project, the team's ID.
+   */
+  ...hostingSchema,
+  VERCEL_API_TOKEN: z.string().min(1).optional(),
+  VERCEL_PROJECT_ID: z.string().min(1).optional(),
+  VERCEL_TEAM_ID: z.string().min(1).optional(),
   /** Object storage: the worker stores invoice PDFs (Unit 4.8). */
   ...storageSchema,
   /** Chromium for invoice PDFs; default: the browser Playwright installed (`npx playwright install chromium`). */

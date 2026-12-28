@@ -2,8 +2,8 @@ import type { BookingView } from './service/manage';
 import type { DbExecutor } from '@/server/db';
 import { and, eq } from 'drizzle-orm';
 import { upgradeContent } from '@/features/website';
-import { siteOrigin } from '@/libs/SiteHost';
-import { property, website } from '@/models/Schema';
+import { publicOrigin } from '@/libs/SiteHost';
+import { property, website, websiteDomain } from '@/models/Schema';
 import { bookingToken } from './link';
 import { bookingPath } from './service/checkout';
 import { bookingViewIn } from './service/manage';
@@ -29,12 +29,14 @@ export async function bookingEmailIn(tx: DbExecutor, scope: Scope, reservationId
     return null;
   }
   const [row] = await tx
-    .select({ name: property.name, slug: website.slug, published: website.published, content: website.publishedContent })
+    .select({ name: property.name, slug: website.slug, published: website.published, content: website.publishedContent, domain: websiteDomain.hostname })
     .from(property)
     .leftJoin(website, eq(website.propertyId, property.id))
+    .leftJoin(websiteDomain, and(eq(websiteDomain.propertyId, property.id), eq(websiteDomain.status, 'active')))
     .where(and(eq(property.orgId, scope.orgId), eq(property.id, scope.propertyId)));
   const contact = row?.content ? upgradeContent(row.content).contact : null;
-  const origin = row?.slug && row.published && siteDomain ? siteOrigin(row.slug, siteDomain) : null;
+  // The hotel's own domain once connected (Unit 10.4), else its subdomain
+  const origin = row?.slug && row.published && siteDomain ? publicOrigin({ slug: row.slug, domain: row.domain }, siteDomain) : null;
   const token = origin ? bookingToken(scope, reservationId) : null;
   return {
     booking,

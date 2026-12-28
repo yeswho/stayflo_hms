@@ -11,6 +11,7 @@ import { pollIntents, verifyIntent } from '@/features/payments';
 import { renderReportExport } from '@/features/reports';
 import { reservationCancelled, reservationCreated } from '@/features/reservations';
 import { pruneGuestAttempts } from '@/features/restaurant';
+import { websiteDomainCheck, websiteDomainRelease } from '@/features/website';
 import { systemPing } from './systemPing';
 
 // Topic → handler. Feature handlers come from `@/features/<x>` (their jobs.ts, exported through index.ts).
@@ -48,4 +49,6 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'payment.settled': paymentSettled,
   'booking.hold_expired': bookingHoldExpired,
   'booking.refund': bookingRefund,
+  'website_domain.check': websiteDomainCheck,
+  'website_domain.release': websiteDomainRelease,
 };

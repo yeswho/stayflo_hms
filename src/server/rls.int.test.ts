@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, auditLog, businessDay, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, confirmationSequence, dailyStat, emailLog, folio, folioPosting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, website, websiteMedia } from '@/models/Schema';
+import { account, auditLog, businessDay, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, confirmationSequence, dailyStat, emailLog, folio, folioPosting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, website, websiteDomain, websiteMedia } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -141,6 +141,7 @@ describe('tenant isolation with RLS', () => {
         await tx.insert(emailLog).values({ orgId: type.orgId, propertyId: type.propertyId, dedupeKey: 'booking_confirmed:x:confirmed', kind: 'booking_confirmed', recipient: 'guest@example.com', language: 'en', reservationId: booked!.id, provider: 'log', providerMessageId: 'log_1' });
         await tx.insert(website).values({ orgId: type.orgId, propertyId: type.propertyId, content: { version: 1 }, updatedBy: 'seed' });
         await tx.insert(websiteMedia).values({ orgId: type.orgId, propertyId: type.propertyId, largeKey: 'l', smallKey: 's', width: 2, height: 2, smallWidth: 1, smallHeight: 1, bytes: 10, createdBy: 'seed' });
+        await tx.insert(websiteDomain).values({ orgId: type.orgId, propertyId: type.propertyId, hostname: `www.${type.orgId.replaceAll('_', '-')}.test`, token: 't', checkDeadline: new Date(), createdBy: 'seed' });
         await tx.insert(propertySecret).values({ orgId: type.orgId, propertyId: type.propertyId, name: 'khalti.credentials', ciphertext: 'sealed', keyVersion: 1, updatedBy: 'seed' });
         await tx.insert(paymentIntent).values({ orgId: type.orgId, propertyId: type.propertyId, folioId: window!.id, provider: 'khalti', amountMinor: 100n, currency: 'NPR', testMode: true, providerRef: `pidx-${type.orgId}`, createdBy: 'seed' });
         await tx.insert(routingRule).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, targetFolioId: window!.id, matchCategory: 'room', createdBy: 'seed' });
@@ -201,6 +202,7 @@ describe('tenant isolation with RLS', () => {
       emailLogs: await tx.select({ orgId: emailLog.orgId }).from(emailLog),
       websites: await tx.select({ orgId: website.orgId }).from(website),
       websiteMedia: await tx.select({ orgId: websiteMedia.orgId }).from(websiteMedia),
+      websiteDomains: await tx.select({ orgId: websiteDomain.orgId }).from(websiteDomain),
       secrets: await tx.select({ orgId: propertySecret.orgId }).from(propertySecret),
       intents: await tx.select({ orgId: paymentIntent.orgId }).from(paymentIntent),
       journalEntries: await tx.select({ orgId: journalEntry.orgId }).from(journalEntry),
@@ -266,6 +268,7 @@ describe('tenant isolation with RLS', () => {
       emailLogs: [{ orgId: ORG_A }],
       websites: [{ orgId: ORG_A }],
       websiteMedia: [{ orgId: ORG_A }],
+      websiteDomains: [{ orgId: ORG_A }],
       secrets: [{ orgId: ORG_A }],
       intents: [{ orgId: ORG_A }],
       journalEntries: [{ orgId: ORG_A }],

@@ -1,6 +1,7 @@
 import { createEnv } from '@t3-oss/env-nextjs';
 import * as z from 'zod';
 import { fakePaymentsSchema } from './FakePaymentsEnv';
+import { hostingSchema } from './HostingEnv';
 import { keyringSchema } from './KeyringEnv';
 import { storageSchema } from './StorageEnv';
 
@@ -22,6 +23,8 @@ export const Env = createEnv({
     // Per-property secrets (payment gateway keys; Unit 4.5). Optional: without it gateways can't be set up.
     ...keyringSchema,
     ...fakePaymentsSchema,
+    // Hotels' own domains (Unit 10.4, HostingEnv.ts). Unset: the editor doesn't offer them.
+    ...hostingSchema,
   },
   client: {
     NEXT_PUBLIC_APP_URL: z.string().optional(),
@@ -49,6 +52,7 @@ export const Env = createEnv({
     ENCRYPTION_KEY_VERSION: process.env.ENCRYPTION_KEY_VERSION,
     ENCRYPTION_KEY_PREVIOUS: process.env.ENCRYPTION_KEY_PREVIOUS,
     PAYMENTS_FAKE: process.env.PAYMENTS_FAKE || undefined,
+    DOMAIN_HOSTING: process.env.DOMAIN_HOSTING || undefined,
     NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:
       process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,

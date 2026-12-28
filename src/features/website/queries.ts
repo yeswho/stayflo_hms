@@ -1,4 +1,5 @@
 import type { SiteLanguage } from './content';
+import type { DomainView } from './domain';
 import type { SiteState } from './service/website';
 import type { SiteData, SitePhoto, SiteRoomType } from './site';
 import type { AvailabilityResult, AvailabilitySearch, QuoteScope } from '@/features/rates';
@@ -8,11 +9,12 @@ import { asc, eq, sql } from 'drizzle-orm';
 import { cache } from 'react';
 import { onlineGateways } from '@/features/payments';
 import { availabilityIn } from '@/features/rates';
-import { isSiteSlug } from '@/libs/SiteHost';
+import { isSiteSlug, normalizeHostname } from '@/libs/SiteHost';
 import { organization, property, roomType, website } from '@/models/Schema';
 import { withAnonymous, withTenant } from '@/server/db';
 import { getObjectBytes, storageConfigured } from '@/server/storage';
 import { mediaInUse } from './content';
+import { loadDomain } from './service/domains';
 import { listPhotos, readPhoto } from './service/photos';
 import { loadSite } from './service/website';
 import { hhmm, siteRooms } from './site';
@@ -24,6 +26,8 @@ export type WebsiteEditorView = SiteState & {
   storage: boolean;
   /** Gateways ready to take online payments on the site in the property's currency (Unit 10.3). */
   gateways: string[];
+  /** The hotel's own domain (Unit 10.4); null when it has none. */
+  domain: DomainView | null;
 };
 
 async function roomTypes(tx: DbExecutor, propertyId: string): Promise<SiteRoomType[]> {
@@ -44,6 +48,7 @@ export async function getWebsiteEditor(ctx: TenantContext): Promise<WebsiteEdito
     roomTypes: await roomTypes(tx, ctx.propertyId),
     storage,
     gateways: await onlineGateways(tx, ctx, ctx.currency),
+    domain: await loadDomain(tx, ctx),
   }));
 }
 
@@ -51,7 +56,7 @@ export async function getWebsiteEditor(ctx: TenantContext): Promise<WebsiteEdito
 export type SiteContent = Omit<SiteData, 'photoBase' | 'languageHrefs' | 'searchHref'>;
 
 /** The draft or the published copy of a property's site, with its property data. Null when that copy doesn't exist. */
-async function siteContentIn(tx: DbExecutor, scope: SiteRef, view: 'draft' | 'published', language: SiteLanguage): Promise<SiteContent | null> {
+async function siteContentIn(tx: DbExecutor, scope: { orgId: string; propertyId: string }, view: 'draft' | 'published', language: SiteLanguage): Promise<SiteContent | null> {
   const site = await loadSite(tx, scope.propertyId);
   const content = view === 'draft' ? site.content : site.publishedContent;
   const template = view === 'draft' ? site.template : site.publishedTemplate;
@@ -102,35 +107,50 @@ export async function getWebsitePhoto(ctx: TenantContext, mediaId: string, size:
   }
 }
 
-// The public website (Unit 10.2, ADR-031). No session: `stayflo_resolve_site` (SECURITY DEFINER, run in
-// withAnonymous) turns an address into the org and property of a published site, and everything after runs in
+// The public website (Unit 10.2, ADR-031). No session: `stayflo_resolve_site` (by its address) or, on the
+// hotel's own domain, `stayflo_resolve_site_domain` (Unit 10.4), both SECURITY DEFINER and run in
+// withAnonymous, turn the request into the org and property of a published site, and everything after runs in
 // withTenant for that org. Two transactions one after the other, never nested (PGlite runs one at a time).
 
-export type SiteRef = { orgId: string; propertyId: string };
+/**
+ * A published site as the resolver found it: its tenant, its address and its own domain once connected (where
+ * guests are sent). The key that found it is a site address (no dot) or a hostname (with dots), as the proxy's
+ * rewrite puts it in the path.
+ */
+export type SiteRef = { orgId: string; propertyId: string; slug: string; domain: string | null };
 
 export type PublicSite = SiteContent & {
   slug: string;
+  /** The hotel's own domain when connected (Unit 10.4): the canonical address. */
+  domain: string | null;
   quoteScope: QuoteScope;
   /** When the published copy was made, for the sitemap. */
   publishedAt: string;
   country: string;
 };
 
-export async function resolveSite(slug: string): Promise<SiteRef | null> {
-  if (!isSiteSlug(slug)) {
+export async function resolveSite(key: string): Promise<SiteRef | null> {
+  const bySlug = isSiteSlug(key);
+  const hostname = bySlug ? null : normalizeHostname(key);
+  if (!bySlug && (!hostname || hostname !== key || !key.includes('.'))) {
     return null;
   }
   return withAnonymous(async (tx) => {
-    const result = await tx.execute(sql`select org_id, property_id from stayflo_resolve_site(${slug})`);
+    const result = bySlug
+      ? await tx.execute(sql`select org_id, property_id, slug, domain from stayflo_resolve_site(${key})`)
+      : await tx.execute(sql`select org_id, property_id, slug, domain from stayflo_resolve_site_domain(${key})`);
     // node-postgres and PGlite both return `{ rows }`
-    const [row] = (result as unknown as { rows: { org_id: string; property_id: string }[] }).rows;
-    return row ? { orgId: row.org_id, propertyId: row.property_id } : null;
+    const [row] = (result as unknown as { rows: { org_id: string; property_id: string; slug: string; domain: string | null }[] }).rows;
+    return row ? { orgId: row.org_id, propertyId: row.property_id, slug: row.slug, domain: row.domain } : null;
   });
 }
 
-/** A published site by its address, as guests see it; null for an unknown, unpublished or closed one. Once per request. */
-export const getPublicSite = cache(async (slug: string, language: SiteLanguage): Promise<PublicSite | null> => {
-  const ref = await resolveSite(slug);
+/**
+ * A published site by its address or its own domain, as guests see it; null for an unknown, unpublished or
+ * closed one. Once per request.
+ */
+export const getPublicSite = cache(async (key: string, language: SiteLanguage): Promise<PublicSite | null> => {
+  const ref = await resolveSite(key);
   if (!ref) {
     return null;
   }
@@ -146,7 +166,8 @@ export const getPublicSite = cache(async (slug: string, language: SiteLanguage):
     }
     return {
       ...content,
-      slug,
+      slug: ref.slug,
+      domain: ref.domain,
       quoteScope: { orgId: ref.orgId, propertyId: ref.propertyId, currency: row.currency, businessDate: row.businessDate },
       publishedAt: row.publishedAt.toISOString(),
       country: row.country,
@@ -158,8 +179,8 @@ export const getPublicSite = cache(async (slug: string, language: SiteLanguage):
  * One copy of a photograph the published site shows; null for any other (a draft's or the library's
  * photographs stay private until published), or one that can't be read.
  */
-export async function getPublicSitePhoto(slug: string, mediaId: string, size: 'large' | 'small'): Promise<Uint8Array | null> {
-  const ref = await resolveSite(slug);
+export async function getPublicSitePhoto(site: string, mediaId: string, size: 'large' | 'small'): Promise<Uint8Array | null> {
+  const ref = await resolveSite(site);
   if (!ref) {
     return null;
   }

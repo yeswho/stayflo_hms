@@ -3,6 +3,7 @@
 import type { SectionName, WebsiteContent, WebsiteTemplate } from '../content';
 import type { WebsiteEditorView } from '../queries';
 import type { PhotoView } from '../service/photos';
+import type { DomainCalls } from './DomainPanel';
 import type { PhotoTools } from './editorSections';
 import type { ActionResult } from '@/server/action';
 import { ExternalLink } from 'lucide-react';
@@ -12,11 +13,12 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/buttonVariants';
 import { useRouter } from '@/libs/I18nNavigation';
-import { isSiteSlug, siteOrigin } from '@/libs/SiteHost';
+import { isSiteSlug, publicOrigin, siteOrigin } from '@/libs/SiteHost';
 import { cn } from '@/utils/Helpers';
 import { formatInstant } from '@/utils/nepali-date';
 import { SECTION_SCHEMAS } from '../content';
 import { PHOTO_MAX_BYTES, PHOTO_TYPES } from '../model';
+import { DomainPanel } from './DomainPanel';
 import { AboutForm, AddressForm, AmenitiesForm, BookingForm, ContactForm, GalleryForm, HeroForm, PoliciesForm, RoomsForm, SeoForm, TemplateForm } from './editorSections';
 
 type PropertyCall = { propertySlug: string; propertyId: string; input: unknown };
@@ -30,12 +32,16 @@ export type WebsiteEditorCalls = {
   addPhoto: (call: PropertyCall) => Promise<ActionResult<PhotoView>>;
   removePhoto: (call: PropertyCall) => Promise<ActionResult<{ mediaId: string }>>;
   requestUpload: (call: PropertyCall) => Promise<{ key: string; url: string } | null>;
+  domain: DomainCalls;
 };
 
-/** Settings applied at once (not part of the draft): the address and how the site takes bookings. */
+/**
+ * Settings applied at once (not part of the draft): the address and how the site takes bookings. The custom
+ * domain (Unit 10.4) has its own buttons, so it has no save bar.
+ */
 type Setting = 'address' | 'booking';
-type Part = 'template' | Setting | SectionName;
-const PARTS: Part[] = ['template', 'address', 'booking', 'hero', 'about', 'rooms', 'gallery', 'amenities', 'policies', 'contact', 'seo'];
+type Part = 'template' | Setting | 'domain' | SectionName;
+const PARTS: Part[] = ['template', 'address', 'domain', 'booking', 'hero', 'about', 'rooms', 'gallery', 'amenities', 'policies', 'contact', 'seo'];
 
 type Draft = { template: WebsiteTemplate; content: WebsiteContent };
 
@@ -46,7 +52,7 @@ function stable(value: unknown): string {
     : item));
 }
 
-const partOf = (draft: Draft, part: Exclude<Part, Setting>): unknown => (part === 'template' ? draft.template : draft.content[part]);
+const partOf = (draft: Draft, part: Exclude<Part, Setting | 'domain'>): unknown => (part === 'template' ? draft.template : draft.content[part]);
 
 /**
  * Settings → Website (Units 10.1–10.2, FR-22.1, FR-22.2): a form per section of the hotel's site, each saved to
@@ -60,6 +66,8 @@ export function WebsiteEditor(props: {
   links: { preview: string; published: string; rooms: string; settings: string; gateways: string; photoBase: string };
   /** SITE_DOMAIN: sites live at `{slug}.<siteDomain>`. Null where hotel websites aren't served. */
   siteDomain: string | null;
+  /** Hotels can connect their own domains here (a hosting provider is set, Unit 10.4). */
+  domainsAvailable: boolean;
   calls: WebsiteEditorCalls;
 }) {
   const t = useTranslations('WebsiteEditor');
@@ -85,9 +93,14 @@ export function WebsiteEditor(props: {
   const [pending, start] = useTransition();
 
   const call = (input: unknown) => ({ propertySlug: props.property.propertySlug, propertyId: props.property.propertyId, input });
-  const dirty = (p: Part) => (p === 'address'
-    ? slugInput !== (slug ?? '')
-    : p === 'booking' ? payAtHotelInput !== payAtHotel : stable(partOf(working, p)) !== stable(partOf(saved, p)));
+  const dirty = (p: Part) => {
+    if (p === 'domain') {
+      return false;
+    }
+    return p === 'address'
+      ? slugInput !== (slug ?? '')
+      : p === 'booking' ? payAtHotelInput !== payAtHotel : stable(partOf(working, p)) !== stable(partOf(saved, p));
+  };
   const anyDirty = PARTS.some(dirty);
   const changesUnpublished = published.content !== null && (published.template !== saved.template || stable(published.content) !== stable(saved.content));
   const when = (iso: string) => formatInstant(iso, locale, props.property.timezone);
@@ -167,7 +180,7 @@ export function WebsiteEditor(props: {
     }
     const current = part;
     start(async () => {
-      const result = await props.calls.save(call({ section: current, value: partOf(working, current as Exclude<Part, Setting>) }));
+      const result = await props.calls.save(call({ section: current, value: partOf(working, current as Exclude<Part, Setting | 'domain'>) }));
       if (!result.ok) {
         const fields = result.error.fieldErrors ?? {};
         setError(result.error.code === 'VALIDATION_ERROR'
@@ -325,7 +338,7 @@ export function WebsiteEditor(props: {
         </a>
         {published.on && (
           <>
-            <a className={buttonVariants({ size: 'sm', variant: 'ghost' })} href={slug && props.siteDomain ? siteOrigin(slug, props.siteDomain) : props.links.published} target="_blank" rel="noopener">
+            <a className={buttonVariants({ size: 'sm', variant: 'ghost' })} href={slug && props.siteDomain ? publicOrigin({ slug, domain: props.view.domain?.status === 'active' ? props.view.domain.hostname : null }, props.siteDomain) : props.links.published} target="_blank" rel="noopener">
               {t('view_published')}
               <span className="sr-only">{t('new_tab')}</span>
             </a>
@@ -434,6 +447,19 @@ export function WebsiteEditor(props: {
               }}
             />
           )}
+          {part === 'domain' && (
+            <DomainPanel
+              domain={props.view.domain}
+              available={props.domainsAvailable && props.siteDomain !== null}
+              subdomain={slug && props.siteDomain ? siteOrigin(slug, props.siteDomain).replace(/^https?:\/\//, '') : null}
+              published={published.on}
+              timezone={props.property.timezone}
+              locale={locale}
+              propertySlug={props.property.propertySlug}
+              propertyId={props.property.propertyId}
+              calls={props.calls.domain}
+            />
+          )}
           {part === 'booking' && (
             <BookingForm
               payAtHotel={payAtHotelInput}
@@ -464,28 +490,30 @@ export function WebsiteEditor(props: {
           {part === 'policies' && <PoliciesForm value={working.content.policies} times={{ checkin: props.property.checkinTime, checkout: props.property.checkoutTime }} settingsHref={props.links.settings} onChange={value => setSection('policies', value)} />}
           {part === 'contact' && <ContactForm value={working.content.contact} propertyAddress={props.property.address} errors={fieldErrors} onChange={value => setSection('contact', value)} />}
           {part === 'seo' && <SeoForm value={working.content.seo} propertyName={props.property.name} onChange={value => setSection('seo', value)} />}
-          <div className="flex flex-wrap items-center gap-3 border-t pt-4">
-            <Button type="button" disabled={!dirty(part)} pending={pending && dirty(part)} onClick={save}>{part === 'address' ? t('address_save') : part === 'booking' ? t('booking_save') : t('save')}</Button>
-            {dirty(part) && (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={pending}
-                onClick={() => {
-                  setFieldErrors({});
-                  if (part === 'address') {
-                    setSlugInput(slug ?? '');
-                  } else if (part === 'booking') {
-                    setPayAtHotelInput(payAtHotel);
-                  } else {
-                    setWorking(current => (part === 'template' ? { ...current, template: saved.template } : { ...current, content: { ...current.content, [part]: saved.content[part] } }));
-                  }
-                }}
-              >
-                {t('discard')}
-              </Button>
-            )}
-          </div>
+          {part !== 'domain' && (
+            <div className="flex flex-wrap items-center gap-3 border-t pt-4">
+              <Button type="button" disabled={!dirty(part)} pending={pending && dirty(part)} onClick={save}>{part === 'address' ? t('address_save') : part === 'booking' ? t('booking_save') : t('save')}</Button>
+              {dirty(part) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={pending}
+                  onClick={() => {
+                    setFieldErrors({});
+                    if (part === 'address') {
+                      setSlugInput(slug ?? '');
+                    } else if (part === 'booking') {
+                      setPayAtHotelInput(payAtHotel);
+                    } else {
+                      setWorking(current => (part === 'template' ? { ...current, template: saved.template } : { ...current, content: { ...current.content, [part]: saved.content[part] } }));
+                    }
+                  }}
+                >
+                  {t('discard')}
+                </Button>
+              )}
+            </div>
+          )}
         </section>
       </div>
 

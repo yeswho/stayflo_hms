@@ -809,6 +809,13 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
 - **Build:** add and verify a custom domain (DNS instructions, a verification job), SSL through the hosting provider's domains API, canonical redirects from the subdomain, and removal.
 - **Tests:** verification state machine with a mocked provider API; host routing for verified domains only.
 - **Done when:** a hotel serves its site on its own domain with HTTPS. The gate passes.
+- **Built** (ARCHITECTURE §7.6 "As built (Unit 10.4)", ADR-033):
+  - `website_domain` (migration `0103`; RLS, the domain resolver and the claims function in `0104`, which also widens `stayflo_resolve_site` to return the address and domain).
+  - Ownership is our own TXT record, checked before the provider is called; pending claims may overlap, one per name goes active.
+  - Checks are delayed outbox jobs (`website_domain.check`, a sequence per chain, a 72-hour window); removal queues `website_domain.release`.
+  - Vercel's domains API behind `HostingProvider`; `DOMAIN_HOSTING=fake` in development (first labels `no-txt`, `no-dns`, `taken`, `refused` fail on purpose).
+  - Host routing: other well-formed hosts are a `domain` route; the subdomain answers 308 to an active domain; every generated link uses it.
+  - Not built: alerts when a domain connects or fails, a `www` and root pair, rechecking active domains.
 
 ## Phase P11 — Compliance and finance depth
 

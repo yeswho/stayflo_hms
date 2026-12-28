@@ -4482,7 +4482,7 @@
     "idempotent": false,
     "exportName": "requestWebsitePhotoUpload",
     "file": "src/features/website/actions.ts",
-    "line": 60,
+    "line": 82,
     "input": [
       {
         "name": "call",
@@ -4490,6 +4490,51 @@
         "optional": false
       }
     ]
+  },
+  {
+    "id": "website.domain.add",
+    "name": "website.domain.add",
+    "kind": "staff",
+    "feature": "website",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "addWebsiteDomain",
+    "file": "src/features/website/actions.ts",
+    "line": 36,
+    "input": [
+      {
+        "name": "hostname",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "website.domain.check",
+    "name": "website.domain.check",
+    "kind": "staff",
+    "feature": "website",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "checkWebsiteDomain",
+    "file": "src/features/website/actions.ts",
+    "line": 42,
+    "input": []
+  },
+  {
+    "id": "website.domain.remove",
+    "name": "website.domain.remove",
+    "kind": "staff",
+    "feature": "website",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "removeWebsiteDomain",
+    "file": "src/features/website/actions.ts",
+    "line": 48,
+    "input": []
   },
   {
     "id": "website.media.add",
@@ -4501,7 +4546,7 @@
     "idempotent": false,
     "exportName": "addWebsitePhoto",
     "file": "src/features/website/actions.ts",
-    "line": 44,
+    "line": 66,
     "input": [
       {
         "name": "key",
@@ -4520,7 +4565,7 @@
     "idempotent": false,
     "exportName": "removeWebsitePhoto",
     "file": "src/features/website/actions.ts",
-    "line": 50,
+    "line": 72,
     "input": [
       {
         "name": "mediaId",
@@ -4539,7 +4584,7 @@
     "idempotent": false,
     "exportName": "publishWebsite",
     "file": "src/features/website/actions.ts",
-    "line": 32,
+    "line": 54,
     "input": [
       {
         "name": "draftSavedAt",
@@ -4558,7 +4603,7 @@
     "idempotent": false,
     "exportName": "saveWebsite",
     "file": "src/features/website/actions.ts",
-    "line": 14,
+    "line": 18,
     "input": [
       {
         "name": "section",
@@ -4582,7 +4627,7 @@
     "idempotent": false,
     "exportName": "setWebsiteAddress",
     "file": "src/features/website/actions.ts",
-    "line": 20,
+    "line": 24,
     "input": [
       {
         "name": "slug",
@@ -4601,7 +4646,7 @@
     "idempotent": false,
     "exportName": "setWebsiteBooking",
     "file": "src/features/website/actions.ts",
-    "line": 26,
+    "line": 30,
     "input": [
       {
         "name": "payAtHotel",
@@ -4620,7 +4665,7 @@
     "idempotent": false,
     "exportName": "unpublishWebsite",
     "file": "src/features/website/actions.ts",
-    "line": 38,
+    "line": 60,
     "input": []
   }
 ]

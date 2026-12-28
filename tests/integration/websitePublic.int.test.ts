@@ -206,7 +206,7 @@ describe('Public hotel website (Unit 10.2)', () => {
       resolved: (await tx.execute(sql`select * from stayflo_resolve_site('fewa')`) as unknown as { rows: object[] }).rows,
     }));
 
-    expect(seen).toEqual({ websites: [], media: [], plans: [], properties: [], resolved: [{ org_id: ORG, property_id: ids.fewa }] });
+    expect(seen).toEqual({ websites: [], media: [], plans: [], properties: [], resolved: [{ org_id: ORG, property_id: ids.fewa, slug: 'fewa', domain: null }] });
   });
 
   it('shows only its own property\'s rooms, never a sibling property\'s in the same group', async () => {

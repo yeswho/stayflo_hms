@@ -4,7 +4,7 @@ import type { GuestActor } from '@/server/audit';
 import { headers } from 'next/headers';
 import { resolveSite } from '@/features/website/server';
 import { Env } from '@/libs/Env';
-import { siteOrigin } from '@/libs/SiteHost';
+import { publicOrigin } from '@/libs/SiteHost';
 import { DomainError } from '@/server/errors';
 import { guestAction } from '@/server/guest-action';
 import { clientKey, rateLimit } from '@/server/rateLimit';
@@ -39,7 +39,7 @@ async function siteGuest(slug: string, limit: typeof CHECKOUT_LIMIT): Promise<Si
   if (!outcome.ok) {
     throw new DomainError('RATE_LIMITED', 'Too many tries. Please wait and try again.', { fieldErrors: { retryAfter: [String(outcome.retryAfter)] } });
   }
-  return { ...ref, userId: WEB_GUEST, requestId: crypto.randomUUID(), slug, origin: siteOrigin(slug, domain) };
+  return { orgId: ref.orgId, propertyId: ref.propertyId, userId: WEB_GUEST, requestId: crypto.randomUUID(), slug: ref.slug, origin: publicOrigin(ref, domain) };
 }
 
 const resolveCheckout = (call: { token: string }) => siteGuest(call.token, CHECKOUT_LIMIT);

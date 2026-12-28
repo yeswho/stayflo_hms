@@ -1,4 +1,5 @@
 import { Env } from './Env';
+import { hostingEnabled } from './HostingEnv';
 import { routing } from './I18nRouting';
 import { routeHost } from './SiteHost';
 
@@ -22,3 +23,6 @@ export function routeRequestHost(host: string | null, pathname: string) {
     defaultLocale: routing.defaultLocale,
   });
 }
+
+/** The hosting provider for hotels' own domains (Unit 10.4); null when custom domains are off here. */
+export const domainHosting = () => hostingEnabled({ DOMAIN_HOSTING: Env.DOMAIN_HOSTING, NODE_ENV: Env.NODE_ENV });

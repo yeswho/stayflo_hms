@@ -2,17 +2,19 @@ import type { Metadata } from 'next';
 import type { SiteLanguage } from '@/features/website/content';
 import type { PublicSite } from '@/features/website/queries';
 import type { SiteData } from '@/features/website/site';
-import { notFound } from 'next/navigation';
+import { headers } from 'next/headers';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { getPublicSite } from '@/features/website/queries';
 import { shareImage, siteDescription, siteTitle } from '@/features/website/seo';
 import { Env } from '@/libs/Env';
-import { siteOrigin } from '@/libs/SiteHost';
+import { publicOrigin, SITE_PATH_HEADER } from '@/libs/SiteHost';
 import { getI18nPath } from '@/utils/Helpers';
 import 'server-only';
 
-// The public hotel website's pages (Unit 10.2, ADR-031). Reached only through `{slug}.<SITE_DOMAIN>`, which
-// src/proxy.ts rewrites to `/{locale}/s/{slug}/…`; the app's own hosts answer 404 here. Paths in the page are
-// the guest's: `/`, `/ne`, `/availability`, `/photo/…`.
+// The public hotel website's pages (Unit 10.2, ADR-031). Reached only through `{slug}.<SITE_DOMAIN>` or the
+// hotel's own domain (Unit 10.4), which src/proxy.ts rewrites to `/{locale}/s/{slug or hostname}/…`; the app's
+// own hosts answer 404 here. Paths in the page are the guest's: `/`, `/ne`, `/availability`, `/photo/…`. Once a
+// site has its own domain, its subdomain's pages send guests there (308), path and query kept.
 
 export type SiteParams = { params: Promise<{ locale: string; site: string }> };
 
@@ -25,19 +27,25 @@ const languageOf = (locale: string): SiteLanguage => (locale === 'ne' ? 'ne' : '
 
 /** The published site for this request, as the templates render it at `path`; 404 when there is none. */
 export async function loadPublicSite(props: SiteParams, path: SitePath): Promise<LoadedSite & { slug: string }> {
-  const { locale, site: slug } = await props.params;
+  const { locale, site: key } = await props.params;
   const domain = Env.SITE_DOMAIN;
   if (!domain) {
     notFound();
   }
-  const data = await getPublicSite(slug, languageOf(locale));
+  const data = await getPublicSite(key, languageOf(locale));
   if (!data) {
     notFound();
   }
+  const origin = publicOrigin(data, domain);
+  // Reached on its subdomain, a site with its own domain sends the guest there: one address for search engines
+  if (data.domain && key !== data.domain) {
+    const asked = (await headers()).get(SITE_PATH_HEADER);
+    permanentRedirect(`${origin}${asked?.startsWith('/') && !asked.startsWith('//') ? asked : getI18nPath(path, locale)}`);
+  }
   return {
     locale,
-    slug,
-    origin: siteOrigin(slug, domain),
+    slug: data.slug,
+    origin,
     site: {
       ...data,
       photoBase: '/photo',

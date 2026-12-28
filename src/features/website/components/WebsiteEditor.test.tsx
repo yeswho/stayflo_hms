@@ -37,6 +37,7 @@ const view = (extra: Partial<WebsiteEditorView> = {}): WebsiteEditorView => ({
   storage: true,
   payAtHotel: false,
   gateways: ['khalti'],
+  domain: null,
   ...extra,
 });
 
@@ -49,11 +50,12 @@ const calls = () => ({
   addPhoto: vi.fn().mockResolvedValue({ ok: true, data: PHOTO }),
   removePhoto: vi.fn().mockResolvedValue({ ok: true, data: { mediaId: PHOTO.id } }),
   requestUpload: vi.fn().mockResolvedValue({ key: 'org/o/property/p/website_upload/x.jpg', url: 'https://bucket.example/put' }),
+  domain: { add: vi.fn(), check: vi.fn(), remove: vi.fn() },
 });
 
 const show = (c: ReturnType<typeof calls>, v = view()) => render(
   <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kathmandu">
-    <WebsiteEditor view={v} property={PROPERTY} links={LINKS} siteDomain="stayflo.com" calls={c as unknown as WebsiteEditorCalls} />
+    <WebsiteEditor view={v} property={PROPERTY} links={LINKS} siteDomain="stayflo.com" domainsAvailable calls={c as unknown as WebsiteEditorCalls} />
   </NextIntlClientProvider>,
 );
 
@@ -61,7 +63,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('WebsiteEditor (Units 10.1–10.2)', () => {
+describe('WebsiteEditor (Units 10.1–10.4)', () => {
   it('saves the template as its own section, then publishes the saved draft', async () => {
     const c = calls();
     await show(c);
@@ -243,5 +245,15 @@ describe('WebsiteEditor (Units 10.1–10.2)', () => {
     await expect.element(page.getByText('Booking setting saved.')).toBeVisible();
     expect(c.setBooking).toHaveBeenCalledWith(expect.objectContaining({ input: { payAtHotel: true } }));
     expect(c.save).not.toHaveBeenCalled();
+  });
+
+  it('opens the custom domain section with its own buttons, not the save bar (Unit 10.4)', async () => {
+    const c = calls();
+    show(c);
+    await page.getByRole('button', { name: 'Custom domain' }).click();
+
+    await expect.element(page.getByLabelText('Your domain')).toBeVisible();
+    await expect.element(page.getByText('the site stays at fewa-lakeside.stayflo.com', { exact: false })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
   });
 });

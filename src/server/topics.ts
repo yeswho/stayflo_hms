@@ -179,6 +179,21 @@ export const TOPICS = {
     payload: z.object({ propertyId: z.uuid(), reservationId: z.uuid(), reason: z.enum(['guest_cancelled', 'hold_lost']) }),
     attempts: 5,
   },
+  /**
+   * One check of a hotel's own domain (Unit 10.4, ADR-033): its ownership record, then the hosting provider. Not
+   * there yet, it queues the next one (delayed); `seq` names the chain, so a "check again" retires the old one.
+   */
+  'website_domain.check': {
+    queue: 'default',
+    payload: z.object({ propertyId: z.uuid(), domainId: z.uuid(), seq: z.number().int().min(1) }),
+    attempts: 5,
+  },
+  /** Takes a removed domain off the hosting project, unless another claim still needs it (Unit 10.4). */
+  'website_domain.release': {
+    queue: 'default',
+    payload: z.object({ propertyId: z.uuid(), hostname: z.string().min(4).max(253) }),
+    attempts: 8,
+  },
   /** Every 2 minutes (platform): fans out one `payments.verify` per waiting gateway intent (Unit 4.5). */
   'payments.poll': {
     queue: 'payments',

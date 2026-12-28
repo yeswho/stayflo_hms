@@ -4,6 +4,7 @@ import createMiddleware from 'next-intl/middleware';
 import { NextResponse } from 'next/server';
 import { getLocalePrefix, routing } from './libs/I18nRouting';
 import { encodeLastProperty, LAST_PROPERTY_COOKIE, propertySlugFromPath } from './libs/PropertyRouting';
+import { SITE_PATH_HEADER } from './libs/SiteHost';
 import { routeRequestHost } from './libs/SiteHostConfig';
 
 const handleI18nRouting = createMiddleware(routing);
@@ -34,15 +35,18 @@ export default async function proxy(
   request: NextRequest,
   event: NextFetchEvent,
 ) {
-  // Hotel websites by host (Unit 10.2, ADR-031): before Clerk and next-intl, which never run on a site
+  // Hotel websites by host (Units 10.2 and 10.4, ADR-031): before Clerk and next-intl, which never run on a site
   const route = routeRequestHost(request.headers.get('host'), request.nextUrl.pathname);
   if (route.kind === 'not_found') {
     return notFound();
   }
-  if (route.kind === 'site') {
+  if (route.kind === 'site' || route.kind === 'domain') {
     const url = request.nextUrl.clone();
     url.pathname = route.rewrite;
-    return NextResponse.rewrite(url);
+    // The guest's own path, so a site reached on its subdomain can send them to its own domain (Unit 10.4)
+    const headers = new Headers(request.headers);
+    headers.set(SITE_PATH_HEADER, `${request.nextUrl.pathname}${request.nextUrl.search}`);
+    return NextResponse.rewrite(url, { request: { headers } });
   }
 
   // Clerk keyless mode doesn't work with i18n, this is why we need to run the middleware conditionally

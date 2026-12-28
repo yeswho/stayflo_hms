@@ -1,11 +1,12 @@
 // drizzle-kit through src/models/Schema.ts: relative or package imports only.
 import { sql } from 'drizzle-orm';
-import { boolean, check, foreignKey, index, integer, jsonb, pgEnum, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, foreignKey, index, integer, jsonb, pgEnum, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { property } from '../tenancy/schema';
 
 // The direct booking website (Phase 2, P10; ARCHITECTURE §7.6). Unit 10.1: one site per property, its content
 // (a draft and the published copy, both JSON at the content model's current version, content.ts) and its
-// photographs. Unit 10.2: the site's own address (`slug`, its subdomain) and the public pages.
+// photographs. Unit 10.2: the site's own address (`slug`, its subdomain) and the public pages. Unit 10.4: the
+// hotel's own domain.
 
 export const websiteTemplateEnum = pgEnum('website_template', ['classic', 'horizon', 'courtyard']);
 
@@ -73,5 +74,59 @@ export const websiteMedia = pgTable(
     foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
     index('website_media_property_idx').on(t.propertyId, t.createdAt),
     check('website_media_size', sql`${t.width} between 1 and 4000 and ${t.height} between 1 and 4000 and ${t.smallWidth} between 1 and ${t.width} and ${t.smallHeight} between 1 and ${t.height} and ${t.bytes} > 0`),
+  ],
+);
+
+export const websiteDomainStatusEnum = pgEnum('website_domain_status', ['pending', 'active', 'failed']);
+export const websiteDomainFailureEnum = pgEnum('website_domain_failure', ['ownership_not_found', 'dns_not_pointing', 'taken', 'rejected']);
+
+/** A DNS record the hotel must set, as the editor shows it. */
+export type DomainRecord = { type: 'A' | 'CNAME' | 'TXT'; name: string; value: string };
+
+/**
+ * The hotel's own domain for its site (Unit 10.4, ARCHITECTURE §7.6, ADR-033), one per property. `pending` until
+ * the hotel proves it holds the name (our TXT record with `token`) and the hosting provider serves it with a
+ * certificate; then `active`, and guests are sent there. Checks run as a chain of delayed jobs (`check_seq`
+ * names the live chain, so a "check now" retires the old one) until `check_deadline`, then `failed` with a
+ * reason. Two groups may claim one name while pending; only one can be active (the partial unique index).
+ */
+export const websiteDomain = pgTable(
+  'website_domain',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    /** Lowercase ASCII (`xn--` for international names), no port, no trailing dot. */
+    hostname: text('hostname').notNull(),
+    status: websiteDomainStatusEnum('status').notNull().default('pending'),
+    failureReason: websiteDomainFailureEnum('failure_reason'),
+    /** The value of the ownership record, `_stayflo.<hostname>` TXT `stayflo-verify=<token>`. */
+    token: text('token').notNull(),
+    /** What the last check found: our TXT record, and the hosting provider serving the name. Null before it. */
+    ownershipOk: boolean('ownership_ok'),
+    routingOk: boolean('routing_ok'),
+    /** The records the hosting provider asked for at the last check (null before it: the editor shows the defaults). */
+    providerRecords: jsonb('provider_records').$type<DomainRecord[]>(),
+    /** Set once this claim added the name to the hosting project; the release job keeps a name another claim added. */
+    providerAdded: boolean('provider_added').notNull().default(false),
+    checkSeq: integer('check_seq').notNull().default(1),
+    /** Checks made in the current chain; spaces the next one out. */
+    checks: integer('checks').notNull().default(0),
+    checkDeadline: timestamp('check_deadline', { withTimezone: true }).notNull(),
+    lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    unique('website_domain_property_unique').on(t.propertyId),
+    // A name serves one site: unique across every tenant once active (pending claims may overlap)
+    uniqueIndex('website_domain_active_unique').on(t.hostname).where(sql`${t.status} = 'active'`),
+    index('website_domain_hostname_idx').on(t.hostname),
+    check('website_domain_hostname_format', sql`${t.hostname} ~ '^[a-z0-9.-]{4,253}$' and ${t.hostname} like '%.%'`),
+    check('website_domain_failed_reason', sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`),
+    check('website_domain_active_verified', sql`${t.status} <> 'active' or ${t.verifiedAt} is not null`),
   ],
 );
