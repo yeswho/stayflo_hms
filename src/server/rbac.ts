@@ -67,6 +67,8 @@ export const PERMISSIONS = [
   'accounting.read',
   'accounting.manage',
   'payment_provider.manage',
+  // OTA channel manager (Unit 9.1): connect the property to the partner, later mapping and sync
+  'channel.manage',
   'night_audit.run',
   'reports.read',
   // Restaurant & kitchen (PRD M20, Unit 5.1)

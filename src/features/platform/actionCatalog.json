@@ -279,6 +279,78 @@
     ]
   },
   {
+    "id": "channel.connect",
+    "name": "channel.connect",
+    "kind": "staff",
+    "feature": "channels",
+    "scope": "property",
+    "permission": "channel.manage",
+    "idempotent": true,
+    "exportName": "connectChannel",
+    "file": "src/features/channels/actions.ts",
+    "line": 9,
+    "input": [
+      {
+        "name": "provider",
+        "type": "'channex' | 'fake'",
+        "optional": false
+      },
+      {
+        "name": "testMode",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "partnerPropertyId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "apiKey",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "channel.disconnect",
+    "name": "channel.disconnect",
+    "kind": "staff",
+    "feature": "channels",
+    "scope": "property",
+    "permission": "channel.manage",
+    "idempotent": true,
+    "exportName": "disconnectChannel",
+    "file": "src/features/channels/actions.ts",
+    "line": 19,
+    "input": [
+      {
+        "name": "connectionId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "channel.test",
+    "name": "channel.test",
+    "kind": "staff",
+    "feature": "channels",
+    "scope": "property",
+    "permission": "channel.manage",
+    "idempotent": false,
+    "exportName": "testChannel",
+    "file": "src/features/channels/actions.ts",
+    "line": 14,
+    "input": [
+      {
+        "name": "connectionId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "folio.add_window",
     "name": "folio.add_window",
     "kind": "staff",

@@ -603,6 +603,20 @@
       "when": 1798439206832,
       "tag": "0085_invoice-buyer-tax-id",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1798440745567,
+      "tag": "0086_channel-connection",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1798440746044,
+      "tag": "0087_channel-connection-rls",
+      "breakpoints": true
     }
   ]
 }

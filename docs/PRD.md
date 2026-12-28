@@ -68,6 +68,7 @@ Clerk **org admin (OA)** has every permission on every property in the group. Ev
 | `accounting.read` | ✓ | ✓ | | | | | ✓ | ✓ | | ✓ | | |
 | `accounting.manage` (COA, charge codes, taxes) | ✓ | ✓ | | | | | ✓ | | | | | |
 | `payment_provider.manage` | ✓ | ✓ | | | | | ✓ | | | | | |
+| `channel.manage` (OTA channel connection, mapping, sync) | ✓ | ✓ | | | | | | | | | | |
 | `night_audit.run` | ✓ | ✓ | | | | | ✓ | ✓ | | | | |
 | `reports.read` | ✓ | ✓ | ✓ | | | | ✓ | ✓ | ✓ | ✓ | | |
 | `menu.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | ✓ | ✓ | ✓ |
@@ -286,6 +287,7 @@ In-room dining for the MVP: a menu per property, ordering by the guest from a QR
 ### Phase 2 — Distribution, compliance, finance depth
 - **Direct booking site (Domain 7):** 3–5 Next.js hotel templates configured through structured JSON (branding, content, gallery, amenities), served at `[slug].stayflo.com` through middleware host rewrite. Live availability and booking with the same quote and reservation services, plus online payment. Hooks for custom domains + auto-SSL (Vercel domains API) and SEO.
 - **OTA channel manager:** 2-way ARI push and reservation pull through an aggregator (e.g. Channex, STAAH or SiteMinder; decided in Unit 9.1, ADR-030). Mapping of room types and plans. Sync queues are built on the outbox. **Phase 2 priority**, planned as Units 9.1–9.5.
+  - **FR-21.1** A property connects to the channel-manager partner (Channex, ADR-030) with its partner property ID and API key, in sandbox or live. StayFlo checks both with the partner before saving, refuses a partner property in another currency, stores the key encrypted and write-only, can check the connection again on demand, and can disconnect it (the key is deleted; history stays). Permission `channel.manage`. *(Unit 9.1)*
 - **IRD CBMS real-time sync** of invoices and credit notes, plus the certification report pack.
 - **City ledger / AR:** company accounts, transfers from folios, statements, aging.
 - **Multi-currency group consolidation**, FX revaluation.

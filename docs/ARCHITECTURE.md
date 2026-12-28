@@ -30,7 +30,7 @@ StayFlo HMS is a multi-tenant SaaS for hotel groups. It launches in Nepal and In
 3. **Operability.** Long-running work (night audit, imports, exports) is asynchronous, idempotent, resumable and observable.
 4. **Incremental delivery.** Feature-sliced modules with strict boundaries, so ~50 small vertical units can land independently.
 5. **Keep the boilerplate stack.** Next.js App Router, Clerk, Drizzle, Tailwind/shadcn, next-intl, Vitest, Playwright.
-6. **External systems at arm's length.** Payment gateways, the channel manager and tax authorities sit behind provider interfaces (ADR-012, ADR-030). StayFlo calls them only from the worker, through the outbox, and accepts their callbacks only as signed webhooks that are checked again before anything changes. A partner outage delays sync; it never corrupts inventory or money.
+6. **External systems at arm's length.** Payment gateways, the channel manager and tax authorities sit behind provider interfaces (ADR-012, ADR-030). Sync traffic (ARI, bookings, invoice sync) runs only in the worker, through the outbox. A user's own setup step may call a partner directly, as a short read with a timeout (connecting and checking a gateway or the channel manager, reading its catalogue for mapping). Callbacks are accepted only as signed webhooks that are checked again before anything changes. A partner outage delays sync; it never corrupts inventory or money.
 
 **Not in the MVP (P0–P8):** the OTA channel manager, the direct booking website, CBMS real-time sync, the city ledger, multi-currency consolidation, full POS (multiple outlets, bar tabs, table floor plans, walk-in restaurant billing), recipe and inventory costing, HR/payroll, CRM and the public API. **Phase 2 is now planned as units P9–P13** (IMPLEMENTATION_PLAN), with the **OTA channel manager (P9) as the priority**; its design is §7.5. Phase 3 stays at epic level (PRD §6). **In scope** since the restaurant phase (P5): the menu, room QR ordering by guests, staff room-service orders, kitchen order tickets (KOT) and billing of delivered orders to the folio (PRD M20, ADR-026).
 
@@ -400,6 +400,7 @@ export function withTenant<T>(ctx: TenantContext, fn: (tx: Tx) => Promise<T>) {
 - `rbac.ts` is pure, so the `<Can access permission propertyId?>` client component (`src/components/Can.tsx`) reuses it. Server pages pass an `Access` object (`orgRole`, `impersonatorUserId`, `grants`), never the whole context.
 - `can()` is checked in `action()` (declarative) **and** used by UI to hide controls. UI hiding is UX only; the action check is authoritative. The staff page (`/dashboard/staff`) shows a role picker only where `grantableRoles` and the service rules allow a change.
 - **Restaurant permissions (Unit 5.1, PRD FR-20.1):** `menu.read`, `menu.manage`, `menu.availability`, `room_qr.manage`, `kot.read`, `kot.order`, `kot.prepare`, `kot.cancel`, `kot.deliver`. `kitchen_staff` holds `menu.read`, `menu.availability`, `kot.read`, `kot.prepare`, `kot.cancel`. `waiter` holds `menu.read`, `kot.read`, `kot.order`, `kot.deliver`. Neither gets guest, folio or reservation access: the kitchen order carries a snapshot of the room number and guest name, and `kot.deliver` posts to the folio inside the delivery service (as night audit posts room charges), so a waiter never needs `folio.post`. The PRD §3 matrix has KIT and WTR columns for them, and `rbac.test.ts` checks both against the code.
+- **Channel permission (Unit 9.1):** `channel.manage` (GM and org admin) connects, checks and disconnects the property's channel manager, and later maps and syncs it (9.2–9.5).
 - **Guests** are not users. Room QR ordering runs as a synthetic guest context (`userId = guest:<reservation_id>`, no role) that only `guestAction()` creates, and `can()` is never true for it (ADR-026).
 - **Platform roles:** Clerk `user.publicMetadata.platformRole ∈ {support, superadmin}`. `/admin` is guarded by `requirePlatform()`. Support access to a tenant uses **Clerk impersonation**: the session carries an `act` claim. `action()` records `impersonator_user_id` in `audit_log` for every write, and certain permissions (`payment.refund`, `night_audit.run`, `invoice.credit_note`, `staff.manage`; `BLOCKED_WHILE_IMPERSONATING` in `rbac.ts`) are **blocked** while impersonating.
 
@@ -585,6 +586,12 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 | `night_audit_run` | `org`, `prop`, `id`, `business_date`, `trigger manual/scheduled`, `status pending/running/succeeded/failed`, `started_by`, `started_at`, `finished_at`, `error` | Partial unique `(prop, business_date) where status in ('pending','running','succeeded')` |
 | `night_audit_step` | `run_id`, `step`, `status`, `attempts`, `output jsonb`, `finished_at` | PK `(run_id, step)` |
 | `daily_stat` | `org`, `prop`, `business_date`, `rooms_available`, `rooms_sold`, `room_revenue_minor`, `occupancy_bps`, `adr_minor`, `revpar_minor`, `arrivals`, `departures`, `no_shows` | PK `(prop, business_date)`. Written by night audit. |
+
+#### Distribution (`features/channels`, Phase 2 P9; §7.5)
+
+| Table | Key columns | Constraints & indexes |
+|---|---|---|
+| `channel_connection` | `org`, `prop`, `id`, `provider channex/fake`, `status draft/active/paused/error/disconnected`, `test_mode`, `partner_property_id`, `partner_property_name`, `last_checked_at`, `last_ok_at`, `last_error`, `connected_by`, `disconnected_at` | `unique(org, prop, id)` (FK target for mappings and bookings). Partial unique `(prop, provider) WHERE status <> 'disconnected'`: one live connection per partner. CHECK `fake` only in test mode; CHECK `disconnected_at` set exactly when disconnected. RLS; the app role has no DELETE (a connection is disconnected, never deleted). The API key is the `property_secret` `channex.credentials`, deleted on disconnect. Unit 9.1. |
 
 #### Restaurant (`features/restaurant`)
 
@@ -1393,7 +1400,14 @@ sequenceDiagram
 
 ### 7.5 OTA channel sync (planned: Units 9.1–9.5, ADR-030)
 
-*Status: design. Nothing in this section is built yet. Each P9 unit replaces the part it builds with an "As built" note, and adds its tables to §6.3, its topics and queues to §8.1, and `channel.manage` to §5.3.*
+*Status: design, built unit by unit. Each P9 unit replaces the part it builds with an "As built" note, and adds its tables to §6.3 and its topics and queues to §8.1.*
+
+*As built (Unit 9.1):*
+- **Partner: Channex** (ADR-030). `features/channels/providers`: the `ChannelProvider` type (connection check and catalogue read for now; ARI and bookings extend it in 9.3–9.4), the Channex adapter (API v1, `user-api-key` header, `staging.channex.io` in test mode and `app.channex.io` live, JSON:API, `filter[property_id]` and pages of 100) and the `fake` adapter (fixed catalogue; partner property IDs `fake-unauthorized`, `fake-not-found` and `fake-unavailable` fail on purpose). Partner failures are a `ChannelError` with a reason: `unauthorized` (401/403), `not_found` (404), `rate_limited` (429), `rejected` (other 4xx), `unavailable` (5xx, network, timeout, unreadable body).
+- **Connecting** (`channel.connect`, idempotent) checks the key and the partner property with the partner *before* saving, inside the action's transaction (15 s timeout), so nothing is stored that the partner refused. A refusal is a `VALIDATION_ERROR` on the field it concerns (`apiKey` or `partnerPropertyId`); `unavailable` and `rate_limited` are a `CONFLICT`. A partner property in another currency is refused (`currency_mismatch`). The key is encrypted as a `property_secret` bound to the property, never returned, and never audited (`keyReplaced` only). Saving again changes the same live connection; a blank key keeps the stored one. A new connection is `draft`: it becomes `active` when mapping exists (9.2).
+- **Checking again** (`channel.test`) records the outcome instead of throwing: `last_checked_at`, `last_ok_at` or `last_error`. An `active` connection the partner refuses becomes `error`, and goes back to `active` when a check succeeds.
+- **Disconnecting** (`channel.disconnect`) sets `disconnected`, deletes the key and keeps the row.
+- **UI:** Settings → Channels (`/dashboard/[slug]/settings/channels`), a card per connection with status, mode, partner property, last check and actions, and side sheets to connect or edit and to confirm a disconnect. The fake channel is offered only outside production.
 
 StayFlo talks to OTAs (Booking.com, Expedia, Agoda and others) through **one channel-manager aggregator** behind a `ChannelProvider` interface (ADR-030), the way payments sit behind `PaymentProvider` (ADR-012). There are two directions:
 
@@ -2212,15 +2226,16 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 - **Consequences:** A new market is a `MARKETS` entry, an accounting template and locale strings. The DB keeps a consistent Nepal default (`country 'NP'`, `NPR`, `Asia/Kathmandu`, `nepal`) for rows written outside the app, and the app always sends all four. Columns named `buyer_pan` and `payee_pan` keep their names; they hold whatever tax ID the market uses.
 - **Rejected:** a country column per tenant (cross-border groups exist), and branching on `currency === 'NPR'` in each feature (scattered and untestable).
 
-### ADR-030 One channel-manager aggregator behind a `ChannelProvider` seam (Proposed)
-- **Status:** Proposed. Unit 9.1 records the partner chosen and marks this Accepted.
+### ADR-030 One channel-manager aggregator behind a `ChannelProvider` seam
+- **Status:** Accepted (Unit 9.1). **Partner: Channex.**
 - **Context:** Hotels sell most room nights through OTAs. Integrating each OTA directly means separate certification, content rules and APIs per OTA, which is years of work and constant upkeep. A channel manager (an aggregator such as Channex, STAAH or SiteMinder) already holds those connections.
 - **Decision:**
   - StayFlo integrates with **one** aggregator, through a `ChannelProvider` interface in `features/channels`: `listCatalog`, `pushAri`, `fetchBookings`, `parseWebhook`, `ackBooking`, plus declared `currencies` and `rateLimit`.
   - A deterministic **fake adapter**, allowed only in test mode, backs tests, e2e and demos.
   - Credentials live in `property_secret`. One connection per property and provider.
   - Sync follows §7.5: outbound through the outbox with values recomputed at push time; inbound stored once per revision, applied in order through the existing services, and held in a "needs attention" queue when the database refuses it.
-  - The partner is chosen in Unit 9.1 on: ARI and booking API completeness (including webhooks with revisions), coverage of the OTAs Nepal and India hotels use, sandbox access, price per property, and certification effort.
+  - The partner is chosen on: ARI and booking API completeness (including webhooks with revisions), coverage of the OTAs Nepal and India hotels use, sandbox access, price per property, and certification effort.
+  - **Chosen: Channex.** It sells wholesale to PMS makers, its API v1 is public and REST/JSON:API, it has a self-serve staging environment, it offers a booking revisions feed (with acknowledgement) plus webhooks per property, and its price is published (a platform fee plus a per-property fee). STAAH was the alternative with the strongest India presence, but its API access starts with a partner request and its docs aren't public. SiteMinder needs a partnership agreement, an XML (OpenTravel) API and a certification run by its team. Before go-live Channex still certifies the integration and each hotel authorises its OTA accounts.
 - **Consequences:** OTA coverage depends on the partner, and switching partner is a new adapter plus re-mapping, not a schema change. StayFlo inherits the partner's latency and outages; the outbox and nightly resync make those delays, not errors. A per-property partner fee becomes part of the plan pricing.
 - **Rejected:**
   - Direct integrations per OTA (cost and certification per OTA).

@@ -226,6 +226,7 @@
     "house_accounts": "House accounts",
     "accounting": "Accounting",
     "payment_gateways": "Payments",
+    "channels": "Channels",
     "trial_balance": "Trial balance",
     "night_audit": "Night audit",
     "reports": "Reports",
@@ -1940,6 +1941,67 @@
     "none_title": "No online gateway takes {currency} yet",
     "none_body": "Khalti and Fonepay take Nepali rupees only. Cash, card and bank transfer work as usual on the folio."
   },
+  "Channels": {
+    "title_bar": "Channels",
+    "title_bar_description": "Connect this property to a channel manager to sell its rooms on Booking.com, Expedia, Agoda and other OTAs.",
+    "no_encryption": "ENCRYPTION_KEY isn't configured on the server, so an API key can't be saved.",
+    "empty_title": "No channel manager connected",
+    "empty_body": "Connect Channex to send this property's availability and rates to the OTAs and receive their bookings. Room and rate mapping comes after the connection.",
+    "connect": "Connect {provider}",
+    "provider_channex": "Channex",
+    "provider_fake": "Fake channel (testing)",
+    "status_draft": "Connected · not syncing yet",
+    "status_active": "Syncing",
+    "status_paused": "Paused",
+    "status_error": "Needs attention",
+    "status_disconnected": "Disconnected",
+    "mode": "Environment",
+    "mode_test": "Sandbox",
+    "mode_live": "Live",
+    "mode_test_hint": "Channex staging: nothing reaches real OTAs.",
+    "mode_live_hint": "Channex production: real availability, rates and bookings.",
+    "test": "Check connection",
+    "testing": "Checking…",
+    "edit": "Edit",
+    "disconnect": "Disconnect",
+    "test_ok": "The connection works.",
+    "test_failed": "The check failed: {reason}",
+    "test_failed_generic": "The check couldn't run. Try again.",
+    "partner_property": "Partner property",
+    "last_check": "Last checked",
+    "api_key": "API key",
+    "key_saved": "Saved <n>{date}</n>",
+    "next_step": "Next step",
+    "next_step_mapping": "Map rooms and rates before syncing starts. Mapping isn't available yet.",
+    "reason_unauthorized": "The API key was refused.",
+    "reason_not_found": "No property with this ID at the partner.",
+    "reason_rate_limited": "The partner is limiting requests. Try again in a minute.",
+    "reason_rejected": "The partner refused the request.",
+    "reason_unavailable": "The partner couldn't be reached. Try again.",
+    "reason_no_key": "No API key is saved.",
+    "reason_currency_mismatch": "That partner property uses a different currency from this property.",
+    "reason_required": "Enter the API key.",
+    "reason_no_encryption": "ENCRYPTION_KEY isn't configured on the server.",
+    "reason_test_only": "The fake channel only runs in sandbox mode.",
+    "invalid_api_key": "Paste the full API key from Channex.",
+    "invalid_partner_property": "Use the property ID from Channex: letters, digits and dashes.",
+    "connect_title": "Connect {provider}",
+    "edit_title": "Edit the {provider} connection",
+    "connect_description_channex": "StayFlo checks the key and the property with Channex before saving.",
+    "connect_description_fake": "A test channel inside StayFlo. Use the property ID fake-not-found or fake-unauthorized to see an error.",
+    "partner_property_id": "Property ID",
+    "partner_property_id_hint_channex": "In Channex: Properties, then the property's ID.",
+    "partner_property_id_hint_fake": "Any ID, such as fake-demo.",
+    "api_key_hint": "In Channex: your profile, then API keys.",
+    "api_key_keep": "Leave blank to keep the saved key.",
+    "api_key_placeholder_saved": "••••••••",
+    "save_and_check": "Save and check",
+    "checking": "Checking…",
+    "disconnect_title": "Disconnect {provider}?",
+    "disconnect_body": "StayFlo stops syncing with it and deletes the saved API key. Past bookings stay. You can connect again later.",
+    "disconnect_confirm": "Disconnect",
+    "disconnect_failed": "Couldn't disconnect. Try again."
+  },
   "PaymentResult": {
     "meta_title": "Payment",
     "succeeded_title": "Payment received",
@@ -2632,6 +2694,14 @@
     "accounting": {
       "seed_defaults": "Creates the default chart of accounts, tax codes and charge codes for a new property."
     },
+    "branding": {
+      "update": "Saves the group's logo, brand colour and invoice footer, used on printed documents and the app header."
+    },
+    "channel": {
+      "connect": "Connects a property to the OTA channel manager (Channex) after checking the key and property with it.",
+      "test": "Checks a property's channel-manager connection again and records the result.",
+      "disconnect": "Disconnects a property from the channel manager and deletes its saved key."
+    },
     "charge_code": {
       "create": "Adds a charge code (what a folio line is for), with its revenue account and taxes.",
       "update": "Edits a charge code's name, category, revenue account or taxes, or switches it off."
@@ -2846,9 +2916,6 @@
       "change_subscription": "Sets a group's plan, billing status and period end date (platform superadmin).",
       "extend_trial": "Adds days to a group's trial (platform superadmin).",
       "impersonate": "Creates a one-time Clerk link to sign in as an active member, with a recorded reason (StayFlo support)."
-    },
-    "branding": {
-      "update": "Saves the group's logo, brand colour and invoice footer, used on printed documents and the app header."
     }
   },
   "AdminStorage": {

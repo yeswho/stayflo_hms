@@ -226,6 +226,7 @@
     "house_accounts": "हाउस खाताहरू",
     "accounting": "लेखा",
     "payment_gateways": "भुक्तानी",
+    "channels": "च्यानलहरू",
     "trial_balance": "ट्रायल ब्यालेन्स",
     "night_audit": "रात्रि लेखापरीक्षण",
     "reports": "प्रतिवेदन",
@@ -1940,6 +1941,67 @@
     "none_title": "{currency} लिने अनलाइन गेटवे अझै छैन",
     "none_body": "खल्ती र फोनपेले नेपाली रुपैयाँ मात्र लिन्छन्। फोलियोमा नगद, कार्ड र बैंक ट्रान्सफर सधैंझैं चल्छन्।"
   },
+  "Channels": {
+    "title_bar": "च्यानलहरू",
+    "title_bar_description": "Booking.com, Expedia, Agoda र अन्य OTA मा यो सम्पत्तिका कोठा बेच्न च्यानल म्यानेजरसँग जोड्नुहोस्।",
+    "no_encryption": "सर्भरमा ENCRYPTION_KEY सेट छैन, त्यसैले API कुञ्जी सुरक्षित गर्न सकिँदैन।",
+    "empty_title": "कुनै च्यानल म्यानेजर जोडिएको छैन",
+    "empty_body": "यो सम्पत्तिको उपलब्धता र दर OTA मा पठाउन र तिनका बुकिङ लिन Channex जोड्नुहोस्। जोडेपछि कोठा र दरको म्यापिङ गरिन्छ।",
+    "connect": "{provider} जोड्नुहोस्",
+    "provider_channex": "Channex",
+    "provider_fake": "नक्कली च्यानल (परीक्षण)",
+    "status_draft": "जोडिएको · सिंक सुरु भएको छैन",
+    "status_active": "सिंक हुँदैछ",
+    "status_paused": "रोकिएको",
+    "status_error": "हेर्नुपर्ने",
+    "status_disconnected": "छुटाइएको",
+    "mode": "वातावरण",
+    "mode_test": "स्यान्डबक्स",
+    "mode_live": "लाइभ",
+    "mode_test_hint": "Channex स्टेजिङ: वास्तविक OTA मा केही पुग्दैन।",
+    "mode_live_hint": "Channex प्रोडक्सन: वास्तविक उपलब्धता, दर र बुकिङ।",
+    "test": "जडान जाँच्नुहोस्",
+    "testing": "जाँच्दै…",
+    "edit": "सम्पादन",
+    "disconnect": "छुटाउनुहोस्",
+    "test_ok": "जडान चलिरहेको छ।",
+    "test_failed": "जाँच असफल: {reason}",
+    "test_failed_generic": "जाँच चल्न सकेन। फेरि प्रयास गर्नुहोस्।",
+    "partner_property": "साझेदारको सम्पत्ति",
+    "last_check": "अन्तिम जाँच",
+    "api_key": "API कुञ्जी",
+    "key_saved": "<n>{date}</n> मा सुरक्षित",
+    "next_step": "अर्को चरण",
+    "next_step_mapping": "सिंक सुरु हुनुअघि कोठा र दर म्याप गर्नुहोस्। म्यापिङ अझै उपलब्ध छैन।",
+    "reason_unauthorized": "API कुञ्जी अस्वीकार भयो।",
+    "reason_not_found": "साझेदारमा यो ID को सम्पत्ति छैन।",
+    "reason_rate_limited": "साझेदारले अनुरोध सीमित गर्दैछ। एक मिनेटपछि प्रयास गर्नुहोस्।",
+    "reason_rejected": "साझेदारले अनुरोध अस्वीकार गर्‍यो।",
+    "reason_unavailable": "साझेदारसम्म पुग्न सकिएन। फेरि प्रयास गर्नुहोस्।",
+    "reason_no_key": "कुनै API कुञ्जी सुरक्षित छैन।",
+    "reason_currency_mismatch": "त्यो साझेदार सम्पत्तिको मुद्रा यो सम्पत्तिको भन्दा फरक छ।",
+    "reason_required": "API कुञ्जी लेख्नुहोस्।",
+    "reason_no_encryption": "सर्भरमा ENCRYPTION_KEY सेट छैन।",
+    "reason_test_only": "नक्कली च्यानल स्यान्डबक्स मोडमा मात्र चल्छ।",
+    "invalid_api_key": "Channex बाट पूरा API कुञ्जी टाँस्नुहोस्।",
+    "invalid_partner_property": "Channex को सम्पत्ति ID प्रयोग गर्नुहोस्: अक्षर, अङ्क र ड्यास।",
+    "connect_title": "{provider} जोड्नुहोस्",
+    "edit_title": "{provider} जडान सम्पादन",
+    "connect_description_channex": "सुरक्षित गर्नुअघि StayFlo ले Channex सँग कुञ्जी र सम्पत्ति जाँच्छ।",
+    "connect_description_fake": "StayFlo भित्रको परीक्षण च्यानल। त्रुटि हेर्न fake-not-found वा fake-unauthorized सम्पत्ति ID प्रयोग गर्नुहोस्।",
+    "partner_property_id": "सम्पत्ति ID",
+    "partner_property_id_hint_channex": "Channex मा: Properties, अनि सम्पत्तिको ID।",
+    "partner_property_id_hint_fake": "कुनै पनि ID, जस्तै fake-demo।",
+    "api_key_hint": "Channex मा: तपाईंको प्रोफाइल, अनि API keys।",
+    "api_key_keep": "सुरक्षित कुञ्जी राख्न खाली छोड्नुहोस्।",
+    "api_key_placeholder_saved": "••••••••",
+    "save_and_check": "सुरक्षित गरी जाँच्नुहोस्",
+    "checking": "जाँच्दै…",
+    "disconnect_title": "{provider} छुटाउने?",
+    "disconnect_body": "StayFlo ले यससँग सिंक रोक्छ र सुरक्षित API कुञ्जी मेटाउँछ। पुराना बुकिङ रहन्छन्। पछि फेरि जोड्न सकिन्छ।",
+    "disconnect_confirm": "छुटाउनुहोस्",
+    "disconnect_failed": "छुटाउन सकिएन। फेरि प्रयास गर्नुहोस्।"
+  },
   "PaymentResult": {
     "meta_title": "भुक्तानी",
     "succeeded_title": "भुक्तानी प्राप्त भयो",
@@ -2632,6 +2694,14 @@
     "accounting": {
       "seed_defaults": "नयाँ सम्पत्तिका लागि पूर्वनिर्धारित खाता, कर कोड र शुल्क कोड बनाउँछ।"
     },
+    "branding": {
+      "update": "समूहको लोगो, ब्रान्ड रङ र इनभ्वाइस फुटर सुरक्षित गर्छ, जुन छापिएका कागजात र एपको हेडरमा प्रयोग हुन्छ।"
+    },
+    "channel": {
+      "connect": "कुञ्जी र सम्पत्ति जाँचेपछि सम्पत्तिलाई OTA च्यानल म्यानेजर (Channex) सँग जोड्छ।",
+      "test": "सम्पत्तिको च्यानल म्यानेजर जडान फेरि जाँचेर नतिजा राख्छ।",
+      "disconnect": "सम्पत्तिलाई च्यानल म्यानेजरबाट छुटाउँछ र सुरक्षित कुञ्जी मेटाउँछ।"
+    },
     "charge_code": {
       "create": "आम्दानी खाता र करसहित शुल्क कोड (फोलियो लाइन केका लागि हो) थप्छ।",
       "update": "शुल्क कोडको नाम, वर्ग, आम्दानी खाता वा कर बदल्छ, वा निष्क्रिय गर्छ।"
@@ -2846,9 +2916,6 @@
       "change_subscription": "समूहको योजना, बिलिङ स्थिति र अवधि सकिने मिति राख्छ (प्लेटफर्म सुपरएडमिन)।",
       "extend_trial": "समूहको परीक्षणमा दिन थप्छ (प्लेटफर्म सुपरएडमिन)।",
       "impersonate": "कारण रेकर्ड गरी सक्रिय सदस्यको रूपमा साइन इन गर्ने एक पटकको Clerk लिंक बनाउँछ (StayFlo सहायता)।"
-    },
-    "branding": {
-      "update": "समूहको लोगो, ब्रान्ड रङ र इनभ्वाइस फुटर सुरक्षित गर्छ, जुन छापिएका कागजात र एपको हेडरमा प्रयोग हुन्छ।"
     }
   },
   "AdminStorage": {

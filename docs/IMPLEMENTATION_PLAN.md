@@ -628,6 +628,10 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
 - **Out of scope:** mapping (9.2), pushes (9.3), bookings (9.4).
 - **Tests:** adapter tests with a mocked HTTP layer; credentials never returned to the client; RLS isolation of `channel_connection`; permission matrix; the fake adapter refused outside test mode.
 - **Done when:** a property can connect to the partner's sandbox and to the fake channel, see the connection healthy, and disconnect. The gate passes, with the design workflow on Settings → Channels.
+- *Built:* ADR-030 accepted with **Channex** (compared with STAAH and SiteMinder; reasons in the ADR). `features/channels`: `ChannelProvider` (connection check and catalogue read), the Channex adapter (API v1, staging and production hosts, paging) and the fake adapter; `channel_connection` (migrations `0086`, `0087` with RLS and no DELETE grant); actions `channel.connect`, `channel.test`, `channel.disconnect`; permission `channel.manage` (GM and org admin, PRD §3); Settings → Channels. The key and partner property are checked with the partner before anything is saved, and a partner property in another currency is refused. ARCHITECTURE §6.3, §5.3 and §7.5 "As built (Unit 9.1)". *Deviations:*
+  - **Pause and resume move to 9.2.** A connection can't be `active` until it has mappings, so there is nothing to pause yet. The statuses exist in the enum so 9.2 needs no enum migration.
+  - **The partner is called inside the action's transaction** (a 15 s read), as the payment gateways are, so that a refused key is never stored. ARCHITECTURE goal 6 now says setup steps may make short partner reads; sync traffic stays in the worker.
+  - **The interface has only what 9.1 uses.** `pushAri`, `fetchBookings`, `parseWebhook` and `ackBooking` are added by 9.3–9.4 with their callers, rather than declared unused now.
 
 ### Unit 9.2 — Room type and rate plan mapping
 - **Depends on:** 9.1 · **Covers:** FR-21.2
