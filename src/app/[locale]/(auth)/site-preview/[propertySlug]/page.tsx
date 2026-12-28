@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import type { SiteLanguage } from '@/features/website/content';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { getBranding } from '@/features/tenancy/queries';
 import { SiteRenderer } from '@/features/website/components/SiteRenderer';
 import { pick } from '@/features/website/content';
 import { getSiteContent } from '@/features/website/queries';
@@ -11,8 +10,8 @@ import { requireTenantPage } from '@/server/tenant';
 import { getI18nPath } from '@/utils/Helpers';
 
 // The site preview (Unit 10.1): the draft, or the published copy, rendered by its template for an editor of the
-// property, outside the staff app's chrome. Never indexed. The public pages (Unit 10.2) render the same
-// SiteRenderer from the published copy.
+// property, outside the staff app's chrome. Never indexed. The public site (Unit 10.2, `(site)/s/[site]`) renders
+// the same SiteRenderer from the published copy.
 
 type PreviewProps = {
   params: Promise<{ locale: string; propertySlug: string }>;
@@ -47,16 +46,15 @@ export default async function SitePreviewPage(props: PreviewProps) {
   if (!site) {
     notFound();
   }
-  const branding = await getBranding(ctx);
   const path = `/site-preview/${ctx.propertySlug}`;
   const query = which === 'published' ? '?view=published' : '';
   return (
     <SiteRenderer
       data={{
         ...site,
-        brandColor: branding.primaryColor,
         photoBase: `${path}/photo`,
         languageHrefs: { en: `${getI18nPath(path, 'en')}${query}`, ne: `${getI18nPath(path, 'ne')}${query}` },
+        searchHref: `${getI18nPath(`${path}/availability`, locale)}${query}`,
       }}
     />
   );

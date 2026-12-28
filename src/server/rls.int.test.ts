@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, auditLog, businessDay, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, confirmationSequence, dailyStat, folio, folioPosting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, website, websiteMedia } from '@/models/Schema';
+import { account, auditLog, businessDay, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, confirmationSequence, dailyStat, emailLog, folio, folioPosting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, website, websiteMedia } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -138,6 +138,7 @@ describe('tenant isolation with RLS', () => {
         await tx.insert(channelSyncLog).values({ orgId: type.orgId, propertyId: type.propertyId, connectionId: channel!.id, startedAt: new Date(), durationMs: 5, dirtyRows: 1, items: 1 });
         await tx.insert(channelBooking).values({ orgId: type.orgId, propertyId: type.propertyId, connectionId: channel!.id, bookingId: 'b1', revisionId: 'r1', receivedAt: new Date(), payloadCiphertext: 'sealed', payloadKeyVersion: 1 });
         await tx.insert(channelBookingRoom).values({ orgId: type.orgId, propertyId: type.propertyId, connectionId: channel!.id, bookingId: 'b1', roomKey: 'r1', reservationId: booked!.id });
+        await tx.insert(emailLog).values({ orgId: type.orgId, propertyId: type.propertyId, dedupeKey: 'booking_confirmed:x:confirmed', kind: 'booking_confirmed', recipient: 'guest@example.com', language: 'en', reservationId: booked!.id, provider: 'log', providerMessageId: 'log_1' });
         await tx.insert(website).values({ orgId: type.orgId, propertyId: type.propertyId, content: { version: 1 }, updatedBy: 'seed' });
         await tx.insert(websiteMedia).values({ orgId: type.orgId, propertyId: type.propertyId, largeKey: 'l', smallKey: 's', width: 2, height: 2, smallWidth: 1, smallHeight: 1, bytes: 10, createdBy: 'seed' });
         await tx.insert(propertySecret).values({ orgId: type.orgId, propertyId: type.propertyId, name: 'khalti.credentials', ciphertext: 'sealed', keyVersion: 1, updatedBy: 'seed' });
@@ -197,6 +198,7 @@ describe('tenant isolation with RLS', () => {
       channelSyncLogs: await tx.select({ orgId: channelSyncLog.orgId }).from(channelSyncLog),
       channelBookings: await tx.select({ orgId: channelBooking.orgId }).from(channelBooking),
       channelBookingRooms: await tx.select({ orgId: channelBookingRoom.orgId }).from(channelBookingRoom),
+      emailLogs: await tx.select({ orgId: emailLog.orgId }).from(emailLog),
       websites: await tx.select({ orgId: website.orgId }).from(website),
       websiteMedia: await tx.select({ orgId: websiteMedia.orgId }).from(websiteMedia),
       secrets: await tx.select({ orgId: propertySecret.orgId }).from(propertySecret),
@@ -261,6 +263,7 @@ describe('tenant isolation with RLS', () => {
       channelSyncLogs: [{ orgId: ORG_A }],
       channelBookings: [{ orgId: ORG_A }],
       channelBookingRooms: [{ orgId: ORG_A }],
+      emailLogs: [{ orgId: ORG_A }],
       websites: [{ orgId: ORG_A }],
       websiteMedia: [{ orgId: ORG_A }],
       secrets: [{ orgId: ORG_A }],
@@ -370,6 +373,9 @@ describe('tenant isolation with RLS', () => {
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(channelSyncLog)))).toBe('42501');
     // What a channel sent is kept: a revision is never deleted, and its payload never rewritten (Unit 9.4)
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(channelBooking)))).toBe('42501');
+    // A sent email is a fact: its record is never rewritten or removed (Unit 10.3)
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(emailLog)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.update(emailLog).set({ recipient: 'x@example.com' })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(channelBooking).set({ payloadCiphertext: 'forged' })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(journalEntry)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(invoice)))).toBe('42501');

@@ -123,18 +123,60 @@ export const TOPICS = {
   },
   /**
    * Something the property's general managers should hear about (Unit 9.5): a channel failing, an OTA
-   * booking waiting. `refId` is what it is about; delivered by email from Unit 10.3 (tenant job).
+   * booking waiting, a website payment that needs a person (Unit 10.3). `refId` is what it is about; sent by
+   * email to each general manager with an email address (Unit 10.3, tenant job).
    */
   'notification': {
     queue: 'default',
     payload: z.object({
       propertyId: z.uuid(),
-      kind: z.enum(['channel_failing', 'channel_booking_waiting']),
+      kind: z.enum(['channel_failing', 'channel_booking_waiting', 'booking_payment_unmatched', 'booking_refund_due']),
       audience: z.enum(['general_manager']),
       refId: z.uuid(),
       since: z.iso.datetime(),
       detail: z.record(z.string(), z.string().max(200).nullable()).optional(),
     }),
+    attempts: 5,
+  },
+  /**
+   * An email to a guest about their website booking (Unit 10.3, ADR-032), in the language they booked in.
+   * `event` makes each email its own (a second modification sends again); the send is deduplicated on it.
+   */
+  'notification.email': {
+    queue: 'default',
+    payload: z.object({
+      propertyId: z.uuid(),
+      kind: z.enum(['booking_confirmed', 'booking_modified', 'booking_cancelled']),
+      reservationId: z.uuid(),
+      event: z.string().min(1).max(100),
+    }),
+    attempts: 6,
+  },
+  /**
+   * A gateway intent reached a final state (Unit 10.3): succeeded, failed or expired. Emitted by the
+   * settlement, once per intent; a website booking confirms or releases its hold on it.
+   */
+  'payment.settled': {
+    queue: 'payments',
+    payload: z.object({ propertyId: z.uuid(), intentId: z.uuid(), status: z.enum(['succeeded', 'failed', 'expired']) }),
+    attempts: 5,
+  },
+  /**
+   * A website booking's hold ran out (Unit 10.3), delayed from its creation: unless the payment arrived,
+   * the reservation is cancelled and its rooms go back on sale. Idempotent: a paid or released hold is left.
+   */
+  'booking.hold_expired': {
+    queue: 'payments',
+    payload: z.object({ propertyId: z.uuid(), reservationId: z.uuid() }),
+    attempts: 5,
+  },
+  /**
+   * Gives back what a guest paid online and is no longer owed (Unit 10.3): after cancelling on the website,
+   * or a payment that arrived for a hold that couldn't be booked again. Through the gateway when it can refund.
+   */
+  'booking.refund': {
+    queue: 'payments',
+    payload: z.object({ propertyId: z.uuid(), reservationId: z.uuid(), reason: z.enum(['guest_cancelled', 'hold_lost']) }),
     attempts: 5,
   },
   /** Every 2 minutes (platform): fans out one `payments.verify` per waiting gateway intent (Unit 4.5). */

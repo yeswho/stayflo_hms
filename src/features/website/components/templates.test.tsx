@@ -27,6 +27,7 @@ const base = (extra: Partial<SiteData> = {}): SiteData => ({
   brandColor: null,
   photoBase: '/site-preview/pokhara/photo',
   languageHrefs: { en: '/site-preview/pokhara', ne: '/ne/site-preview/pokhara' },
+  searchHref: null,
   ...extra,
 });
 

@@ -9,8 +9,16 @@ type SiteT = ReturnType<typeof useTranslations<'Website'>>;
 
 export const wrap = 'mx-auto w-full max-w-[75rem] px-5 md:px-10 xl:px-0';
 
-/** The page's main action until online booking (Unit 10.3): call, else write, else the rooms. */
+/** The page's main action: dates and prices (Unit 10.2), else call, else write, else the rooms. */
 export function mainAction(data: SiteData, t: SiteT) {
+  if (data.searchHref) {
+    return { href: data.searchHref, label: t('action_dates') };
+  }
+  return contactAction(data, t);
+}
+
+/** How a guest books until online booking (Unit 10.3): call, else write, else the rooms. */
+export function contactAction(data: SiteData, t: SiteT) {
   const { phone, email } = data.content.contact;
   if (phone) {
     return { href: `tel:${phone.replace(/[^\d+]/g, '')}`, label: t('action_call') };

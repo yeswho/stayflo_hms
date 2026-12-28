@@ -48,6 +48,8 @@ export const ratePlan = pgTable(
     mealPlan: mealPlanEnum('meal_plan').default('EP').notNull(),
     cancellationPolicy: jsonb('cancellation_policy').$type<CancellationPolicy>().notNull(),
     taxInclusive: boolean('tax_inclusive').default(false).notNull(),
+    /** Offered on the hotel's own website (Unit 10.2). Off by default: a hotel chooses what it sells publicly. */
+    bookableOnline: boolean('bookable_online').default(false).notNull(),
     sort: integer('sort').default(0).notNull(),
     isActive: boolean('is_active').default(true).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

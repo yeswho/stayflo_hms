@@ -88,9 +88,17 @@ export function Photo(props: { data: SiteData; image: ImageRef | null; sizes: st
   );
 }
 
-export function SiteHeader(props: { data: SiteData; sections: { id: string; label: string }[] }) {
+export function SiteHeader(props: {
+  data: SiteData;
+  sections: { id: string; label: string }[];
+  /** On a page other than the home page: where the name and the section links go. */
+  homeHref?: string;
+  /** False on the page the main action leads to. */
+  action?: boolean;
+}) {
   const t = useTranslations('Website');
   const action = mainAction(props.data, t);
+  const home = props.homeHref ?? '';
   const other: SiteLanguage = props.data.language === 'en' ? 'ne' : 'en';
   return (
     <header className="
@@ -109,7 +117,7 @@ export function SiteHeader(props: { data: SiteData; sections: { id: string; labe
       </a>
       <div className={cn(wrap, 'flex h-16 items-center gap-6')}>
         <a
-          href="#top"
+          href={props.homeHref ?? '#top'}
           className="
             mr-auto truncate site-display text-xl/tight text-(--site-ink)
           "
@@ -126,7 +134,7 @@ export function SiteHeader(props: { data: SiteData; sections: { id: string; labe
           {props.sections.map(section => (
             <SiteLink
               key={section.id}
-              href={`#${section.id}`}
+              href={`${home}#${section.id}`}
               className="
                 no-underline
                 hover:underline
@@ -148,15 +156,17 @@ export function SiteHeader(props: { data: SiteData; sections: { id: string; labe
         >
           {t(`language_${other}`)}
         </a>
-        <SiteButton
-          href={action.href}
-          className="
-            hidden min-h-10 px-4 text-sm
-            sm:inline-flex
-          "
-        >
-          {action.label}
-        </SiteButton>
+        {props.action !== false && (
+          <SiteButton
+            href={action.href}
+            className="
+              hidden min-h-10 px-4 text-sm
+              sm:inline-flex
+            "
+          >
+            {action.label}
+          </SiteButton>
+        )}
       </div>
     </header>
   );

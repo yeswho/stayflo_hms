@@ -8,7 +8,8 @@ import { property } from '../tenancy/schema';
 // credentials are configuration (mutable); `payment_intent` is the gateway's state machine. Only a
 // verified success becomes a ledger `payment` (features/folio), which stays append-only.
 
-export const paymentProviderEnum = pgEnum('payment_provider', ['khalti', 'fonepay']);
+/** `fake`: a test gateway for development and end-to-end tests (Unit 10.3), refused unless PAYMENTS_FAKE=1. */
+export const paymentProviderEnum = pgEnum('payment_provider', ['khalti', 'fonepay', 'fake']);
 export const paymentIntentStatusEnum = pgEnum('payment_intent_status', ['created', 'pending', 'succeeded', 'failed', 'expired', 'refunded']);
 
 /** A gateway switched on for a property, and whether it talks to the provider's sandbox. */
@@ -85,6 +86,8 @@ export const paymentIntent = pgTable(
     /** The provider's last lookup response, for support. */
     raw: jsonb('raw'),
     paymentId: uuid('payment_id'),
+    /** Where the guest's browser goes after the provider's page, built by the server (the hotel site's booking page, Unit 10.3). */
+    returnUrl: text('return_url'),
     createdBy: text('created_by').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),

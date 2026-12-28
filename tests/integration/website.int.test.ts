@@ -4,7 +4,7 @@ import { createTestDb } from '@tests/support/db';
 import { and, eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addWebsitePhoto, publishWebsite, removeWebsitePhoto, requestWebsitePhotoUpload, saveWebsite, unpublishWebsite } from '@/features/website/actions';
+import { addWebsitePhoto, publishWebsite, removeWebsitePhoto, requestWebsitePhotoUpload, saveWebsite, setWebsiteAddress, unpublishWebsite } from '@/features/website/actions';
 import { CONTENT_VERSION } from '@/features/website/content';
 import { getSiteContent, getWebsiteEditor } from '@/features/website/queries';
 import { auditLog, organization, orgMember, property, propertyMember, roomType, website, websiteMedia } from '@/models/Schema';
@@ -183,6 +183,8 @@ describe('Hotel website content and editor (Unit 10.1)', () => {
 
   it('publishes a whole copy, refuses a draft changed since it was read, and unpublishes keeping the copy', async () => {
     const first = await must(saveWebsite, { section: 'amenities', value: ['wifi', 'breakfast'] });
+    // An address doesn't change the draft (Unit 10.2), so the draft read above is still current
+    await must(setWebsiteAddress, { slug: 'fewa' });
     const published = await must(publishWebsite, { draftSavedAt: first.savedAt });
     let row = await siteRow();
 
@@ -209,7 +211,7 @@ describe('Hotel website content and editor (Unit 10.1)', () => {
 
     const actions = await systemTransaction(db(), tx => tx.select({ action: auditLog.action }).from(auditLog).where(eq(auditLog.orgId, ORG)).orderBy(auditLog.at));
 
-    expect(actions.map(a => a.action)).toEqual(['website.save', 'website.publish', 'website.save', 'website.unpublish']);
+    expect(actions.map(a => a.action)).toEqual(['website.save', 'website.set_address', 'website.publish', 'website.save', 'website.unpublish']);
   });
 
   it('turns an upload upright, resizes it to two WebP copies without metadata, and deletes the original', async () => {
@@ -259,6 +261,7 @@ describe('Hotel website content and editor (Unit 10.1)', () => {
 
     expect(site!.photos[photo]).toEqual({ width: 1200, height: 1600, smallWidth: 900, smallHeight: 1200 });
 
+    await must(setWebsiteAddress, { slug: 'fewa' });
     const saved = await must(publishWebsite, { draftSavedAt: null });
 
     expect(saved.publishedAt).toBeTruthy();

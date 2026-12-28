@@ -18,12 +18,13 @@ vi.mock('@/libs/I18nNavigation', () => ({
 // photos uploaded straight to storage, then added to the library.
 
 const PROPERTY = { propertySlug: 'pokhara', propertyId: '00000000-0000-4000-8000-000000000099', name: 'Fewa Lakeside', timezone: 'Asia/Kathmandu', checkinTime: '14:00', checkoutTime: '12:00', address: ['Lakeside Road', 'Pokhara, Kaski'] };
-const LINKS = { preview: '/site-preview/pokhara', published: '/site-preview/pokhara?view=published', rooms: '/dashboard/pokhara/settings/rooms', settings: '/dashboard/pokhara/settings', photoBase: '/site-preview/pokhara/photo' };
+const LINKS = { preview: '/site-preview/pokhara', published: '/site-preview/pokhara?view=published', rooms: '/dashboard/pokhara/settings/rooms', settings: '/dashboard/pokhara/settings', gateways: '/dashboard/pokhara/settings/payments', photoBase: '/site-preview/pokhara/photo' };
 const PHOTO = { id: '00000000-0000-4000-8000-0000000000a1', width: 2400, height: 1600, smallWidth: 1200, smallHeight: 800, createdAt: '2026-12-28T10:00:00Z' };
 const SAVED_AT = '2026-12-28T10:30:00.000Z';
 
 const view = (extra: Partial<WebsiteEditorView> = {}): WebsiteEditorView => ({
   template: 'classic',
+  slug: 'fewa-lakeside',
   content: emptyContent(),
   savedAt: null,
   published: false,
@@ -34,11 +35,15 @@ const view = (extra: Partial<WebsiteEditorView> = {}): WebsiteEditorView => ({
   photos: [],
   roomTypes: [{ id: '00000000-0000-4000-8000-0000000000d1', name: 'Deluxe lake view', maxOccupancy: 3, maxAdults: 2, maxChildren: 1, sort: 1, isActive: true }],
   storage: true,
+  payAtHotel: false,
+  gateways: ['khalti'],
   ...extra,
 });
 
 const calls = () => ({
   save: vi.fn(async (call: { input: any }) => ({ ok: true as const, data: { savedAt: SAVED_AT, value: call.input.value } })),
+  setAddress: vi.fn(async (call: { input: any }) => ({ ok: true as const, data: { slug: call.input.slug } })),
+  setBooking: vi.fn(async (call: { input: any }) => ({ ok: true as const, data: { payAtHotel: call.input.payAtHotel } })),
   publish: vi.fn().mockResolvedValue({ ok: true, data: { publishedAt: '2026-12-28T10:31:00.000Z' } }),
   unpublish: vi.fn().mockResolvedValue({ ok: true, data: { published: false } }),
   addPhoto: vi.fn().mockResolvedValue({ ok: true, data: PHOTO }),
@@ -48,7 +53,7 @@ const calls = () => ({
 
 const show = (c: ReturnType<typeof calls>, v = view()) => render(
   <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kathmandu">
-    <WebsiteEditor view={v} property={PROPERTY} links={LINKS} calls={c as unknown as WebsiteEditorCalls} />
+    <WebsiteEditor view={v} property={PROPERTY} links={LINKS} siteDomain="stayflo.com" calls={c as unknown as WebsiteEditorCalls} />
   </NextIntlClientProvider>,
 );
 
@@ -56,7 +61,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('WebsiteEditor (Unit 10.1)', () => {
+describe('WebsiteEditor (Units 10.1–10.2)', () => {
   it('saves the template as its own section, then publishes the saved draft', async () => {
     const c = calls();
     await show(c);
@@ -180,5 +185,63 @@ describe('WebsiteEditor (Unit 10.1)', () => {
     expect(c.removePhoto).toHaveBeenCalledWith(expect.objectContaining({ input: { mediaId: PHOTO.id } }));
     // The draft (empty) differs from the published copy (a hero photo)
     await expect.element(page.getByText('Published · draft has changes')).toBeVisible();
+  });
+
+  it('chooses the site\'s address, starting from the property\'s slug, and refuses one another hotel has', async () => {
+    const c = calls();
+    c.setAddress.mockResolvedValueOnce({ ok: false, error: { code: 'CONFLICT', message: 'x', fieldErrors: { slug: ['taken'] } } } as any);
+    await show(c, view({ slug: null }));
+
+    // A new site: the address is filled in but not saved, so publishing waits for it
+    await expect.element(page.getByRole('button', { name: /Web address.*Unsaved changes/ })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled();
+
+    await page.getByRole('button', { name: /Web address/ }).click();
+
+    await expect.element(page.getByLabelText('Address', { exact: true })).toHaveValue('pokhara');
+    await expect.element(page.getByText('.stayflo.com')).toBeVisible();
+
+    await page.getByLabelText('Address', { exact: true }).fill('www');
+    await page.getByRole('button', { name: 'Save address' }).click();
+
+    await expect.element(page.getByText(/Some words, such as www and admin, are reserved/)).toBeVisible();
+    expect(c.setAddress).not.toHaveBeenCalled();
+
+    await page.getByLabelText('Address', { exact: true }).fill('fewa');
+    await page.getByRole('button', { name: 'Save address' }).click();
+
+    await expect.element(page.getByText('Another hotel already uses this address. Choose another one.')).toBeVisible();
+
+    await page.getByLabelText('Address', { exact: true }).fill('fewa-lakeside');
+    await page.getByRole('button', { name: 'Save address' }).click();
+
+    await expect.element(page.getByText('Address saved.')).toBeVisible();
+    expect(c.setAddress).toHaveBeenLastCalledWith({ propertySlug: 'pokhara', propertyId: PROPERTY.propertyId, input: { slug: 'fewa-lakeside' } });
+    await expect.element(page.getByRole('link', { name: 'fewa-lakeside.stayflo.com' })).toHaveAttribute('href', 'https://fewa-lakeside.stayflo.com');
+  });
+
+  it('sends the editor to the address when publishing needs one', async () => {
+    const c = calls();
+    c.publish.mockResolvedValue({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'x', fieldErrors: { slug: ['required'] } } });
+    await show(c, view({ savedAt: SAVED_AT }));
+    await page.getByRole('button', { name: 'Publish', exact: true }).click();
+
+    await expect.element(page.getByRole('alert')).toHaveTextContent('Choose the site\'s web address before publishing.');
+    await expect.element(page.getByRole('heading', { name: 'Web address' })).toBeVisible();
+  });
+
+  it('turns paying at the hotel on at once, outside the draft (Unit 10.3)', async () => {
+    const c = calls();
+    show(c);
+    await page.getByRole('button', { name: 'Online booking' }).click();
+
+    await expect.element(page.getByText('Guests pay with Khalti when they book.')).toBeVisible();
+
+    await page.getByRole('checkbox', { name: /pay at the hotel/ }).click();
+    await page.getByRole('button', { name: 'Save setting' }).click();
+
+    await expect.element(page.getByText('Booking setting saved.')).toBeVisible();
+    expect(c.setBooking).toHaveBeenCalledWith(expect.objectContaining({ input: { payAtHotel: true } }));
+    expect(c.save).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,7 @@
 // Public API of the payments feature (Unit 4.5). Other features, app routes and the worker import only from here.
 export { pollIntents, verifyIntent } from './jobs';
+export { fakePayment, fakePaymentAnswer } from './providers/fake';
 export { ProviderError } from './providers/types';
 export type { IntentView } from './queries';
-export { handleFonepayNotification, settleIntent } from './service/intents';
+export { onlineGateways } from './service/gateways';
+export { handleFonepayNotification, refundViaGateway, requestPayment, settleIntent } from './service/intents';

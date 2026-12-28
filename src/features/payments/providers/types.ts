@@ -43,7 +43,7 @@ type LookupResult = {
 };
 
 export type PaymentProvider = {
-  name: 'khalti' | 'fonepay';
+  name: 'khalti' | 'fonepay' | 'fake';
   /** Currencies the provider takes. */
   currencies: readonly string[];
   /** The smallest amount it accepts, in minor units. */

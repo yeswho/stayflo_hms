@@ -45,6 +45,8 @@ export type SiteData = {
   photoBase: string;
   /** The same page in each language, for the language links. */
   languageHrefs: Record<SiteLanguage, string>;
+  /** The site's availability page (Unit 10.2), the main action when set; null where there is none. */
+  searchHref: string | null;
 };
 
 /**

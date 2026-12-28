@@ -13,9 +13,9 @@ const RACK = '00000000-0000-4000-8000-0000000000b3';
 const FREE_1_DAY = { type: 'free_until' as const, before: { value: 1, unit: 'days' as const }, fee: { type: 'first_night' as const } };
 
 const plans: RatePlanRow[] = [
-  { id: BAR, code: 'BAR', name: 'Best available', parentId: null, derivation: 'none', mealPlan: 'CP', taxInclusive: false, sort: 0, isActive: true, pricing: { kind: 'base' }, cancellationPolicy: FREE_1_DAY },
-  { id: NREF, code: 'NREF', name: 'Non-refundable', parentId: BAR, derivation: 'percent', mealPlan: 'CP', taxInclusive: false, sort: 0, isActive: true, pricing: { kind: 'percent', parentId: BAR, percent: '-10' }, cancellationPolicy: { type: 'non_refundable' } },
-  { id: RACK, code: 'RACK', name: 'Rack rate', parentId: null, derivation: 'none', mealPlan: 'EP', taxInclusive: true, sort: 1, isActive: false, pricing: { kind: 'base' }, cancellationPolicy: { type: 'free_until', before: { value: 48, unit: 'hours' }, fee: { type: 'amount', amount: '1500.00' } } },
+  { id: BAR, code: 'BAR', name: 'Best available', parentId: null, derivation: 'none', mealPlan: 'CP', taxInclusive: false, bookableOnline: false, sort: 0, isActive: true, pricing: { kind: 'base' }, cancellationPolicy: FREE_1_DAY },
+  { id: NREF, code: 'NREF', name: 'Non-refundable', parentId: BAR, derivation: 'percent', mealPlan: 'CP', taxInclusive: false, bookableOnline: false, sort: 0, isActive: true, pricing: { kind: 'percent', parentId: BAR, percent: '-10' }, cancellationPolicy: { type: 'non_refundable' } },
+  { id: RACK, code: 'RACK', name: 'Rack rate', parentId: null, derivation: 'none', mealPlan: 'EP', taxInclusive: true, bookableOnline: false, sort: 1, isActive: false, pricing: { kind: 'base' }, cancellationPolicy: { type: 'free_until', before: { value: 48, unit: 'hours' }, fee: { type: 'amount', amount: '1500.00' } } },
 ];
 
 function renderWorkspace(props: Partial<Parameters<typeof RatePlansWorkspace>[0]> = {}) {
@@ -54,7 +54,7 @@ describe('RatePlansWorkspace', () => {
     await expect.element(page.getByRole('button', { name: 'Add rate plan' })).not.toBeInTheDocument();
   });
 
-  it('creates a plan that follows BAR at 10 % less, non-refundable', async () => {
+  it('creates a plan that follows BAR at 10 % less, non-refundable, sold on the website', async () => {
     const a = actions();
     const onChanged = renderWorkspace({ actions: a });
 
@@ -64,6 +64,7 @@ describe('RatePlansWorkspace', () => {
     await page.getByLabelText('Follows another plan').click();
     await userEvent.fill(page.getByLabelText('Adjustment value'), '10');
     await page.getByLabelText('Non-refundable').click();
+    await page.getByLabelText('Sell on the hotel website').click();
     await page.getByRole('button', { name: 'Create rate plan' }).click();
 
     expect(a.createRatePlan).toHaveBeenCalledWith(expect.objectContaining({
@@ -73,6 +74,7 @@ describe('RatePlansWorkspace', () => {
         name: 'Web special',
         mealPlan: 'EP',
         taxInclusive: false,
+        bookableOnline: true,
         sort: 0,
         pricing: { kind: 'percent', parentId: BAR, percent: '-10' },
         cancellationPolicy: { type: 'non_refundable' },

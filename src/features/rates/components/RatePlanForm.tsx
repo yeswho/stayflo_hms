@@ -33,6 +33,7 @@ function initialValues(plan: RatePlanRow | undefined, firstParent: string) {
     name: plan?.name ?? '',
     mealPlan: plan?.mealPlan ?? 'EP',
     taxInclusive: plan?.taxInclusive ?? false,
+    bookableOnline: plan?.bookableOnline ?? false,
     sort: String(plan?.sort ?? 0),
     kind: pricing.kind as Kind,
     parentId: pricing.kind === 'base' ? firstParent : pricing.parentId,
@@ -114,6 +115,7 @@ export function RatePlanForm(props: {
       name: values.name,
       mealPlan: values.mealPlan,
       taxInclusive: values.taxInclusive,
+      bookableOnline: values.bookableOnline,
       sort: /^\d+$/.test(values.sort) ? Number.parseInt(values.sort, 10) : Number.NaN,
       pricing,
       cancellationPolicy: values.refundable
@@ -254,6 +256,22 @@ export function RatePlanForm(props: {
           <span>
             {t('field_tax_inclusive')}
             <span className="block text-xs text-muted-foreground">{t('tax_inclusive_hint')}</span>
+          </span>
+        </label>
+
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className={`
+              mt-0.5
+              ${radio}
+            `}
+            checked={values.bookableOnline}
+            onChange={event => setValues(v => ({ ...v, bookableOnline: event.target.checked }))}
+          />
+          <span>
+            {t('field_bookable_online')}
+            <span className="block text-xs text-muted-foreground">{t('bookable_online_hint')}</span>
           </span>
         </label>
 

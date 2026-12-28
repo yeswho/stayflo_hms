@@ -13,6 +13,7 @@ import { toDecimalString, toMinor } from '@/utils/money';
 import { cancellationFee } from '../fees';
 import { channelBlocks } from '../model';
 import { reservation, reservationNight } from '../schema';
+import { emailsGuest, queueBookingEmail } from './emails';
 import { followStay } from './rooms';
 import 'server-only';
 
@@ -257,6 +258,9 @@ export async function modifyReservation(ctx: TenantContext, tx: DbExecutor, inpu
     },
     reason: channel?.reason ?? input.override?.reason,
   });
+  if (emailsGuest(row)) {
+    await queueBookingEmail(tx, ctx, row.id, 'booking_modified', `v${updated!.version}`);
+  }
   return { id: row.id, version: updated!.version, changed: true };
 }
 
@@ -297,6 +301,9 @@ async function endReservation(
     })
     .where(eq(reservation.id, row.id));
   await emit(tx, 'reservation.cancelled', { propertyId: ctx.propertyId, reservationId: row.id, kind, feeMinor: feeMinor.toString(), currency: ctx.currency });
+  if (kind === 'cancelled' && emailsGuest(row)) {
+    await queueBookingEmail(tx, ctx, row.id, 'booking_cancelled', 'cancelled');
+  }
   await audit({
     action: kind === 'cancelled' ? 'reservation.cancel' : 'reservation.no_show',
     entityType: 'reservation',

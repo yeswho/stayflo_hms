@@ -279,6 +279,116 @@
     ]
   },
   {
+    "id": "website_booking.cancel",
+    "name": "website_booking.cancel",
+    "kind": "guest",
+    "feature": "booking",
+    "scope": "guest",
+    "permission": null,
+    "idempotent": false,
+    "exportName": "cancelWebsiteBooking",
+    "file": "src/features/booking/guest-actions.ts",
+    "line": 71,
+    "input": [
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "website_booking.check_payment",
+    "name": "website_booking.check_payment",
+    "kind": "guest",
+    "feature": "booking",
+    "scope": "guest",
+    "permission": null,
+    "idempotent": false,
+    "exportName": "checkWebsitePayment",
+    "file": "src/features/booking/guest-actions.ts",
+    "line": 91,
+    "input": []
+  },
+  {
+    "id": "website_booking.checkout",
+    "name": "website_booking.checkout",
+    "kind": "guest",
+    "feature": "booking",
+    "scope": "guest",
+    "permission": null,
+    "idempotent": true,
+    "exportName": "startWebsiteBooking",
+    "file": "src/features/booking/guest-actions.ts",
+    "line": 61,
+    "input": [
+      {
+        "name": "stay",
+        "type": "{ roomTypeId: string; ratePlanId: string; arrival: string; departure: string; adults: num…",
+        "optional": false
+      },
+      {
+        "name": "firstName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "lastName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "email",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "phone",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "requests",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "payment",
+        "type": "'khalti' | 'fonepay' | 'fake' | 'hotel'",
+        "optional": false
+      },
+      {
+        "name": "language",
+        "type": "'en' | 'ne'",
+        "optional": false
+      },
+      {
+        "name": "accept",
+        "type": "true",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "website_booking.pay",
+    "name": "website_booking.pay",
+    "kind": "guest",
+    "feature": "booking",
+    "scope": "guest",
+    "permission": null,
+    "idempotent": false,
+    "exportName": "payWebsiteBooking",
+    "file": "src/features/booking/guest-actions.ts",
+    "line": 80,
+    "input": [
+      {
+        "name": "payment",
+        "type": "'khalti' | 'fonepay' | 'fake'",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "channel_booking.book_as",
     "name": "channel_booking.book_as",
     "kind": "staff",
@@ -407,7 +517,7 @@
     "input": [
       {
         "name": "provider",
-        "type": "'channex' | 'fake'",
+        "type": "'fake' | 'channex'",
         "optional": false
       },
       {
@@ -1191,26 +1301,6 @@
         "optional": false
       },
       {
-        "name": "idScanKeys",
-        "type": "string[]",
-        "optional": true
-      },
-      {
-        "name": "passportNo",
-        "type": "string",
-        "optional": true
-      },
-      {
-        "name": "visaNo",
-        "type": "string",
-        "optional": true
-      },
-      {
-        "name": "email",
-        "type": "string | null",
-        "optional": false
-      },
-      {
         "name": "firstName",
         "type": "string",
         "optional": false
@@ -1218,6 +1308,11 @@
       {
         "name": "lastName",
         "type": "string",
+        "optional": false
+      },
+      {
+        "name": "email",
+        "type": "string | null",
         "optional": false
       },
       {
@@ -1232,6 +1327,16 @@
       },
       {
         "name": "idDocNumber",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "passportNo",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "visaNo",
         "type": "string",
         "optional": true
       },
@@ -1254,6 +1359,11 @@
         "name": "marketingConsent",
         "type": "boolean",
         "optional": false
+      },
+      {
+        "name": "idScanKeys",
+        "type": "string[]",
+        "optional": true
       },
       {
         "name": "ignoreDuplicates",
@@ -1338,26 +1448,6 @@
         "optional": false
       },
       {
-        "name": "idScanKeys",
-        "type": "string[]",
-        "optional": true
-      },
-      {
-        "name": "passportNo",
-        "type": "string",
-        "optional": true
-      },
-      {
-        "name": "visaNo",
-        "type": "string",
-        "optional": true
-      },
-      {
-        "name": "email",
-        "type": "string | null",
-        "optional": false
-      },
-      {
         "name": "firstName",
         "type": "string",
         "optional": false
@@ -1365,6 +1455,11 @@
       {
         "name": "lastName",
         "type": "string",
+        "optional": false
+      },
+      {
+        "name": "email",
+        "type": "string | null",
         "optional": false
       },
       {
@@ -1379,6 +1474,16 @@
       },
       {
         "name": "idDocNumber",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "passportNo",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "visaNo",
         "type": "string",
         "optional": true
       },
@@ -1401,6 +1506,11 @@
         "name": "marketingConsent",
         "type": "boolean",
         "optional": false
+      },
+      {
+        "name": "idScanKeys",
+        "type": "string[]",
+        "optional": true
       },
       {
         "name": "phone",
@@ -2346,7 +2456,7 @@
     "input": [
       {
         "name": "check",
-        "type": "'arrival' | 'departure' | 'house_folio' | 'payment_intent' | 'kitchen_order'",
+        "type": "'arrival' | 'departure' | 'payment_intent' | 'house_folio' | 'kitchen_order'",
         "optional": false
       },
       {
@@ -2954,6 +3064,11 @@
         "optional": false
       },
       {
+        "name": "bookableOnline",
+        "type": "boolean",
+        "optional": false
+      },
+      {
         "name": "pricing",
         "type": "{ kind: 'base'; } | { kind: 'percent'; parentId: string; percent: string; } | { kind: 'am…",
         "optional": false
@@ -3023,6 +3138,11 @@
       },
       {
         "name": "taxInclusive",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "bookableOnline",
         "type": "boolean",
         "optional": false
       },
@@ -3446,7 +3566,7 @@
       },
       {
         "name": "source",
-        "type": "'walk_in' | 'phone' | 'email' | 'direct'",
+        "type": "'email' | 'phone' | 'walk_in' | 'direct'",
         "optional": false
       },
       {
@@ -4362,7 +4482,7 @@
     "idempotent": false,
     "exportName": "requestWebsitePhotoUpload",
     "file": "src/features/website/actions.ts",
-    "line": 48,
+    "line": 60,
     "input": [
       {
         "name": "call",
@@ -4381,7 +4501,7 @@
     "idempotent": false,
     "exportName": "addWebsitePhoto",
     "file": "src/features/website/actions.ts",
-    "line": 32,
+    "line": 44,
     "input": [
       {
         "name": "key",
@@ -4400,7 +4520,7 @@
     "idempotent": false,
     "exportName": "removeWebsitePhoto",
     "file": "src/features/website/actions.ts",
-    "line": 38,
+    "line": 50,
     "input": [
       {
         "name": "mediaId",
@@ -4419,7 +4539,7 @@
     "idempotent": false,
     "exportName": "publishWebsite",
     "file": "src/features/website/actions.ts",
-    "line": 20,
+    "line": 32,
     "input": [
       {
         "name": "draftSavedAt",
@@ -4453,6 +4573,44 @@
     ]
   },
   {
+    "id": "website.set_address",
+    "name": "website.set_address",
+    "kind": "staff",
+    "feature": "website",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "setWebsiteAddress",
+    "file": "src/features/website/actions.ts",
+    "line": 20,
+    "input": [
+      {
+        "name": "slug",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "website.set_booking",
+    "name": "website.set_booking",
+    "kind": "staff",
+    "feature": "website",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "setWebsiteBooking",
+    "file": "src/features/website/actions.ts",
+    "line": 26,
+    "input": [
+      {
+        "name": "payAtHotel",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "website.unpublish",
     "name": "website.unpublish",
     "kind": "staff",
@@ -4462,7 +4620,7 @@
     "idempotent": false,
     "exportName": "unpublishWebsite",
     "file": "src/features/website/actions.ts",
-    "line": 26,
+    "line": 38,
     "input": []
   }
 ]

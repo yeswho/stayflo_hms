@@ -36,12 +36,18 @@ type AvailabilityRoomType = {
   plans: AvailabilityPlan[];
 };
 
+/**
+ * What a search needs to know about the property. A staff page passes its TenantContext; the public website
+ * (Unit 10.2) builds this from the property row, as it has no session.
+ */
+export type QuoteScope = Pick<TenantContext, 'orgId' | 'propertyId' | 'currency' | 'businessDate'>;
+
 export type AvailabilityResult
   = | { ok: true; nights: number; currency: string; types: AvailabilityRoomType[] }
     | { ok: false; reason: 'past' | 'beyond_horizon'; date: string };
 
 /** A stay the hotel can't sell at all: it starts before the business date or ends beyond the horizon. */
-export function rangeRefusal(ctx: TenantContext, search: AvailabilitySearch): AvailabilityResult | null {
+export function rangeRefusal(ctx: QuoteScope, search: AvailabilitySearch): AvailabilityResult | null {
   if (search.arrival < ctx.businessDate) {
     return { ok: false, reason: 'past', date: ctx.businessDate };
   }
@@ -53,13 +59,15 @@ export function rangeRefusal(ctx: TenantContext, search: AvailabilitySearch): Av
 
 /**
  * The availability search inside the caller's transaction, optionally for one room type and plan. The
- * booking service quotes through this, so a booking is priced exactly as the search showed it.
+ * booking service quotes through this, so a booking is priced exactly as the search showed it. `onlineOnly`
+ * keeps the plans marked bookable online: the website's search (Unit 10.2) and, from 10.3, its bookings.
  */
 export async function availabilityIn(
   tx: DbExecutor,
-  ctx: TenantContext,
+  ctx: QuoteScope,
   search: AvailabilitySearch,
   only?: { roomTypeId: string; ratePlanId: string },
+  options: { onlineOnly?: boolean } = {},
 ): Promise<AvailabilityResult> {
   const refused = rangeRefusal(ctx, search);
   if (refused) {
@@ -100,12 +108,19 @@ export async function availabilityIn(
       derivationValue: ratePlan.derivationValue,
       mealPlan: ratePlan.mealPlan,
       taxInclusive: ratePlan.taxInclusive,
+      bookableOnline: ratePlan.bookableOnline,
     })
     .from(ratePlan)
-    .where(and(eq(ratePlan.orgId, ctx.orgId), eq(ratePlan.propertyId, ctx.propertyId), eq(ratePlan.isActive, true)))
+    .where(and(
+      eq(ratePlan.orgId, ctx.orgId),
+      eq(ratePlan.propertyId, ctx.propertyId),
+      eq(ratePlan.isActive, true),
+    ))
     .orderBy(asc(ratePlan.sort), asc(ratePlan.code)))
     // A derived plan is sellable only while its parent is active
     .filter((plan, _i, all) => plan.parentId === null || all.some(parent => parent.id === plan.parentId))
+    // After the parent check: a derived plan sold online needs its parent active, not online
+    .filter(plan => !options.onlineOnly || plan.bookableOnline)
     .filter(plan => !only || plan.id === only.ratePlanId);
 
   const inventory = await tx

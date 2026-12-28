@@ -694,6 +694,34 @@
       "when": 1798457337701,
       "tag": "0098_website-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1798459836755,
+      "tag": "0099_website-slug",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1798459846523,
+      "tag": "0100_website-public",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798461885857,
+      "tag": "0101_web-booking",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798461892533,
+      "tag": "0102_email-log-rls",
+      "breakpoints": true
     }
   ]
 }

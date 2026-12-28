@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { isSiteSlug } from '@/libs/SiteHost';
 import { SECTION_SCHEMAS, WEBSITE_TEMPLATES } from './content';
 
 // Action inputs for Settings → Website (Unit 10.1). Pure: the editor checks the same rules before sending.
@@ -29,6 +30,14 @@ export type SaveWebsiteData = z.infer<typeof SaveWebsiteInput>;
 export const PublishWebsiteInput = z.object({ draftSavedAt: z.iso.datetime({ offset: true }).nullable() });
 
 export const UnpublishWebsiteInput = z.object({});
+
+/** The site's address, `{slug}.<SITE_DOMAIN>` (Unit 10.2). */
+export const SetSiteAddressInput = z.object({
+  slug: z.string().trim().toLowerCase().refine(isSiteSlug, 'invalid'),
+});
+
+/** How the site takes bookings (Unit 10.3): whether a guest may book now and pay at the hotel. */
+export const SetBookingInput = z.object({ payAtHotel: z.boolean() });
 
 export const PhotoUploadInput = z.object({
   contentType: z.enum(PHOTO_TYPES),

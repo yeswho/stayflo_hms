@@ -776,6 +776,14 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
   - SEO: per-site metadata, sitemap, schema.org `Hotel` and `Offer`, and OpenGraph images.
 - **Tests:** host rewrite matrix; RLS keeps the anonymous query to one property's public data; rate limit; quote parity with the staff booking page.
 - **Done when:** a published site is reachable on its subdomain and shows live prices. The gate passes.
+- **Built (deviations; ARCHITECTURE §7.6 "As built (Unit 10.2)", ADR-031):**
+  - The site's address is a new global column, `website.slug` (UNIQUE, format CHECK, required to publish; migration `0099`), set by a new audited action `website.set_address` from a "Web address" part of the editor. Property slugs are unique only per org, so they can't be the address. Sites published in 10.1 without an address were unpublished by the migration.
+  - "Bookable online" is a new flag, `rate_plan.bookable_online` (default false, onboarding's BAR included), set in the rate-plan form and audited with the plan. A derived plan can be online while its parent isn't.
+  - Anonymous access is one SECURITY DEFINER function, `stayflo_resolve_site(slug)` (migration `0100`, EXECUTE for `stayflo_app` only), returning the org and property of a published site at an active property of a group that isn't deleted. Everything else runs in `withTenant` for that property, the ADR-026 pattern; no RLS policy was opened to the anonymous role.
+  - Host routing is pure (`src/libs/SiteHost.ts`, `routeHost`) and off unless `SITE_DOMAIN` is set (`localhost:3000` in `.env` for development: `{address}.localhost:3000`). On app hosts, `/s/…` is a 404, so a site is only ever reached through its own host.
+  - The search is its own page, `/availability` (a GET form; no client JS), not a widget inside the templates; the templates' main button points to it. Its rate limit is Redis (`src/server/rateLimit.ts`, fixed 60 s window, client address hashed with HMAC) and fails open when Redis is down. Searched pages are `noindex` and disallowed in the site's robots file.
+  - OpenGraph images are the site's own hero photo (else the first gallery photo), served by a public photo route that serves only the media the published copy shows; no generated images.
+  - The staff preview gained `/site-preview/[propertySlug]/availability` (no rate limit) to try the search on the draft.
 
 ### Unit 10.3 — Online booking, payment and guest emails
 - **Depends on:** 10.2, 4.5–4.6, 9.3 (so web bookings update the OTAs) · **Covers:** FR-22.3
@@ -786,6 +794,15 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
   - Guest self-service cancel through a signed link, within the plan's policy.
 - **Tests:** an expired hold returns inventory; a payment callback after hold expiry refunds or re-books; email idempotency; the e2e booking with the fake payment provider.
 - **Done when:** a guest can find, pay for and cancel a stay on the hotel's own site, and the OTAs see the change. The gate passes.
+- **Built (deviations; ARCHITECTURE §7.6 "As built (Unit 10.3)", ADR-032):**
+  - The hold is a real reservation, not a separate hold table: checkout calls `createReservation` (rooms sold, `ari.changed` emitted) and marks it with `reservation.hold_expires_at` and `contact_language` (migration `0101`). Releasing a hold is a cancellation with the fee waived; a late payment re-books it in a savepoint or, if the room has gone, is refunded. This keeps one inventory path (rule 7) and lets the OTAs see the hold at once.
+  - New feature `features/booking` (checkout, hold, settle, refund, the booking's page). Guest calls are `guestAction`s acting as `guest:web` with no permissions; jobs act as the property's system actor. New entry file `features/website/server.ts` (`resolveSite`); the booking model carries its own stay schema, since the client form can't import rates.
+  - Email provider: Resend behind `EmailProvider` (ADR-032), default `log`; `email_log` (migration `0101`, RLS in `0102`, SELECT/INSERT only) makes each email send once. The Unit 9.5 `notification` handler now emails general managers.
+  - The signed link is HMAC under a key derived from `ENCRYPTION_KEY` (no new secret), with `_` separators: the proxy's matcher ignores paths with dots.
+  - Payment returns: `payment_intent.return_url` stores the booking page; the Khalti callback confirms the booking synchronously and redirects there; `payment.settled` covers Fonepay and polled intents. Stripe stays with Unit 12.4.
+  - Test gateway: provider `fake` (enum value, migration `0101`) behind `PAYMENTS_FAKE=1`, with a page at `/api/payments/fake/<ref>`; the e2e server sets it with `SITE_DOMAIN=localhost:3008` and a throwaway `ENCRYPTION_KEY`.
+  - Pay at the hotel is a new website setting, `website.pay_at_hotel`, set by the audited `website.set_booking` from a new "Online booking" part of the editor.
+  - Not built: an "awaiting payment" badge on the staff reservation page (held bookings show as confirmed with guarantee `none` until paid); bounce tracking; Nepali staff alerts.
 
 ### Unit 10.4 — Custom domains and SSL
 - **Depends on:** 10.2 · **Covers:** FR-22.4

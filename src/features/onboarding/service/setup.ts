@@ -66,6 +66,8 @@ export async function setBaseRate(ctx: TenantContext, tx: DbExecutor, input: Set
     name: BASE_PLAN.name,
     mealPlan: 'EP',
     taxInclusive: input.taxInclusive,
+    // Off until the hotel chooses what its website sells (Rates → edit plan)
+    bookableOnline: false,
     pricing: { kind: 'base' },
     cancellationPolicy: { type: 'free_until', before: { value: 1, unit: 'days' }, fee: { type: 'first_night' } },
     sort: 0,

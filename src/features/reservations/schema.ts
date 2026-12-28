@@ -59,6 +59,13 @@ export const reservation = pgTable(
     groupCode: text('group_code'),
     guarantee: guaranteeEnum('guarantee').default('none').notNull(),
     specialRequests: text('special_requests'),
+    /**
+     * A booking from the hotel's website waiting for its online payment (Unit 10.3): the room is sold, and
+     * the hold is released (the reservation cancelled) at this time unless the payment arrives first.
+     */
+    holdExpiresAt: timestamp('hold_expires_at', { withTimezone: true }),
+    /** The language the guest booked in on the website, for their emails (Unit 10.3); null for other bookings. */
+    contactLanguage: text('contact_language'),
     /** Set when the nightly price was overridden at booking (`reservation.override_rate`). */
     rateOverrideReason: text('rate_override_reason'),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
@@ -94,6 +101,8 @@ export const reservation = pgTable(
     check('reservation_checked_in', sql`(${t.status} in ('checked_in', 'checked_out')) = (${t.checkedInAt} is not null)`),
     check('reservation_checked_out', sql`(${t.status} = 'checked_out') = (${t.checkedOutAt} is not null)`),
     check('reservation_channel', sql`${t.channel} is null or length(${t.channel}) between 1 and 100`),
+    check('reservation_contact_language', sql`${t.contactLanguage} is null or ${t.contactLanguage} in ('en', 'ne')`),
+    check('reservation_hold', sql`${t.holdExpiresAt} is null or (${t.source} = 'direct' and ${t.status} in ('confirmed', 'cancelled'))`),
     check('reservation_fee', sql`${t.cancellationFeeMinor} is null or (${t.cancellationFeeMinor} >= 0 and ${t.status} in ('cancelled', 'no_show'))`),
   ],
 );

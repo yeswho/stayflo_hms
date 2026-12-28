@@ -27,7 +27,7 @@ export async function getCollectableGateways(ctx: TenantContext): Promise<Provid
 export type IntentView = {
   id: string;
   folioId: string;
-  provider: 'khalti' | 'fonepay';
+  provider: 'khalti' | 'fonepay' | 'fake';
   amountMinor: string;
   status: 'created' | 'pending' | 'succeeded' | 'failed' | 'expired' | 'refunded';
   paymentUrl: string | null;

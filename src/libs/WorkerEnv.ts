@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { fakePaymentsSchema } from './FakePaymentsEnv';
 import { keyringSchema } from './KeyringEnv';
 import { storageSchema } from './StorageEnv';
 
@@ -18,6 +19,18 @@ const schema = z.object({
   SENTRY_DSN: z.string().url().optional(),
   /** Per-property secrets: the worker decrypts gateway keys to verify payments (Unit 4.5). */
   ...keyringSchema,
+  /** The fake payment gateway for development and e2e (Unit 10.3); never in production. */
+  ...fakePaymentsSchema,
+  /**
+   * Transactional email (Unit 10.3, ADR-032). `resend` sends through Resend with RESEND_API_KEY; `log`
+   * (the default) only logs each email, for development and tests. EMAIL_FROM is the sender, on a domain
+   * verified with the provider; the hotel's own address is the reply-to.
+   */
+  EMAIL_PROVIDER: z.enum(['resend', 'log']).default('log'),
+  RESEND_API_KEY: z.string().startsWith('re_').optional(),
+  EMAIL_FROM: z.string().min(3).default('StayFlo <bookings@stayflo.com>'),
+  /** Hotel websites' domain (ADR-031), for the booking links in guests' emails; unset: no link. */
+  SITE_DOMAIN: z.string().regex(/^[a-z0-9.-]+(?::\d{1,5})?$/).optional(),
   /** Object storage: the worker stores invoice PDFs (Unit 4.8). */
   ...storageSchema,
   /** Chromium for invoice PDFs; default: the browser Playwright installed (`npx playwright install chromium`). */

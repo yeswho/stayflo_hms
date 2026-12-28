@@ -46,6 +46,11 @@ export default defineConfig<ChromaticConfig>({
       NEXT_PUBLIC_SENTRY_DISABLED: 'true',
       NEXT_PUBLIC_APP_URL: baseURL,
       PORT,
+      // Hotel websites at `{slug}.localhost:<port>` (Chromium resolves *.localhost), booked through the fake
+      // gateway, with booking links signed by a throwaway key unless one is set (WebsiteBooking.e2e.ts)
+      SITE_DOMAIN: `localhost:${PORT}`,
+      PAYMENTS_FAKE: '1',
+      ENCRYPTION_KEY: process.env.ENCRYPTION_KEY || 'ZTJlLW9ubHktZTJlLW9ubHktZTJlLW9ubHktZTJlLW8=',
     },
   },
 

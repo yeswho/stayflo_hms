@@ -79,6 +79,9 @@ export async function publishWebsite(ctx: Ctx, tx: DbExecutor, input: { draftSav
   if (input.draftSavedAt !== null && new Date(input.draftSavedAt).getTime() !== row.updatedAt.getTime()) {
     throw new DomainError('CONFLICT', 'The draft was changed since you opened it. Reload to see the change before publishing.');
   }
+  if (!row.slug) {
+    throw new DomainError('VALIDATION_ERROR', 'Choose the site\'s web address before publishing.', { fieldErrors: { slug: ['required'] } });
+  }
   const content = upgradeContent(row.content);
   await checkReferences(tx, ctx, content);
   const [updated] = await tx.update(website).set({
@@ -98,6 +101,30 @@ export async function publishWebsite(ctx: Ctx, tx: DbExecutor, input: { draftSav
   return { publishedAt: updated!.publishedAt!.toISOString() };
 }
 
+/**
+ * Sets the site's address. A published site moves to it at once: the old address stops answering in the same
+ * commit. Another hotel's address is refused by the unique index (CONFLICT, `slug: taken`).
+ */
+export async function setSiteAddress(ctx: Ctx, tx: DbExecutor, input: { slug: string }, audit: Audit) {
+  const row = await lockSite(tx, ctx);
+  if (row.slug === input.slug) {
+    return { slug: input.slug };
+  }
+  await tx.update(website).set({ slug: input.slug }).where(eq(website.id, row.id));
+  await audit({ action: 'website.set_address', entityType: 'website', entityId: row.id, before: { slug: row.slug }, after: { slug: input.slug } });
+  return { slug: input.slug };
+}
+
+/** Lets guests book on the site and pay at the hotel, or not (Unit 10.3). Applies at once, draft or not. */
+export async function setSiteBooking(ctx: Ctx, tx: DbExecutor, input: { payAtHotel: boolean }, audit: Audit) {
+  const row = await lockSite(tx, ctx);
+  if (row.payAtHotel !== input.payAtHotel) {
+    await tx.update(website).set({ payAtHotel: input.payAtHotel }).where(eq(website.id, row.id));
+  }
+  await audit({ action: 'website.set_booking', entityType: 'website', entityId: row.id, before: { payAtHotel: row.payAtHotel }, after: { payAtHotel: input.payAtHotel } });
+  return { payAtHotel: input.payAtHotel };
+}
+
 /** Takes the public site off line. The published copy is kept for the next publish. */
 export async function unpublishWebsite(ctx: Ctx, tx: DbExecutor, audit: Audit) {
   const [row] = await tx.select().from(website).where(eq(website.propertyId, ctx.propertyId)).for('update');
@@ -111,6 +138,8 @@ export async function unpublishWebsite(ctx: Ctx, tx: DbExecutor, audit: Audit) {
 
 export type SiteState = {
   template: SiteRow['template'];
+  /** The site's address; null until one is chosen. */
+  slug: string | null;
   content: WebsiteContent;
   /** null before the first save. */
   savedAt: string | null;
@@ -120,18 +149,21 @@ export type SiteState = {
   publishedContent: WebsiteContent | null;
   /** The draft differs from what the public site shows. */
   unpublishedChanges: boolean;
+  /** Guests may book on the site and pay at the hotel (Unit 10.3). */
+  payAtHotel: boolean;
 };
 
 /** The property's site as stored, at the current content version. A property without one gets the empty draft. */
 export async function loadSite(tx: DbExecutor, propertyId: string): Promise<SiteState> {
   const [row] = await tx.select().from(website).where(eq(website.propertyId, propertyId));
   if (!row) {
-    return { template: 'classic', content: emptyContent(), savedAt: null, published: false, publishedAt: null, publishedTemplate: null, publishedContent: null, unpublishedChanges: false };
+    return { template: 'classic', slug: null, content: emptyContent(), savedAt: null, published: false, publishedAt: null, publishedTemplate: null, publishedContent: null, unpublishedChanges: false, payAtHotel: false };
   }
   const content = upgradeContent(row.content);
   const publishedContent = row.publishedContent ? upgradeContent(row.publishedContent) : null;
   return {
     template: row.template,
+    slug: row.slug,
     content,
     savedAt: savedAt(row),
     published: row.published,
@@ -139,5 +171,6 @@ export async function loadSite(tx: DbExecutor, propertyId: string): Promise<Site
     publishedTemplate: row.publishedTemplate,
     publishedContent,
     unpublishedChanges: publishedContent !== null && (row.template !== row.publishedTemplate || JSON.stringify(content) !== JSON.stringify(publishedContent)),
+    payAtHotel: row.payAtHotel,
   };
 }

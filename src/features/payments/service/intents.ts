@@ -8,6 +8,7 @@ import { lockFolio, recordGatewayPayment, refundPayment } from '@/features/folio
 import { payment, property } from '@/models/Schema';
 import { recordSystemAudit } from '@/server/audit';
 import { DomainError } from '@/server/errors';
+import { emit } from '@/server/outbox';
 import { toDecimalString, toMinor } from '@/utils/money';
 import { providerFor } from '../providers';
 import { verifyNotification } from '../providers/fonepay';
@@ -28,6 +29,9 @@ type Deps = { http?: Http; now?: Date };
 /** An intent still pending this long after its link expired is given up as expired. */
 const STALE_MS = 30 * 60_000;
 
+/** The ledger's payment method for a gateway: the fake one (Unit 10.3) books as `other`. */
+const ledgerMethod = (provider: 'khalti' | 'fonepay' | 'fake') => (provider === 'fake' ? 'other' as const : provider);
+
 /** A provider failure as a domain error the form can explain. */
 function providerFailure(error: unknown): never {
   if (error instanceof ProviderError) {
@@ -42,17 +46,33 @@ function providerFailure(error: unknown): never {
  * callback can open a tenant transaction without trusting anything else in it.
  */
 export async function createIntent(ctx: TenantContext, tx: DbExecutor, input: CreateIntentData, audit: Audit, deps: Deps & { origin: string }) {
-  const provider = providerFor(input.provider);
-  const window = await lockFolio(tx, ctx, input.folioId);
-  if (!provider.currencies.includes(ctx.currency)) {
-    throw new DomainError('CONFLICT', `${input.provider} only takes ${provider.currencies.join(', ')}.`, { fieldErrors: { provider: ['currency'] } });
-  }
   let amountMinor: bigint;
   try {
     amountMinor = toMinor(input.amount, ctx.currency);
   } catch {
     throw new DomainError('VALIDATION_ERROR', 'Too many decimal places for this currency.', { fieldErrors: { amount: ['decimals'] } });
   }
+  return requestPayment(ctx, tx, { folioId: input.folioId, provider: input.provider, amountMinor }, audit, deps);
+}
+
+/**
+ * The request itself, for staff (`createIntent`) and for a guest booking on the hotel's website (Unit 10.3),
+ * which passes `returnUrl`: after the provider's page and our callback, the guest's browser goes there
+ * (stored on the intent, so the callback never takes a destination from the request).
+ */
+export async function requestPayment(
+  ctx: TenantContext,
+  tx: DbExecutor,
+  input: { folioId: string; provider: 'khalti' | 'fonepay' | 'fake'; amountMinor: bigint; returnUrl?: string; orderName?: string },
+  audit: Audit,
+  deps: Deps & { origin: string },
+) {
+  const provider = providerFor(input.provider);
+  const window = await lockFolio(tx, ctx, input.folioId);
+  if (!provider.currencies.includes(ctx.currency)) {
+    throw new DomainError('CONFLICT', `${input.provider} only takes ${provider.currencies.join(', ')}.`, { fieldErrors: { provider: ['currency'] } });
+  }
+  const { amountMinor } = input;
   if (amountMinor < provider.minimumMinor) {
     throw new DomainError('VALIDATION_ERROR', 'Below the gateway\'s minimum.', { fieldErrors: { amount: ['minimum', toDecimalString(provider.minimumMinor, ctx.currency)] } });
   }
@@ -67,9 +87,10 @@ export async function createIntent(ctx: TenantContext, tx: DbExecutor, input: Cr
     amountMinor,
     currency: ctx.currency,
     testMode: config.testMode,
+    returnUrl: input.returnUrl ?? null,
     createdBy: ctx.userId,
   });
-  const returnUrl = new URL(`/api/webhooks/${input.provider}`, deps.origin);
+  const returnUrl = new URL(`/api/webhooks/${input.provider === 'fake' ? 'khalti' : input.provider}`, deps.origin);
   returnUrl.searchParams.set('o', ctx.orgId);
   returnUrl.searchParams.set('i', id);
   const initiated = await provider
@@ -77,9 +98,9 @@ export async function createIntent(ctx: TenantContext, tx: DbExecutor, input: Cr
       amountMinor,
       currency: ctx.currency,
       orderId: id,
-      orderName: `${ctx.propertyName} · ${window.payeeName}`.slice(0, 100),
+      orderName: (input.orderName ?? `${ctx.propertyName} · ${window.payeeName}`).slice(0, 100),
       returnUrl: returnUrl.toString(),
-      websiteUrl: deps.origin,
+      websiteUrl: input.returnUrl ? new URL(input.returnUrl).origin : deps.origin,
     }, deps.http)
     .catch(providerFailure);
   await tx
@@ -106,7 +127,7 @@ export async function settleIntent(tx: DbExecutor, scope: Scope, intentId: strin
     return null;
   }
   const result = (status: typeof intent.status, extra: { paymentId?: string | null; failure?: string | null } = {}) =>
-    ({ id: intent.id, propertyId: intent.propertyId, folioId: intent.folioId, status, amountMinor: intent.amountMinor.toString(), paymentId: extra.paymentId ?? intent.paymentId, failure: extra.failure ?? intent.failure });
+    ({ id: intent.id, propertyId: intent.propertyId, folioId: intent.folioId, status, amountMinor: intent.amountMinor.toString(), paymentId: extra.paymentId ?? intent.paymentId, failure: extra.failure ?? intent.failure, returnUrl: intent.returnUrl });
   if (deps.expectRef !== undefined && deps.expectRef !== intent.providerRef) {
     return { ...result(intent.status), ignored: 'reference_mismatch' as const };
   }
@@ -130,6 +151,8 @@ export async function settleIntent(tx: DbExecutor, scope: Scope, intentId: strin
       entityId: intent.id,
       after: { providerStatus: lookup.providerStatus, paid: lookup.amountMinor?.toString() ?? null, expected: intent.amountMinor.toString(), transactionId: lookup.transactionId, paymentId: extra.paymentId, failure: extra.failure },
     });
+    // Whatever the money was for reacts in its own job (a website booking's hold, Unit 10.3)
+    await emit(tx, 'payment.settled', { propertyId: intent.propertyId, intentId: intent.id, status }, { orgId: intent.orgId, dedupeKey: intent.id });
     return result(status, extra);
   };
 
@@ -144,7 +167,7 @@ export async function settleIntent(tx: DbExecutor, scope: Scope, intentId: strin
       const [prop] = await tx.select({ businessDate: property.currentBusinessDate, currency: property.currency }).from(property).where(eq(property.id, intent.propertyId));
       const paid = await recordGatewayPayment(tx, { ...where, businessDate: prop!.businessDate, currency: prop!.currency, userId: 'system' }, {
         folioId: intent.folioId,
-        method: intent.provider,
+        method: ledgerMethod(intent.provider),
         amountMinor: intent.amountMinor,
         reference: lookup.transactionId,
         paymentIntentId: intent.id,
@@ -205,7 +228,7 @@ export async function refundViaGateway(ctx: TenantContext, tx: DbExecutor, input
   if (!provider.refund || !intent!.transactionId) {
     throw new DomainError('CONFLICT', 'This gateway can\'t refund; refund it by hand.', { fieldErrors: { provider: ['no_refund'] } });
   }
-  const refunded = await refundPayment(ctx, tx, { folioId: input.folioId, paymentId: input.paymentId, method: intent!.provider, amount: input.amount, reference: `${intent!.provider} ${intent!.transactionId}`, reason: input.reason }, audit);
+  const refunded = await refundPayment(ctx, tx, { folioId: input.folioId, paymentId: input.paymentId, method: ledgerMethod(intent!.provider), amount: input.amount, reference: `${intent!.provider} ${intent!.transactionId}`, reason: input.reason }, audit);
   const amountMinor = BigInt(refunded.amountMinor);
   const whole = amountMinor === row.amountMinor;
   const config = { ...await gatewayConfig(tx, ctx, intent!.provider, { requireEnabled: false }), testMode: intent!.testMode };

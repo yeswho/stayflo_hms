@@ -4,9 +4,9 @@ import { action } from '@/server/action';
 import { can } from '@/server/rbac';
 import { newObjectKey, presignUpload, storageConfigured } from '@/server/storage';
 import { requireTenant } from '@/server/tenant';
-import { AddPhotoInput, PhotoUploadInput, PublishWebsiteInput, RemovePhotoInput, SaveWebsiteInput, UnpublishWebsiteInput } from './model';
+import { AddPhotoInput, PhotoUploadInput, PublishWebsiteInput, RemovePhotoInput, SaveWebsiteInput, SetBookingInput, SetSiteAddressInput, UnpublishWebsiteInput } from './model';
 import { addPhoto, removePhoto } from './service/photos';
-import { publishWebsite as publishWebsiteService, saveWebsiteSection, unpublishWebsite as unpublishWebsiteService } from './service/website';
+import { publishWebsite as publishWebsiteService, saveWebsiteSection, setSiteAddress, setSiteBooking, unpublishWebsite as unpublishWebsiteService } from './service/website';
 
 // Settings → Website (Unit 10.1, ARCHITECTURE §7.6): property settings, so `property.settings.manage` (GM, org admin).
 
@@ -16,7 +16,19 @@ export const saveWebsite = action(
   ({ ctx, tx, input, audit }) => saveWebsiteSection(ctx, tx, input, audit),
 );
 
-/** Publishes the draft: the public site shows this copy (served from Unit 10.2). */
+/** Sets the site's address, its subdomain (Unit 10.2). Needed to publish. */
+export const setWebsiteAddress = action(
+  { name: 'website.set_address', scope: 'property', permission: 'property.settings.manage', input: SetSiteAddressInput },
+  ({ ctx, tx, input, audit }) => setSiteAddress(ctx, tx, input, audit),
+);
+
+/** Whether guests may book on the site and pay at the hotel (Unit 10.3). Applies at once. */
+export const setWebsiteBooking = action(
+  { name: 'website.set_booking', scope: 'property', permission: 'property.settings.manage', input: SetBookingInput },
+  ({ ctx, tx, input, audit }) => setSiteBooking(ctx, tx, input, audit),
+);
+
+/** Publishes the draft: the public site at its address shows this copy. */
 export const publishWebsite = action(
   { name: 'website.publish', scope: 'property', permission: 'property.settings.manage', input: PublishWebsiteInput },
   ({ ctx, tx, input, audit }) => publishWebsiteService(ctx, tx, input, audit),

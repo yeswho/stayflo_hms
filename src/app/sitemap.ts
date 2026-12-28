@@ -1,24 +1,18 @@
 import type { MetadataRoute } from 'next';
-import { routing } from '@/libs/I18nRouting';
-import { getBaseUrl, getI18nPath } from '@/utils/Helpers';
+import { headers } from 'next/headers';
+import { getPublicSite } from '@/features/website/queries';
+import { Env } from '@/libs/Env';
+import { siteOrigin } from '@/libs/SiteHost';
+import { routeRequestHost } from '@/libs/SiteHostConfig';
+import { appSitemap, siteSitemap } from '@/utils/seoRoutes';
 
-// The public pages, one entry per language, each naming its translations (Unit 7.5). Only the home page
-// today; Phase 2 hotel websites will add theirs.
-const ROUTES = ['/'];
-
-export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = getBaseUrl();
-  const url = (route: string, locale: string) => `${baseUrl}${getI18nPath(route, locale)}`;
-
-  return ROUTES.flatMap(route => routing.locales.map(locale => ({
-    url: url(route, locale),
-    changeFrequency: 'weekly' as const,
-    priority: route === '/' ? 1 : 0.5,
-    alternates: {
-      languages: {
-        ...Object.fromEntries(routing.locales.map(l => [l, url(route, l)])),
-        'x-default': url(route, routing.defaultLocale),
-      },
-    },
-  })));
+// sitemap.xml by host (Unit 10.2): a published hotel website's pages, else the app's public pages (Unit 7.5).
+// An unknown or unpublished site has an empty one.
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const route = routeRequestHost((await headers()).get('host'), '/');
+  if (route.kind !== 'site' || !Env.SITE_DOMAIN) {
+    return route.kind === 'app' ? appSitemap() : [];
+  }
+  const site = await getPublicSite(route.slug, 'en');
+  return site ? siteSitemap(siteOrigin(route.slug, Env.SITE_DOMAIN), site.publishedAt) : [];
 }

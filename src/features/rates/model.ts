@@ -58,6 +58,8 @@ const planFields = {
   name: z.string().trim().min(1).max(80),
   mealPlan: z.enum(MEAL_PLANS),
   taxInclusive: z.boolean(),
+  /** Offered on the hotel's website (Unit 10.2). */
+  bookableOnline: z.boolean().default(false),
   pricing,
   cancellationPolicy: policyInput,
   sort: z.number().int().min(0).max(9999).default(0),

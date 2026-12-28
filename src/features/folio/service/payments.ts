@@ -159,7 +159,7 @@ export async function refundPayment(ctx: TenantContext | PostingScope, tx: DbExe
 export async function recordGatewayPayment(
   tx: DbExecutor,
   scope: PostingScope,
-  input: { folioId: string; method: 'khalti' | 'fonepay'; amountMinor: bigint; reference: string | null; paymentIntentId: string },
+  input: { folioId: string; method: 'khalti' | 'fonepay' | 'other'; amountMinor: bigint; reference: string | null; paymentIntentId: string },
 ) {
   const target = await lockFolio(tx, scope, input.folioId, { allowClosed: true });
   const id = await insertPayment(tx, scope, {

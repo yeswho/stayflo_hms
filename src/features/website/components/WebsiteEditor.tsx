@@ -12,16 +12,19 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/buttonVariants';
 import { useRouter } from '@/libs/I18nNavigation';
+import { isSiteSlug, siteOrigin } from '@/libs/SiteHost';
 import { cn } from '@/utils/Helpers';
 import { formatInstant } from '@/utils/nepali-date';
 import { SECTION_SCHEMAS } from '../content';
 import { PHOTO_MAX_BYTES, PHOTO_TYPES } from '../model';
-import { AboutForm, AmenitiesForm, ContactForm, GalleryForm, HeroForm, PoliciesForm, RoomsForm, SeoForm, TemplateForm } from './editorSections';
+import { AboutForm, AddressForm, AmenitiesForm, BookingForm, ContactForm, GalleryForm, HeroForm, PoliciesForm, RoomsForm, SeoForm, TemplateForm } from './editorSections';
 
 type PropertyCall = { propertySlug: string; propertyId: string; input: unknown };
 
 export type WebsiteEditorCalls = {
   save: (call: PropertyCall) => Promise<ActionResult<{ savedAt: string; value: unknown }>>;
+  setAddress: (call: PropertyCall) => Promise<ActionResult<{ slug: string }>>;
+  setBooking: (call: PropertyCall) => Promise<ActionResult<{ payAtHotel: boolean }>>;
   publish: (call: PropertyCall) => Promise<ActionResult<{ publishedAt: string }>>;
   unpublish: (call: PropertyCall) => Promise<ActionResult<{ published: boolean }>>;
   addPhoto: (call: PropertyCall) => Promise<ActionResult<PhotoView>>;
@@ -29,8 +32,10 @@ export type WebsiteEditorCalls = {
   requestUpload: (call: PropertyCall) => Promise<{ key: string; url: string } | null>;
 };
 
-type Part = 'template' | SectionName;
-const PARTS: Part[] = ['template', 'hero', 'about', 'rooms', 'gallery', 'amenities', 'policies', 'contact', 'seo'];
+/** Settings applied at once (not part of the draft): the address and how the site takes bookings. */
+type Setting = 'address' | 'booking';
+type Part = 'template' | Setting | SectionName;
+const PARTS: Part[] = ['template', 'address', 'booking', 'hero', 'about', 'rooms', 'gallery', 'amenities', 'policies', 'contact', 'seo'];
 
 type Draft = { template: WebsiteTemplate; content: WebsiteContent };
 
@@ -41,17 +46,20 @@ function stable(value: unknown): string {
     : item));
 }
 
-const partOf = (draft: Draft, part: Part): unknown => (part === 'template' ? draft.template : draft.content[part]);
+const partOf = (draft: Draft, part: Exclude<Part, Setting>): unknown => (part === 'template' ? draft.template : draft.content[part]);
 
 /**
- * Settings → Website (Unit 10.1, FR-22.1): a form per section of the hotel's site, each saved to the draft on
- * its own; a preview of the saved draft in a new tab; and Publish, which copies the saved draft to the public
- * site (served from Unit 10.2). Photos upload straight to storage and are resized by `website.media.add`.
+ * Settings → Website (Units 10.1–10.2, FR-22.1, FR-22.2): a form per section of the hotel's site, each saved to
+ * the draft on its own; the site's address (its subdomain, needed to publish); a preview of the saved draft in a
+ * new tab; and Publish, which copies the saved draft to the public site at its address. Photos upload straight
+ * to storage and are resized by `website.media.add`.
  */
 export function WebsiteEditor(props: {
   view: WebsiteEditorView;
   property: { propertySlug: string; propertyId: string; name: string; timezone: string; checkinTime: string; checkoutTime: string; address: string[] };
-  links: { preview: string; published: string; rooms: string; settings: string; photoBase: string };
+  links: { preview: string; published: string; rooms: string; settings: string; gateways: string; photoBase: string };
+  /** SITE_DOMAIN: sites live at `{slug}.<siteDomain>`. Null where hotel websites aren't served. */
+  siteDomain: string | null;
   calls: WebsiteEditorCalls;
 }) {
   const t = useTranslations('WebsiteEditor');
@@ -62,6 +70,11 @@ export function WebsiteEditor(props: {
   const [saved, setSaved] = useState<Draft>({ template: props.view.template, content: props.view.content });
   const [working, setWorking] = useState<Draft>(saved);
   const [savedAt, setSavedAt] = useState(props.view.savedAt);
+  const [slug, setSlug] = useState(props.view.slug);
+  // A new site starts from the property's own slug, when it makes a valid address
+  const [slugInput, setSlugInput] = useState(() => props.view.slug ?? (isSiteSlug(props.property.propertySlug) ? props.property.propertySlug : ''));
+  const [payAtHotel, setPayAtHotel] = useState(props.view.payAtHotel);
+  const [payAtHotelInput, setPayAtHotelInput] = useState(props.view.payAtHotel);
   const [published, setPublished] = useState({ on: props.view.published, at: props.view.publishedAt, template: props.view.publishedTemplate, content: props.view.publishedContent });
   const [photos, setPhotos] = useState(props.view.photos);
   const [uploading, setUploading] = useState(false);
@@ -72,7 +85,9 @@ export function WebsiteEditor(props: {
   const [pending, start] = useTransition();
 
   const call = (input: unknown) => ({ propertySlug: props.property.propertySlug, propertyId: props.property.propertyId, input });
-  const dirty = (p: Part) => stable(partOf(working, p)) !== stable(partOf(saved, p));
+  const dirty = (p: Part) => (p === 'address'
+    ? slugInput !== (slug ?? '')
+    : p === 'booking' ? payAtHotelInput !== payAtHotel : stable(partOf(working, p)) !== stable(partOf(saved, p)));
   const anyDirty = PARTS.some(dirty);
   const changesUnpublished = published.content !== null && (published.template !== saved.template || stable(published.content) !== stable(saved.content));
   const when = (iso: string) => formatInstant(iso, locale, props.property.timezone);
@@ -95,9 +110,56 @@ export function WebsiteEditor(props: {
     return Object.fromEntries(parsed.error.issues.map(issue => [String(issue.path[0]), issue.path[0] === 'email' ? t('error_email') : t('error_phone')]));
   };
 
+  const saveAddress = () => {
+    const value = slugInput.trim().toLowerCase();
+    if (!isSiteSlug(value)) {
+      setFieldErrors({ slug: t('error_address_invalid') });
+      return;
+    }
+    setFieldErrors({});
+    start(async () => {
+      const result = await props.calls.setAddress(call({ slug: value }));
+      if (!result.ok) {
+        if (result.error.fieldErrors?.slug?.[0] === 'taken') {
+          setFieldErrors({ slug: t('error_address_taken') });
+        } else if (result.error.code === 'VALIDATION_ERROR') {
+          setFieldErrors({ slug: t('error_address_invalid') });
+        } else {
+          setError(failure(result.error.code));
+        }
+        return;
+      }
+      setSlug(result.data.slug);
+      setSlugInput(result.data.slug);
+      setNotice(t('address_saved'));
+      router.refresh();
+    });
+  };
+
+  const saveBooking = () => {
+    start(async () => {
+      const result = await props.calls.setBooking(call({ payAtHotel: payAtHotelInput }));
+      if (!result.ok) {
+        setError(failure(result.error.code));
+        return;
+      }
+      setPayAtHotel(result.data.payAtHotel);
+      setPayAtHotelInput(result.data.payAtHotel);
+      setNotice(t('booking_saved'));
+    });
+  };
+
   const save = () => {
     setError(null);
     setNotice(null);
+    if (part === 'address') {
+      saveAddress();
+      return;
+    }
+    if (part === 'booking') {
+      saveBooking();
+      return;
+    }
     const errors = part === 'contact' ? contactErrors() : {};
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
@@ -105,7 +167,7 @@ export function WebsiteEditor(props: {
     }
     const current = part;
     start(async () => {
-      const result = await props.calls.save(call({ section: current, value: partOf(working, current) }));
+      const result = await props.calls.save(call({ section: current, value: partOf(working, current as Exclude<Part, Setting>) }));
       if (!result.ok) {
         const fields = result.error.fieldErrors ?? {};
         setError(result.error.code === 'VALIDATION_ERROR'
@@ -131,6 +193,11 @@ export function WebsiteEditor(props: {
     start(async () => {
       const result = await props.calls.publish(call({ draftSavedAt: savedAt }));
       if (!result.ok) {
+        if (result.error.fieldErrors?.slug) {
+          setError(t('error_needs_address'));
+          setPart('address');
+          return;
+        }
         setError(result.error.code === 'CONFLICT' ? t('error_publish_conflict') : failure(result.error.code));
         return;
       }
@@ -258,7 +325,7 @@ export function WebsiteEditor(props: {
         </a>
         {published.on && (
           <>
-            <a className={buttonVariants({ size: 'sm', variant: 'ghost' })} href={props.links.published} target="_blank" rel="noopener">
+            <a className={buttonVariants({ size: 'sm', variant: 'ghost' })} href={slug && props.siteDomain ? siteOrigin(slug, props.siteDomain) : props.links.published} target="_blank" rel="noopener">
               {t('view_published')}
               <span className="sr-only">{t('new_tab')}</span>
             </a>
@@ -354,6 +421,30 @@ export function WebsiteEditor(props: {
             <p className="mt-1 text-sm text-muted-foreground">{t(`section_${part}_description`)}</p>
           </div>
           {part === 'template' && <TemplateForm value={working.template} onChange={value => setWorking(current => ({ ...current, template: value }))} />}
+          {part === 'address' && (
+            <AddressForm
+              value={slugInput}
+              saved={slug}
+              siteDomain={props.siteDomain}
+              live={published.on}
+              error={fieldErrors.slug}
+              onChange={(value) => {
+                setNotice(null);
+                setSlugInput(value);
+              }}
+            />
+          )}
+          {part === 'booking' && (
+            <BookingForm
+              payAtHotel={payAtHotelInput}
+              gateways={props.view.gateways}
+              gatewaysHref={props.links.gateways}
+              onChange={(value) => {
+                setNotice(null);
+                setPayAtHotelInput(value);
+              }}
+            />
+          )}
           {part === 'hero' && <HeroForm value={working.content.hero} propertyName={props.property.name} tools={tools} onChange={value => setSection('hero', value)} />}
           {part === 'about' && <AboutForm value={working.content.about} tools={tools} onChange={value => setSection('about', value)} />}
           {part === 'rooms' && <RoomsForm value={working.content.rooms} roomTypes={props.view.roomTypes} roomsHref={props.links.rooms} tools={tools} onChange={value => setSection('rooms', value)} />}
@@ -374,9 +465,23 @@ export function WebsiteEditor(props: {
           {part === 'contact' && <ContactForm value={working.content.contact} propertyAddress={props.property.address} errors={fieldErrors} onChange={value => setSection('contact', value)} />}
           {part === 'seo' && <SeoForm value={working.content.seo} propertyName={props.property.name} onChange={value => setSection('seo', value)} />}
           <div className="flex flex-wrap items-center gap-3 border-t pt-4">
-            <Button type="button" disabled={!dirty(part)} pending={pending && dirty(part)} onClick={save}>{t('save')}</Button>
+            <Button type="button" disabled={!dirty(part)} pending={pending && dirty(part)} onClick={save}>{part === 'address' ? t('address_save') : part === 'booking' ? t('booking_save') : t('save')}</Button>
             {dirty(part) && (
-              <Button type="button" variant="ghost" disabled={pending} onClick={() => setWorking(current => (part === 'template' ? { ...current, template: saved.template } : { ...current, content: { ...current.content, [part]: saved.content[part] } }))}>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={pending}
+                onClick={() => {
+                  setFieldErrors({});
+                  if (part === 'address') {
+                    setSlugInput(slug ?? '');
+                  } else if (part === 'booking') {
+                    setPayAtHotelInput(payAtHotel);
+                  } else {
+                    setWorking(current => (part === 'template' ? { ...current, template: saved.template } : { ...current, content: { ...current.content, [part]: saved.content[part] } }));
+                  }
+                }}
+              >
                 {t('discard')}
               </Button>
             )}

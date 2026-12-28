@@ -4,8 +4,11 @@ import createMiddleware from 'next-intl/middleware';
 import { NextResponse } from 'next/server';
 import { getLocalePrefix, routing } from './libs/I18nRouting';
 import { encodeLastProperty, LAST_PROPERTY_COOKIE, propertySlugFromPath } from './libs/PropertyRouting';
+import { routeRequestHost } from './libs/SiteHostConfig';
 
 const handleI18nRouting = createMiddleware(routing);
+
+const notFound = () => new NextResponse('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 
 const isProtectedRoute = createRouteMatcher([
   '/dashboard(.*)',
@@ -31,6 +34,17 @@ export default async function proxy(
   request: NextRequest,
   event: NextFetchEvent,
 ) {
+  // Hotel websites by host (Unit 10.2, ADR-031): before Clerk and next-intl, which never run on a site
+  const route = routeRequestHost(request.headers.get('host'), request.nextUrl.pathname);
+  if (route.kind === 'not_found') {
+    return notFound();
+  }
+  if (route.kind === 'site') {
+    const url = request.nextUrl.clone();
+    url.pathname = route.rewrite;
+    return NextResponse.rewrite(url);
+  }
+
   // Clerk keyless mode doesn't work with i18n, this is why we need to run the middleware conditionally
   if (
     isAuthPage(request) || isProtectedRoute(request)

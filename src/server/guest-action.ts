@@ -12,11 +12,11 @@ import { DomainError, withRetry } from './errors';
 import { assertOrgActive } from './suspension';
 import 'server-only';
 
-// Mutations from a public page with no account (ADR-026): a hotel guest ordering from a room QR code.
-// The same contract as action(), minus Clerk and permissions:
-//   resolve (token → tenant, stay, verified session, rate limit) → Zod → idempotency
+// Mutations from a public page with no account (ADR-026): a hotel guest ordering from a room QR code, or
+// booking on the hotel's website (Unit 10.3). The same contract as action(), minus Clerk and permissions:
+//   resolve (token → tenant, stay or site, verified session, rate limit) → Zod → idempotency
 //   → handler in withTenant(tx) with audit as `guest` → ActionResult.
-// The feature supplies `resolve`, so the kernel knows nothing about rooms or menus.
+// The feature supplies `resolve` and its context, so the kernel knows nothing about rooms, menus or sites.
 
 /** Who a guest call acts as: the stay, as `guest:<reservation id>`. Never has a role; `can()` doesn't apply. */
 export type GuestContext = GuestActor & {
@@ -31,17 +31,17 @@ export type GuestContext = GuestActor & {
 /** What the guest's browser sends: the room token from the URL, the input, and a key per submission. */
 export type GuestCall = { token: string; input: unknown; idempotencyKey?: string };
 
-type GuestActionDefinition<I extends z.ZodType> = {
+type GuestActionDefinition<I extends z.ZodType, C extends GuestActor> = {
   /** Stable name, e.g. `kitchen_order.guest_place`. Used for idempotency binding and logs. */
   name: string;
   input: I;
   idempotent?: boolean;
   /** Turns the call into a context or throws: unknown token, no stay, not verified, rate limited. */
-  resolve: (call: GuestCall) => Promise<GuestContext>;
+  resolve: (call: GuestCall) => Promise<C>;
 };
 
-type GuestHandler<I extends z.ZodType, T> = (args: {
-  ctx: GuestContext;
+type GuestHandler<I extends z.ZodType, T, C extends GuestActor> = (args: {
+  ctx: C;
   tx: DbExecutor;
   input: z.output<I>;
   /** Records an audit_log row with actor `guest` in this transaction. Every guest action must call it. */
@@ -50,7 +50,7 @@ type GuestHandler<I extends z.ZodType, T> = (args: {
 
 class IdempotentReplay extends Error {}
 
-async function storedResult(ctx: GuestContext, name: string, key: string) {
+async function storedResult(ctx: GuestActor, name: string, key: string) {
   const [row] = await withTenant(ctx, tx => tx
     .select({ userId: idempotencyKey.userId, action: idempotencyKey.action, response: idempotencyKey.response })
     .from(idempotencyKey)
@@ -64,15 +64,15 @@ async function storedResult(ctx: GuestContext, name: string, key: string) {
   return { found: true, data: row.response } as const;
 }
 
-export function guestAction<I extends z.ZodType, T>(
-  definition: GuestActionDefinition<I>,
-  handler: GuestHandler<I, T>,
+export function guestAction<I extends z.ZodType, T, C extends GuestActor = GuestContext>(
+  definition: GuestActionDefinition<I, C>,
+  handler: GuestHandler<I, T, C>,
 ): (call: GuestCall) => Promise<ActionResult<T>> {
   return async (call) => {
-    let ctx: GuestContext | undefined;
+    let ctx: C | undefined;
     try {
       if (typeof call?.token !== 'string') {
-        throw new DomainError('VALIDATION_ERROR', 'Missing room code.');
+        throw new DomainError('VALIDATION_ERROR', 'Missing code.');
       }
       ctx = await definition.resolve(call);
 

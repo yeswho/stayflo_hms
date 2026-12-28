@@ -10,6 +10,7 @@ import { describedBy } from '@/components/form/fieldProps';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Link } from '@/libs/I18nNavigation';
+import { siteOrigin } from '@/libs/SiteHost';
 import { cn } from '@/utils/Helpers';
 import { AMENITIES, LIMITS, mediaInUse, WEBSITE_TEMPLATES } from '../content';
 import { LocalizedField, PhotoPicker, Thumb } from './editorFields';
@@ -68,6 +69,65 @@ export function TemplateForm(props: { value: WebsiteTemplate; onChange: (value: 
         ))}
       </ul>
     </fieldset>
+  );
+}
+
+/** The site's address, `{slug}.<SITE_DOMAIN>` (Unit 10.2). Changing it moves a published site at once. */
+export function AddressForm(props: { value: string; saved: string | null; siteDomain: string | null; live: boolean; error?: string; onChange: (value: string) => void }) {
+  const t = useTranslations('WebsiteEditor');
+  const id = 'site-address';
+  return (
+    <div className="flex flex-col gap-4">
+      <Field id={id} label={t('address_label')} hint={t('address_hint')} error={props.error}>
+        <div className="
+          flex max-w-xl items-center rounded-md border bg-background
+          focus-within:border-ring focus-within:ring-[3px]
+          focus-within:ring-ring/50
+        "
+        >
+          <Input
+            id={id}
+            value={props.value}
+            maxLength={40}
+            autoComplete="off"
+            spellCheck={false}
+            autoCapitalize="none"
+            className="
+              min-w-0 flex-1 border-0 num shadow-none
+              focus-visible:ring-0
+            "
+            {...describedBy(id, props.error, true)}
+            onChange={event => props.onChange(event.target.value.toLowerCase())}
+          />
+          {props.siteDomain && (
+            <span className="shrink-0 pr-3 num text-sm text-muted-foreground">
+              .
+              {props.siteDomain}
+            </span>
+          )}
+        </div>
+      </Field>
+      {props.saved && props.siteDomain && (
+        <p className="text-sm text-muted-foreground">
+          {t(props.live ? 'address_live' : 'address_after_publish')}
+          {' '}
+          <a
+            href={siteOrigin(props.saved, props.siteDomain)}
+            target="_blank"
+            rel="noopener"
+            className="num text-foreground underline underline-offset-4"
+          >
+            {siteOrigin(props.saved, props.siteDomain).replace(/^https?:\/\//, '')}
+          </a>
+        </p>
+      )}
+      {props.live && props.saved && props.value !== props.saved && (
+        <p className="text-sm text-muted-foreground">
+          {t('address_move_warning')}
+        </p>
+      )}
+      {!props.siteDomain && <p className="text-sm text-muted-foreground">{t('address_not_served')}</p>}
+    </div>
   );
 }
 
@@ -410,6 +470,54 @@ export function SeoForm(props: { value: WebsiteContent['seo']; propertyName: str
     <div className="flex flex-col gap-6">
       <LocalizedField id="seo-title" label={t('seo_title')} hint={t('seo_title_hint', { name: props.propertyName })} max={LIMITS.seoTitle} value={props.value.title} onChange={title => set({ title })} />
       <LocalizedField id="seo-description" label={t('seo_description')} hint={t('seo_description_hint')} max={LIMITS.seoDescription} rows={3} value={props.value.description} onChange={description => set({ description })} />
+    </div>
+  );
+}
+
+const GATEWAY_NAMES: Record<string, string> = { khalti: 'Khalti', fonepay: 'Fonepay' };
+
+/**
+ * How the site takes bookings (Unit 10.3): online through the property's payment gateways (set up under
+ * Settings → Payments), and, if the hotel allows it, booking now and paying at the hotel. Applies at once.
+ */
+export function BookingForm(props: { payAtHotel: boolean; gateways: string[]; gatewaysHref: string; onChange: (value: boolean) => void }) {
+  const t = useTranslations('WebsiteEditor');
+  return (
+    <div className="flex max-w-xl flex-col gap-5">
+      <div className="flex flex-col gap-1.5">
+        <p className="text-sm font-medium">{t('booking_online')}</p>
+        <p className="text-sm text-muted-foreground">
+          {props.gateways.length > 0
+            ? t('booking_gateways', { names: props.gateways.map(name => (name === 'fake' ? t('gateway_fake') : GATEWAY_NAMES[name] ?? name)).join(', ') })
+            : t('booking_no_gateways')}
+          {' '}
+          <Link
+            href={props.gatewaysHref}
+            className="text-foreground underline underline-offset-4"
+          >
+            {t('booking_gateways_link')}
+          </Link>
+        </p>
+      </div>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="
+            mt-0.5 size-4 accent-primary
+            focus-visible:outline-2 focus-visible:outline-offset-2
+            focus-visible:outline-ring
+          "
+          checked={props.payAtHotel}
+          onChange={event => props.onChange(event.target.checked)}
+        />
+        <span>
+          {t('booking_pay_at_hotel')}
+          <span className="block text-xs text-muted-foreground">{t('booking_pay_at_hotel_hint')}</span>
+        </span>
+      </label>
+      {props.gateways.length === 0 && !props.payAtHotel && (
+        <p className="text-sm text-muted-foreground">{t('booking_off')}</p>
+      )}
     </div>
   );
 }

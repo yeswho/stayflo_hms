@@ -96,6 +96,9 @@ export function RatePlansTable(props: {
                 <th scope="row" className={cn(td, 'font-normal')}>
                   <span className="flex items-center gap-2">
                     {plan.name}
+                    {plan.bookableOnline && plan.isActive && (
+                      <Badge variant="outline" className="font-normal">{t('online')}</Badge>
+                    )}
                     {!plan.isActive && (
                       <Badge
                         variant="outline"

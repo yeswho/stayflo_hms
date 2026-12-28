@@ -1,11 +1,12 @@
 import type { JobHandler } from '@/server/jobs';
 import type { Topic, TopicPayload } from '@/server/topics';
+import { bookingHoldExpired, bookingRefund, paymentSettled } from '@/features/booking';
 import { ariChanged, channelAck, channelAlertsJob, channelApply, channelPull, channelPullAll, channelPush, channelResync, channelResyncAll, channelSweep } from '@/features/channels';
 import { commitImport, parseImport, rollbackImport, validateImport } from '@/features/imports';
 import { materializeAll, materializeProperty } from '@/features/inventory';
 import { renderInvoicePdf } from '@/features/invoicing';
 import { runAuditStep, runScheduledAudit, tickAudits } from '@/features/night-audit';
-import { notify } from '@/features/notifications';
+import { notify, sendBookingEmail } from '@/features/notifications';
 import { pollIntents, verifyIntent } from '@/features/payments';
 import { renderReportExport } from '@/features/reports';
 import { reservationCancelled, reservationCreated } from '@/features/reservations';
@@ -43,4 +44,8 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'channel.pull_all': channelPullAll,
   'channel.alerts': channelAlertsJob,
   'notification': notify,
+  'notification.email': sendBookingEmail,
+  'payment.settled': paymentSettled,
+  'booking.hold_expired': bookingHoldExpired,
+  'booking.refund': bookingRefund,
 };

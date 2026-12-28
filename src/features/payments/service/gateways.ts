@@ -4,9 +4,11 @@ import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, eq } from 'drizzle-orm';
+import { fakePaymentsEnabled } from '@/libs/FakePaymentsEnv';
 import { loadKeyring } from '@/libs/KeyringEnv';
 import { DomainError } from '@/server/errors';
 import { decryptSecret, encryptSecret } from '@/server/secrets';
+import { gatewaysFor } from '../providers';
 import { paymentGateway, propertySecret } from '../schema';
 import 'server-only';
 
@@ -50,7 +52,10 @@ export async function gatewaySettings(tx: DbExecutor, scope: Scope, provider: Pr
  * no key is stored, or ENCRYPTION_KEY isn't configured. Verifying or refunding money already asked for
  * passes `requireEnabled: false`: switching a gateway off stops new requests, not the old ones.
  */
-export async function gatewayConfig(tx: DbExecutor, scope: Scope, provider: Provider, options: { requireEnabled?: boolean } = {}): Promise<ProviderConfig> {
+export async function gatewayConfig(tx: DbExecutor, scope: Scope, provider: Provider | 'fake', options: { requireEnabled?: boolean } = {}): Promise<ProviderConfig> {
+  if (provider === 'fake') {
+    return fakeConfig(tx, scope, options);
+  }
   const [settings] = await tx
     .select({ enabled: paymentGateway.enabled, testMode: paymentGateway.testMode })
     .from(paymentGateway)
@@ -68,6 +73,40 @@ export async function gatewayConfig(tx: DbExecutor, scope: Scope, provider: Prov
   }
   const credentials = JSON.parse(decryptSecret(keyring, context(scope, secretName(provider)), secret)) as Omit<ProviderConfig, 'testMode'>;
   return { ...credentials, testMode: settings.testMode };
+}
+
+/** The fake gateway (Unit 10.3) has no credentials: switched on for the property, and PAYMENTS_FAKE=1. */
+async function fakeConfig(tx: DbExecutor, scope: Scope, options: { requireEnabled?: boolean }): Promise<ProviderConfig> {
+  const [settings] = await tx
+    .select({ enabled: paymentGateway.enabled })
+    .from(paymentGateway)
+    .where(and(eq(paymentGateway.orgId, scope.orgId), eq(paymentGateway.propertyId, scope.propertyId), eq(paymentGateway.provider, 'fake')));
+  if (!fakePaymentsEnabled() || !settings || (!settings.enabled && options.requireEnabled !== false)) {
+    throw new DomainError('CONFLICT', 'fake isn\'t set up for this property.', { fieldErrors: { provider: ['not_configured'] } });
+  }
+  return { secretKey: '', testMode: true };
+}
+
+/**
+ * The gateways a guest can pay with on the hotel's website (Unit 10.3): switched on, holding their
+ * credentials, and taking the property's currency. The fake gateway counts only with PAYMENTS_FAKE=1.
+ */
+export async function onlineGateways(tx: DbExecutor, scope: Scope, currency: string): Promise<Array<Provider | 'fake'>> {
+  const rows = await tx
+    .select({ provider: paymentGateway.provider })
+    .from(paymentGateway)
+    .where(and(eq(paymentGateway.orgId, scope.orgId), eq(paymentGateway.propertyId, scope.propertyId), eq(paymentGateway.enabled, true)));
+  const secrets = new Set((await tx
+    .select({ name: propertySecret.name })
+    .from(propertySecret)
+    .where(and(eq(propertySecret.orgId, scope.orgId), eq(propertySecret.propertyId, scope.propertyId)))).map(row => row.name));
+  const ready = loadKeyring() !== null;
+  return rows
+    .map(row => row.provider)
+    .filter(provider => provider === 'fake'
+      ? fakePaymentsEnabled()
+      : ready && secrets.has(secretName(provider)) && (gatewaysFor(currency) as string[]).includes(provider))
+    .sort();
 }
 
 /** Saves a gateway's switch, mode and (when all given) new credentials. Never audits the credentials. */

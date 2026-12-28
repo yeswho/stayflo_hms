@@ -327,6 +327,8 @@
    root from data; buttons put white on it. */
 [data-site-template] {
   --site-on-accent: #ffffff;
+  /* Errors on the booking forms (Unit 10.3): ≥ 4.5:1 on every template's ground */
+  --site-error: #b3261e;
   --site-focus: var(--site-accent);
   --site-body:
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Nirmala UI',

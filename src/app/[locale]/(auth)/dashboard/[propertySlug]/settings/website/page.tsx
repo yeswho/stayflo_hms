@@ -3,11 +3,12 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
 import { getPropertySettings } from '@/features/tenancy/queries';
-import { addWebsitePhoto, publishWebsite, removeWebsitePhoto, requestWebsitePhotoUpload, saveWebsite, unpublishWebsite } from '@/features/website/actions';
+import { addWebsitePhoto, publishWebsite, removeWebsitePhoto, requestWebsitePhotoUpload, saveWebsite, setWebsiteAddress, setWebsiteBooking, unpublishWebsite } from '@/features/website/actions';
 import { WebsiteEditor } from '@/features/website/components/WebsiteEditor';
 import { emptyContent } from '@/features/website/content';
 import { getWebsiteEditor } from '@/features/website/queries';
 import { hhmm, siteAddress } from '@/features/website/site';
+import { Env } from '@/libs/Env';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
 import { getI18nPath } from '@/utils/Helpers';
@@ -21,7 +22,7 @@ export async function generateMetadata(props: WebsitePageProps): Promise<Metadat
   return { title: t('title') };
 }
 
-/** Settings → Website (Unit 10.1, FR-22.1): the hotel's direct booking site, built from a template. GM or org admin. */
+/** Settings → Website (Units 10.1–10.2, FR-22.1, FR-22.2): the hotel's direct booking site, built from a template. GM or org admin. */
 export default async function WebsiteSettingsPage(props: WebsitePageProps) {
   const { locale, propertySlug } = await props.params;
   setRequestLocale(locale);
@@ -55,10 +56,14 @@ export default async function WebsiteSettingsPage(props: WebsitePageProps) {
           published: `${preview}?view=published`,
           rooms: `/dashboard/${ctx.propertySlug}/settings/rooms`,
           settings: `/dashboard/${ctx.propertySlug}/settings`,
+          gateways: `/dashboard/${ctx.propertySlug}/settings/payments`,
           photoBase: `/site-preview/${ctx.propertySlug}/photo`,
         }}
+        siteDomain={Env.SITE_DOMAIN ?? null}
         calls={{
           save: saveWebsite,
+          setAddress: setWebsiteAddress,
+          setBooking: setWebsiteBooking,
           publish: publishWebsite,
           unpublish: unpublishWebsite,
           addPhoto: addWebsitePhoto,
