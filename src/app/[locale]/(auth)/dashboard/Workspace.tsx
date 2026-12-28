@@ -106,6 +106,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
             ...item(can(ctx, 'accounting.read'), `${base}/settings/accounting`, t('accounting'), 'accounting'),
             ...item(can(ctx, 'payment_provider.manage'), `${base}/settings/payments`, t('payment_gateways'), 'payments'),
             ...item(can(ctx, 'channel.manage'), `${base}/settings/channels`, t('channels'), 'channels'),
+            ...item(can(ctx, 'property.settings.manage'), `${base}/settings/website`, t('website'), 'website'),
             ...item(can(ctx, 'property.settings.manage'), `${base}/settings`, t('settings'), 'settings'),
           ],
         },

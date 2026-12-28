@@ -288,6 +288,17 @@ A state as a word on a 10% tint of its Signal Tone, led by a 6px dot, 20px tall.
 ### Status Line
 A single always-present `role=status` line above the page content confirms what just happened ("12 rooms added."). It takes no space while empty, and it is never a toast that slides in.
 
+### Hotel Site Templates (Persuade surface)
+The public hotel sites (`src/features/website/components/templates`) are a separate surface and don't follow the staff type ramp or the neutral palette above.
+- **Tokens.** They come only from `[data-site-template]` in `global.css`: `--site-ground`, `--site-alt`, `--site-ink`, `--site-muted`, `--site-line` and `--site-display`, set per template. `--site-accent` is the property's brand colour (inline, defaulting to the ink), and `--site-on-accent` is white. Text pairs are 4.5:1 or better.
+- **Templates.**
+  - Classic: Martel serif display, a warm paper ground, a split hero.
+  - Horizon: Mukta bold display, a white ground, a full-bleed hero photo, and the name set large as the closing moment.
+  - Courtyard: Rozha One display, a stone ground, a type-led hero, and one `site-band` of the brand colour for the visit block.
+- **Fonts.** The display faces are self-hosted OFL fonts in `public/fonts/site`, with Latin and Devanagari subsets split by `unicode-range`. Body text stays in the app's sans.
+- **Display sizes.** Display sizes are fluid `clamp()` steps local to each template, not ramp steps. List and body text is 16px or larger.
+- **Rules that still apply.** Square photographs in fixed-ratio frames with width and height set. 1px rules. One button style. 44px tap targets. The hero enters once (`arrive`), and nothing else moves except link underlines and the button press.
+
 ## Do's and Don'ts
 
 ### Do:

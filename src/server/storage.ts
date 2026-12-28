@@ -1,4 +1,4 @@
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { loadStorageConfig } from '@/libs/StorageEnv';
 import { currentTransaction } from './openTransaction';
@@ -26,6 +26,10 @@ export const UPLOAD_KINDS = {
   import_file: { types: { 'text/csv': 'csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' }, maxBytes: 20 * 1024 * 1024 },
   /** The group's logo (Unit 7.4): printed on invoices and registration cards and shown in the app header. No SVG: it could carry script. */
   org_logo: { types: { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }, maxBytes: 1024 * 1024 },
+  /** A photograph for the property's website as the browser sent it (Unit 10.1); deleted once resized. No SVG. */
+  website_upload: { types: { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }, maxBytes: 15 * 1024 * 1024 },
+  /** The resized copies the website shows, written by the server (WebP, metadata stripped). */
+  website_image: { types: { 'image/webp': 'webp' }, maxBytes: 3 * 1024 * 1024 },
 } as const;
 export type UploadKind = keyof typeof UPLOAD_KINDS;
 
@@ -276,4 +280,10 @@ export async function getObjectBytes(scope: Scope, kind: UploadKind, ref: string
     throw new Error('Read refused: empty or oversized object');
   }
   return object.Body.transformToByteArray();
+}
+
+/** Deletes one of the scope's files (a website photo's original once resized, or a removed photo). A missing object is not an error. */
+export async function deleteObject(scope: Scope, kind: UploadKind, ref: string): Promise<void> {
+  const { client, bucket, key } = await locate(scope, kind, ref, 'Delete refused');
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
 }

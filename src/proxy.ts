@@ -15,6 +15,9 @@ const isProtectedRoute = createRouteMatcher([
   // Platform admin (ADR-020): sign-in required here; requirePlatform() 404s anyone without a platform role
   '/admin(.*)',
   '/:locale/admin(.*)',
+  // The hotel website's preview (Unit 10.1): editors only, through the page's own permission check
+  '/site-preview(.*)',
+  '/:locale/site-preview(.*)',
 ]);
 
 const isAuthPage = createRouteMatcher([

@@ -93,7 +93,7 @@ flowchart LR
 | Worker container | Outbox relay, BullMQ consumers, repeatable schedulers | 1–N replicas. The relay uses `FOR UPDATE SKIP LOCKED`, so multiple replicas are safe. Per-queue concurrency is configurable. |
 | Managed Postgres 16 (ADR-028) | System of record. RLS, exclusion constraints, ledger triggers | Single primary. A read replica for reports is planned in Unit 13.1. |
 | Redis | BullMQ queues only. **Never** a source of truth. | Losing Redis loses only in-flight jobs, which the outbox re-dispatches. |
-| S3-compatible storage (AWS S3, Backblaze B2 or Cloudflare R2; ADR-027) | Import uploads, export files, invoice PDFs, guest ID scans, group logos | Private buckets, short-lived presigned URLs, object key prefix `org/{orgId}/…`. Buckets are storage targets set up in /admin, plus the `S3_*` env bucket as fallback; each stored reference names its target. |
+| S3-compatible storage (AWS S3, Backblaze B2 or Cloudflare R2; ADR-027) | Import uploads, export files, invoice PDFs, guest ID scans, group logos, website photos (Unit 10.1) | Private buckets, short-lived presigned URLs, object key prefix `org/{orgId}/…`. Buckets are storage targets set up in /admin, plus the `S3_*` env bucket as fallback; each stored reference names its target. |
 | Clerk | Identity, org membership, coarse org roles, impersonation | The app mirrors orgs and members via webhooks for joins and foreign keys. |
 | Channel manager partner (planned, P9; ADR-030) | Fans StayFlo's availability, rates and restrictions out to the OTAs, and sends their bookings back | Called only by the worker, within the partner's rate limit. Its webhooks are verified, stored raw and acknowledged at once; work happens in jobs (§7.5). Dashed lines in the diagram are planned. |
 
@@ -597,6 +597,15 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 | `channel_sync_log` | `org`, `prop`, `id`, `connection_id`, `started_at`, `duration_ms`, `dirty_rows`, `items`, `rejected`, `rejections jsonb` (`{code, date, reason}`, first 20), `error` | Indexes `(connection, started_at)` and `(started_at)`. CHECK counts ≥ 0. One row per push that reached a result (sent, refused, or a permanent failure); a transient failure rolls back and retries without a row. SELECT and INSERT only for the app role; the nightly platform job prunes rows over 30 days. Unit 9.3. |
 | `channel_booking` | `org`, `prop`, `id`, `connection_id`, `booking_id`, `revision_id`, `kind new/modify/cancel` (null: unreadable), `ota_name`, `ota_code`, `guest_name`, `arrival`, `departure`, `rooms`, `amount_minor`, `commission_minor`, `currency`, `received_at`, `payload_ciphertext` + `payload_key_version` (the partner's revision, sealed with the keyring, context `channel_booking:<connection>:<revision>`), `status received/applied/needs_attention/superseded/rejected`, `reason`, `detail jsonb`, `acked_at`, `applied_at`, `resolved_by`, `resolution` | UNIQUE `(connection_id, revision_id)`: a revision pulled twice is stored once. Indexes `(connection, status, received_at)` (the apply queue), `(connection, booking_id, received_at)` and `(property, status)`. CHECK amounts ≥ 0, `needs_attention` has a reason. Append-only: the app role may INSERT and SELECT, and UPDATE only the status columns (`kind`, `status`, `reason`, `detail`, `acked_at`, `applied_at`, `resolved_by`, `resolution`); never DELETE. Unit 9.4. |
 | `channel_booking_room` | `org`, `prop`, `connection_id`, `booking_id`, `room_key` (the partner's room ID, else its position), `reservation_id` | PK `(connection_id, booking_id, room_key)`; UNIQUE `reservation_id`; composite FKs to the connection and the reservation. One reservation per OTA room: a later revision of the booking finds its reservations here. Unit 9.4. |
+
+#### Website (`features/website`)
+
+Built in Unit 10.1. Both tables are property-scoped, with RLS, the `tenant_isolation` policy and composite FKs `(org_id, property_id)` to `property`.
+
+| Table | Key columns | Constraints & indexes |
+|---|---|---|
+| `website` | `org`, `prop`, `id`, `template classic/horizon/courtyard`, `content jsonb` (the draft), `published`, `published_template`, `published_content jsonb`, `published_at`, `published_by`, `updated_by`, `updated_at` | UNIQUE `(property_id)`: one site per property, created empty on first save. CHECK `website_published_copy`: the copy's columns (`published_template`, `published_content`, `published_at`) are set together; CHECK `website_published_needs_copy`: a published site has its copy. The app role has SELECT, INSERT, UPDATE, no DELETE (unpublish clears `published`, keeping the copy). |
+| `website_media` | `org`, `prop`, `id`, `large_key`, `small_key` (both `website_image` references), `width`, `height`, `small_width`, `small_height`, `bytes`, `created_by`, `created_at` | Index `(property_id, created_at)`. CHECK sizes positive and ≤ 4000. SELECT, INSERT, DELETE (a library photo is removed, with its two objects, when nothing uses it). At most 60 per property (service). |
 
 #### Restaurant (`features/restaurant`)
 
@@ -1541,6 +1550,18 @@ sequenceDiagram
 
 **Webhook tenant resolution (decided in Unit 9.4).** Channex allows a webhook per property, so each connection gets its own URL carrying the org and connection IDs, checked under that connection's secret: intake runs in `withTenant` like everything else, and there is no `withSystem()` exception.
 
+### 7.6 Hotel website content and templates (Unit 10.1 built)
+
+**Content model.** `website.content` is JSON with a `version` (now 1) and eight sections: `hero`, `about`, `rooms` (room type IDs in order, each with a description and photo), `gallery`, `amenities` (a fixed list of 18 keys, translated), `policies`, `contact` and `seo`. Every text is `{en, ne}`, and the templates fall back to the other language when one is empty. `features/website/content.ts` holds the Zod schema (`WebsiteContentSchema`, `SECTION_SCHEMAS`) and the upgrade chain: `migrateContent(raw)` walks `CONTENT_MIGRATIONS` from the stored version to `CONTENT_VERSION`, refusing a missing, unknown or newer version (`ContentVersionError`), and `upgradeContent` parses the result. Every read upgrades, so old rows never need a data migration; a schema change adds a step and bumps the version.
+
+**Draft and published copy.** Staff edit the draft one section at a time (`website.save`, which checks that its photos and room types belong to the property and returns the normalised section). `website.publish` copies template and content to the `published_*` columns in the same row, under `FOR UPDATE`, and refuses (`CONFLICT`) when the draft's `updated_at` differs from the one the editor loaded. Until the next publish, guests see the frozen copy. `website.unpublish` hides the site and keeps the copy. Every action is audited, with the section's before and after.
+
+**Rendering.** `SiteRenderer` picks `ClassicTemplate`, `HorizonTemplate` or `CourtyardTemplate`. Each is a server component that renders only from `SiteData`: the content, the property's name, address and check-in and check-out times, the live room types (`siteRooms`: the chosen ones in order, skipping inactive ones; none chosen means every active type), the photo sizes and the branding colour. A section with no content is left out, so an empty draft still renders a whole site (name, rooms, visit block). Display fonts and tokens: DESIGN.md "Hotel Site Templates".
+
+**Photos.** The editor asks `requestWebsitePhotoUpload` for a presigned PUT (`website_upload`: JPEG, PNG or WebP, ≤ 15 MB, a key under the org's prefix), uploads, then calls `website.media.add`. The service reads the object, checks its type from its bytes (`src/utils/sniffImage.ts`), and has `sharp` (input capped at 60 MP) rotate it by its EXIF orientation and write 2400px and 1200px WebP copies with all metadata stripped. It refuses a photo under 640px on its long edge, stores both copies (`website_image`, ≤ 3 MB each), inserts the row, then deletes the original. `website.media.remove` refuses a photo the draft or published copy uses.
+
+**Preview.** `/[locale]/site-preview/[propertySlug]` (protected by Clerk, `noindex`, disallowed in robots) shows the draft, or the published copy with `?view=published`, to holders of `property.settings.manage`. Its photos come from `…/photo/[mediaId]/[large|small]`, a route that checks the same permission and streams the WebP with `private, immutable` caching, `nosniff` and a locked-down CSP. Public hosting, the site slug, SEO tags and public photo serving are Unit 10.2.
+
 ## 8. Async processing: outbox, BullMQ, worker
 
 ```mermaid
@@ -2256,6 +2277,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
   - Every `S3Client` sets `requestChecksumCalculation` and `responseChecksumValidation` to `WHEN_REQUIRED`. Recent AWS SDK v3 releases send `x-amz-checksum-crc32` by default, which Backblaze B2 rejects; this also keeps presigned URLs free of checksum parameters.
 - **Backblaze B2 notes:** endpoint `https://s3.<region>.backblazeb2.com`, region the middle part (for example `us-west-004`); access key = keyID, secret = applicationKey; buckets by name (the `bucketId` is only for B2's native API); buckets created before May 2020 lack the S3 API; uploads must be presigned PUT (no POST), which is what we use; browser uploads need bucket CORS (`PutBucketCors`).
 - **Consequences:** a target can't be deleted while references use it (enforced by the admin service). A lost `ENCRYPTION_KEY` makes database targets unusable (their secret loads as null and using one throws), while `env` keeps working. A secret copied between targets fails its AAD check.
+- **Later use (Unit 10.1):** website photos use two kinds, `website_upload` (the original, deleted once processed) and `website_image` (the stored WebP copies). `deleteObject` was added for them; it deletes by reference on the target the reference names.
 - **Rejected:** a storage column on each of the four file tables (four migrations, and the append-only invoice row would need a new writable column); one active bucket with no memory of where files went (switching would strand old ID scans and invoices); keeping the settings env-only (no switching without a redeploy).
 
 ### ADR-028 Production database: provider-neutral managed Postgres

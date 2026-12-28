@@ -6,6 +6,7 @@ import { Buffer } from 'node:buffer';
 import { eq, sql } from 'drizzle-orm';
 import { DomainError } from '@/server/errors';
 import { getObjectBytes, isOwnKey, parseRef } from '@/server/storage';
+import { sniffImage } from '@/utils/sniffImage';
 import { NO_PRINT_BRANDING } from '../brandingModel';
 import { organization } from '../schema';
 import 'server-only';
@@ -17,21 +18,6 @@ import 'server-only';
 type Audit = (entry: AuditEntry) => Promise<void>;
 
 const groupScope = (orgId: string) => ({ orgId, propertyId: null });
-
-/** The image type the file's first bytes say it is, or null. The upload's declared type isn't trusted. */
-function sniffImage(bytes: Uint8Array): 'image/png' | 'image/jpeg' | 'image/webp' | null {
-  const at = (offset: number, ...expected: number[]) => expected.every((byte, i) => bytes[offset + i] === byte);
-  if (at(0, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)) {
-    return 'image/png';
-  }
-  if (at(0, 0xFF, 0xD8, 0xFF)) {
-    return 'image/jpeg';
-  }
-  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) {
-    return 'image/webp';
-  }
-  return null;
-}
 
 /** The logo's bytes and real type; null when there is none or it can't be read (storage down, file gone). */
 export async function readLogo(orgId: string, logoKey: string | undefined | null) {

@@ -760,6 +760,13 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
   - Editor: Settings → Website (Operate mode), with a form per section, a draft preview and publish. Action `website.publish`, audited.
 - **Tests:** content schema versions and migration; template rendering with missing optional content; the editor UI.
 - **Done when:** a property can build and preview a site from a template without code. The gate passes, with the design workflow (marketing rules for the templates).
+- **Built (deviations; ARCHITECTURE §7.6):**
+  - Tables `website` (one per property; draft `content` and a frozen published copy) and `website_media` (migrations `0097`, `0098` with RLS). Content is version 1 of a Zod schema with an upgrade chain (`migrateContent`) run on every read.
+  - Permission: the existing `property.settings.manage` (GM and org admin), not a new one. Five audited actions instead of one: `website.save` (one section at a time), `website.publish`, `website.unpublish`, `website.media.add`, `website.media.remove`; plus `requestWebsitePhotoUpload` for the presigned PUT.
+  - Photos: a presigned upload of the original (`website_upload`, ≤ 15 MB), then `sharp` makes 2400px and 1200px WebP copies (`website_image`) with EXIF stripped, and the original is deleted (`deleteObject` added to `src/server/storage.ts`). `sharp` is now a direct dependency. A photo in use by the draft or the published copy can't be removed.
+  - The preview is `/site-preview/[propertySlug]` (`?view=published` for the live copy), outside the dashboard chrome, `noindex`, and its photos are served privately after the permission check. Public serving, the global site slug (property slugs are unique only per org) and SEO tags come in 10.2.
+  - The main action is "Call to book" (else email, else "See the rooms") until booking arrives in 10.3.
+  - Display fonts (Martel, Mukta, Rozha One; OFL) are self-hosted in `public/fonts/site` with Devanagari subsets. Template tokens are in `global.css` under `[data-site-template]` (DESIGN.md "Hotel Site Templates").
 
 ### Unit 10.2 — Host routing, public availability and SEO
 - **Depends on:** 10.1, 1.5 (quote) · **Covers:** FR-22.2

@@ -4351,5 +4351,118 @@
         "optional": false
       }
     ]
+  },
+  {
+    "id": "website.fn.requestWebsitePhotoUpload",
+    "name": "requestWebsitePhotoUpload",
+    "kind": "function",
+    "feature": "website",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "requestWebsitePhotoUpload",
+    "file": "src/features/website/actions.ts",
+    "line": 48,
+    "input": [
+      {
+        "name": "call",
+        "type": "{ propertySlug: string; propertyId: string; input: unknown; }",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "website.media.add",
+    "name": "website.media.add",
+    "kind": "staff",
+    "feature": "website",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "addWebsitePhoto",
+    "file": "src/features/website/actions.ts",
+    "line": 32,
+    "input": [
+      {
+        "name": "key",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "website.media.remove",
+    "name": "website.media.remove",
+    "kind": "staff",
+    "feature": "website",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "removeWebsitePhoto",
+    "file": "src/features/website/actions.ts",
+    "line": 38,
+    "input": [
+      {
+        "name": "mediaId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "website.publish",
+    "name": "website.publish",
+    "kind": "staff",
+    "feature": "website",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "publishWebsite",
+    "file": "src/features/website/actions.ts",
+    "line": 20,
+    "input": [
+      {
+        "name": "draftSavedAt",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "website.save",
+    "name": "website.save",
+    "kind": "staff",
+    "feature": "website",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "saveWebsite",
+    "file": "src/features/website/actions.ts",
+    "line": 14,
+    "input": [
+      {
+        "name": "section",
+        "type": "'rooms' | 'template' | 'hero' | 'about' | 'gallery' | 'amenities' | 'policies' | 'contact…",
+        "optional": false
+      },
+      {
+        "name": "value",
+        "type": "'classic' | 'horizon' | 'courtyard' | { headline: { en: string; ne: string; }; tagline: {…",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "website.unpublish",
+    "name": "website.unpublish",
+    "kind": "staff",
+    "feature": "website",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": false,
+    "exportName": "unpublishWebsite",
+    "file": "src/features/website/actions.ts",
+    "line": 26,
+    "input": []
   }
 ]
