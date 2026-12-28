@@ -1,6 +1,6 @@
 'use client';
 
-import type { ChannelConnectionView, ChannelMappingChoices, ChannelMappingView } from '../queries';
+import type { ChannelConnectionView, ChannelMappingChoices, ChannelMappingView, SyncLogRow } from '../queries';
 import type { ActionCall, ActionResult } from '@/server/action';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
@@ -10,11 +10,12 @@ import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { useRouter } from '@/libs/I18nNavigation';
+import { Link, useRouter } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
 import { formatInstant } from '@/utils/nepali-date';
 import { ConnectChannelInput, mappingSummary } from '../model';
 import { MappingForm } from './ChannelMapping';
+import { SyncLog } from './SyncLog';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type Provider = 'channex' | 'fake';
@@ -61,8 +62,13 @@ export function ChannelSettings(props: {
   saveMapping: PropertyAction;
   setStatus: PropertyAction;
   resync: PropertyAction;
+  /** Each connection's latest pushes, by connection ID (Unit 9.5). */
+  logs: Record<string, SyncLogRow[]>;
+  /** Places a booking on the fake channel; offered with the fake channel only (Unit 9.5). */
+  simulate?: PropertyAction;
 }) {
   const t = useTranslations('Channels');
+  const [logOf, setLogOf] = useState<{ connection: ChannelConnectionView; errorsOnly: boolean } | null>(null);
   const [mappingOf, setMappingOf] = useState<ChannelConnectionView | null>(null);
   const [editing, setEditing] = useState<{ provider: Provider; connection: ChannelConnectionView | null } | null>(null);
   const [removing, setRemoving] = useState<ChannelConnectionView | null>(null);
@@ -73,6 +79,7 @@ export function ChannelSettings(props: {
     setEditing(null);
     setRemoving(null);
     setMappingOf(null);
+    setLogOf(null);
     setKey(crypto.randomUUID());
   };
 
@@ -108,6 +115,8 @@ export function ChannelSettings(props: {
           test={props.test}
           setStatus={props.setStatus}
           resync={props.resync}
+          simulate={connection.provider === 'fake' ? props.simulate : undefined}
+          onLog={errorsOnly => setLogOf({ connection, errorsOnly })}
           mapping={props.mappings[connection.id]}
           onMap={() => setMappingOf(connection)}
           onEdit={() => setEditing({ provider: connection.provider, connection })}
@@ -168,6 +177,24 @@ export function ChannelSettings(props: {
         </SheetContent>
       </Sheet>
 
+      <Sheet open={logOf !== null} onOpenChange={open => !open && close()}>
+        <SheetContent className="
+          w-full gap-0 overflow-y-auto
+          sm:max-w-2xl
+        "
+        >
+          {logOf && (
+            <SyncLog
+              key={`${logOf.connection.id}:${logOf.errorsOnly}`}
+              providerName={t(`provider_${logOf.connection.provider}`)}
+              rows={props.logs[logOf.connection.id] ?? []}
+              timezone={props.timezone}
+              errorsOnly={logOf.errorsOnly}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+
       <Sheet open={removing !== null} onOpenChange={open => !open && close()}>
         <SheetContent className="
           w-full gap-0 overflow-y-auto
@@ -190,6 +217,8 @@ function ConnectionCard(props: {
   test: PropertyAction;
   setStatus: PropertyAction;
   resync: PropertyAction;
+  simulate?: PropertyAction;
+  onLog: (errorsOnly: boolean) => void;
   mapping: ChannelMappingView | undefined;
   onMap: () => void;
   onEdit: () => void;
@@ -227,6 +256,21 @@ function ConnectionCard(props: {
       router.refresh();
     });
   };
+  const [simulating, startSimulate] = useTransition();
+  const simulate = props.simulate;
+  const simulateBooking = simulate && (() => {
+    setResult(null);
+    startSimulate(async () => {
+      const response = await simulate({ ...props.property, input: { connectionId: connection.id }, idempotencyKey: crypto.randomUUID() });
+      if (!response.ok) {
+        setResult(response.error.fieldErrors?.connectionId?.[0] === 'needs_mapping' ? t('simulate_needs_mapping') : t('status_failed'));
+        return;
+      }
+      setResult(t('simulate_sent', { code: (response.data as { otaCode: string }).otaCode }));
+      router.refresh();
+    });
+  });
+  const { health } = connection;
   const sync = connection.lastSync;
   // Items the channel refused set `rejected`; the last push explains it, not the last check
   const pushRefused = connection.lastError === 'rejected' && (sync?.rejected ?? 0) > 0;
@@ -262,6 +306,15 @@ function ConnectionCard(props: {
             <span className="text-muted-foreground">·</span>
             <span className="text-muted-foreground">{connection.testMode ? t('mode_test') : t('mode_live')}</span>
           </p>
+          {health.errorSince && (
+            <p className="mt-0.5 text-xs text-destructive">
+              {t.rich('failing_since', { date: when(health.errorSince)!, n: chunks => (
+                <span className="num">
+                  {chunks}
+                </span>
+              ) })}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant={syncing || !summary?.mapped ? 'outline' : 'default'} size="sm" pending={switching} onClick={switchSync}>
@@ -272,6 +325,9 @@ function ConnectionCard(props: {
             {pending ? t('testing') : t('test')}
           </Button>
           <Button variant="outline" size="sm" onClick={props.onEdit}>{t('edit')}</Button>
+          {simulateBooking && (
+            <Button variant="outline" size="sm" pending={simulating} onClick={simulateBooking}>{t('simulate')}</Button>
+          )}
           <Button variant="ghost" size="sm" onClick={props.onDisconnect}>{t('disconnect')}</Button>
         </div>
       </div>
@@ -334,18 +390,31 @@ function ConnectionCard(props: {
             "
             >
               {t('last_sync')}
-              <Button
-                variant="link"
-                size="sm"
-                className="
-                  h-auto p-0 underline decoration-border underline-offset-4
-                  hover:decoration-current
-                "
-                pending={resyncing}
-                onClick={resyncAll}
-              >
-                {t('resync')}
-              </Button>
+              <span className="flex items-center gap-4">
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="
+                    h-auto p-0 underline decoration-border underline-offset-4
+                    hover:decoration-current
+                  "
+                  onClick={() => props.onLog(false)}
+                >
+                  {t('sync_log')}
+                </Button>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="
+                    h-auto p-0 underline decoration-border underline-offset-4
+                    hover:decoration-current
+                  "
+                  pending={resyncing}
+                  onClick={resyncAll}
+                >
+                  {t('resync')}
+                </Button>
+              </span>
             </dt>
             <dd>
               {sync
@@ -375,6 +444,74 @@ function ConnectionCard(props: {
                   ))}
                 </span>
               )}
+            </dd>
+          </div>
+        )}
+        {connection.status !== 'draft' && (
+          <div className="sm:col-span-2">
+            <dt className="text-muted-foreground">{t('health')}</dt>
+            <dd>
+              <ul className="
+                grid gap-x-6 gap-y-1
+                sm:grid-cols-2
+              "
+              >
+                <li>
+                  {health.lastPushOkAt
+                    ? t.rich('health_push', { date: when(health.lastPushOkAt)!, n: chunks => (
+                        <span className="num">
+                          {chunks}
+                        </span>
+                      ) })
+                    : <span className="text-muted-foreground">{t('health_push_none')}</span>}
+                </li>
+                <li>
+                  {health.lastPullAt
+                    ? t.rich('health_pull', { date: when(health.lastPullAt)!, n: chunks => (
+                        <span className="num">
+                          {chunks}
+                        </span>
+                      ) })
+                    : <span className="text-muted-foreground">{t('health_pull_none')}</span>}
+                </li>
+                <li>
+                  {health.rejectedDay + health.failedDay > 0
+                    ? (
+                        <Button
+                          variant="link"
+                          size="sm"
+                          className="
+                            h-auto p-0 text-destructive underline
+                            decoration-destructive/40 underline-offset-4
+                            hover:decoration-current
+                          "
+                          onClick={() => props.onLog(true)}
+                        >
+                          {t('health_refused', { items: health.rejectedDay, pushes: health.failedDay })}
+                        </Button>
+                      )
+                    : <span className="text-muted-foreground">{t('health_refused_none')}</span>}
+                </li>
+                <li>
+                  {health.attention > 0
+                    ? (
+                        <Link
+                          href={`/dashboard/${props.property.propertySlug}/channel-bookings`}
+                          className="
+                            text-destructive underline decoration-destructive/40
+                            underline-offset-4
+                            hover:decoration-current
+                            focus-visible:outline-2
+                            focus-visible:outline-offset-2
+                            focus-visible:outline-ring
+                          "
+                        >
+                          {t('health_attention', { count: health.attention })}
+                        </Link>
+                      )
+                    : <span className="text-muted-foreground">{t('health_attention_none')}</span>}
+                </li>
+              </ul>
             </dd>
           </div>
         )}

@@ -7,6 +7,14 @@ import { addDays, daysBetween } from '@/utils/BusinessDate';
  */
 
 export const TAPE_WINDOWS = [7, 14, 31] as const;
+
+/** The sources the tape chart filters by (Unit 9.5). */
+export const TAPE_SOURCES = ['ota', 'direct', 'phone', 'email', 'walk_in', 'import'] as const;
+export type TapeSource = (typeof TAPE_SOURCES)[number];
+
+/** Whether a bar is in the source filter: out-of-order bars and an unset filter match everything. */
+export const inSource = (bar: { stay: { source: string } | null }, source: TapeSource | null) =>
+  source === null || bar.stay === null || bar.stay.source === source;
 export type TapeWindow = (typeof TAPE_WINDOWS)[number];
 
 /** Nights `[start, end)`, like stays and holds. */
@@ -27,6 +35,10 @@ export type TapeStay = {
   ratePlanId: string;
   guarantee: 'none' | 'card' | 'deposit' | 'company';
   specialRequests: string | null;
+  /** Where the booking came from, and for a channel booking its OTA and the OTA's code (Unit 9.5). */
+  source: 'walk_in' | 'phone' | 'email' | 'ota' | 'direct' | 'import';
+  channel: string | null;
+  channelRef: string | null;
 };
 
 export type TapeBar = NightRange & {

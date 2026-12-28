@@ -9,7 +9,7 @@ import { TapeChart } from './TapeChart';
 import { TapeList } from './TapeList';
 import { TapeToolbar } from './TapeToolbar';
 
-const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
 vi.mock('@/libs/I18nNavigation', () => ({
   useRouter: () => router,
   Link: (props: { href: string; children: React.ReactNode; className?: string }) => <a {...props}>{props.children}</a>,
@@ -17,7 +17,7 @@ vi.mock('@/libs/I18nNavigation', () => ({
 
 const wrap = (node: React.ReactNode) => <NextIntlClientProvider locale="en" messages={messages}>{node}</NextIntlClientProvider>;
 const stay = (n: number, guestName: string, arrival: string, departure: string, status: TapeStay['status'] = 'confirmed'): TapeStay =>
-  ({ reservationId: `r${n}`, confirmationNo: `POK-10000${n}`, guestName, status, arrival, departure, adults: 2, children: 1, version: 3, roomTypeId: 't1', ratePlanId: 'p1', guarantee: 'card', specialRequests: null });
+  ({ reservationId: `r${n}`, confirmationNo: `POK-10000${n}`, guestName, status, arrival, departure, adults: 2, children: 1, version: 3, roomTypeId: 't1', ratePlanId: 'p1', guarantee: 'card', specialRequests: null, source: 'phone', channel: null, channelRef: null });
 const bar = (id: string, start: string, end: string, s: TapeStay | null, extra: Partial<TapeBar> = {}): TapeBar =>
   ({ id, kind: 'stay', start, end, continuesBefore: false, continuesAfter: false, stay: s, reason: null, ...extra });
 
@@ -35,7 +35,7 @@ const chart: TapeChartData = {
       rooms: [
         { id: 'a', number: '101', floor: '1', hkStatus: 'dirty', outOfService: [{ start: '2026-12-07', end: '2026-12-09', reason: 'TV remote' }], bars: [
           bar('h1', '2026-12-07', '2026-12-09', stay(1, 'Asha Gurung', '2026-12-05', '2026-12-09', 'checked_in'), { continuesBefore: true }),
-          bar('h2', '2026-12-09', '2026-12-12', stay(2, 'Ram Thapa', '2026-12-09', '2026-12-12')),
+          bar('h2', '2026-12-09', '2026-12-12', { ...stay(2, 'Ram Thapa', '2026-12-09', '2026-12-12'), source: 'ota', channel: 'Booking.com', channelRef: '4012558221' }),
         ] },
         { id: 'b', number: '102', floor: '1', hkStatus: 'clean', outOfService: [], bars: [] },
         { id: 'c', number: '103', floor: '1', hkStatus: 'inspected', outOfService: [], bars: [
@@ -138,7 +138,7 @@ describe('TapeList and TapeToolbar', () => {
   });
 
   it('links to earlier and later windows, other lengths and the list', async () => {
-    await render(wrap(<TapeToolbar propertySlug="pokhara" start="2026-12-07" days={7} view="chart" businessDate="2026-12-07" />));
+    await render(wrap(<TapeToolbar propertySlug="pokhara" start="2026-12-07" days={7} view="chart" businessDate="2026-12-07" source={null} />));
 
     await expect.element(page.getByRole('link', { name: 'Previous 7 nights' })).toHaveAttribute('href', '/dashboard/pokhara/tape-chart?start=2026-11-30&days=7');
     await expect.element(page.getByRole('link', { name: 'Next 7 nights' })).toHaveAttribute('href', '/dashboard/pokhara/tape-chart?start=2026-12-14&days=7');
@@ -232,5 +232,26 @@ describe('TapeChart changes (Unit 2.6)', () => {
 
     await expect.element(page.getByRole('status')).toHaveTextContent('2 arrivals got rooms. No free room for POK-100009.');
     expect(t.autoAssign).toHaveBeenCalledWith(expect.objectContaining({ input: { date: '2026-12-07' } }));
+  });
+
+  it('filters by source: the select keeps the window, the links keep the source (Unit 9.5)', async () => {
+    await render(wrap(<TapeToolbar propertySlug="pokhara" start="2026-12-07" days={7} view="list" businessDate="2026-12-07" source="ota" />));
+
+    await expect.element(page.getByRole('link', { name: '31 nights', exact: true })).toHaveAttribute('href', '/dashboard/pokhara/tape-chart?start=2026-12-07&days=31&view=list&source=ota');
+
+    await page.getByLabelText('Source').selectOptions('Direct');
+
+    expect(router.push).toHaveBeenLastCalledWith('/dashboard/pokhara/tape-chart?start=2026-12-07&days=7&view=list&source=direct');
+
+    await page.getByLabelText('Source').selectOptions('All sources');
+
+    expect(router.push).toHaveBeenLastCalledWith('/dashboard/pokhara/tape-chart?start=2026-12-07&days=7&view=list');
+  });
+
+  it('lists only the stays of the filtered source, with the OTA and its code', async () => {
+    await render(wrap(<TapeList chart={chart} propertySlug="pokhara" source="ota" />));
+
+    await expect.element(page.getByRole('row', { name: /Ram/ })).toHaveTextContent('101Ram ThapaPOK-100002Booking.com · 40125582219 Dec 2026 – 12 Dec 2026Confirmed');
+    expect(page.getByRole('row', { name: /Asha|Bina|Free|Leak/ }).elements().map(e => e.textContent)).toEqual([]);
   });
 });

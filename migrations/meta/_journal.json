@@ -659,6 +659,27 @@
       "when": 1798443934191,
       "tag": "0093_channel-bookings-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1798445852251,
+      "tag": "0094_channel-health",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1798445861861,
+      "tag": "0095_channel-health-trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1798446072848,
+      "tag": "0096_channel-reports",
+      "breakpoints": true
     }
   ]
 }

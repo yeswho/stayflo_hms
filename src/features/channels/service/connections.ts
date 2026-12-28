@@ -3,17 +3,19 @@ import type { ChannelConfig, ChannelErrorReason, Http, PartnerProperty } from '.
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
-import { and, count, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { loadKeyring } from '@/libs/KeyringEnv';
 import { propertySecret } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { decryptSecret, encryptSecret } from '@/server/secrets';
 import { channelProviderFor } from '../providers';
 import { ChannelError } from '../providers/types';
-import { channelAriDirty, channelConnection, channelSyncLog } from '../schema';
+import { channelAriDirty, channelBooking, channelConnection, channelSyncLog } from '../schema';
 import { forgetDirty, requestPush } from './ari';
 import { forgetWebhook } from './webhooks';
 import 'server-only';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // A property's connection to the channel-manager partner (Unit 9.1, ADR-030). The API key is a
 // `property_secret`, encrypted and bound to the property; it is never returned or audited. Saving checks
@@ -73,6 +75,8 @@ export async function listConnections(tx: DbExecutor, scope: Scope) {
       lastCheckedAt: channelConnection.lastCheckedAt,
       lastOkAt: channelConnection.lastOkAt,
       lastError: channelConnection.lastError,
+      errorSince: channelConnection.errorSince,
+      bookingsPulledAt: channelConnection.bookingsPulledAt,
       createdAt: channelConnection.createdAt,
     })
     .from(channelConnection)
@@ -105,8 +109,40 @@ export async function listConnections(tx: DbExecutor, scope: Scope) {
         .from(channelAriDirty)
         .where(and(eq(channelAriDirty.orgId, scope.orgId), inArray(channelAriDirty.connectionId, ids)))
         .groupBy(channelAriDirty.connectionId);
-  return rows.map(row => ({
+  // Health (Unit 9.5): the last push that went through, refusals in the last day, bookings waiting for staff
+  const dayAgo = new Date(Date.now() - DAY_MS);
+  const pushedOk = ids.length === 0
+    ? []
+    : await tx
+        .select({ connectionId: channelSyncLog.connectionId, at: sql<Date>`max(${channelSyncLog.startedAt})`.mapWith(channelSyncLog.startedAt) })
+        .from(channelSyncLog)
+        .where(and(eq(channelSyncLog.orgId, scope.orgId), inArray(channelSyncLog.connectionId, ids), isNull(channelSyncLog.error)))
+        .groupBy(channelSyncLog.connectionId);
+  const refused = ids.length === 0
+    ? []
+    : await tx
+        .select({ connectionId: channelSyncLog.connectionId, rejected: sql<number>`coalesce(sum(${channelSyncLog.rejected}), 0)`.mapWith(Number), failed: sql<number>`count(*) filter (where ${channelSyncLog.error} is not null)`.mapWith(Number) })
+        .from(channelSyncLog)
+        .where(and(eq(channelSyncLog.orgId, scope.orgId), inArray(channelSyncLog.connectionId, ids), gte(channelSyncLog.startedAt, dayAgo)))
+        .groupBy(channelSyncLog.connectionId);
+  const attention = ids.length === 0
+    ? []
+    : await tx
+        .select({ connectionId: channelBooking.connectionId, n: count() })
+        .from(channelBooking)
+        .where(and(eq(channelBooking.orgId, scope.orgId), inArray(channelBooking.connectionId, ids), eq(channelBooking.status, 'needs_attention')))
+        .groupBy(channelBooking.connectionId);
+  return rows.map(({ errorSince, bookingsPulledAt, ...row }) => ({
     ...row,
+    health: {
+      lastPushOkAt: pushedOk.find(p => p.connectionId === row.id)?.at?.toISOString() ?? null,
+      lastPullAt: bookingsPulledAt?.toISOString() ?? null,
+      /** Items refused and pushes that failed in the last 24 hours. */
+      rejectedDay: refused.find(r => r.connectionId === row.id)?.rejected ?? 0,
+      failedDay: refused.find(r => r.connectionId === row.id)?.failed ?? 0,
+      attention: attention.find(a => a.connectionId === row.id)?.n ?? 0,
+      errorSince: errorSince?.toISOString() ?? null,
+    },
     lastSync: (() => {
       const sync = syncs.find(s => s.connectionId === row.id);
       return sync ? { at: sync.startedAt.toISOString(), items: sync.items, rejected: sync.rejected, rejections: sync.rejections.slice(0, 3), error: sync.error } : null;

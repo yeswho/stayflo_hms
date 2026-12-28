@@ -742,6 +742,12 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
   - Tape chart and reservation list: a channel badge (the OTA's name, `tabular-nums` reference) and a filter by source.
 - **Tests:** report figures from seeded bookings in minor units; reconciliation flags each mismatch kind; alert thresholds with a fake clock; the e2e flow: connect the fake channel, map, change a rate, receive a booking, see it on the tape chart.
 - **Done when:** a GM can see at a glance whether every channel is in sync, and accounts can reconcile a month of OTA bookings and commission. The gate passes, with the design workflow.
+- **Built (deviations; ARCHITECTURE §7.5 "As built (Unit 9.5)"):**
+  - Alerts are computed from the data (`channelAlerts`, thresholds in `service/health.ts`), not stored; `channel_connection.error_since`, kept by a trigger, says how long a connection has failed. `channel.alerts` (every 5 minutes) emits one deduplicated `notification` per alert; its handler delivers nothing until 10.3's email channel.
+  - The GM banner is the front desk's OTA banner, extended for `channel.manage` holders; `/admin` gets an alert and a table of failing channels and long-waiting bookings across tenants.
+  - "Reservation list" is the tape chart's list view: both show the OTA badge (from the new `reservation.channel`) and filter by `?source=`. On the chart, other sources are faded, not hidden.
+  - Reconciliation compares each OTA booking's latest revision (arrival in range) with its linked reservations, and also lists OTA-sourced reservations no channel sent (`not_from_channel`). Commission in production by channel is shared over the booking's nights by price.
+  - A dev-only `channel.simulate_booking` action (fake channel, non-production) places and pulls a booking in one step, since the fake channel's state isn't shared with the worker; the e2e test uses it. The e2e skips without the Clerk test user, so it was not run here.
 
 ## Phase P10 — Direct booking website
 

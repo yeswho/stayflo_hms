@@ -1,4 +1,4 @@
-import type { ChannelConnectionView } from '../queries';
+import type { ChannelConnectionView, SyncLogRow } from '../queries';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -7,7 +7,10 @@ import messages from '@/locales/en.json';
 import { ChannelSettings } from './ChannelSettings';
 import '@/styles/global.css';
 
-vi.mock('@/libs/I18nNavigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock('@/libs/I18nNavigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  Link: (props: { href: string; className?: string; children: React.ReactNode }) => <a href={props.href} className={props.className}>{props.children}</a>,
+}));
 
 const property = { propertySlug: 'pokhara', propertyId: '00000000-0000-4000-8000-000000000099' };
 const wrap = (node: React.ReactNode) => <NextIntlClientProvider locale="en" messages={messages}>{node}</NextIntlClientProvider>;
@@ -25,6 +28,7 @@ const connection = (extra: Partial<ChannelConnectionView> = {}): ChannelConnecti
   keySavedAt: '2026-12-07T10:00:00Z',
   lastSync: null,
   waiting: 0,
+  health: { lastPushOkAt: null, lastPullAt: null, rejectedDay: 0, failedDay: 0, attention: 0, errorSince: null },
   ...extra,
 });
 const actions = () => ({
@@ -37,8 +41,8 @@ const actions = () => ({
   resync: vi.fn().mockResolvedValue({ ok: true, data: {} }),
 });
 const choices = { roomTypes: [], plans: [] };
-const settings = (props: { connections?: ChannelConnectionView[]; allowFake?: boolean; actions: ReturnType<typeof actions> }) => (
-  <ChannelSettings connections={props.connections ?? []} property={property} timezone="Asia/Kathmandu" encryptionReady allowFake={props.allowFake ?? false} mappings={{}} choices={choices} {...props.actions} />
+const settings = (props: { connections?: ChannelConnectionView[]; allowFake?: boolean; actions: ReturnType<typeof actions>; logs?: Record<string, SyncLogRow[]>; simulate?: React.ComponentProps<typeof ChannelSettings>['simulate'] }) => (
+  <ChannelSettings connections={props.connections ?? []} property={property} timezone="Asia/Kathmandu" encryptionReady allowFake={props.allowFake ?? false} mappings={{}} choices={choices} logs={props.logs ?? {}} simulate={props.simulate} {...props.actions} />
 );
 
 describe('ChannelSettings (Unit 9.1)', () => {
@@ -127,7 +131,7 @@ describe('mapping sheet (Unit 9.2)', () => {
     plans: [{ id: '00000000-0000-4000-8000-0000000000b1', code: 'BAR', name: 'Best available', parentId: null, isActive: true }],
   };
   const render2 = (a: ReturnType<typeof actions>, mapping: object) => render(wrap(
-    <ChannelSettings connections={[connection()]} property={property} timezone="Asia/Kathmandu" encryptionReady allowFake={false} mappings={{ [connection().id]: { catalog, catalogFetchedAt: '2026-12-07T10:00:00Z', rooms: [], rates: [], ...mapping } as never }} choices={mappingChoices} {...a} />,
+    <ChannelSettings connections={[connection()]} property={property} timezone="Asia/Kathmandu" encryptionReady allowFake={false} mappings={{ [connection().id]: { catalog, catalogFetchedAt: '2026-12-07T10:00:00Z', rooms: [], rates: [], ...mapping } as never }} choices={mappingChoices} logs={{}} {...a} />,
   ));
 
   it('maps a channel room and rate with a markup, and saves the whole table', async () => {
@@ -206,5 +210,46 @@ describe('mapping sheet (Unit 9.2)', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Read rooms and rates' }).click();
 
     expect(a.refreshCatalog).toHaveBeenCalledWith(expect.objectContaining({ input: { connectionId: connection().id } }));
+  });
+});
+
+describe('Channel health (Unit 9.5)', () => {
+  const log = (extra: Partial<SyncLogRow>): SyncLogRow => ({ id: crypto.randomUUID(), startedAt: '2026-12-07T10:00:00Z', durationMs: 420, dirtyRows: 3, items: 3, rejected: 0, rejections: [], error: null, ...extra });
+  const failing = connection({
+    status: 'error',
+    lastError: 'unavailable',
+    health: { lastPushOkAt: '2026-12-07T09:00:00Z', lastPullAt: '2026-12-07T10:02:00Z', rejectedDay: 2, failedDay: 1, attention: 1, errorSince: '2026-12-07T09:30:00Z' },
+  });
+
+  it('shows how long it has been failing, the last good push and pull, and what waits', async () => {
+    await render(wrap(settings({ connections: [failing], actions: actions() })));
+
+    await expect.element(page.getByText('Failing since 7 Dec 2026, 15:15')).toBeVisible();
+    await expect.element(page.getByText('Last good push 7 Dec 2026, 14:45')).toBeVisible();
+    await expect.element(page.getByText('Bookings last read 7 Dec 2026, 15:47')).toBeVisible();
+    await expect.element(page.getByRole('link', { name: '1 OTA booking needs attention' })).toHaveAttribute('href', '/dashboard/pokhara/channel-bookings');
+  });
+
+  it('opens the sync log filtered to problems from the refusal count', async () => {
+    const logs = { [failing.id]: [log({ items: 12 }), log({ rejected: 2, rejections: [{ code: 'fake-dbl-bar', date: '2026-12-09', reason: 'Rate below minimum' }] }), log({ error: 'unavailable', items: 0 })] };
+    await render(wrap(settings({ connections: [failing], actions: actions(), logs })));
+    await page.getByRole('button', { name: '2 items refused, 1 push failed in 24 hours' }).click();
+
+    await expect.element(page.getByRole('checkbox', { name: 'Problems only' })).toBeChecked();
+    await expect.element(page.getByText('fake-dbl-bar · 2026-12-09')).toBeVisible();
+    expect(page.getByRole('row').elements()).toHaveLength(3);
+
+    await page.getByRole('checkbox', { name: 'Problems only' }).click();
+
+    expect(page.getByRole('row').elements()).toHaveLength(4);
+  });
+
+  it('simulates a booking on the fake channel only', async () => {
+    const simulate = vi.fn().mockResolvedValue({ ok: true, data: { otaCode: '4012558221' } });
+    await render(wrap(settings({ connections: [connection({ provider: 'fake', status: 'active' })], actions: actions(), simulate, allowFake: true })));
+    await page.getByRole('button', { name: 'Simulate a booking' }).click();
+
+    await expect.element(page.getByRole('status')).toHaveTextContent('Booking 4012558221 sent.');
+    expect(simulate.mock.calls[0]![0]).toMatchObject({ ...property, input: { connectionId: connection().id } });
   });
 });

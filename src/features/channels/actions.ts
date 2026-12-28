@@ -6,6 +6,7 @@ import { BookChannelAsInput, ChannelBookingInput, ChannelBookingReasonInput, Cha
 import * as connections from './service/connections';
 import * as mappings from './service/mappings';
 import * as queue from './service/queue';
+import { simulateBooking } from './service/simulate';
 
 // OTA channel connections and their mapping (Units 9.1–9.3, ADR-030): channel.manage (GM and org admin).
 // OTA bookings that need attention (Unit 9.4): front-office permissions, like booking by hand.
@@ -45,6 +46,12 @@ export const setChannelStatus = action(
 export const resyncChannel = action(
   { name: 'channel.resync', scope: 'property', permission: 'channel.manage', input: ChannelConnectionInput, idempotent: true },
   ({ ctx, tx, input, audit }) => mappings.resyncChannel(ctx, tx, input.connectionId, audit),
+);
+
+/** A booking from the fake channel, for development and tests only (Unit 9.5). */
+export const simulateChannelBooking = action(
+  { name: 'channel.simulate_booking', scope: 'property', permission: 'channel.manage', input: ChannelConnectionInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => simulateBooking(ctx, tx, input.connectionId, audit),
 );
 
 // OTA bookings that need attention (Unit 9.4)

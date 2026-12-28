@@ -131,7 +131,7 @@ export type RemoveBlockData = z.output<typeof RemoveBlockInput>;
  * OTA's booking reference, and is not held to rate restrictions (the OTA sold it before any close reached
  * it). Room capacity and occupancy limits still apply.
  */
-export type ChannelSale = { channelRef: string; nights: ReadonlyMap<string, bigint>; reason: string };
+export type ChannelSale = { channelRef: string; channel: string; nights: ReadonlyMap<string, bigint>; reason: string };
 
 /** Quote problems an OTA sale is still refused for: the room can't hold the guests. */
 export const channelBlocks = (problem: { reason: string }) => problem.reason === 'occupancy';

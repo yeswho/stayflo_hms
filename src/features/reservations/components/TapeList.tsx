@@ -1,20 +1,30 @@
 'use client';
 
-import type { TapeBar, TapeChart } from '../tape';
+import type { TapeBar, TapeChart, TapeSource } from '../tape';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/libs/I18nNavigation';
 import { addDays } from '@/utils/BusinessDate';
 import { formatAd } from '@/utils/nepali-date';
+import { inSource } from '../tape';
 import { useTapeWords } from './tapeWords';
 
 /**
  * The tape chart as a table (Unit 2.5, PRD accessibility): every room by type with what holds it in the
  * window, then the stays that have no room yet. The same data as the chart, readable line by line.
  */
-export function TapeList(props: { chart: TapeChart; propertySlug: string }) {
+export function TapeList(props: { chart: TapeChart; propertySlug: string; source?: TapeSource | null }) {
   const t = useTranslations('TapeChart');
   const words = useTapeWords();
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
+  // With a source filter, only its stays are listed (no blocks), and rooms with none of them drop out (Unit 9.5)
+  const source = props.source ?? null;
+  const types = props.chart.types.map(type => ({
+    ...type,
+    rooms: type.rooms
+      .map(room => ({ ...room, bars: room.bars.filter(bar => !source || (bar.stay !== null && inSource(bar, source))), outOfService: source ? [] : room.outOfService }))
+      .filter(room => !source || room.bars.length > 0),
+    unassigned: type.unassigned.map(lane => lane.filter(bar => inSource(bar, source))),
+  })).filter(type => !source || type.rooms.length > 0 || type.unassigned.some(lane => lane.length > 0));
   const range = (start: string, end: string) => `${formatAd(start, locale)} – ${formatAd(end, locale)}`;
   // Blocks show their first and last night, like the Room blocks page
   const nights = (start: string, end: string) => (addDays(start, 1) === end ? formatAd(start, locale) : range(start, addDays(end, -1)));
@@ -40,7 +50,18 @@ export function TapeList(props: { chart: TapeChart; propertySlug: string }) {
               {bar.stay!.guestName}
             </Link>
           </td>
-          <td className="px-3 py-2 num">{bar.stay!.confirmationNo}</td>
+          <td className="px-3 py-2">
+            <span className="num whitespace-nowrap">{bar.stay!.confirmationNo}</span>
+            {bar.stay!.channel && (
+              <span className="
+                block text-xs whitespace-nowrap text-muted-foreground
+              "
+              >
+                {bar.stay!.channel}
+                {bar.stay!.channelRef && <span className="num">{` · ${bar.stay!.channelRef}`}</span>}
+              </span>
+            )}
+          </td>
           <td className="px-3 py-2 num whitespace-nowrap">{range(bar.stay!.arrival, bar.stay!.departure)}</td>
           <td className="px-3 py-2">{unassigned ? t('no_room') : words.status[bar.stay!.status]}</td>
         </>
@@ -59,7 +80,7 @@ export function TapeList(props: { chart: TapeChart; propertySlug: string }) {
             <th scope="col" className="px-3 py-2 text-left font-medium">{t('column_status')}</th>
           </tr>
         </thead>
-        {props.chart.types.map(type => (
+        {types.map(type => (
           <tbody
             key={type.id}
             className="
@@ -162,7 +183,7 @@ export function TapeList(props: { chart: TapeChart; propertySlug: string }) {
           </tbody>
         ))}
       </table>
-      {props.chart.types.length === 0 && (
+      {types.length === 0 && (
         <p className="px-4 py-6 text-sm text-muted-foreground">
           {t('empty')}
         </p>

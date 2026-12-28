@@ -124,6 +124,7 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
     children: input.children,
     source: channel ? 'ota' : imported ? 'import' : input.source,
     channelRef: channel?.channelRef ?? null,
+    channel: channel?.channel.slice(0, 100) ?? null,
     importBatchId: imported?.batchId ?? null,
     guarantee: input.guarantee,
     specialRequests: input.specialRequests,

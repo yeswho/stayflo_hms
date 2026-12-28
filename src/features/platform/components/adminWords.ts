@@ -6,7 +6,7 @@ import { LAG_WARN_SECONDS } from '../model';
 // Alert rules for the admin overview (/admin): what needs a superadmin, most urgent first. Each id is a
 // message key (`alert_<id>` and `alert_<id>_fix` in AdminOverview).
 
-type OverviewAlertId = 'storage_none' | 'storage_ready' | 'storage_untested' | 'keyring_missing' | 'redis_down' | 'no_workers' | 'lag' | 'dead' | 'dates_ahead' | 'dates_behind' | 'webhook_missing';
+type OverviewAlertId = 'storage_none' | 'storage_ready' | 'storage_untested' | 'keyring_missing' | 'redis_down' | 'no_workers' | 'lag' | 'dead' | 'dates_ahead' | 'dates_behind' | 'webhook_missing' | 'channels_failing' | 'channel_bookings_waiting';
 export type OverviewAlert = { id: OverviewAlertId; tone: 'danger' | 'warn'; href: string | null; values?: Record<string, string | number> };
 
 export function overviewAlerts(overview: AdminOverview): OverviewAlert[] {
@@ -40,6 +40,12 @@ export function overviewAlerts(overview: AdminOverview): OverviewAlert[] {
   }
   if (behind > 0) {
     alerts.push({ id: 'dates_behind', tone: 'warn', href: null, values: { count: behind } });
+  }
+  if (overview.channels.failing.length > 0) {
+    alerts.push({ id: 'channels_failing', tone: 'danger', href: null, values: { count: overview.channels.failing.length } });
+  }
+  if (overview.channels.waiting.length > 0) {
+    alerts.push({ id: 'channel_bookings_waiting', tone: 'warn', href: null, values: { count: overview.channels.waiting.length } });
   }
   if (!overview.clerkWebhook) {
     alerts.push({ id: 'webhook_missing', tone: 'warn', href: null });

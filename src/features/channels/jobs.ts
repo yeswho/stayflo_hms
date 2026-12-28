@@ -3,6 +3,7 @@ import type { TopicPayload } from '@/server/topics';
 import { emit } from '@/server/outbox';
 import { captureChange, pruneSyncLogs, pushConnection, requestPush, resyncConnection, staleConnections, syncingConnections } from './service/ari';
 import { ackBookings, applyNext, pullBookings, receivingConnections } from './service/bookings';
+import { channelAlerts } from './service/health';
 import 'server-only';
 
 // Background jobs of the channels feature (Units 9.3–9.4; registered in src/workers/registry.ts). All are
@@ -73,4 +74,34 @@ export const channelPullAll: JobHandler<TopicPayload<'channel.pull_all'>> = asyn
     await emit(tx, 'channel.pull', { propertyId: connection.propertyId, connectionId: connection.id }, { orgId: connection.orgId, dedupeKey: `${connection.id}:poll:${bucket}` });
   }
   return { connections: connections.length };
+};
+
+/**
+ * `channel.alerts` (platform, every 5 minutes): one `notification` per connection failing past 15 minutes
+ * and per OTA booking waiting past 30, to the property's general managers. The dedupe key names the alert
+ * (a connection's failure by when it started), so each is sent once however often the job runs.
+ */
+export const channelAlertsJob: JobHandler<TopicPayload<'channel.alerts'>> = async ({ tx }) => {
+  const { failing, waiting } = await channelAlerts(tx, new Date());
+  for (const alert of failing) {
+    await emit(tx, 'notification', {
+      propertyId: alert.propertyId,
+      kind: 'channel_failing',
+      audience: 'general_manager',
+      refId: alert.connectionId,
+      since: alert.since,
+      detail: { provider: alert.provider, lastError: alert.lastError },
+    }, { orgId: alert.orgId, dedupeKey: `channel_failing:${alert.connectionId}:${alert.since}` });
+  }
+  for (const alert of waiting) {
+    await emit(tx, 'notification', {
+      propertyId: alert.propertyId,
+      kind: 'channel_booking_waiting',
+      audience: 'general_manager',
+      refId: alert.id,
+      since: alert.since,
+      detail: { ota: alert.otaName, code: alert.otaCode, reason: alert.reason },
+    }, { orgId: alert.orgId, dedupeKey: `channel_booking_waiting:${alert.id}` });
+  }
+  return { failing: failing.length, waiting: waiting.length };
 };

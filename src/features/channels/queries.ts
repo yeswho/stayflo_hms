@@ -1,6 +1,7 @@
 import type { TenantContext } from '@/server/tenant';
 import { withTenant } from '@/server/db';
 import { listConnections } from './service/connections';
+import { channelAlerts, syncLogs } from './service/health';
 import { mappingChoices, mappingView } from './service/mappings';
 import { attentionCount, bookingQueue, reservationChannel } from './service/queue';
 import 'server-only';
@@ -27,7 +28,7 @@ export function getChannelMappings(ctx: TenantContext, connectionIds: string[]):
 }
 
 export type ChannelBookingQueue = Awaited<ReturnType<typeof bookingQueue>>;
-export type { ChannelBookingRow } from './service/queue';
+export type { SyncLogRow } from './service/health';
 
 /** The OTA bookings page (Unit 9.4): what needs attention, and the latest others. */
 export function getChannelBookingQueue(ctx: TenantContext): Promise<ChannelBookingQueue> {
@@ -44,4 +45,22 @@ export type ReservationChannel = NonNullable<Awaited<ReturnType<typeof reservati
 /** The OTA booking behind a reservation, or null (Unit 9.4). */
 export function getReservationChannel(ctx: TenantContext, reservationId: string): Promise<ReservationChannel | null> {
   return withTenant(ctx, tx => reservationChannel(tx, ctx, reservationId));
+}
+
+export type { ChannelBookingRow } from './service/queue';
+
+/** The latest pushes of each connection, for the sync log sheet (Unit 9.5). */
+export function getChannelSyncLogs(ctx: TenantContext, connectionIds: string[]) {
+  return withTenant(ctx, tx => syncLogs(tx, ctx, connectionIds));
+}
+
+/** This property's channel alerts past their thresholds, for the general manager's banner (Unit 9.5). */
+export function getChannelAlerts(ctx: TenantContext) {
+  return withTenant(ctx, async (tx) => {
+    const { failing, waiting } = await channelAlerts(tx, new Date(), ctx);
+    return {
+      failing: failing.map(f => ({ connectionId: f.connectionId, provider: f.provider, lastError: f.lastError, since: f.since })),
+      oldestWaiting: waiting[0]?.since ?? null,
+    };
+  });
 }

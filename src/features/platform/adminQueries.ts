@@ -1,8 +1,10 @@
 import type { OutboxLag, RedisHealth } from './model';
 import type { QueueBroker } from './service/broker';
 import type { StorageProviderName, StorageSettingsView } from './storageModel';
+import type { ChannelAlerts } from '@/features/channels';
 import type { PlatformContext } from '@/server/platform';
 import { and, asc, count, countDistinct, desc, eq, max } from 'drizzle-orm';
+import { channelAlerts } from '@/features/channels';
 import { Env } from '@/libs/Env';
 import { loadKeyring } from '@/libs/KeyringEnv';
 import { loadStorageConfig } from '@/libs/StorageEnv';
@@ -40,6 +42,8 @@ export type AdminOverview = {
   /** The latest change the Clerk webhook (or a sync) wrote to the organization or member mirror. */
   lastMirrorAt: string | null;
   dates: DateDrift[];
+  /** Channels failing over 15 minutes and OTA bookings waiting over 30, across every hotel (Unit 9.5). */
+  channels: ChannelAlerts;
 };
 
 export async function adminOverview(ctx: PlatformContext, broker: QueueBroker = bullBroker): Promise<AdminOverview> {
@@ -90,6 +94,7 @@ export async function adminOverview(ctx: PlatformContext, broker: QueueBroker = 
       clerkWebhook: Boolean(Env.CLERK_WEBHOOK_SIGNING_SECRET),
       lastMirrorAt: lastMirror?.toISOString() ?? null,
       dates,
+      channels: await channelAlerts(tx, now),
     };
   });
 }

@@ -5,7 +5,7 @@ import { daysBetween } from '@/utils/BusinessDate';
 // A report is a table of typed columns; values cross as JSON: money as minor-unit digit strings, counts and
 // basis points as numbers, dates as `YYYY-MM-DD`, and `enum` values as keys translated as `Reports.value_<key>`.
 
-export const REPORTS = ['revenue', 'occupancy', 'movements', 'in_house', 'payments', 'tax', 'trial_balance'] as const;
+export const REPORTS = ['revenue', 'occupancy', 'movements', 'in_house', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation'] as const;
 export type ReportName = (typeof REPORTS)[number];
 
 type ColumnKind = 'text' | 'date' | 'money' | 'count' | 'bps' | 'enum';
@@ -38,6 +38,12 @@ export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: bo
   payments: { asOf: false, columns: [col('method', 'enum'), extra('payments', 'count'), col('received', 'money'), extra('refunds', 'count'), extra('refunded', 'money'), col('net', 'money')] },
   tax: { asOf: false, columns: [col('code', 'text'), extra('name', 'text'), col('taxable', 'money'), col('tax', 'money')] },
   trial_balance: { asOf: true, columns: [col('code', 'text'), col('account', 'text'), extra('type', 'enum'), col('debit', 'money'), col('credit', 'money')] },
+  // Unit 9.5: room nights sold by source and OTA over the stay dates, and OTA bookings against StayFlo's
+  channel_production: { asOf: false, columns: [col('source', 'enum'), col('channel', 'text'), col('room_nights', 'count'), col('revenue', 'money'), extra('adr', 'money'), col('commission', 'money'), extra('net', 'money')] },
+  channel_reconciliation: {
+    asOf: false,
+    columns: [col('arrival', 'date'), col('channel', 'text'), col('ota_code', 'text'), extra('guest', 'text'), extra('ota_status', 'enum'), col('confirmation', 'text'), extra('stayflo_status', 'enum'), extra('ota_amount', 'money'), extra('stayflo_amount', 'money'), col('difference', 'money'), extra('commission', 'money'), col('flag', 'enum')],
+  },
 };
 
 /** The longest range a report or export covers, in days (a year, leap day included). */

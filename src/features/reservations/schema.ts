@@ -54,6 +54,8 @@ export const reservation = pgTable(
     status: reservationStatusEnum('status').default('confirmed').notNull(),
     source: reservationSourceEnum('source').notNull(),
     channelRef: text('channel_ref'),
+    /** The OTA a channel booking came from (Booking.com, Agoda…), for the badge and reports (Unit 9.5); null otherwise. */
+    channel: text('channel'),
     groupCode: text('group_code'),
     guarantee: guaranteeEnum('guarantee').default('none').notNull(),
     specialRequests: text('special_requests'),
@@ -91,6 +93,7 @@ export const reservation = pgTable(
     check('reservation_no_show', sql`(${t.status} = 'no_show') = (${t.noShowAt} is not null)`),
     check('reservation_checked_in', sql`(${t.status} in ('checked_in', 'checked_out')) = (${t.checkedInAt} is not null)`),
     check('reservation_checked_out', sql`(${t.status} = 'checked_out') = (${t.checkedOutAt} is not null)`),
+    check('reservation_channel', sql`${t.channel} is null or length(${t.channel}) between 1 and 100`),
     check('reservation_fee', sql`${t.cancellationFeeMinor} is null or (${t.cancellationFeeMinor} >= 0 and ${t.status} in ('cancelled', 'no_show'))`),
   ],
 );

@@ -297,6 +297,9 @@ export function getTapeChart(ctx: TenantContext, start: string, days: number): P
         ratePlanId: reservation.ratePlanId,
         guarantee: reservation.guarantee,
         specialRequests: reservation.specialRequests,
+        source: reservation.source,
+        channel: reservation.channel,
+        channelRef: reservation.channelRef,
         guestName,
       })
       .from(roomAssignment)
@@ -322,6 +325,9 @@ export function getTapeChart(ctx: TenantContext, start: string, days: number): P
         ratePlanId: reservation.ratePlanId,
         guarantee: reservation.guarantee,
         specialRequests: reservation.specialRequests,
+        source: reservation.source,
+        channel: reservation.channel,
+        channelRef: reservation.channelRef,
         guestName,
       })
       .from(reservation)
@@ -377,6 +383,9 @@ export function getTapeChart(ctx: TenantContext, start: string, days: number): P
           ratePlanId: h.ratePlanId!,
           guarantee: h.guarantee!,
           specialRequests: h.specialRequests,
+          source: h.source!,
+          channel: h.channel,
+          channelRef: h.channelRef,
         }, null));
       }
     }

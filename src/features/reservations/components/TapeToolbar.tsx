@@ -1,13 +1,14 @@
 'use client';
 
-import type { TapeWindow } from '../tape';
+import type { TapeSource, TapeWindow } from '../tape';
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Link } from '@/libs/I18nNavigation';
+import { selectClass } from '@/components/form/fieldProps';
+import { Link, useRouter } from '@/libs/I18nNavigation';
 import { addDays } from '@/utils/BusinessDate';
 import { cn } from '@/utils/Helpers';
 import { formatAd } from '@/utils/nepali-date';
-import { TAPE_WINDOWS } from '../tape';
+import { TAPE_SOURCES, TAPE_WINDOWS } from '../tape';
 
 export type TapeView = 'chart' | 'list';
 
@@ -18,13 +19,19 @@ const segment = 'inline-flex h-8 items-center px-2.5 text-sm focus-visible:relat
  * length, chart or list, and the key to the bars. Every control is a link, so a window can be bookmarked
  * and the back button works.
  */
-export function TapeToolbar(props: { propertySlug: string; start: string; days: TapeWindow; view: TapeView; businessDate: string }) {
+export function TapeToolbar(props: { propertySlug: string; start: string; days: TapeWindow; view: TapeView; businessDate: string; source: TapeSource | null }) {
   const t = useTranslations('TapeChart');
+  const tSource = useTranslations('Reservation');
+  const router = useRouter();
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
-  const href = (next: { start?: string; days?: TapeWindow; view?: TapeView }) => {
+  const href = (next: { start?: string; days?: TapeWindow; view?: TapeView; source?: TapeSource | null }) => {
     const query = new URLSearchParams({ start: next.start ?? props.start, days: String(next.days ?? props.days) });
     if ((next.view ?? props.view) === 'list') {
       query.set('view', 'list');
+    }
+    const source = next.source === undefined ? props.source : next.source;
+    if (source) {
+      query.set('source', source);
     }
     return `/dashboard/${props.propertySlug}/tape-chart?${query}`;
   };
@@ -66,6 +73,17 @@ export function TapeToolbar(props: { propertySlug: string; start: string; days: 
         </nav>
         <p className="num text-sm font-medium">{`${formatAd(props.start, locale)} – ${formatAd(addDays(props.start, props.days - 1), locale)}`}</p>
         <div className="ml-auto flex flex-wrap gap-2">
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">{tSource('source')}</span>
+            <select
+              className={cn(selectClass, 'h-8 w-auto')}
+              value={props.source ?? ''}
+              onChange={event => router.push(href({ source: (event.target.value || null) as TapeSource | null }))}
+            >
+              <option value="">{t('source_all')}</option>
+              {TAPE_SOURCES.map(source => <option key={source} value={source}>{tSource(`source_${source}`)}</option>)}
+            </select>
+          </label>
           <nav
             aria-label={t('length_nav')}
             className="flex divide-x overflow-hidden rounded-md border"

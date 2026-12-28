@@ -9,7 +9,7 @@ import { TapeChart } from '@/features/reservations/components/TapeChart';
 import { TapeList } from '@/features/reservations/components/TapeList';
 import { TapeToolbar } from '@/features/reservations/components/TapeToolbar';
 import { getTapeChart } from '@/features/reservations/queries';
-import { TAPE_WINDOWS } from '@/features/reservations/tape';
+import { TAPE_SOURCES, TAPE_WINDOWS } from '@/features/reservations/tape';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
 import { addDays } from '@/utils/BusinessDate';
@@ -40,7 +40,7 @@ function validDate(value: unknown): string | null {
 
 /**
  * Rooms × nights (Units 2.5–2.6, FR-7.1–7.3). Anyone who can read reservations; moving needs room.assign,
- * changing dates reservation.modify. `?start=&days=7|14|31&view=list`.
+ * changing dates reservation.modify. `?start=&days=7|14|31&view=list&source=ota|direct|…` (the source filter, Unit 9.5).
  */
 export default async function TapeChartPage(props: TapeChartPageProps) {
   const { locale, propertySlug } = await props.params;
@@ -54,12 +54,13 @@ export default async function TapeChartPage(props: TapeChartPageProps) {
   const start = validDate(query.start) ?? ctx.businessDate;
   const days = (TAPE_WINDOWS.find(d => String(d) === query.days) ?? 14) as TapeWindow;
   const view: TapeView = query.view === 'list' ? 'list' : 'chart';
+  const source = TAPE_SOURCES.find(s => s === query.source) ?? null;
   const chart = await getTapeChart(ctx, start, days);
 
   return (
     <>
       <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
-      <TapeToolbar propertySlug={ctx.propertySlug} start={start} days={days} view={view} businessDate={ctx.businessDate} />
+      <TapeToolbar propertySlug={ctx.propertySlug} start={start} days={days} view={view} businessDate={ctx.businessDate} source={source} />
       {view === 'chart'
         ? (
             <TapeChart
@@ -67,6 +68,7 @@ export default async function TapeChartPage(props: TapeChartPageProps) {
               property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
               calendar={ctx.fiscalCalendar}
               currency={ctx.currency}
+              source={source}
               tools={{
                 can: { assign: can(ctx, 'room.assign'), modify: can(ctx, 'reservation.modify'), block: can(ctx, 'room.block') },
                 assign: assignRoom,
@@ -77,7 +79,7 @@ export default async function TapeChartPage(props: TapeChartPageProps) {
               }}
             />
           )
-        : <TapeList chart={chart} propertySlug={ctx.propertySlug} />}
+        : <TapeList chart={chart} propertySlug={ctx.propertySlug} source={source} />}
     </>
   );
 }

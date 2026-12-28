@@ -94,6 +94,12 @@ export const TOPICS = {
     payload: z.object({ propertyId: z.uuid(), connectionId: z.uuid() }),
     attempts: 5,
   },
+  /** Every 5 minutes (platform): one `notification` per channel alert past its threshold (Unit 9.5). */
+  'channel.alerts': {
+    queue: 'channels',
+    payload: z.object({}),
+    attempts: 3,
+  },
   /** Every two minutes (platform): a pull per syncing connection, for webhooks that never arrived (Unit 9.4). */
   'channel.pull_all': {
     queue: 'channels',
@@ -114,6 +120,22 @@ export const TOPICS = {
     queue: 'channels',
     payload: z.object({}),
     attempts: 3,
+  },
+  /**
+   * Something the property's general managers should hear about (Unit 9.5): a channel failing, an OTA
+   * booking waiting. `refId` is what it is about; delivered by email from Unit 10.3 (tenant job).
+   */
+  'notification': {
+    queue: 'default',
+    payload: z.object({
+      propertyId: z.uuid(),
+      kind: z.enum(['channel_failing', 'channel_booking_waiting']),
+      audience: z.enum(['general_manager']),
+      refId: z.uuid(),
+      since: z.iso.datetime(),
+      detail: z.record(z.string(), z.string().max(200).nullable()).optional(),
+    }),
+    attempts: 5,
   },
   /** Every 2 minutes (platform): fans out one `payments.verify` per waiting gateway intent (Unit 4.5). */
   'payments.poll': {

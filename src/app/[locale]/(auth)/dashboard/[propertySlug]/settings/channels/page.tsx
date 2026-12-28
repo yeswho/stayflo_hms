@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
-import { connectChannel, disconnectChannel, refreshChannelCatalog, resyncChannel, saveChannelMapping, setChannelStatus, testChannel } from '@/features/channels/actions';
+import { connectChannel, disconnectChannel, refreshChannelCatalog, resyncChannel, saveChannelMapping, setChannelStatus, simulateChannelBooking, testChannel } from '@/features/channels/actions';
 import { ChannelSettings } from '@/features/channels/components/ChannelSettings';
-import { getChannelConnections, getChannelMappings } from '@/features/channels/queries';
+import { getChannelConnections, getChannelMappings, getChannelSyncLogs } from '@/features/channels/queries';
 import { loadKeyring } from '@/libs/KeyringEnv';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
@@ -18,7 +18,7 @@ export async function generateMetadata(props: ChannelsPageProps): Promise<Metada
   return { title: t('title_bar') };
 }
 
-/** The property's OTA channel-manager connection and its mapping (Units 9.1–9.2, ADR-030): channel.manage. */
+/** The property's OTA channel-manager connection, its mapping, push and health (Units 9.1–9.5, ADR-030): channel.manage. */
 export default async function ChannelsSettingsPage(props: ChannelsPageProps) {
   const { locale, propertySlug } = await props.params;
   setRequestLocale(locale);
@@ -29,6 +29,9 @@ export default async function ChannelsSettingsPage(props: ChannelsPageProps) {
   }
   const connections = await getChannelConnections(ctx);
   const { mappings, choices } = await getChannelMappings(ctx, connections.map(connection => connection.id));
+  const logs = await getChannelSyncLogs(ctx, connections.map(connection => connection.id));
+  // The fake channel, and booking on it, only outside production
+  const allowFake = process.env.NODE_ENV !== 'production';
 
   return (
     <>
@@ -38,7 +41,7 @@ export default async function ChannelsSettingsPage(props: ChannelsPageProps) {
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         timezone={ctx.timezone}
         encryptionReady={loadKeyring() !== null}
-        allowFake={process.env.NODE_ENV !== 'production'}
+        allowFake={allowFake}
         connect={connectChannel}
         test={testChannel}
         disconnect={disconnectChannel}
@@ -48,6 +51,8 @@ export default async function ChannelsSettingsPage(props: ChannelsPageProps) {
         saveMapping={saveChannelMapping}
         setStatus={setChannelStatus}
         resync={resyncChannel}
+        logs={logs}
+        simulate={allowFake ? simulateChannelBooking : undefined}
       />
     </>
   );

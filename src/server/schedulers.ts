@@ -20,6 +20,8 @@ export const SCHEDULERS = [
   { id: 'channel.pull_all', queue: 'channels', topic: 'channel.pull_all', pattern: '*/2 * * * *', tz: 'UTC' },
   // Changes the debounced push missed (Unit 9.3)
   { id: 'channel.sweep', queue: 'channels', topic: 'channel.sweep', pattern: '* * * * *', tz: 'UTC' },
+  // Channels failing for 15 minutes and OTA bookings waiting for 30 notify GMs (Unit 9.5)
+  { id: 'channel.alerts', queue: 'channels', topic: 'channel.alerts', pattern: '*/5 * * * *', tz: 'UTC' },
   { id: 'channel.resync_all:daily', queue: 'channels', topic: 'channel.resync_all', pattern: '30 20 * * *', tz: 'UTC' },
 ] as const satisfies readonly SchedulerDefinition[];
 

@@ -47,6 +47,8 @@ export const channelConnection = pgTable(
     webhookId: text('webhook_id'),
     /** When the booking feed was last read without an error (Unit 9.4). */
     bookingsPulledAt: timestamp('bookings_pulled_at', { withTimezone: true }),
+    /** Since when the connection has been in `error`, kept by a trigger (Unit 9.5): alerts fire after 15 minutes. */
+    errorSince: timestamp('error_since', { withTimezone: true }),
   },
   t => [
     foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
@@ -58,6 +60,7 @@ export const channelConnection = pgTable(
     check('channel_connection_fake_test_only', sql`${t.provider} <> 'fake' or ${t.testMode}`),
     check('channel_connection_partner_id', sql`length(${t.partnerPropertyId}) between 1 and 100`),
     check('channel_connection_disconnected', sql`(${t.status} = 'disconnected') = (${t.disconnectedAt} is not null)`),
+    check('channel_connection_error_since', sql`(${t.status} = 'error') = (${t.errorSince} is not null)`),
     check('channel_connection_catalog', sql`(${t.catalog} is null) = (${t.catalogFetchedAt} is null)`),
   ],
 );

@@ -125,12 +125,18 @@ describe('admin overview', () => {
       clerkWebhook: true,
       lastMirrorAt: null,
       dates: [{ orgId: 'org_a', orgName: 'Himalaya Hotels', propertyName: 'Kathmandu', slug: 'ktm', businessDate: '2026-12-15', today: '2026-12-13', days: 2 }],
+      channels: {
+        failing: [{ orgId: 'org_a', orgName: 'Himalaya Hotels', propertyId: 'p', propertyName: 'Pokhara', propertySlug: 'pkr', connectionId: 'c', provider: 'channex', lastError: 'unauthorized', since: '2026-12-13T03:45:00.000Z' }],
+        waiting: [],
+      },
     };
     await wrap(<AdminOverview overview={overview} />);
 
     await expect.element(page.getByText('No file storage is set up.')).toBeVisible();
     await expect.element(page.getByText('Redis at 127.0.0.1:6379/0 doesn\'t answer.')).toBeVisible();
     await expect.element(page.getByText('2 days ahead')).toBeVisible();
+    await expect.element(page.getByText('1 OTA channel has been failing for over 15 minutes.')).toBeVisible();
+    await expect.element(page.getByRole('row', { name: /Pokhara/ })).toHaveTextContent('PokharaHimalaya HotelsChannex failingThe API key was refused.30 min ago');
     await expect.element(page.getByRole('link', { name: 'Open' }).first()).toHaveAttribute('href', '/admin/settings/storage');
   });
 });

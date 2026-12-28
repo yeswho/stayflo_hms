@@ -1,10 +1,11 @@
 import type { JobHandler } from '@/server/jobs';
 import type { Topic, TopicPayload } from '@/server/topics';
-import { ariChanged, channelAck, channelApply, channelPull, channelPullAll, channelPush, channelResync, channelResyncAll, channelSweep } from '@/features/channels';
+import { ariChanged, channelAck, channelAlertsJob, channelApply, channelPull, channelPullAll, channelPush, channelResync, channelResyncAll, channelSweep } from '@/features/channels';
 import { commitImport, parseImport, rollbackImport, validateImport } from '@/features/imports';
 import { materializeAll, materializeProperty } from '@/features/inventory';
 import { renderInvoicePdf } from '@/features/invoicing';
 import { runAuditStep, runScheduledAudit, tickAudits } from '@/features/night-audit';
+import { notify } from '@/features/notifications';
 import { pollIntents, verifyIntent } from '@/features/payments';
 import { renderReportExport } from '@/features/reports';
 import { reservationCancelled, reservationCreated } from '@/features/reservations';
@@ -40,4 +41,6 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'channel.ack': channelAck,
   'channel.apply': channelApply,
   'channel.pull_all': channelPullAll,
+  'channel.alerts': channelAlertsJob,
+  'notification': notify,
 };

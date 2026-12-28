@@ -362,7 +362,7 @@ export type Override = { roomTypeId?: string; ratePlanId?: string };
 async function applyRevision(tx: DbExecutor, ctx: TenantContext, connectionId: string, revision: ChannelRevision, audit: Audit, override: Override = {}) {
   const links = await linksOf(tx, ctx, connectionId, revision.bookingId);
   const live = links.filter(l => l.status === 'confirmed');
-  const sale = (room: RevisionRoom): ChannelSale => ({ channelRef: revision.otaCode, nights: new Map(room.nights.map(n => [n.night, n.amountMinor])), reason: OTA_PRICE });
+  const sale = (room: RevisionRoom): ChannelSale => ({ channelRef: revision.otaCode, channel: revision.otaName, nights: new Map(room.nights.map(n => [n.night, n.amountMinor])), reason: OTA_PRICE });
   const cancel = async (link: Links[number]) => {
     await cancelReservation(ctx, tx, { id: link.reservationId, version: link.version, reason: `Cancelled on ${revision.otaName} (${revision.otaCode})`.slice(0, 500), waiveFee: true }, audit);
   };

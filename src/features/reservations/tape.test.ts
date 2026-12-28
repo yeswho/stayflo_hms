@@ -46,6 +46,9 @@ describe('tape chart changes (Unit 2.6)', () => {
     ratePlanId: 'P',
     guarantee: 'none',
     specialRequests: null,
+    source: 'phone',
+    channel: null,
+    channelRef: null,
   });
   const bar = (s: TapeStay, a: number, d: number): TapeBar => {
     const range = r(a, d);

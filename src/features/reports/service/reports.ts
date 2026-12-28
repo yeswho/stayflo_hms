@@ -1,9 +1,9 @@
 import type { ReportQueryData, ReportRow, ReportTable } from '../model';
 import type { DbExecutor } from '@/server/db';
-import { and, asc, between, eq, gt, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, between, desc, eq, gt, inArray, isNotNull, lte, notInArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { trialBalanceRows } from '@/features/accounting';
-import { chargeCode, dailyStat, folioPosting, guest, payment, reservation, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
+import { channelBooking, channelBookingRoom, chargeCode, dailyStat, folioPosting, guest, payment, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
 import { divRoundHalfUp } from '@/utils/money';
 import { REPORT_SPEC } from '../model';
 import 'server-only';
@@ -222,6 +222,201 @@ async function trialBalance(tx: DbExecutor, scope: Scope, date: string): Promise
   ];
 }
 
+/** Bookings that never stayed: they sold no room nights. */
+const UNSOLD = ['cancelled', 'no_show'] as const;
+
+/** Each OTA booking's latest readable revision: what the OTA says the booking is now. */
+async function latestRevisions(tx: DbExecutor, scope: Scope, bookings?: { connectionId: string; bookingId: string }[]) {
+  if (bookings && bookings.length === 0) {
+    return [];
+  }
+  return tx
+    .selectDistinctOn([channelBooking.connectionId, channelBooking.bookingId], {
+      connectionId: channelBooking.connectionId,
+      bookingId: channelBooking.bookingId,
+      kind: channelBooking.kind,
+      otaName: channelBooking.otaName,
+      otaCode: channelBooking.otaCode,
+      guestName: channelBooking.guestName,
+      arrival: channelBooking.arrival,
+      amountMinor: channelBooking.amountMinor,
+      commissionMinor: channelBooking.commissionMinor,
+    })
+    .from(channelBooking)
+    .where(and(
+      eq(channelBooking.orgId, scope.orgId),
+      eq(channelBooking.propertyId, scope.propertyId),
+      isNotNull(channelBooking.kind),
+      bookings && inArray(channelBooking.bookingId, [...new Set(bookings.map(b => b.bookingId))]),
+    ))
+    .orderBy(channelBooking.connectionId, channelBooking.bookingId, desc(channelBooking.receivedAt));
+}
+
+/** What each reservation's nights come to, by reservation ID. */
+async function nightTotals(tx: DbExecutor, scope: Scope, reservationIds: string[]) {
+  if (reservationIds.length === 0) {
+    return new Map<string, bigint>();
+  }
+  const rows = await tx
+    .select({ id: reservationNight.reservationId, total: sql<string>`sum(${reservationNight.amountMinor})::text` })
+    .from(reservationNight)
+    .where(and(eq(reservationNight.orgId, scope.orgId), inArray(reservationNight.reservationId, [...new Set(reservationIds)])))
+    .groupBy(reservationNight.reservationId);
+  return new Map(rows.map(row => [row.id, big(row.total)]));
+}
+
+const bookingKey = (b: { connectionId: string; bookingId: string }) => `${b.connectionId}|${b.bookingId}`;
+
+/**
+ * Production by channel (Unit 9.5): the room nights sold on the stay dates in range, by source and OTA,
+ * with their revenue, ADR and the OTA's commission. A booking's commission is spread over its nights in
+ * proportion to their price, so a range that cuts a stay gets its share.
+ */
+async function channelProduction(tx: DbExecutor, scope: Scope, from: string, to: string): Promise<[ReportRow[], Totals]> {
+  const stays = await tx
+    .select({
+      id: reservation.id,
+      source: reservation.source,
+      channel: reservation.channel,
+      nights: sql<number>`count(*) filter (where ${reservationNight.stayDate} between ${from} and ${to})`.mapWith(Number),
+      inRange: sql<string>`coalesce(sum(${reservationNight.amountMinor}) filter (where ${reservationNight.stayDate} between ${from} and ${to}), 0)::text`,
+      total: sql<string>`coalesce(sum(${reservationNight.amountMinor}), 0)::text`,
+    })
+    .from(reservation)
+    .innerJoin(reservationNight, eq(reservationNight.reservationId, reservation.id))
+    .where(and(
+      eq(reservation.orgId, scope.orgId),
+      eq(reservation.propertyId, scope.propertyId),
+      notInArray(reservation.status, [...UNSOLD]),
+      sql`${reservation.stay} && daterange(${from}::date, ${to}::date, '[]')`,
+    ))
+    .groupBy(reservation.id);
+  const sold = stays.filter(s => s.nights > 0);
+  // The OTA's commission is per booking: shared by its rooms' reservations by their price
+  const ota = sold.filter(s => s.source === 'ota').map(s => s.id);
+  const links = ota.length === 0
+    ? []
+    : await tx
+        .select({ reservationId: channelBookingRoom.reservationId, connectionId: channelBookingRoom.connectionId, bookingId: channelBookingRoom.bookingId })
+        .from(channelBookingRoom)
+        .where(and(eq(channelBookingRoom.orgId, scope.orgId), inArray(channelBookingRoom.reservationId, ota)));
+  const allLinks = links.length === 0
+    ? []
+    : await tx
+        .select({ reservationId: channelBookingRoom.reservationId, connectionId: channelBookingRoom.connectionId, bookingId: channelBookingRoom.bookingId })
+        .from(channelBookingRoom)
+        .where(and(eq(channelBookingRoom.orgId, scope.orgId), inArray(channelBookingRoom.bookingId, [...new Set(links.map(l => l.bookingId))])));
+  const bookingTotals = new Map<string, bigint>();
+  const linkedTotals = await nightTotals(tx, scope, allLinks.map(link => link.reservationId));
+  for (const link of allLinks) {
+    bookingTotals.set(bookingKey(link), (bookingTotals.get(bookingKey(link)) ?? 0n) + (linkedTotals.get(link.reservationId) ?? 0n));
+  }
+  const commissions = new Map((await latestRevisions(tx, scope, links)).map(r => [bookingKey(r), r.commissionMinor ?? 0n]));
+  const linkOf = new Map(links.map(l => [l.reservationId, l]));
+
+  const groups = new Map<string, { source: string; channel: string | null; nights: number; revenue: bigint; commission: bigint }>();
+  for (const s of sold) {
+    const key = `${s.source}|${s.channel ?? ''}`;
+    const group = groups.get(key) ?? { source: s.source, channel: s.channel, nights: 0, revenue: 0n, commission: 0n };
+    group.nights += s.nights;
+    group.revenue += big(s.inRange);
+    const link = linkOf.get(s.id);
+    const bookingTotal = link ? bookingTotals.get(bookingKey(link)) ?? 0n : 0n;
+    if (link && bookingTotal > 0n) {
+      group.commission += divRoundHalfUp((commissions.get(bookingKey(link)) ?? 0n) * big(s.inRange), bookingTotal);
+    }
+    groups.set(key, group);
+  }
+  const adr = (revenue: bigint, nights: number) => (nights === 0 ? '0' : divRoundHalfUp(revenue, BigInt(nights)).toString());
+  const rows = [...groups.values()]
+    .sort((a, b) => (b.revenue > a.revenue ? 1 : b.revenue < a.revenue ? -1 : `${a.source}${a.channel}`.localeCompare(`${b.source}${b.channel}`)))
+    .map(g => ({ source: g.source, channel: g.channel, room_nights: g.nights, revenue: g.revenue.toString(), adr: adr(g.revenue, g.nights), commission: g.commission.toString(), net: (g.revenue - g.commission).toString() }));
+  if (rows.length === 0) {
+    return [rows, null];
+  }
+  const sum = [...groups.values()].reduce((t, g) => ({ nights: t.nights + g.nights, revenue: t.revenue + g.revenue, commission: t.commission + g.commission }), { nights: 0, revenue: 0n, commission: 0n });
+  return [rows, { room_nights: sum.nights, revenue: sum.revenue.toString(), adr: adr(sum.revenue, sum.nights), commission: sum.commission.toString(), net: (sum.revenue - sum.commission).toString() }];
+}
+
+/** What a reconciliation row says about an OTA booking and StayFlo's side of it. */
+type Flag = 'ok' | 'missing' | 'cancelled_in_stayflo' | 'cancelled_on_ota' | 'price_difference' | 'not_from_channel';
+
+/**
+ * Channel reconciliation (Unit 9.5): every OTA booking arriving in the range, as the OTA last stated it,
+ * against the reservations it became. Flags a booking StayFlo doesn't hold, one cancelled on one side
+ * only, a price that differs, and OTA-sourced reservations no channel sent (typed in by hand). Mismatches
+ * come first.
+ */
+async function channelReconciliation(tx: DbExecutor, scope: Scope, from: string, to: string): Promise<[ReportRow[], Totals]> {
+  const revisions = (await latestRevisions(tx, scope)).filter(r => r.arrival !== null && r.arrival >= from && r.arrival <= to);
+  const links = revisions.length === 0
+    ? []
+    : await tx
+        .select({
+          connectionId: channelBookingRoom.connectionId,
+          bookingId: channelBookingRoom.bookingId,
+          reservationId: reservation.id,
+          confirmationNo: reservation.confirmationNo,
+          status: reservation.status,
+        })
+        .from(channelBookingRoom)
+        .innerJoin(reservation, eq(reservation.id, channelBookingRoom.reservationId))
+        .where(and(eq(channelBookingRoom.orgId, scope.orgId), eq(channelBookingRoom.propertyId, scope.propertyId), inArray(channelBookingRoom.bookingId, [...new Set(revisions.map(r => r.bookingId))])))
+        .orderBy(reservation.confirmationNo);
+  const totals = await nightTotals(tx, scope, links.map(l => l.reservationId));
+  const rows: (ReportRow & { flag: Flag })[] = revisions.map((r) => {
+    const held = links.filter(l => bookingKey(l) === bookingKey(r));
+    const live = held.filter(l => l.status !== 'cancelled');
+    const otaCancelled = r.kind === 'cancel';
+    const stayflo = live.reduce((sum, l) => sum + (totals.get(l.reservationId) ?? 0n), 0n);
+    const ota = otaCancelled ? 0n : (r.amountMinor ?? stayflo);
+    const flag: Flag = otaCancelled
+      ? (live.length > 0 ? 'cancelled_on_ota' : 'ok')
+      : held.length === 0 ? 'missing' : live.length === 0 ? 'cancelled_in_stayflo' : ota !== stayflo ? 'price_difference' : 'ok';
+    return {
+      arrival: r.arrival,
+      channel: r.otaName,
+      ota_code: r.otaCode ?? r.bookingId,
+      guest: r.guestName,
+      ota_status: otaCancelled ? 'cancelled' : 'booked',
+      confirmation: held.map(l => l.confirmationNo).join(', ') || null,
+      stayflo_status: live[0]?.status ?? (held.length > 0 ? 'cancelled' : 'none'),
+      ota_amount: ota.toString(),
+      stayflo_amount: stayflo.toString(),
+      difference: (stayflo - ota).toString(),
+      commission: otaCancelled ? '0' : (r.commissionMinor ?? 0n).toString(),
+      flag,
+    };
+  });
+  // Reservations marked OTA that no channel booking holds: typed in by hand, so the OTA may not know them
+  const typed = await tx
+    .select({
+      arrival: reservation.arrival,
+      channelRef: reservation.channelRef,
+      confirmationNo: reservation.confirmationNo,
+      status: reservation.status,
+      id: reservation.id,
+      guest: sql<string>`btrim(${guest.firstName} || ' ' || ${guest.lastName})`,
+    })
+    .from(reservation)
+    .innerJoin(guest, eq(guest.id, reservation.guestId))
+    .where(and(
+      eq(reservation.orgId, scope.orgId),
+      eq(reservation.propertyId, scope.propertyId),
+      eq(reservation.source, 'ota'),
+      between(reservation.arrival, from, to),
+      sql`not exists (select 1 from ${channelBookingRoom} where ${channelBookingRoom.reservationId} = ${reservation.id})`,
+    ));
+  const typedTotals = await nightTotals(tx, scope, typed.map(r => r.id));
+  for (const r of typed) {
+    const stayflo = r.status === 'cancelled' ? 0n : (typedTotals.get(r.id) ?? 0n);
+    rows.push({ arrival: r.arrival, channel: null, ota_code: r.channelRef, guest: r.guest, ota_status: null, confirmation: r.confirmationNo, stayflo_status: r.status, ota_amount: null, stayflo_amount: stayflo.toString(), difference: null, commission: null, flag: 'not_from_channel' });
+  }
+  rows.sort((a, b) => Number(a.flag === 'ok') - Number(b.flag === 'ok') || `${a.arrival}${a.ota_code}`.localeCompare(`${b.arrival}${b.ota_code}`));
+  const total = (key: string) => rows.reduce((sum, r) => sum + big(r[key] as string | null), 0n).toString();
+  return [rows, rows.length === 0 ? null : { ota_amount: total('ota_amount'), stayflo_amount: total('stayflo_amount'), difference: total('difference'), commission: total('commission') }];
+}
+
 /** Runs one report. An as-of report (in-house, trial balance) uses `to` and reports it as both ends. */
 export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQueryData): Promise<ReportTable> {
   const { report, to } = query;
@@ -234,6 +429,8 @@ export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQuery
     payments: () => payments(tx, scope, from, to),
     tax: () => tax(tx, scope, from, to),
     trial_balance: () => trialBalance(tx, scope, to),
+    channel_production: () => channelProduction(tx, scope, from, to),
+    channel_reconciliation: () => channelReconciliation(tx, scope, from, to),
   }[report]();
   return { report, from, to, columns: REPORT_SPEC[report].columns, rows, totals };
 }

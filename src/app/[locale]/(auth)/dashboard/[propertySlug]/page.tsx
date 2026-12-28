@@ -1,7 +1,7 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { PageHeader } from '@/components/PageHeader';
 import { ChannelAttentionBanner } from '@/features/channels/components/ChannelAttentionBanner';
-import { getChannelAttentionCount } from '@/features/channels/queries';
+import { getChannelAlerts, getChannelAttentionCount } from '@/features/channels/queries';
 import { checkIn, checkOut, requestIdScanUpload } from '@/features/frontdesk/actions';
 import { FrontDeskBoard } from '@/features/frontdesk/components/FrontDeskBoard';
 import { getFrontDeskBoard } from '@/features/frontdesk/queries';
@@ -32,6 +32,8 @@ export default async function PropertyOverviewPage(props: {
   const board = can(ctx, 'reservation.read') ? await getFrontDeskBoard(ctx) : null;
   // OTA bookings that couldn't be booked by themselves (Unit 9.4)
   const waitingOta = board ? await getChannelAttentionCount(ctx) : 0;
+  // Channel alerts for those who manage channels (Unit 9.5): failing over 15 minutes, waiting over 30
+  const channelAlerts = can(ctx, 'channel.manage') ? await getChannelAlerts(ctx) : null;
   // Room service from the in-house rows (Unit 5.4): guests checked in, including those leaving today
   const ordering = board && can(ctx, 'kot.order')
     ? [...board.inHouse, ...board.departures].filter(s => s.status === 'checked_in' && s.room)
@@ -42,7 +44,7 @@ export default async function PropertyOverviewPage(props: {
     <>
       <PageHeader title={t('title')} description={t('description')} />
       {setupStep && <SetupBanner propertySlug={ctx.propertySlug} next={setupStep} />}
-      {waitingOta > 0 && <ChannelAttentionBanner propertySlug={ctx.propertySlug} count={waitingOta} />}
+      <ChannelAttentionBanner propertySlug={ctx.propertySlug} timezone={ctx.timezone} count={waitingOta} alerts={channelAlerts} />
       {board && (
         <RoomServiceProvider property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }} currency={ctx.currency} menu={ordering.length > 0 ? await getOrderMenu(ctx) : { categories: [], items: [] }} place={placeKitchenOrder}>
           <FrontDeskBoard

@@ -10,6 +10,9 @@ import { LAG_WARN_SECONDS } from '../model';
 import { overviewAlerts } from './adminWords';
 import { duration, secondsSince, utc } from './queueWords';
 
+/** The connection errors Channels has words for; anything else shows as stored. */
+const REASONS = new Set(['unauthorized', 'not_found', 'rate_limited', 'rejected', 'unavailable']);
+
 const linkClass = `
   rounded-sm underline-offset-4
   hover:underline
@@ -22,6 +25,8 @@ const linkClass = `
  */
 export function AdminOverview(props: { overview: Overview }) {
   const t = useTranslations('AdminOverview');
+  const tChannels = useTranslations('Channels');
+  const provider = (name: string) => (name === 'channex' || name === 'fake' ? tChannels(`provider_${name}`) : name);
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const { overview } = props;
   const alerts = overviewAlerts(overview);
@@ -198,6 +203,72 @@ export function AdminOverview(props: { overview: Overview }) {
                 </div>
               )}
         </section>
+
+        {(overview.channels.failing.length > 0 || overview.channels.waiting.length > 0) && (
+          <section
+            aria-labelledby="overview-channels"
+            className="
+              min-w-0
+              xl:col-span-2
+            "
+          >
+            <div className="
+              mb-2 flex flex-wrap items-baseline justify-between gap-x-4
+              gap-y-0.5
+            "
+            >
+              <h2 id="overview-channels" className="text-sm font-semibold">{t('channels')}</h2>
+              <p className="text-xs text-muted-foreground">{t('channels_hint')}</p>
+            </div>
+            <div className="overflow-x-auto rounded-lg border bg-card">
+              <table className="w-full min-w-lg text-sm">
+                <thead className="text-xs text-muted-foreground">
+                  <tr className="text-left">
+                    <th scope="col" className="px-3 py-2 font-medium">{t('col_property')}</th>
+                    <th scope="col" className="px-3 py-2 font-medium">{t('col_channel_problem')}</th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">{t('col_since')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    ...overview.channels.failing.map(f => ({ key: f.connectionId, place: f, problem: t('channel_failing', { provider: provider(f.provider) }), detail: f.lastError && REASONS.has(f.lastError) ? tChannels(`reason_${f.lastError as 'unavailable'}`) : f.lastError, since: f.since, danger: true })),
+                    ...overview.channels.waiting.map(w => ({ key: w.id, place: w, problem: t('channel_waiting', { ota: w.otaName ?? '—', code: w.otaCode ?? '—' }), detail: null, since: w.since, danger: false })),
+                  ].map(row => (
+                    <tr key={row.key} className="border-t">
+                      <th
+                        scope="row"
+                        className="px-3 py-1.5 text-left font-normal"
+                      >
+                        <span className="font-medium">{row.place.propertyName}</span>
+                        <span className="block text-xs text-muted-foreground">{row.place.orgName}</span>
+                      </th>
+                      <td className="px-3 py-1.5">
+                        <span className={row.danger
+                          ? 'text-signal-danger'
+                          : `text-signal-warn`}
+                        >
+                          {row.problem}
+                        </span>
+                        {row.detail && (
+                          <span className="block text-xs text-muted-foreground">
+                            {row.detail}
+                          </span>
+                        )}
+                      </td>
+                      <td className="
+                        px-3 py-1.5 text-right num whitespace-nowrap
+                        text-muted-foreground
+                      "
+                      >
+                        {ago(row.since)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
       </div>
     </>
   );

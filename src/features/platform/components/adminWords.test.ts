@@ -14,6 +14,7 @@ const healthy: AdminOverview = {
   clerkWebhook: true,
   lastMirrorAt: null,
   dates: [],
+  channels: { failing: [], waiting: [] },
 };
 
 describe('admin overview alerts', () => {
@@ -36,6 +37,24 @@ describe('admin overview alerts', () => {
     });
 
     expect(alerts.map(alert => alert.id)).toEqual(['storage_none', 'keyring_missing', 'no_workers', 'dead', 'dates_ahead', 'dates_behind', 'webhook_missing']);
+  });
+
+  it('raises failing channels as danger and waiting OTA bookings as a warning (Unit 9.5)', () => {
+    const alerts = overviewAlerts({
+      ...healthy,
+      channels: {
+        failing: [{ orgId: 'o', orgName: 'O', propertyId: 'p', propertyName: 'A', propertySlug: 'a', connectionId: 'c', provider: 'channex', lastError: 'unavailable', since: '2026-12-13T09:30:00.000Z' }],
+        waiting: [
+          { orgId: 'o', orgName: 'O', propertyId: 'p', propertyName: 'A', propertySlug: 'a', id: 'b1', otaName: 'Booking.com', otaCode: '1', guestName: null, reason: 'unmapped_room', since: '2026-12-13T09:00:00.000Z' },
+          { orgId: 'o', orgName: 'O', propertyId: 'p', propertyName: 'A', propertySlug: 'a', id: 'b2', otaName: 'Agoda', otaCode: '2', guestName: null, reason: 'no_availability', since: '2026-12-13T09:10:00.000Z' },
+        ],
+      },
+    });
+
+    expect(alerts).toEqual([
+      { id: 'channels_failing', tone: 'danger', href: null, values: { count: 1 } },
+      { id: 'channel_bookings_waiting', tone: 'warn', href: null, values: { count: 2 } },
+    ]);
   });
 
   it('warns when the active target has not passed its test', () => {

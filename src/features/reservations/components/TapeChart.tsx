@@ -1,6 +1,6 @@
 'use client';
 
-import type { TapeBar, TapeChart as TapeChartData, TapeRoom, TapeStay } from '../tape';
+import type { TapeBar, TapeChart as TapeChartData, TapeRoom, TapeSource, TapeStay } from '../tape';
 import type { Requote } from './TapeRequote';
 import type { ModificationPreview, PropertyAction, PropertyRef } from './types';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
@@ -14,7 +14,7 @@ import { Link, useRouter } from '@/libs/I18nNavigation';
 import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { cn } from '@/utils/Helpers';
 import { formatAd, toDevanagariDigits } from '@/utils/nepali-date';
-import { applyMove, applyResize, barSpan, column, conflictIn, MAX_STAY_NIGHTS, moveStart } from '../tape';
+import { applyMove, applyResize, barSpan, column, conflictIn, inSource, MAX_STAY_NIGHTS, moveStart } from '../tape';
 import { TapeRequote } from './TapeRequote';
 import { useTapeWords } from './tapeWords';
 
@@ -69,7 +69,7 @@ export type TapeTools = {
  * server refuses it. Rows off screen skip rendering (`content-visibility`), which keeps 200 rooms × 31
  * nights light without unmounting anything a keyboard user might be on.
  */
-export function TapeChart(props: { chart: TapeChartData; property: PropertyRef; calendar: FiscalCalendar; currency: string; tools: TapeTools }) {
+export function TapeChart(props: { chart: TapeChartData; property: PropertyRef; calendar: FiscalCalendar; currency: string; tools: TapeTools; source?: TapeSource | null }) {
   const t = useTranslations('TapeChart');
   const words = useTapeWords();
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
@@ -663,6 +663,8 @@ export function TapeChart(props: { chart: TapeChartData; property: PropertyRef; 
                             outline-ring
                           `,
                           bar.id.startsWith('pending:') && 'opacity-70',
+                          // Outside the source filter: faded, not hidden, so the room doesn't look free
+                          !inSource(bar, props.source ?? null) && 'opacity-35',
                         )}
                         style={{ left: `calc(${span.left * 100}% + 2px)`, width: `calc(${span.width * 100}% - 4px)` }}
                         onFocus={() => setActiveId(bar.id)}
@@ -703,6 +705,15 @@ export function TapeChart(props: { chart: TapeChartData; property: PropertyRef; 
                           : (
                               <>
                                 <span className="truncate font-medium">{bar.stay!.guestName}</span>
+                                {bar.stay!.channel && span.width * days >= (CODE_NIGHTS[days] ?? 99) && (
+                                  <span className="
+                                    shrink-0 rounded-sm border border-current/30
+                                    px-1 text-[10px]/4
+                                  "
+                                  >
+                                    {bar.stay!.channel}
+                                  </span>
+                                )}
                                 {span.width * days >= (CODE_NIGHTS[days] ?? 99) && (
                                   <span className="num opacity-70">
                                     {bar.stay!.confirmationNo}
@@ -773,12 +784,13 @@ export function TapeChart(props: { chart: TapeChartData; property: PropertyRef; 
       return t('bar_out_of_order', { nights: `${formatAd(bar.start, locale)} – ${formatAd(addDays(bar.end, -1), locale)}`, reason: bar.reason ?? '' });
     }
     const nights = `${formatAd(bar.stay!.arrival, locale)} – ${formatAd(bar.stay!.departure, locale)}`;
-    return t('bar_stay', {
+    const described = t('bar_stay', {
       number: bar.stay!.confirmationNo,
       guest: bar.stay!.guestName,
       nights,
       status: unassignedIds.has(bar.id) ? t('no_room') : words.status[bar.stay!.status],
     });
+    return bar.stay!.channel ? `${described}, ${t('booked_on', { channel: bar.stay!.channel })}` : described;
   }
 }
 
@@ -828,6 +840,16 @@ function BarDetails(props: { bar: TapeBar; unassigned: boolean; propertySlug: st
         <Detail label={t('detail_departure')}><DualDate date={stay.departure} calendar={props.calendar} /></Detail>
         <Detail label={t('detail_guests')}>{t('guests', { adults: stay.adults, children: stay.children })}</Detail>
         <Detail label={t('detail_status')}>{unassigned ? t('no_room') : words.status[stay.status]}</Detail>
+        {stay.channel && (
+          <Detail label={t('detail_channel')}>
+            {stay.channel}
+            {stay.channelRef && (
+              <span className="block num text-xs text-muted-foreground">
+                {stay.channelRef}
+              </span>
+            )}
+          </Detail>
+        )}
       </dl>
       <Link
         className="
