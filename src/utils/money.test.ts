@@ -135,7 +135,11 @@ describe('formatMoney', () => {
     [-1_234_50n, 'NPR', 'en', '-NPR 1,234.50'],
     [-1_234_50n, 'NPR', 'ne', '-रु. १,२३४.५०'],
     [9007199254740993n, 'NPR', 'en', 'NPR 9,00,71,99,25,47,409.93'], // exact beyond 2^53
-    [150_000n, 'JPY', 'en', 'JPY 1,50,000'],
+    [150_000n, 'JPY', 'en', 'JPY 150,000'], // thousands outside South Asia
+    [1_000_000_00n, 'USD', 'en', 'USD 1,000,000.00'],
+    [7_500_00n, 'INR', 'en', '₹7,500.00'],
+    [1_00_00_000_00n, 'INR', 'en', '₹1,00,00,000.00'],
+    [-2_500_50n, 'INR', 'ne', '-₹२,५००.५०'],
     [1_234_56n, 'USD', 'ne', 'USD १,२३४.५६'],
   ] as const)('%s %s in %s → %s', (minor, currency, locale, text) => {
     expect(formatMoney(minor, currency, locale)).toBe(text);

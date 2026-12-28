@@ -111,9 +111,29 @@ export const Pricing = (props: { plans: PlanView[]; trial: { days: number; planC
           sm:flex-row sm:items-center sm:justify-between
         "
         >
-          <p className="max-w-xl text-sm text-pretty text-muted-foreground">
-            {t('trial_note', { days: figure(props.trial.days) })}
-          </p>
+          <div className="
+            max-w-xl space-y-1 text-sm text-pretty text-muted-foreground
+          "
+          >
+            <p>{t('trial_note', { days: figure(props.trial.days) })}</p>
+            {props.plans.length > 0 && (
+              <p>
+                {t('other_currency')}
+                {' '}
+                <a
+                  href={`mailto:${AppConfig.email.support}`}
+                  className="
+                    rounded-sm text-foreground underline underline-offset-4
+                    outline-none
+                    hover:decoration-2
+                    focus-visible:ring-2 focus-visible:ring-ring
+                  "
+                >
+                  {AppConfig.email.support}
+                </a>
+              </p>
+            )}
+          </div>
           <Link
             href="/sign-up"
             className={buttonVariants({ size: 'lg', className: `

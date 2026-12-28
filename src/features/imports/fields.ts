@@ -1,6 +1,7 @@
 import type { ImportEntity } from './model';
 import * as z from 'zod';
-import { COUNTRY_CODES, ID_DOC_TYPES, normalizePhone } from '@/features/guests';
+import { ID_DOC_TYPES, normalizePhone } from '@/features/guests';
+import { COUNTRY_CODES } from '@/utils/countries';
 import { toMinor } from '@/utils/money';
 import { bsToAd } from '@/utils/nepali-date';
 
@@ -314,7 +315,7 @@ export function parseCountry(raw: string): string | null {
 const emailCheck = z.email();
 
 /** One cell → the field's value (null when blank), or why it can't be read. */
-export function convertCell(field: ImportField, raw: string, options: { format?: DateFormat; currency: string | null }): Converted {
+export function convertCell(field: ImportField, raw: string, options: { format?: DateFormat } & ImportPlace): Converted {
   const value = raw.trim();
   if (value === '') {
     return { ok: true, value: null };
@@ -333,7 +334,7 @@ export function convertCell(field: ImportField, raw: string, options: { format?:
       return email.length <= 254 && emailCheck.safeParse(email).success ? { ok: true, value: email } : { ok: false, error: 'bad_email' };
     }
     case 'phone': {
-      const phone = normalizePhone(asciiDigits(value));
+      const phone = normalizePhone(asciiDigits(value), options.country);
       return phone ? { ok: true, value: phone } : { ok: false, error: 'bad_phone' };
     }
     case 'date': {
@@ -376,10 +377,16 @@ export function convertCell(field: ImportField, raw: string, options: { format?:
 export type MappedRow = { values: Record<string, unknown>; errors: Record<string, CellError> };
 
 /**
+ * Where the rows go: the property's currency (prices are read in it; null for guests) and the country
+ * whose local phone numbers get its code (the property's, or the group's single one; null: none).
+ */
+export type ImportPlace = { currency: string | null; country: string | null };
+
+/**
  * One staged row through a mapping: each mapped field's value or error, the first and last names a full
  * name fills when they aren't mapped themselves, and `required` for required fields left blank.
  */
-export function mapRow(entity: ImportEntity, mapping: ImportMapping, columns: readonly string[], cells: readonly string[], currency: string | null): MappedRow {
+export function mapRow(entity: ImportEntity, mapping: ImportMapping, columns: readonly string[], cells: readonly string[], place: ImportPlace): MappedRow {
   const values: Record<string, unknown> = {};
   const errors: Record<string, CellError> = {};
   for (const field of IMPORT_FIELDS[entity]) {
@@ -388,7 +395,7 @@ export function mapRow(entity: ImportEntity, mapping: ImportMapping, columns: re
       continue;
     }
     const index = columns.indexOf(map.column);
-    const result = convertCell(field, index < 0 ? '' : cells[index] ?? '', { format: map.format, currency });
+    const result = convertCell(field, index < 0 ? '' : cells[index] ?? '', { format: map.format, ...place });
     if (result.ok) {
       values[field.key] = result.value;
     } else {

@@ -12,8 +12,9 @@ import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Link } from '@/libs/I18nNavigation';
+import { COMMON_COUNTRIES, COUNTRY_CODES } from '@/utils/countries';
 import { cn } from '@/utils/Helpers';
-import { COMMON_COUNTRIES, COUNTRY_CODES } from '../countries';
+import { marketOf, MARKETS } from '@/utils/markets';
 import { CreateGuestInput, ID_DOC_TYPES, PII_FIELDS, UpdateGuestInput } from '../model';
 import { GuestIdScans } from './GuestIdScans';
 
@@ -69,11 +70,14 @@ export function GuestForm(props: {
   idScans?: GuestIdScanActions;
   /** One idempotency key per opened form. */
   submissionKey: string;
+  /** The country whose local numbers get its code: the property's, or the group's single one (Unit 8.1). */
+  phoneCountry: string | null;
   /** `values` are the saved profile fields, for a host that shows the guest right away (the booking form). */
   onSaved: (result: { id: string; changed?: boolean }, values: { firstName: string; lastName: string; phone: string; email: string }) => void;
 }) {
   const t = useTranslations('Guests');
   const locale = useLocale();
+  const dialCode = props.phoneCountry ? MARKETS[marketOf(props.phoneCountry)].dialCode : null;
   const editing = Boolean(props.guest);
   const [values, setValues] = useState(() => initialValues(props.guest));
   // Create: PII fields start empty and are sent. Edit: sent only after "Show" loaded them.
@@ -123,6 +127,7 @@ export function GuestForm(props: {
   const err = form.fieldErrors;
   const payload = (ignoreDuplicates = false) => ({
     ...values,
+    phoneCountry: props.phoneCountry ?? '',
     ...(props.guest && { id: props.guest.id }),
     ...(props.canSeePii && pii),
     ...(props.canSeePii && props.idScans && scans && { idScanKeys: scans.map(scan => scan.key) }),
@@ -180,7 +185,7 @@ export function GuestForm(props: {
 
         <fieldset className="space-y-3">
           <legend className="mb-3 text-sm font-medium">{t('section_contact')}</legend>
-          <Field id="g-phone" label={t('field_phone')} hint={t('phone_hint')} error={err.phone} required>
+          <Field id="g-phone" label={t('field_phone')} hint={dialCode ? t('phone_hint', { code: `+${dialCode}` }) : t('phone_hint_none')} error={err.phone} required>
             <Input
               id="g-phone"
               type="tel"

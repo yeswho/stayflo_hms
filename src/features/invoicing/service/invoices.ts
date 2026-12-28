@@ -8,7 +8,9 @@ import { lockFolio, reversePosting } from '@/features/folio';
 import { chargeCode, folio, folioPosting, property, taxCode } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { emit } from '@/server/outbox';
+import { checkTaxId } from '@/server/taxId';
 import { fiscalYearOf } from '@/utils/fiscal-year';
+import { marketOf, MARKETS } from '@/utils/markets';
 import { invoice, invoicePosting, invoiceSequence } from '../schema';
 import 'server-only';
 
@@ -38,9 +40,9 @@ async function nextNumber(tx: DbExecutor, scope: { orgId: string; propertyId: st
 }
 
 async function sellerOf(tx: DbExecutor, ctx: TenantContext): Promise<InvoiceSeller> {
-  const [row] = await tx.select({ name: property.name, pan: property.vatPan, address: property.address }).from(property).where(eq(property.id, ctx.propertyId));
+  const [row] = await tx.select({ name: property.name, pan: property.taxId, address: property.address, country: property.country }).from(property).where(eq(property.id, ctx.propertyId));
   const address = row?.address ? [row.address.line1, row.address.line2, row.address.city, row.address.district].filter(Boolean).join(', ') : '';
-  return { name: row?.name ?? ctx.propertyName, pan: row?.pan ?? null, address: address || null };
+  return { name: row?.name ?? ctx.propertyName, pan: row?.pan ?? null, address: address || null, taxIdKind: MARKETS[marketOf(row?.country ?? ctx.country)].taxId };
 }
 
 type Posting = typeof folioPosting.$inferSelect;
@@ -48,7 +50,8 @@ type Posting = typeof folioPosting.$inferSelect;
 /**
  * Printed lines and totals for a set of postings. A charge and its reversal both in the set cancel out and
  * aren't printed; neither is a charge moved off this window together with its out-line. Taxes are summed
- * by tax code; VAT is the code `VAT`, and the taxable amount is everything before it.
+ * by tax code. The last compound layer holds the output taxes (Nepal's VAT, India's CGST and SGST); the
+ * taxable amount is the net plus every earlier layer (Nepal's service charge), as IRD and GST invoices show.
  */
 async function summarize(tx: DbExecutor, billable: Posting[]) {
   const ids = new Set(billable.map(p => p.id));
@@ -86,13 +89,14 @@ async function summarize(tx: DbExecutor, billable: Posting[]) {
   // In compound order, as the guest reads them: service charge, then VAT on top
   const taxes = [...byCode.values()].filter(t => t.amount !== 0n).sort((a, b) => a.order - b.order || a.code.localeCompare(b.code));
   const taxTotal = taxes.reduce((sum, t) => sum + t.amount, 0n);
-  const vat = taxes.filter(t => t.code === 'VAT').reduce((sum, t) => sum + t.amount, 0n);
-  return { lines, net, taxes, total: net + taxTotal, taxable: net + taxTotal - vat };
+  const lastOrder = Math.max(...taxes.map(t => t.order));
+  const output = taxes.filter(t => t.order === lastOrder).reduce((sum, t) => sum + t.amount, 0n);
+  return { lines, net, taxes: taxes.map(t => ({ ...t, output: t.order === lastOrder })), total: net + taxTotal, taxable: net + taxTotal - output };
 }
 
 const asTotals = (s: Awaited<ReturnType<typeof summarize>>, paid: bigint, balance: bigint): InvoiceTotals => ({
   netMinor: s.net.toString(),
-  taxes: s.taxes.map(t => ({ code: t.code, name: t.name, amountMinor: t.amount.toString() })),
+  taxes: s.taxes.map(t => ({ code: t.code, name: t.name, amountMinor: t.amount.toString(), output: t.output })),
   taxableMinor: s.taxable.toString(),
   totalMinor: s.total.toString(),
   paidMinor: paid.toString(),
@@ -104,6 +108,7 @@ const asTotals = (s: Awaited<ReturnType<typeof summarize>>, paid: bigint, balanc
  * nothing to print. The buyer is the window's payee unless given.
  */
 export async function issueInvoice(ctx: TenantContext, tx: DbExecutor, input: IssueInvoiceData, audit: Audit) {
+  checkTaxId(ctx.country, 'buyerPan', input.buyerPan);
   const window = await lockFolio(tx, ctx, input.folioId, { allowClosed: true });
   const postings = await tx
     .select()

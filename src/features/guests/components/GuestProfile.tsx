@@ -43,7 +43,7 @@ type Pii = { idDocNumber: string | null; passportNo: string | null; visaNo: stri
  * `guest.pii.read` presses Show, which goes through the audited reveal action; without the permission
  * they read "Hidden". The route passes the stay history (`stays`), which the reservations feature renders.
  */
-export function GuestProfile(props: { guest: GuestDetail; actions?: GuestActions; revealPii?: GuestActions['revealGuestPii']; stays?: React.ReactNode }) {
+export function GuestProfile(props: { guest: GuestDetail; phoneCountry: string | null; actions?: GuestActions; revealPii?: GuestActions['revealGuestPii']; stays?: React.ReactNode }) {
   const t = useTranslations('Guests');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const router = useRouter();
@@ -186,6 +186,7 @@ export function GuestProfile(props: { guest: GuestDetail; actions?: GuestActions
                 reveal={actions.revealGuestPii}
                 idScans={actions.idScans}
                 submissionKey={submissionKey}
+                phoneCountry={props.phoneCountry}
                 onSaved={({ changed }) => {
                   setEditing(false);
                   setPii(null);

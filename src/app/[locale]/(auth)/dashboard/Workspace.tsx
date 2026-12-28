@@ -5,6 +5,7 @@ import { CalendarClock } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { cookies } from 'next/headers';
 import { DualDate } from '@/components/DualDate';
+import { MarketProvider } from '@/components/MarketProvider';
 import { AppHeader } from '@/features/dashboard/AppHeader';
 import { ImpersonationBanner } from '@/features/dashboard/ImpersonationBanner';
 import { SIDEBAR_COOKIE, WorkspaceDrawer, WorkspaceSidebar } from '@/features/dashboard/WorkspaceNav';
@@ -206,7 +207,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
                 <span className="text-muted-foreground">{t('suspended_body')}</span>
               </p>
             )}
-            {props.children}
+            {ctx ? <MarketProvider country={ctx.country}>{props.children}</MarketProvider> : props.children}
           </div>
         </main>
       </div>

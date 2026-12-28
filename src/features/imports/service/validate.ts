@@ -3,6 +3,7 @@ import type { ImportEntity } from '../model';
 import type { DbExecutor } from '@/server/db';
 import { and, asc, eq, gt, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
 import { horizonEnd } from '@/features/inventory';
+import { groupCountry } from '@/features/tenancy';
 import { chargeCode, guest, menuCategory, menuItem, property, ratePlan, room, roomAssignment, roomType, roomTypeInventory } from '@/models/Schema';
 import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { mapRow } from '../fields';
@@ -380,8 +381,9 @@ export async function validateBatch(tx: DbExecutor, orgId: string, batchId: stri
     return { batchId, skipped: batch?.status ?? 'missing' };
   }
   const [place] = batch.propertyId
-    ? await tx.select({ currency: property.currency, businessDate: property.currentBusinessDate }).from(property).where(and(eq(property.orgId, orgId), eq(property.id, batch.propertyId)))
+    ? await tx.select({ currency: property.currency, businessDate: property.currentBusinessDate, country: property.country }).from(property).where(and(eq(property.orgId, orgId), eq(property.id, batch.propertyId)))
     : [];
+  const importPlace = { currency: place?.currency ?? null, country: place ? place.country : await groupCountry(tx, orgId) };
   const scope: Scope = { orgId, propertyId: batch.propertyId, businessDate: place?.businessDate ?? '' };
   const mapping = batch.mapping as ImportMapping;
   const columns = batch.columns ?? [];
@@ -391,7 +393,7 @@ export async function validateBatch(tx: DbExecutor, orgId: string, batchId: stri
     .where(and(eq(importRow.orgId, orgId), eq(importRow.batchId, batchId)))
     .orderBy(asc(importRow.rowNo));
   const rows: Checked[] = staged.map((row) => {
-    const mapped = mapRow(batch.entity, mapping, columns, row.raw, place?.currency ?? null);
+    const mapped = mapRow(batch.entity, mapping, columns, row.raw, importPlace);
     return { rowNo: row.rowNo, values: mapped.values, errors: { ...mapped.errors }, warnings: {} };
   });
   const extra = await CHECKS[batch.entity](tx, scope, rows, mapping);

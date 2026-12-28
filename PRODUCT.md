@@ -17,7 +17,7 @@ web
 
 ## Product Purpose
 
-StayFlo is a cloud hotel management system (PMS) for hotel groups and independent hotels, launching in Nepal. It replaces paper, desktop PMSs and spreadsheets at the front desk, in housekeeping and in accounts. That covers reservations, the tape chart, check-in/out, folios, payments, VAT invoices and night audit. It also migrates existing data from spreadsheets.
+StayFlo is a cloud hotel management system (PMS) for hotel groups and independent hotels. It launches in Nepal and India and works in any country. It replaces paper, desktop PMSs and spreadsheets at the front desk, in housekeeping and in accounts. That covers reservations, the tape chart, check-in/out, folios, payments, VAT invoices and night audit. It also migrates existing data from spreadsheets.
 
 Success means:
 - A new property goes live in a day.
@@ -26,13 +26,12 @@ Success means:
 
 ## Positioning
 
-StayFlo is a Nepal-first PMS built around how hotels in Nepal actually operate:
-- Bikram Sambat dates shown beside AD.
-- NPR with lakh/crore grouping.
-- Khalti and Fonepay QR payments.
-- IRD-ready, gap-free VAT invoices with credit notes instead of voids.
-- The Shrawan–Ashadh fiscal year.
-- A full Nepali interface.
+StayFlo is a PMS built around how hotels operate where they are. Each property belongs to a country, and its market sets the local rules (Unit 8.1):
+- **Nepal:** Bikram Sambat dates beside AD, NPR in lakh and crore, Khalti and Fonepay QR, IRD-ready VAT invoices with the PAN, the Shrawan–Ashadh fiscal year.
+- **India:** INR in lakh and crore, GST as CGST and SGST by room-price slab, GST invoices with the GSTIN, the April–March fiscal year.
+- **Anywhere else:** the property's own currency and time zone, the calendar fiscal year, a tax ID on invoices, and taxes the accountant adds.
+- Gap-free invoices with credit notes instead of voids, everywhere.
+- A full Nepali interface beside English.
 
 Data integrity is enforced by the database itself, not just the app: no overbooking past the allowance, no overlapping room assignments, an append-only ledger and balanced double-entry.
 
@@ -89,7 +88,7 @@ Data integrity is enforced by the database itself, not just the app: no overbook
 
 1. **Speed at the counter.** Every front-desk flow is judged by how fast it is with a guest waiting: fewest steps, keyboard paths and no surprises.
 2. **Trust through correctness.** Money, dates and inventory must always be right and auditable. Corrections are visible reversals, never silent edits.
-3. **Local by default.** Nepali language, BS dates, NPR formatting and local payment methods are first-class, not add-ons.
+3. **Local by market.** Each country's currency, taxes, tax ID, fiscal year, dates and payment methods are first-class, not add-ons. Nepal's BS dates and Nepali language stay as first-class as on day one.
 4. **One calm system.** Many roles, one consistent interface. Each role sees only what it can act on.
 
 ## Accessibility & Inclusion

@@ -1,4 +1,5 @@
 import type { Tone } from '@/components/statusTones';
+import type { FiscalCalendar } from '@/utils/fiscal-year';
 
 // The tenant billing page (/dashboard/billing, FR-16.3): plain JSON from the server to the page. Amounts are
 // minor-unit strings (JSON has no bigint); dates are AD `YYYY-MM-DD` in Nepal time.
@@ -33,7 +34,7 @@ export type UpgradePath
 
 export type BillingView = {
   orgName: string;
-  fiscalCalendar: 'nepal' | 'gregorian';
+  fiscalCalendar: FiscalCalendar;
   today: string;
   /** Null only for a group created before plans existed and not yet backfilled. */
   subscription: { planCode: string; status: SubscriptionStatus; periodEnd: string } | null;

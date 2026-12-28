@@ -83,7 +83,7 @@ export async function retryNightAudit(ctx: TenantContext, tx: DbExecutor, input:
 /** The property as a context on `businessDate`, acting as `userId` (who started the run, or `system`). */
 export async function propertyContext(tx: DbExecutor, scope: Scope, businessDate: string, startedBy: string): Promise<TenantContext> {
   const [row] = await tx
-    .select({ slug: property.slug, name: property.name, timezone: property.timezone, currency: property.currency, fiscalCalendar: property.fiscalCalendar })
+    .select({ slug: property.slug, name: property.name, timezone: property.timezone, currency: property.currency, fiscalCalendar: property.fiscalCalendar, country: property.country })
     .from(property)
     .where(and(eq(property.orgId, scope.orgId), eq(property.id, scope.propertyId)));
   return {
@@ -102,6 +102,7 @@ export async function propertyContext(tx: DbExecutor, scope: Scope, businessDate
     currency: row!.currency,
     businessDate,
     fiscalCalendar: row!.fiscalCalendar,
+    country: row!.country,
   };
 }
 

@@ -2,7 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { StatusBadge } from '@/components/StatusBadge';
 import { HK_TONE, TICKET_TONE } from '@/components/statusTones';
-import { adToBs, formatBs, toDevanagariDigits } from '@/utils/nepali-date';
+import { formatAd, toDevanagariDigits } from '@/utils/nepali-date';
 import { addDays, sectionHeading } from './landing';
 import { Wrap } from './Wrap';
 
@@ -62,9 +62,9 @@ export const Features = (props: { today: string }) => {
     ),
     audit: (
       <>
-        <span className={chip}>{formatBs(adToBs(props.today), { locale })}</span>
+        <span className={chip}>{formatAd(props.today, locale)}</span>
         {arrow}
-        <span className={chip}>{formatBs(adToBs(addDays(props.today, 1)), { locale })}</span>
+        <span className={chip}>{formatAd(addDays(props.today, 1), locale)}</span>
       </>
     ),
     kitchen: (

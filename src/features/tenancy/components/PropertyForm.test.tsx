@@ -32,7 +32,42 @@ describe('PropertyForm', () => {
       currency: 'NPR',
       timezone: 'Asia/Kathmandu',
       fiscalCalendar: 'nepal',
+      country: 'NP',
     }));
+  });
+
+  it('fills an Indian property\'s currency, time zone, fiscal year and GSTIN rule from the country (Unit 8.1)', async () => {
+    const onSubmit = renderForm();
+
+    await userEvent.fill(page.getByLabelText('Property name'), 'Hotel Ganga');
+    await userEvent.selectOptions(page.getByLabelText('Country'), 'IN');
+
+    await expect.element(page.getByLabelText('Base currency')).toHaveValue('INR');
+    await expect.element(page.getByLabelText('Time zone')).toHaveValue('Asia/Kolkata');
+    await expect.element(page.getByLabelText('Fiscal calendar')).toHaveValue('april');
+
+    // A Nepali PAN is no GSTIN
+    await userEvent.fill(page.getByLabelText('GSTIN'), '601234567');
+    await page.getByRole('button', { name: 'Create property' }).click();
+
+    await expect.element(page.getByText('This isn\'t a valid GSTIN. Check the 15 characters.')).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await userEvent.fill(page.getByLabelText('GSTIN'), '27aapfu0939f1zv');
+    await page.getByRole('button', { name: 'Create property' }).click();
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ country: 'IN', currency: 'INR', timezone: 'Asia/Kolkata', fiscalCalendar: 'april', taxId: '27aapfu0939f1zv' }));
+  });
+
+  it('asks for a tax ID in any format for a country with no market pack, keeping the currency to choose', async () => {
+    renderForm();
+
+    await userEvent.selectOptions(page.getByLabelText('Country'), 'GB');
+    await userEvent.selectOptions(page.getByLabelText('Base currency'), 'GBP');
+
+    await expect.element(page.getByLabelText('Tax ID')).toBeInTheDocument();
+    await expect.element(page.getByLabelText('Fiscal calendar')).toHaveValue('gregorian');
+    await expect.element(page.getByLabelText('Base currency')).toHaveValue('GBP');
   });
 
   it('shows "address taken" on the slug field after a conflict', async () => {

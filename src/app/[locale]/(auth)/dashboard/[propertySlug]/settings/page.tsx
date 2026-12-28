@@ -31,13 +31,14 @@ export default async function PropertySettingsPage(props: SettingsPageProps) {
   const initial: PropertyFormValues = {
     name: settings.name,
     slug: settings.slug,
+    country: settings.country,
     currency: settings.currency,
     timezone: settings.timezone,
     fiscalCalendar: settings.fiscalCalendar,
     checkinTime: settings.checkinTime.slice(0, 5),
     checkoutTime: settings.checkoutTime.slice(0, 5),
     nightAuditTime: settings.nightAuditTime?.slice(0, 5) ?? '',
-    vatPan: settings.vatPan ?? '',
+    taxId: settings.taxId ?? '',
     address: {
       line1: settings.address.line1 ?? '',
       city: settings.address.city ?? '',

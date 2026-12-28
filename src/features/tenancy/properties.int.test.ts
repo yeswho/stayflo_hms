@@ -32,10 +32,11 @@ const settings = {
   name: 'Hotel Kathmandu',
   timezone: 'Asia/Kathmandu',
   fiscalCalendar: 'nepal',
+  country: 'NP',
   checkinTime: '14:00',
   checkoutTime: '12:00',
   nightAuditTime: '',
-  vatPan: '',
+  taxId: '',
   address: { line1: '', city: 'Kathmandu', district: '', province: 'Bagmati', postalCode: '' },
 };
 const newProperty = (overrides: Record<string, unknown> = {}) =>
@@ -91,7 +92,7 @@ describe('properties (Unit 0.6)', () => {
       const id = result.ok ? result.data.id : '';
       const [row] = await db().select().from(property).where(eq(property.id, id));
 
-      expect(row).toMatchObject({ currentBusinessDate: '2026-12-07', createdBy: 'user_owner', vatPan: null, address: { city: 'Kathmandu', province: 'Bagmati' } });
+      expect(row).toMatchObject({ currentBusinessDate: '2026-12-07', createdBy: 'user_owner', taxId: null, address: { city: 'Kathmandu', province: 'Bagmati' } });
       expect(await db().select().from(businessDay).where(eq(businessDay.propertyId, id))).toEqual([
         expect.objectContaining({ businessDate: '2026-12-07', status: 'open', orgId: ORG }),
       ]);
@@ -152,7 +153,7 @@ describe('properties (Unit 0.6)', () => {
         [{ slug: 'properties' }, 'slug'],
         [{ slug: 'Hotel Yak' }, 'slug'],
         [{ timezone: 'Nepal/Pokhara' }, 'timezone'],
-        [{ vatPan: '12345' }, 'vatPan'],
+        [{ taxId: '12345' }, 'taxId'],
         [{ checkinTime: '25:00' }, 'checkinTime'],
       ] as const) {
         const result = await createProperty(newProperty(overrides));
@@ -179,16 +180,16 @@ describe('properties (Unit 0.6)', () => {
     it('lets the GM update settings, auditing only what changed; the business date stays put', async () => {
       as('user_gm');
 
-      expect(await updatePropertySettings(atPokhara({ timezone: 'Asia/Kolkata', vatPan: '600123456' }))).toMatchObject({ ok: true });
+      expect(await updatePropertySettings(atPokhara({ timezone: 'Asia/Kolkata', taxId: '600123456' }))).toMatchObject({ ok: true });
 
       const [row] = await db().select().from(property).where(eq(property.id, pokhara));
 
-      expect(row).toMatchObject({ timezone: 'Asia/Kolkata', vatPan: '600123456', currentBusinessDate: '2026-12-01', slug: 'pokhara', currency: 'NPR' });
+      expect(row).toMatchObject({ timezone: 'Asia/Kolkata', taxId: '600123456', currentBusinessDate: '2026-12-01', slug: 'pokhara', currency: 'NPR' });
 
       const [entry] = await db().select().from(auditLog).where(eq(auditLog.action, 'property.settings_updated'));
 
-      expect(entry?.before).toEqual({ timezone: 'Asia/Kathmandu', vatPan: null, address: {} });
-      expect(entry?.after).toEqual({ timezone: 'Asia/Kolkata', vatPan: '600123456', address: { city: 'Kathmandu', province: 'Bagmati' } });
+      expect(entry?.before).toEqual({ timezone: 'Asia/Kathmandu', taxId: null, address: {} });
+      expect(entry?.after).toEqual({ timezone: 'Asia/Kolkata', taxId: '600123456', address: { city: 'Kathmandu', province: 'Bagmati' } });
     });
 
     it('ignores attempts to change the slug or currency through settings', async () => {

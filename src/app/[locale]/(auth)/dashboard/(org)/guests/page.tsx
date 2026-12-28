@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { createGuest, lookupGuests, openGuestIdScan, requestGuestIdScanUpload, revealGuestPii, updateGuest } from '@/features/guests/actions';
 import { GuestsWorkspace } from '@/features/guests/components/GuestsWorkspace';
 import { searchGuests } from '@/features/guests/queries';
+import { getGroupCountry } from '@/features/tenancy/queries';
 import { can } from '@/server/rbac';
 import { storageConfigured } from '@/server/storage';
 import { requireOrgContext } from '@/server/tenant';
@@ -43,6 +44,7 @@ export default async function GuestsPage(props: GuestsPageProps) {
       <GuestsWorkspace
         rows={rows}
         query={query}
+        phoneCountry={await getGroupCountry(ctx)}
         page={page}
         hasMore={hasMore}
         canSeePii={can(ctx, 'guest.pii.read')}

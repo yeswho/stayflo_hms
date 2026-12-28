@@ -1,25 +1,25 @@
 {
   "Index": {
     "meta_title": "StayFlo - Hotel management system for hotels and hotel groups",
-    "meta_description": "StayFlo is a cloud hotel management system for front desk, housekeeping, folios, payments, invoicing and night audit, built for hotels in Nepal."
+    "meta_description": "StayFlo is a cloud hotel management system for front desk, housekeeping, folios, payments, tax invoices and night audit, for hotels in Nepal, India and other countries."
   },
   "Navbar": {
     "skip": "Skip to content",
     "nav_label": "Home page",
     "product": "Product",
-    "nepal": "Made for Nepal",
     "faq": "Questions",
     "sign_in": "Sign in",
     "sign_up": "Set up your hotel",
     "pricing": "Pricing",
-    "contact": "Contact"
+    "contact": "Contact",
+    "markets": "Countries"
   },
   "LocaleSwitcher": {
     "button_label": "Change language"
   },
   "Hero": {
-    "title": "HMS Nepal",
-    "description": "Reservations, front desk, housekeeping, folios, VAT invoices and night audit for one hotel or a whole group, with Bikram Sambat dates and rupees built in.",
+    "title": "The hotel management system for hotels and hotel groups",
+    "description": "Reservations, front desk, housekeeping, folios, tax invoices and night audit for one hotel or a whole group, with each country's currency, taxes and calendar set up for you.",
     "primary_button": "Set up your hotel",
     "secondary_button": "Sign in",
     "frame_label": "The StayFlo tape chart: rooms down the side, nights across, each stay a bar.",
@@ -40,9 +40,9 @@
     "housekeeping_title": "Housekeeping",
     "housekeeping_description": "A live room status board for supervisors and a one-tap phone view for attendants.",
     "folio_title": "Folios and payments",
-    "folio_description": "Split a bill into windows, route charges to a company, and take cash, card, Khalti or Fonepay.",
+    "folio_description": "Split a bill into windows, route charges to a company, and take cash, card, bank transfer or an online gateway.",
     "audit_title": "Night audit and invoices",
-    "audit_description": "Post room nights, close the business date and issue VAT invoices numbered without gaps.",
+    "audit_description": "Post room nights, close the business date and issue tax invoices numbered without gaps.",
     "kitchen_title": "Room service and kitchen",
     "kitchen_description": "Guests order from a QR code in the room, the kitchen gets the ticket, and delivery bills the folio.",
     "specimen_hk_dirty": "Dirty",
@@ -52,21 +52,28 @@
     "specimen_ready": "Ready",
     "specimen_checkin": "Check in"
   },
-  "Nepal": {
-    "title": "Nepali dates, rupees and taxes, built in",
-    "today": "Today",
-    "fiscal_year": "Fiscal year {year}",
-    "point_dates": "Bikram Sambat beside AD on every screen, invoice and registration card.",
-    "point_money": "Rupees grouped in lakh and crore, in English or Nepali digits.",
-    "point_tax": "Service charge and VAT worked out for you; corrections are credit notes, never voids.",
-    "point_payments": "Khalti and Fonepay QR alongside cash and card.",
-    "point_language": "The whole interface in Nepali, chosen by each staff member.",
-    "folio_label": "A room service charge on the folio of room 204, with service charge and VAT.",
-    "folio_title": "Folio · Room 204",
-    "line_food": "Room service",
-    "line_service": "Service charge 10%",
+  "Markets": {
+    "title": "Taxes, money and dates set for your country",
+    "description": "Choose the country when you add a property. It starts with that country's currency, taxes, fiscal year and tax ID, and your accountant can change any rate later.",
+    "np_name": "Nepal",
+    "in_name": "India",
+    "folio_label": "One room night of 5,000 in {country}, with the taxes StayFlo adds there.",
+    "line_room": "Room night",
+    "line_sc": "Service charge 10%",
     "line_vat": "VAT 13%",
-    "line_total": "Total"
+    "line_cgst": "CGST 2.5%",
+    "line_sgst": "SGST 2.5%",
+    "line_total": "Total",
+    "np_dates": "Bikram Sambat beside AD on screens and invoices.",
+    "np_fiscal": "Fiscal year from Shrawan to Ashadh.",
+    "np_tax_id": "Your PAN on every invoice.",
+    "np_payments": "Khalti and Fonepay QR beside cash and card.",
+    "in_slabs": "GST by room price: 5% up to ₹7,500 a night, 18% above.",
+    "in_fiscal": "Fiscal year from April to March.",
+    "in_tax_id": "Your GSTIN on every invoice.",
+    "in_payments": "Cash, card and bank transfer on the folio.",
+    "other_title": "Hotels in other countries",
+    "other_body": "Pick your currency and time zone, then add your own taxes in Tax settings. Invoices print your tax ID, and staff can work in English or Nepali."
   },
   "Integrity": {
     "title": "Rules the database enforces, not only the app",
@@ -84,14 +91,14 @@
     "title": "Questions from hotel owners",
     "multi_property_question": "Can I manage several hotels with one account?",
     "multi_property_answer": "Yes. One StayFlo account covers your hotel group, and each staff member gets access only to the properties and roles you grant.",
-    "nepal_question": "Does StayFlo support Nepali requirements?",
-    "nepal_answer": "StayFlo supports NPR, service charge and VAT, Bikram Sambat dates, the Nepali fiscal year, and local payment methods such as Khalti and Fonepay.",
     "migration_question": "Can I bring my existing data?",
     "migration_answer": "Yes. Import rooms, guests, future reservations and your menu from CSV or Excel files, review the results before committing, and roll back an import if needed.",
     "trial_question": "How does the free trial work?",
     "trial_answer": "Your group starts on the Professional plan for 30 days, free and without a card. Before it ends, choose the plan that fits your properties and rooms and we switch it on.",
     "payment_question": "How do I pay?",
-    "payment_answer": "StayFlo bills your group each month. Pay by bank transfer or Fonepay, and your plan stays active. Guests' payments to your hotel are separate: cash, card, Khalti or Fonepay on the folio."
+    "payment_answer": "StayFlo bills your group each month in Nepali rupees, paid by bank transfer or Fonepay. For billing in another currency, write to us. Guests' payments to your hotel are separate and go on the folio.",
+    "countries_question": "Which countries does StayFlo support?",
+    "countries_answer": "Nepal and India come with their taxes, fiscal year, tax ID and phone numbers set up. A hotel anywhere else picks its currency and time zone and adds its own taxes."
   },
   "CTA": {
     "title": "Start with one hotel and add the rest later",
@@ -167,8 +174,6 @@
     "fiscal_calendar": "Fiscal calendar",
     "fiscal_nepal": "Nepal (Shrawan–Ashadh)",
     "fiscal_gregorian": "Gregorian (January–December)",
-    "vat_pan": "VAT/PAN number",
-    "vat_pan_hint": "9 digits. Printed on invoices.",
     "checkin_time": "Check-in time",
     "checkout_time": "Check-out time",
     "night_audit_time": "Automatic night audit",
@@ -186,7 +191,21 @@
     "field_invalid": "Check this field.",
     "error_fields": "Some fields need attention.",
     "error_forbidden": "You can't make this change.",
-    "error_generic": "Couldn't save. Please try again."
+    "error_generic": "Couldn't save. Please try again.",
+    "country": "Country",
+    "country_hint": "Sets the currency, time zone, fiscal year and taxes the property starts with. Can't be changed later.",
+    "countries_common": "Common",
+    "countries_all": "All countries",
+    "fiscal_april": "April–March (India)",
+    "tax_id_pan": "PAN",
+    "tax_id_gstin": "GSTIN",
+    "tax_id_tax_id": "Tax ID",
+    "tax_id_hint_pan": "9 digits. Printed on invoices.",
+    "tax_id_hint_gstin": "15 characters. Printed on invoices.",
+    "tax_id_hint_tax_id": "Your VAT or tax registration number. Printed on invoices.",
+    "tax_id_error_pan": "A PAN is 9 digits.",
+    "tax_id_error_gstin": "This isn't a valid GSTIN. Check the 15 characters.",
+    "tax_id_error_tax_id": "Use 3 to 20 letters, digits and dashes."
   },
   "PropertyLayout": {
     "business_date": "Business date",
@@ -738,7 +757,7 @@
     "field_first_name": "First name",
     "field_last_name": "Last name",
     "field_phone": "Phone",
-    "phone_hint": "Nepali numbers get +977 when saved.",
+    "phone_hint": "Local numbers get {code} when saved.",
     "field_email": "Email",
     "field_address": "Address",
     "field_address_line": "Street address",
@@ -768,7 +787,7 @@
     "doc_other": "Other",
     "invalid_first_name": "Enter a first name.",
     "invalid_email": "Enter an email like name@example.com.",
-    "invalid_phone": "Enter a phone number, with the country code if it isn't Nepali.",
+    "invalid_phone": "Enter a phone number of 6 to 15 digits, with its country code if it's from abroad.",
     "invalid_dob": "Enter a date.",
     "duplicate_email": "Another guest has this email.",
     "duplicate_phone": "Another guest has this phone number.",
@@ -804,7 +823,8 @@
     "scan_opening": "Opening…",
     "scan_open_failed": "The scan couldn't be opened.",
     "scan_number": "Scan {number}",
-    "scan_invalid": "A scan couldn't be saved. Remove it and upload it again."
+    "scan_invalid": "A scan couldn't be saved. Remove it and upload it again.",
+    "phone_hint_none": "Include the country code, such as +44."
   },
   "Booking": {
     "title_bar": "New booking",
@@ -1237,7 +1257,7 @@
   "RegistrationCard": {
     "title": "Registration card",
     "print": "Print",
-    "pan": "PAN {pan}",
+    "pan": "{kind, select, gstin {GSTIN} tax_id {Tax ID} other {PAN}} {pan}",
     "bs": "{date} BS",
     "stay": "Stay",
     "arrival": "Arrival",
@@ -1508,7 +1528,7 @@
     "title_bar_description": "Charge codes, the taxes they carry, and the chart of accounts.",
     "read_only_description": "Charge codes, taxes and accounts. Only accountants and managers change them.",
     "empty_title": "No accounting setup yet",
-    "empty_body": "This property was created before taxes existed in StayFlo. Add the standard setup: a hotel chart of accounts, charge codes for rooms, food and laundry, and Nepal's 10% service charge with 13% VAT on top. You can change all of it afterwards.",
+    "empty_body": "This property was created before taxes existed in StayFlo. Add the standard setup for its country: a hotel chart of accounts, charge codes for rooms, food and laundry, and the country's taxes (in Nepal, 10% service charge with 13% VAT on top; in India, GST as CGST and SGST). You can change all of it afterwards.",
     "empty_read_only": "Ask an accountant or the general manager to add it.",
     "seed": "Add the standard setup",
     "seeded": "Standard setup added. Quotes now include taxes.",
@@ -1632,7 +1652,7 @@
     "window": "Window {number}",
     "add_window": "Add window",
     "post_charge": "Post charge",
-    "pan": "PAN {pan}",
+    "pan": "{kind, select, gstin {GSTIN} tax_id {Tax ID} other {PAN}} {pan}",
     "status_settled": "Settled",
     "status_closed": "Closed",
     "balance": "Balance",
@@ -1690,11 +1710,11 @@
     "payee_company": "A company",
     "payee_guest": "A person",
     "payee_name": "Name",
-    "payee_pan": "PAN (optional)",
-    "payee_pan_hint": "9 digits, printed on the VAT invoice.",
+    "payee_pan": "{kind, select, gstin {GSTIN} tax_id {Tax ID} other {PAN}} (optional)",
+    "payee_pan_hint": "{kind, select, gstin {15 characters, printed on the GST invoice.} tax_id {Printed on the invoice.} other {9 digits, printed on the VAT invoice.}}",
     "confirm_window": "Add window",
     "saving": "Saving…",
-    "error_pan": "A PAN is 9 digits.",
+    "error_pan": "{kind, select, gstin {This isn't a valid GSTIN.} tax_id {Use 3 to 20 letters, digits and dashes.} other {A PAN is 9 digits.}}",
     "error_payee": "Enter a name of at least 2 characters.",
     "error_windows": "A reservation has at most 9 windows.",
     "col_select": "Select",
@@ -1867,7 +1887,7 @@
     "empty": "No house accounts yet.",
     "caption": "House accounts",
     "col_payee": "Billed to",
-    "col_pan": "PAN",
+    "col_pan": "{kind, select, gstin {GSTIN} tax_id {Tax ID} other {PAN}}",
     "col_status": "Status",
     "col_balance": "Balance",
     "status_open": "Open",
@@ -1877,11 +1897,11 @@
     "new_description": "A folio for someone who isn't staying, such as a walk-in lunch.",
     "payee_name": "Billed to",
     "payee_name_hint": "A person or a company.",
-    "payee_pan": "PAN (optional)",
-    "payee_pan_hint": "9 digits, printed on the VAT invoice.",
+    "payee_pan": "{kind, select, gstin {GSTIN} tax_id {Tax ID} other {PAN}} (optional)",
+    "payee_pan_hint": "{kind, select, gstin {15 characters, printed on the GST invoice.} tax_id {Printed on the invoice.} other {9 digits, printed on the VAT invoice.}}",
     "create": "Open account",
     "saving": "Saving…",
-    "error_pan": "A PAN is 9 digits.",
+    "error_pan": "{kind, select, gstin {This isn't a valid GSTIN.} tax_id {Use 3 to 20 letters, digits and dashes.} other {A PAN is 9 digits.}}",
     "error_payee": "Enter a name of at least 2 characters."
   },
   "Gateways": {
@@ -1916,7 +1936,9 @@
     "copy": "Copy",
     "copied": "Copied",
     "error_required": "Enter all the {provider} credentials to switch it on.",
-    "error_format": "That doesn’t look right. Copy it again from {provider}."
+    "error_format": "That doesn’t look right. Copy it again from {provider}.",
+    "none_title": "No online gateway takes {currency} yet",
+    "none_body": "Khalti and Fonepay take Nepali rupees only. Cash, card and bank transfer work as usual on the folio."
   },
   "PaymentResult": {
     "meta_title": "Payment",
@@ -1983,7 +2005,11 @@
     "balance": "Balance due",
     "in_words": "Amount in words",
     "signature": "Authorised signature",
-    "no_pan": "Not registered"
+    "no_pan": "Not registered",
+    "gstin": "GSTIN",
+    "tax_id": "Tax ID",
+    "buyer_gstin": "Buyer's GSTIN",
+    "buyer_tax_id": "Buyer's tax ID"
   },
   "Invoices": {
     "title": "Invoices",
@@ -1999,8 +2025,8 @@
     "cancels": "Credit note for {number}",
     "cancelled_by": "Cancelled by {number}",
     "window": "Window {number}",
-    "pan": "PAN {pan}",
-    "no_pan": "No PAN",
+    "pan": "{kind, select, gstin {GSTIN} tax_id {Tax ID} other {PAN}} {pan}",
+    "no_pan": "No {kind, select, gstin {GSTIN} tax_id {tax ID} other {PAN}}",
     "print_count": "{count, plural, one {Printed once} other {Printed {count, number, count} times}}",
     "print": "Print",
     "print_aria": "Print {number}",
@@ -2021,13 +2047,13 @@
     "window_label": "Window",
     "buyer_name": "Buyer's name",
     "buyer_name_hint": "Leave empty to bill {payee}.",
-    "buyer_pan": "Buyer's PAN",
-    "buyer_pan_hint": "9 digits. Needed when a business claims the VAT.",
+    "buyer_pan": "Buyer's {kind, select, gstin {GSTIN} tax_id {tax ID} other {PAN}}",
+    "buyer_pan_hint": "{kind, select, gstin {15 characters. Needed when a business claims the GST.} tax_id {Needed when a business claims the tax.} other {9 digits. Needed when a business claims the VAT.}}",
     "buyer_pan_hint_payee": "Leave empty to use {pan}.",
     "issue_final": "An issued invoice can't be changed. To correct it, issue a credit note and invoice again.",
     "issuing": "Issuing…",
     "confirm_issue": "Issue invoice",
-    "error_pan": "A PAN is 9 digits.",
+    "error_pan": "{kind, select, gstin {This isn't a valid GSTIN.} tax_id {Use 3 to 20 letters, digits and dashes.} other {A PAN is 9 digits.}}",
     "error_nothing": "Everything on this window is already invoiced.",
     "credit_title": "Credit note for {number}",
     "credit_description": "Cancels the whole invoice and reverses every charge on it, with its taxes, today.",
@@ -2726,7 +2752,7 @@
     "property": {
       "create": "Adds a property (hotel) to the group.",
       "set_active": "Switches a property on or off.",
-      "update_settings": "Edits a property's settings: name, timezone, times, calendar, VAT/PAN."
+      "update_settings": "Edits a property's settings: name, timezone, times, calendar, tax ID."
     },
     "queue": {
       "dispatch_now": "Runs delayed jobs now instead of waiting.",
@@ -3646,7 +3672,7 @@
     "state_done": "(done)",
     "state_current": "(next)",
     "state_locked": "(after the steps before it)",
-    "property_intro": "The hotel's name, web address and timezone. Accounts, charge codes and Nepal's taxes are set up with it.",
+    "property_intro": "The hotel's name, country, web address and timezone. Accounts, charge codes and the country's taxes are set up with it.",
     "room_types_intro": "The kinds of room you sell, such as Deluxe Double. Add each one; you can add more later on the Rooms page.",
     "rooms_intro": "The physical rooms, by number. Add a range at once, for example 101 to 110.",
     "base_rate_intro": "The nightly price you usually sell each room type for. Seasonal prices and other plans come later, on the Rates pages.",
@@ -3703,7 +3729,7 @@
     "save": "Save branding",
     "saved": "Branding saved. New prints and PDFs use it.",
     "preview_title": "Preview",
-    "preview_address": "Address · PAN",
+    "preview_address": "Address · Tax ID",
     "preview_tax_invoice": "Tax invoice",
     "preview_line": "Room night",
     "preview_total": "Total (NPR)",
@@ -3730,6 +3756,7 @@
     "every_module": "Every module and both languages",
     "no_catalogue": "Prices are being updated. Email us for this month's plans:",
     "trial_note": "Every new hotel group starts on Professional free for {days} days, with no card. Then pick a plan and pay by bank transfer or Fonepay.",
-    "trial_button": "Start your {days}-day trial"
+    "trial_button": "Start your {days}-day trial",
+    "other_currency": "Billing in Indian rupees or another currency? Write to"
   }
 }

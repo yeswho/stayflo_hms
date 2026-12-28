@@ -30,6 +30,8 @@ type GuestChoice = { id: string; name: string; detail: string; nationality: stri
  */
 export function BookingWorkspace(props: {
   property: PropertyRef;
+  /** The property's country: local guest phone numbers get its code (Unit 8.1). */
+  country: string;
   initialQuery: AvailabilityQuery;
   initialResult: AvailabilityResult | null;
   businessDate: string;
@@ -207,6 +209,7 @@ export function BookingWorkspace(props: {
                 reveal={props.revealGuestPii}
                 idScans={props.guestIdScans}
                 submissionKey={guestKey}
+                phoneCountry={props.country}
                 onSaved={({ id }, values) => {
                   setCreatingGuest(false);
                   setGuest({

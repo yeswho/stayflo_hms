@@ -38,7 +38,7 @@ export const orgMemberStatusEnum = pgEnum('org_member_status', ['active', 'remov
 
 export const propertyRoleEnum = pgEnum('property_role', PROPERTY_ROLES);
 
-export const fiscalCalendarEnum = pgEnum('fiscal_calendar', ['nepal', 'gregorian']);
+export const fiscalCalendarEnum = pgEnum('fiscal_calendar', ['nepal', 'gregorian', 'april']);
 
 /** Mirror of a Clerk organization (one hotel group = one tenant), kept in sync by /api/webhooks/clerk. */
 export const organization = pgTable('organization', {
@@ -92,6 +92,9 @@ export const property = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     slug: text('slug').notNull(),
     name: text('name').notNull(),
+    // The column defaults are one consistent Nepal property, for rows written outside the app (fixtures).
+    // The app always sends all four, from the market of the chosen country (Unit 8.1).
+    country: char('country', { length: 2 }).default('NP').notNull(), // ISO 3166-1 alpha-2, fixed after creation
     timezone: text('timezone').default('Asia/Kathmandu').notNull(), // IANA
     currency: char('currency', { length: 3 }).default('NPR').notNull(),
     currentBusinessDate: date('current_business_date').notNull(), // AD, property-local; advanced only by night audit
@@ -99,7 +102,8 @@ export const property = pgTable(
     nightAuditTime: time('night_audit_time'), // null = manual night audit only
     checkinTime: time('checkin_time').default('14:00').notNull(),
     checkoutTime: time('checkout_time').default('12:00').notNull(),
-    vatPan: text('vat_pan'),
+    /** The market's tax registration: PAN (NP), GSTIN (IN) or a tax ID; stored normalized. */
+    taxId: text('tax_id'),
     address: jsonb('address').$type<PropertyAddress>().default({}).notNull(),
     settings: jsonb('settings').$type<Record<string, unknown>>().default({}).notNull(),
     isActive: boolean('is_active').default(true).notNull(),
@@ -113,6 +117,7 @@ export const property = pgTable(
     unique('property_org_id_slug_unique').on(t.orgId, t.slug),
     check('property_slug_format', sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
     check('property_currency_format', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('property_country_format', sql`${t.country} ~ '^[A-Z]{2}$'`),
   ],
 );
 

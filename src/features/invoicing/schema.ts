@@ -1,5 +1,6 @@
 // Invoicing tables (ARCHITECTURE §6.3 "Finance", ADR-013/014, Unit 4.8). Imported by drizzle-kit through
 // src/models/Schema.ts, so only relative or package imports here.
+import type { TaxIdKind } from '../../utils/markets';
 import { sql } from 'drizzle-orm';
 import { bigint, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { folio, folioPosting } from '../folio/schema';
@@ -41,7 +42,8 @@ export type InvoiceLine = {
 /** Totals at issue, minor units as strings. `taxable` is everything VAT is charged on. */
 export type InvoiceTotals = {
   netMinor: string;
-  taxes: Array<{ code: string; name: string; amountMinor: string }>;
+  /** `output`: printed after the taxable amount (the last compound layer); absent before Unit 8.1, where it was the `VAT` code. */
+  taxes: Array<{ code: string; name: string; amountMinor: string; output?: boolean }>;
   taxableMinor: string;
   totalMinor: string;
   /** Paid on the folio by the time of issue, and what was still owed. */
@@ -49,7 +51,11 @@ export type InvoiceTotals = {
   balanceMinor: string;
 };
 /** Who issued it, as it was at issue (FR-13.1). */
-export type InvoiceSeller = { name: string; pan: string | null; address: string | null };
+/**
+ * The seller as printed, frozen on the invoice. `pan` is the tax ID whatever the market; `taxIdKind` names
+ * it (Unit 8.1) and is absent on invoices issued before, which are Nepal PAN.
+ */
+export type InvoiceSeller = { name: string; pan: string | null; address: string | null; taxIdKind?: TaxIdKind };
 
 /**
  * An invoice or credit note (FR-13.1–13.3). **Immutable** except the print fields: a trigger refuses
@@ -92,7 +98,8 @@ export const invoice = pgTable(
     index('invoice_folio_idx').on(t.folioId),
     check('invoice_number', sql`${t.number} >= 1`),
     check('invoice_credit_note', sql`(${t.series} = 'credit_note') = (${t.refInvoiceId} is not null) and (${t.series} = 'invoice' or length(trim(${t.reason})) >= 3)`),
-    check('invoice_buyer', sql`length(trim(${t.buyerName})) between 1 and 120 and (${t.buyerPan} is null or ${t.buyerPan} ~ '^[0-9]{9}$')`),
+    // The buyer's tax ID in the seller's market format (PAN, GSTIN or other; Unit 8.1), checked by the service
+    check('invoice_buyer', sql`length(trim(${t.buyerName})) between 1 and 120 and (${t.buyerPan} is null or ${t.buyerPan} ~ '^[A-Z0-9][A-Z0-9-]{1,18}[A-Z0-9]$')`),
     check('invoice_print_count', sql`${t.printCount} >= 0`),
   ],
 );

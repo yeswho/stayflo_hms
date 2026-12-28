@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
 import { saveGateway } from '@/features/payments/actions';
 import { GatewaySettings } from '@/features/payments/components/GatewaySettings';
+import { gatewaysFor } from '@/features/payments/providers';
 import { getGatewaySettings } from '@/features/payments/queries';
 import { publicOrigin } from '@/server/origin';
 import { can } from '@/server/rbac';
@@ -31,14 +32,25 @@ export default async function PaymentsSettingsPage(props: PaymentsPageProps) {
   const property = { propertySlug: ctx.propertySlug, propertyId: ctx.propertyId };
   // Fonepay notifies this property's own URL: each property has its own merchant credentials
   const notifyUrl = `${await publicOrigin()}/api/webhooks/fonepay?o=${encodeURIComponent(ctx.orgId)}&p=${ctx.propertyId}`;
+  // Only the gateways that take the property's currency (Unit 8.1): Khalti and Fonepay are NPR only
+  const gateways = gatewaysFor(ctx.currency);
 
   return (
     <>
       <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
-      <div className="space-y-6">
-        <GatewaySettings provider="khalti" settings={settings.khalti} property={property} timezone={ctx.timezone} save={saveGateway} />
-        <GatewaySettings provider="fonepay" settings={settings.fonepay} property={property} timezone={ctx.timezone} save={saveGateway} notifyUrl={notifyUrl} />
-      </div>
+      {gateways.length === 0
+        ? (
+            <section className="max-w-2xl rounded-md border bg-card p-5">
+              <h2 className="font-medium">{t('none_title', { currency: ctx.currency })}</h2>
+              <p className="mt-1 text-sm text-pretty text-muted-foreground">{t('none_body')}</p>
+            </section>
+          )
+        : (
+            <div className="space-y-6">
+              {gateways.includes('khalti') && <GatewaySettings provider="khalti" settings={settings.khalti} property={property} timezone={ctx.timezone} save={saveGateway} />}
+              {gateways.includes('fonepay') && <GatewaySettings provider="fonepay" settings={settings.fonepay} property={property} timezone={ctx.timezone} save={saveGateway} notifyUrl={notifyUrl} />}
+            </div>
+          )}
     </>
   );
 }

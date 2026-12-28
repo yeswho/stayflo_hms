@@ -142,7 +142,7 @@ async function actorContexts(tx: DbExecutor, orgId: string, propertyId: string |
     return { org, property: null };
   }
   const [row] = await tx
-    .select({ slug: property.slug, name: property.name, timezone: property.timezone, currency: property.currency, businessDate: property.currentBusinessDate, fiscalCalendar: property.fiscalCalendar })
+    .select({ slug: property.slug, name: property.name, timezone: property.timezone, currency: property.currency, businessDate: property.currentBusinessDate, fiscalCalendar: property.fiscalCalendar, country: property.country })
     .from(property)
     .where(and(eq(property.orgId, orgId), eq(property.id, propertyId)));
   const { scope: _scope, ...rest } = org;
@@ -159,6 +159,7 @@ async function actorContexts(tx: DbExecutor, orgId: string, propertyId: string |
       currency: row!.currency,
       businessDate: row!.businessDate,
       fiscalCalendar: row!.fiscalCalendar,
+      country: row!.country,
     },
   };
 }

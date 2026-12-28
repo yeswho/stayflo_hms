@@ -11,14 +11,30 @@ describe('normalizePhone', () => {
     ['01-4412345', '+97714412345'],
     ['+44 (20) 7946 0958', '+442079460958'],
     ['5551234', '5551234'],
-  ])('%s → %s', (raw, expected) => {
-    expect(normalizePhone(raw)).toBe(expected);
+  ])('%s in Nepal → %s', (raw, expected) => {
+    expect(normalizePhone(raw, 'NP')).toBe(expected);
+  });
+
+  it.each([
+    ['98765 43210', '+919876543210'],
+    ['6123456789', '+916123456789'],
+    ['022-23456789', '+912223456789'],
+    ['919876543210', '+919876543210'],
+    ['+977 980 1234567', '+9779801234567'],
+  ])('%s in India → %s (Unit 8.1)', (raw, expected) => {
+    expect(normalizePhone(raw, 'IN')).toBe(expected);
+  });
+
+  it('keeps local numbers as typed where StayFlo has no market rules, or with no country', () => {
+    expect(normalizePhone('9801234567', 'GB')).toBe('9801234567');
+    expect(normalizePhone('9801234567', null)).toBe('9801234567');
+    expect(normalizePhone('+44 20 7946 0958', null)).toBe('+442079460958');
   });
 
   it('rejects what is not a phone number', () => {
-    expect(normalizePhone('12345')).toBeNull();
-    expect(normalizePhone('call me')).toBeNull();
-    expect(normalizePhone('+1234567890123456')).toBeNull();
+    expect(normalizePhone('12345', 'NP')).toBeNull();
+    expect(normalizePhone('call me', 'NP')).toBeNull();
+    expect(normalizePhone('+1234567890123456', 'NP')).toBeNull();
   });
 });
 
@@ -28,13 +44,13 @@ describe('parseGuestSearch', () => {
     expect(parseGuestSearch('Asha@Ex')).toEqual({ kind: 'email', prefix: 'asha@ex' });
     expect(parseGuestSearch('pok-1000')).toEqual({ kind: 'confirmation', prefix: 'POK-1000' });
     expect(parseGuestSearch('Asha  Gurung')).toEqual({ kind: 'name', parts: ['asha', 'gurung'] });
-    expect(parseGuestSearch('980 12')).toEqual({ kind: 'phone', prefixes: ['+98012', '+97798012', '98012'] });
-    expect(parseGuestSearch('01-441')).toEqual({ kind: 'phone', prefixes: ['+01441', '+9771441', '01441'] });
+    expect(parseGuestSearch('980 12')).toEqual({ kind: 'phone', prefixes: ['+98012', '+97798012', '+9198012', '98012'] });
+    expect(parseGuestSearch('01-441')).toEqual({ kind: 'phone', prefixes: ['+01441', '+9771441', '+911441', '01441'] });
   });
 });
 
 describe('CreateGuestInput', () => {
-  const base = { firstName: ' Asha ', lastName: '', email: '', phone: '', nationality: '', idDocType: '', dob: '', address: { line: '', city: '', country: '' }, company: '', notes: '', vip: false, marketingConsent: false };
+  const base = { firstName: ' Asha ', lastName: '', email: '', phone: '', nationality: '', idDocType: '', dob: '', address: { line: '', city: '', country: '' }, company: '', notes: '', vip: false, marketingConsent: false, phoneCountry: 'NP' };
 
   it('turns empty optional fields into null and leaves PII out unless given', () => {
     const parsed = CreateGuestInput.parse({ ...base, phone: '980 123 4567', nationality: 'NP' });
@@ -64,6 +80,7 @@ describe('formatPhone', () => {
   it('groups Nepali numbers and leaves others as stored', () => {
     expect(formatPhone('+9779801234567')).toBe('+977 980-123 4567');
     expect(formatPhone('+97714412345')).toBe('+977 1-4412345');
+    expect(formatPhone('+919876543210')).toBe('+91 98765 43210');
     expect(formatPhone('+442079460958')).toBe('+442079460958');
   });
 });

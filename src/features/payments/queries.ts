@@ -1,6 +1,7 @@
 import type { TenantContext } from '@/server/tenant';
 import { and, desc, eq, gt, inArray, or } from 'drizzle-orm';
 import { withTenant } from '@/server/db';
+import { gatewaysFor } from './providers';
 import { paymentIntent } from './schema';
 import { gatewaySettings } from './service/gateways';
 import 'server-only';
@@ -17,10 +18,10 @@ export function getGatewaySettings(ctx: TenantContext): Promise<Record<Provider,
   }));
 }
 
-/** The gateways staff can ask a payment through here: switched on, with credentials, and encryption configured. */
+/** The gateways staff can ask a payment through here: in its currency, switched on, with credentials, and encryption configured. */
 export async function getCollectableGateways(ctx: TenantContext): Promise<Provider[]> {
   const settings = await getGatewaySettings(ctx);
-  return (['khalti', 'fonepay'] as const).filter(provider => settings[provider].enabled && settings[provider].keySavedAt && settings[provider].encryptionReady);
+  return gatewaysFor(ctx.currency).filter(provider => settings[provider].enabled && settings[provider].keySavedAt && settings[provider].encryptionReady);
 }
 
 export type IntentView = {

@@ -42,6 +42,8 @@ const form = (extra: object = {}) => ({
   lastName: 'Gurung',
   email: '',
   phone: `+1555${String(++phones).padStart(6, '0')}`,
+  // A Nepal group's form: local numbers get +977
+  phoneCountry: 'NP',
   nationality: 'NP',
   idDocType: '',
   dob: '',

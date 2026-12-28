@@ -3,6 +3,7 @@
 import type { NightAuditView } from '../queries';
 import type { PrecheckName } from '../service/prechecks';
 import type { ActionCall, ActionResult } from '@/server/action';
+import type { FiscalCalendar } from '@/utils/fiscal-year';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
 import { DualDate } from '@/components/DualDate';
@@ -17,7 +18,7 @@ type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unk
 type Props = {
   data: NightAuditView;
   currency: string;
-  calendar: 'nepal' | 'gregorian';
+  calendar: FiscalCalendar;
   timezone: string;
   property: { propertySlug: string; propertyId: string };
   /** null without night_audit.run: the checks are shown read-only, with no start or retry. */

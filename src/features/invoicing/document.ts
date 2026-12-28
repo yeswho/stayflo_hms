@@ -31,7 +31,7 @@ export type InvoiceDocumentData = {
 };
 
 export type InvoiceDocumentLabels = Record<
-  | 'tax_invoice' | 'credit_note' | 'copy_of_original' | 'pan' | 'invoice_no' | 'credit_note_no' | 'against_invoice' | 'reason' | 'fiscal_year'
+  | 'tax_invoice' | 'credit_note' | 'copy_of_original' | 'pan' | 'gstin' | 'tax_id' | 'buyer_gstin' | 'buyer_tax_id' | 'invoice_no' | 'credit_note_no' | 'against_invoice' | 'reason' | 'fiscal_year'
   | 'date' | 'date_bs' | 'buyer' | 'buyer_pan' | 'col_date' | 'col_description' | 'col_qty' | 'col_rate' | 'col_amount' | 'subtotal'
   | 'taxable' | 'total' | 'paid' | 'balance' | 'in_words' | 'signature' | 'no_pan',
   string
@@ -48,7 +48,10 @@ export function invoiceDocumentHtml(data: InvoiceDocumentData, labels: InvoiceDo
   const logo = branding?.logoDataUri && LOGO.test(branding.logoDataUri) ? `<img class="logo" src="${branding.logoDataUri}" alt="">` : '';
   const brandFooter = branding?.footer ? `<p class="brand-footer">${escape(branding.footer)}</p>` : '';
   const money = (minor: string) => escape(formatMoney(BigInt(minor), data.currency, locale, { symbol: false }));
-  const bs = isAdInBsRange(data.issuedBusinessDate) ? formatBs(adToBs(data.issuedBusinessDate), { locale }) : '';
+  // A registration number named for the market: PAN, GSTIN or tax ID (invoices from before Unit 8.1: PAN)
+  const taxIdKind = data.seller.taxIdKind ?? 'pan';
+  // The BS date for Nepal (the PAN market) only
+  const bs = taxIdKind === 'pan' && isAdInBsRange(data.issuedBusinessDate) ? formatBs(adToBs(data.issuedBusinessDate), { locale }) : '';
   const credit = data.series === 'credit_note';
   const total = BigInt(data.totals.totalMinor);
   const rows = data.lines.map(line => `<tr>
@@ -58,10 +61,22 @@ export function invoiceDocumentHtml(data: InvoiceDocumentData, labels: InvoiceDo
   <td class="num r">${money(line.unitAmountMinor)}</td>
   <td class="num r">${money(line.amountMinor)}</td>
 </tr>`).join('\n');
-  // IRD order: service charge and other levies, then the taxable amount, then VAT
+  // Levies in the taxable amount (Nepal's service charge), the taxable amount, then the output taxes (VAT;
+  // CGST and SGST). Invoices issued before Unit 8.1 don't flag them: there the output tax is `VAT`.
   const taxRow = (tax: InvoiceTotals['taxes'][number]) => `<tr><th>${escape(tax.name)}</th><td class="num r">${money(tax.amountMinor)}</td></tr>`;
-  const levies = data.totals.taxes.filter(tax => tax.code !== 'VAT').map(taxRow).join('\n');
-  const vat = data.totals.taxes.filter(tax => tax.code === 'VAT').map(taxRow).join('\n');
+  const isOutput = (tax: InvoiceTotals['taxes'][number]) => tax.output ?? tax.code === 'VAT';
+  const levies = data.totals.taxes.filter(tax => !isOutput(tax)).map(taxRow).join('\n');
+  const vat = data.totals.taxes.filter(isOutput).map(taxRow).join('\n');
+  const sellerIdLabel = { pan: labels.pan, gstin: labels.gstin, tax_id: labels.tax_id }[taxIdKind];
+  const buyerIdLabel = { pan: labels.buyer_pan, gstin: labels.buyer_gstin, tax_id: labels.buyer_tax_id }[taxIdKind];
+  // Amount in words reads lakh and crore, so only for rupees; in Nepali only for Nepali rupees
+  const words = data.currency === 'NPR' || data.currency === 'INR'
+    ? `<section class="words">
+  <div class="muted">${escape(labels.in_words)}</div>
+  <p lang="en">${escape(amountInWords(total, data.currency, 'en'))}</p>
+  ${data.currency === 'NPR' ? `<p lang="ne">${escape(amountInWords(total, data.currency, 'ne'))}</p>` : ''}
+</section>`
+    : '';
   const settled = !credit && data.totals.paidMinor !== '0'
     ? `<tr><th>${escape(labels.paid)}</th><td class="num r">${money(data.totals.paidMinor)}</td></tr>
 <tr><th>${escape(labels.balance)}</th><td class="num r">${money(data.totals.balanceMinor)}</td></tr>`
@@ -115,7 +130,7 @@ export function invoiceDocumentHtml(data: InvoiceDocumentData, labels: InvoiceDo
     ${logo}
     <h1>${escape(data.seller.name)}</h1>
     ${data.seller.address ? `<div class="muted">${escape(data.seller.address)}</div>` : ''}
-    <div>${escape(labels.pan)} <span class="num">${escape(data.seller.pan ?? labels.no_pan)}</span></div>
+    <div>${escape(sellerIdLabel)} <span class="num">${escape(data.seller.pan ?? labels.no_pan)}</span></div>
   </div>
   <div>
     <h2>${escape(credit ? labels.credit_note : labels.tax_invoice)}</h2>
@@ -125,7 +140,7 @@ export function invoiceDocumentHtml(data: InvoiceDocumentData, labels: InvoiceDo
 <section class="meta">
   <dl>
     <dt>${escape(labels.buyer)}</dt><dd>${escape(data.buyerName)}</dd>
-    <dt>${escape(labels.buyer_pan)}</dt><dd class="num">${escape(data.buyerPan ?? '—')}</dd>
+    <dt>${escape(buyerIdLabel)}</dt><dd class="num">${escape(data.buyerPan ?? '—')}</dd>
     ${credit && data.refNumber ? `<dt>${escape(labels.against_invoice)}</dt><dd class="num">${escape(data.refNumber)}</dd>` : ''}
     ${credit && data.reason ? `<dt>${escape(labels.reason)}</dt><dd>${escape(data.reason)}</dd>` : ''}
   </dl>
@@ -150,11 +165,7 @@ ${rows}
   <tr class="grand"><th>${escape(labels.total)} (${escape(data.currency)})</th><td class="num r">${money(data.totals.totalMinor)}</td></tr>
   ${settled}
 </table>
-<section class="words">
-  <div class="muted">${escape(labels.in_words)}</div>
-  <p lang="en">${escape(amountInWords(total, data.currency, 'en'))}</p>
-  <p lang="ne">${escape(amountInWords(total, data.currency, 'ne'))}</p>
-</section>
+${words}
 <footer><div>${escape(labels.signature)}</div></footer>
 ${brandFooter}
 </main>

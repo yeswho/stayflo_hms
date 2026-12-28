@@ -26,6 +26,7 @@ export type ImportDetailData = {
   mapping: ImportMapping | null;
   templateId: string | null;
   currency: string | null;
+  country: string | null;
   templates: ImportTemplateView[];
 };
 
@@ -81,6 +82,7 @@ export function ImportDetail(props: {
       columns={columns}
       preview={preview}
       currency={props.detail.currency}
+      country={props.detail.country}
       mapping={props.detail.mapping}
       templateId={props.detail.templateId}
       templates={props.detail.templates}

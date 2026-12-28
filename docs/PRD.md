@@ -5,7 +5,7 @@
 
 ## 1. Product summary
 
-StayFlo is a cloud Hotel Management System for **hotel groups and independent hotels**, launching in **Nepal**. One subscription (tenant) covers a group with any number of properties, within its plan limits. The MVP replaces the paper or desktop PMS at the front desk, housekeeping and accounts: reservations, tape chart, check-in/out, folios, payments (Khalti, Fonepay QR, cash, card terminal), VAT invoices, and night audit. It also runs room service: guests order from a QR code in their room, the kitchen works from kitchen order tickets (KOT), and delivered orders are billed to the folio. It also migrates existing data from spreadsheets.
+StayFlo is a cloud Hotel Management System for **hotel groups and independent hotels**, launching in **Nepal**, with **India** and other countries supported through per-property markets (Unit 8.1). One subscription (tenant) covers a group with any number of properties, within its plan limits. The MVP replaces the paper or desktop PMS at the front desk, housekeeping and accounts: reservations, tape chart, check-in/out, folios, payments (Khalti, Fonepay QR, cash, card terminal), VAT invoices, and night audit. It also runs room service: guests order from a QR code in their room, the kitchen works from kitchen order tickets (KOT), and delivered orders are billed to the folio. It also migrates existing data from spreadsheets.
 
 **Success metrics (first 6 months after launch)**
 
@@ -92,9 +92,9 @@ Clerk **org admin (OA)** has every permission on every property in the group. Ev
 Acceptance criteria (AC) use Given / When / Then.
 
 ### M1 — Tenant onboarding & properties
-- **FR-1.1** After sign-up, a user creates or selects an organization (the existing Clerk flow), then lands in an onboarding wizard: property basics → room types → rooms → base rate → taxes (Nepal defaults).
+- **FR-1.1** After sign-up, a user creates or selects an organization (the existing Clerk flow), then lands in an onboarding wizard: property basics (including its country) → room types → rooms → base rate → taxes (the country's defaults).
 - **FR-1.2** Org admins create, edit and deactivate properties: name, slug, timezone, currency, address, VAT PAN, check-in/out times, fiscal calendar (`nepal`/`gregorian`), optional night audit auto-run time.
-- **FR-1.3** Property creation seeds a chart of accounts, standard charge codes, Nepal tax defaults (10% service charge, 13% VAT compound), and the first business date = today in the property timezone.
+- **FR-1.3** Property creation seeds a chart of accounts, standard charge codes, the market's tax defaults (Nepal: 10% service charge, 13% VAT compound; India: GST as CGST + SGST, 5% on room nights up to ₹7,500 and 18% above, F&B 5%; other countries: none), and the first business date = today in the property timezone.
 - **FR-1.4** Users switch between granted properties with a property switcher. The URL carries the property slug.
 - AC:
   - *Given* a plan with `max_properties = 1` and an existing property, *when* the admin creates another, *then* the action fails with `LIMIT_REACHED` and an upgrade message.
@@ -192,7 +192,7 @@ Acceptance criteria (AC) use Given / When / Then.
 - **FR-12.3** Night audit produces balanced journal entries per business date. Reports: trial balance, revenue by charge code, tax summary (VAT and service charge), payments by method.
 - AC: *Given* a room at 10,000 with service charge 10% and VAT 13% compound, *when* night audit posts the night, *then* the lines are 10,000 / 1,000 / 1,430.
 
-### M13 — Invoicing (Nepal VAT-ready)
+### M13 — Invoicing (Nepal VAT- and India GST-ready)
 - **FR-13.1** Issue an invoice per folio at check-out or on demand. Numbers are gap-free per property, fiscal year and series. The invoice shows seller PAN, buyer name and PAN, AD and BS dates, taxable amount, service charge, VAT and total, plus the amount in words.
 - **FR-13.2** Invoices are immutable. Corrections are made by **credit note** referencing the original.
 - **FR-13.3** Reprints are counted and shown ("Copy of original — print #n").
@@ -233,10 +233,12 @@ Acceptance criteria (AC) use Given / When / Then.
 - **FR-17.3** Job dashboard: dead jobs with payload and error, and a retry button.
 - **FR-17.4** Impersonate a tenant user through Clerk, with a required reason. A persistent banner shows during impersonation.
 
-### M18 — Localization & Nepal specifics
+### M18 — Localization & markets
 - **FR-18.1** UI in English and Nepali (language switcher, persisted per user).
-- **FR-18.2** NPR formatting (lakh/crore grouping: `1,00,000`). BS dates shown alongside AD on dashboards, invoices and reports.
-- **FR-18.3** Nepal fiscal year (Shrawan–Ashadh) for invoice series and reports.
+- **FR-18.2** NPR and INR formatting (lakh/crore grouping: `1,00,000`); every other currency in thousands. BS dates shown alongside AD on dashboards, invoices and reports of properties on the Nepal fiscal calendar.
+- **FR-18.3** Fiscal year by property: Nepal (Shrawan–Ashadh), April–March (India) or calendar year, for invoice series and reports.
+- **FR-18.4** Each property has a country (ISO 3166 alpha-2, fixed at creation). Its market (Nepal, India, other) sets the default currency, timezone, fiscal calendar, seeded taxes, the tax ID's name and format (PAN 9 digits, GSTIN with its check character, other 3–20 characters), and the phone dial code added to local numbers.
+- **FR-18.5** Online gateways are offered only for the currencies they take (Khalti and Fonepay: NPR). Cash, card and bank transfer work in every currency.
 
 ### M19 — Marketing site
 - **FR-19.1** A StayFlo landing page (features, pricing, contact) replaces the boilerplate's demo content, in both locales.

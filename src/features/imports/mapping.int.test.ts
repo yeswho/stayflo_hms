@@ -134,7 +134,7 @@ describe('column mapping and templates (Unit 6.2)', () => {
     expect((await batchRow(batchId)).templateId).toBe(templateId);
 
     // Applied to the file, the template reads prices in the property's currency
-    expect(detail!.preview.map(row => mapRow('menu_items', detail!.templates[0]!.mapping, detail!.columns, row.cells, detail!.currency).values)).toEqual([
+    expect(detail!.preview.map(row => mapRow('menu_items', detail!.templates[0]!.mapping, detail!.columns, row.cells, { currency: detail!.currency, country: detail!.country }).values)).toEqual([
       { name: 'Chicken momo', category: 'Mains', price: '45050', is_veg: false, charge_code: 'FOOD' },
       { name: 'Masala tea', category: 'Drinks', price: '8000', is_veg: true, charge_code: 'BEV' },
     ]);

@@ -13,3 +13,8 @@ export function providerFor(name: PaymentProvider['name']): PaymentProvider {
   }
   return provider;
 }
+
+/** The built gateways that take this currency (Unit 8.1): Khalti and Fonepay take only NPR. */
+export function gatewaysFor(currency: string): Array<'khalti' | 'fonepay'> {
+  return (['khalti', 'fonepay'] as const).filter(name => providerFor(name).currencies.includes(currency));
+}

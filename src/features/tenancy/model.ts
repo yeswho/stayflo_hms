@@ -3,6 +3,8 @@ import * as z from 'zod';
 import { PROPERTY_SLUG_PATTERN, RESERVED_PROPERTY_SLUGS } from '@/libs/PropertyRouting';
 import { PROPERTY_ROLES } from '@/server/rbac';
 import { isValidTimeZone } from '@/utils/BusinessDate';
+import { FISCAL_CALENDARS } from '@/utils/fiscal-year';
+import { isCountryCode, marketOf, MARKETS, normalizeTaxId, taxIdError } from '@/utils/markets';
 
 // Only the fields the mirror needs from Clerk's webhook payloads. Unknown fields are ignored.
 // Timestamps are Clerk's epoch milliseconds.
@@ -62,13 +64,16 @@ const clockTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
 const propertySettingsFields = {
   name: z.string().trim().min(1).max(120),
   timezone: z.string().refine(isValidTimeZone, 'Unknown time zone'),
-  fiscalCalendar: z.enum(['nepal', 'gregorian']),
+  fiscalCalendar: z.enum(FISCAL_CALENDARS),
   checkinTime: clockTime,
   checkoutTime: clockTime,
   /** Optional automatic night audit, property-local. Null means manual only. */
   nightAuditTime: z.preprocess(emptyToNull, clockTime.nullable().default(null)),
-  /** Nepal PAN/VAT number: 9 digits. */
-  vatPan: z.preprocess(emptyToNull, z.string().regex(/^\d{9}$/, 'PAN is 9 digits').nullable().default(null)),
+  /**
+   * The tax registration number, normalized (spaces gone, upper case). Its format depends on the
+   * property's country (PAN, GSTIN, other: `taxIdError`): checked here on create, by the service on save.
+   */
+  taxId: z.preprocess(value => (typeof value === 'string' ? normalizeTaxId(value) || null : value), z.string().max(20).nullable().default(null)),
   address: z.object({
     line1: optionalText(200),
     city: optionalText(100),
@@ -91,7 +96,14 @@ export const CreatePropertyInput = z.object({
     .max(48)
     .regex(PROPERTY_SLUG_PATTERN, 'Use lowercase letters, numbers and single hyphens')
     .refine(slug => !RESERVED_PROPERTY_SLUGS.has(slug), 'This address is reserved'),
-  currency: z.string().regex(/^[A-Z]{3}$/).default('NPR'),
+  /** ISO 3166-1 alpha-2. Fixed after creation, like the currency: it picked the taxes the property was seeded with. */
+  country: z.string().refine(isCountryCode, 'Unknown country'),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+}).superRefine((input, issue) => {
+  const error = input.taxId === null ? null : taxIdError(MARKETS[marketOf(input.country)].taxId, input.taxId);
+  if (error) {
+    issue.addIssue({ code: 'custom', path: ['taxId'], message: error });
+  }
 });
 export type CreatePropertyData = z.infer<typeof CreatePropertyInput>;
 

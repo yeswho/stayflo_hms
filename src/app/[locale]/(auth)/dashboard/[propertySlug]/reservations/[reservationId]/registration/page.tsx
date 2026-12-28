@@ -7,6 +7,7 @@ import { getRegistrationCard } from '@/features/frontdesk/queries';
 import { getBranding } from '@/features/tenancy/queries';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
+import { marketOf, MARKETS } from '@/utils/markets';
 
 type RegistrationCardPageProps = {
   params: Promise<{ locale: string; propertySlug: string; reservationId: string }>;
@@ -36,5 +37,5 @@ export default async function RegistrationCardPage(props: RegistrationCardPagePr
   }
 
   const branding = await getBranding(ctx);
-  return <RegistrationCard card={card} calendar={ctx.fiscalCalendar} branding={{ logoUrl: branding.logoUrl, primaryColor: branding.primaryColor }} />;
+  return <RegistrationCard card={card} calendar={ctx.fiscalCalendar} taxIdKind={MARKETS[marketOf(ctx.country)].taxId} branding={{ logoUrl: branding.logoUrl, primaryColor: branding.primaryColor }} />;
 }

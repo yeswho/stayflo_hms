@@ -81,7 +81,7 @@ export function getRegistrationCard(ctx: TenantContext, reservationId: string) {
           company: guest.company,
           idDocType: guest.idDocType,
         },
-        hotel: { name: property.name, address: property.address, vatPan: property.vatPan },
+        hotel: { name: property.name, address: property.address, taxId: property.taxId },
       })
       .from(reservation)
       .innerJoin(guest, and(eq(guest.orgId, reservation.orgId), eq(guest.id, reservation.guestId)))

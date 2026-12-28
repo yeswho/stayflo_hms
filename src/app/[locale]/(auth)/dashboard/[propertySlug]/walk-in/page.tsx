@@ -58,6 +58,7 @@ export default async function WalkInPage(props: WalkInPageProps) {
       <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
       <BookingWorkspace
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
+        country={ctx.country}
         initialQuery={query}
         initialResult={result}
         businessDate={ctx.businessDate}

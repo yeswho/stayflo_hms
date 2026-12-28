@@ -38,6 +38,17 @@ describe('fiscalYearOf — Nepal (Shrawan–Ashadh)', () => {
   });
 });
 
+describe('fiscalYearOf — April to March (India, Unit 8.1)', () => {
+  it.each([
+    ['2026-03-31', '2025-26', '2025-04-01', '2026-03-31'],
+    ['2026-04-01', '2026-27', '2026-04-01', '2027-03-31'],
+    ['2026-12-07', '2026-27', '2026-04-01', '2027-03-31'],
+    ['2099-06-01', '2099-00', '2099-04-01', '2100-03-31'],
+  ])('%s is in %s', (date, label, start, end) => {
+    expect(fiscalYearOf('april', date)).toEqual({ label, start, end });
+  });
+});
+
 describe('fiscalYearOf — Gregorian', () => {
   it.each([
     ['2026-01-01', '2026'],

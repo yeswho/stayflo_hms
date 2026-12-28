@@ -1,0 +1,2 @@
+ALTER TABLE "invoice" DROP CONSTRAINT "invoice_buyer";--> statement-breakpoint
+ALTER TABLE "invoice" ADD CONSTRAINT "invoice_buyer" CHECK (length(trim("invoice"."buyer_name")) between 1 and 120 and ("invoice"."buyer_pan" is null or "invoice"."buyer_pan" ~ '^[A-Z0-9][A-Z0-9-]{1,18}[A-Z0-9]$'));

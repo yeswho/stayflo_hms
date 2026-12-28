@@ -21,6 +21,8 @@ const PATH = '/dashboard/guests';
  */
 export function GuestsWorkspace(props: {
   rows: GuestRow[];
+  /** The group's single country, for local phone numbers on the form; null when properties differ. */
+  phoneCountry: string | null;
   query: string;
   page: number;
   hasMore: boolean;
@@ -236,6 +238,7 @@ export function GuestsWorkspace(props: {
                 reveal={actions.revealGuestPii}
                 idScans={actions.idScans}
                 submissionKey={submissionKey}
+                phoneCountry={props.phoneCountry}
                 onSaved={({ id }) => {
                   setCreating(false);
                   router.push(`${PATH}/${id}`);

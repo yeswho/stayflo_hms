@@ -7,6 +7,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { chargeTaxesIn, computeTaxes } from '@/features/accounting';
 import { chargeCode, invoice, invoicePosting, property, reservation } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
+import { checkTaxId } from '@/server/taxId';
 import { toMinor } from '@/utils/money';
 import { folio, folioPosting } from '../schema';
 import { routeCharge } from './routing';
@@ -227,6 +228,7 @@ export async function reversePosting(ctx: TenantContext, tx: DbExecutor, input: 
 
 /** Another window on a reservation, e.g. the company that pays the room (FR-10.1). Up to 9. */
 export async function addWindow(ctx: TenantContext, tx: DbExecutor, input: AddWindowData, audit: Audit) {
+  checkTaxId(ctx.country, 'payeePan', input.payeePan);
   const [booking] = await tx
     .select({ id: reservation.id })
     .from(reservation)
@@ -250,6 +252,7 @@ export async function addWindow(ctx: TenantContext, tx: DbExecutor, input: AddWi
 
 /** A folio without a reservation, for walk-in sales (FR-10.6). */
 export async function createHouseAccount(ctx: TenantContext, tx: DbExecutor, input: CreateHouseAccountData, audit: Audit) {
+  checkTaxId(ctx.country, 'payeePan', input.payeePan);
   const [created] = await tx
     .insert(folio)
     .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, reservationId: null, windowNo: 1, payeeType: input.payeePan ? 'company' : 'guest', payeeName: input.payeeName, payeePan: input.payeePan })

@@ -92,7 +92,7 @@ describe('accounting setup (Unit 4.1)', () => {
     as('user_owner', 'org:admin');
     const created = await (createProperty as (c: object) => Promise<Result>)({
       idempotencyKey: crypto.randomUUID(),
-      input: { name: 'Kathmandu', slug: 'kathmandu', currency: 'NPR', timezone: 'Asia/Kathmandu', fiscalCalendar: 'nepal', checkinTime: '14:00', checkoutTime: '12:00', nightAuditTime: '', vatPan: '', address: { line1: '', city: '', district: '', province: '', postalCode: '' } },
+      input: { name: 'Kathmandu', slug: 'kathmandu', currency: 'NPR', timezone: 'Asia/Kathmandu', fiscalCalendar: 'nepal', country: 'NP', checkinTime: '14:00', checkoutTime: '12:00', nightAuditTime: '', taxId: '', address: { line1: '', city: '', district: '', province: '', postalCode: '' } },
     });
 
     expect(created.ok).toBe(true);

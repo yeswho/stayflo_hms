@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { normalizeTaxId } from '@/utils/markets';
 
 // Folio inputs (Unit 4.2, FR-10.1, FR-10.2, FR-10.5, FR-10.6). Money arrives as a decimal string and
 // becomes minor units in the property's currency in the service.
@@ -6,7 +7,8 @@ import * as z from 'zod';
 /** A positive price with at most the currency's decimals (checked when converted). */
 const PRICE = /^\d{1,9}(?:\.\d{1,3})?$/;
 const blankToNull = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? null : value);
-const pan = z.preprocess(blankToNull, z.string().trim().regex(/^\d{9}$/, 'Nine digits').nullable());
+/** A payee's tax ID (PAN, GSTIN, …), normalized; its format for the property's market is checked by the service. */
+const pan = z.preprocess(value => (typeof value === 'string' ? normalizeTaxId(value) || null : value), z.string().max(20).nullable());
 
 export const PostChargeInput = z.object({
   folioId: z.uuid(),

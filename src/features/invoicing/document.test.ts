@@ -45,6 +45,51 @@ describe('invoiceDocumentHtml (Unit 4.8)', () => {
     expect(html.indexOf('Taxable amount')).toBeLessThan(html.indexOf('>VAT<'));
   });
 
+  it('prints an Indian invoice with GSTINs, CGST and SGST, no BS date and words in Indian rupees (Unit 8.1)', () => {
+    const html = invoiceDocumentHtml({
+      ...data,
+      number: '2026-27-000001',
+      fiscalYear: '2026-27',
+      buyerPan: '29AAGCB1286Q1Z0',
+      seller: { name: 'Hotel Mumbai', pan: '27AAPFU0939F1ZV', address: 'Colaba, Mumbai', taxIdKind: 'gstin' },
+      currency: 'INR',
+      totals: {
+        netMinor: '700000',
+        taxes: [{ code: 'CGST2_5', name: 'CGST 2.5%', amountMinor: '17500', output: true }, { code: 'SGST2_5', name: 'SGST 2.5%', amountMinor: '17500', output: true }],
+        taxableMinor: '700000',
+        totalMinor: '735000',
+        paidMinor: '0',
+        balanceMinor: '735000',
+      },
+    }, en.InvoiceDocument, 'en');
+
+    for (const text of ['GSTIN', 'Buyer&#39;s GSTIN', '27AAPFU0939F1ZV', '29AAGCB1286Q1Z0', 'Total (INR)', '7,350.00', 'CGST 2.5%', 'SGST 2.5%', 'Indian rupees seven thousand three hundred and fifty only']) {
+      expect(html).toContain(text);
+    }
+
+    // Both GST halves are output taxes: the taxable amount comes before them
+    expect(html.indexOf('Taxable amount')).toBeLessThan(html.indexOf('CGST 2.5%'));
+    expect(html).not.toContain('Mangsir');
+    expect(html).not.toContain('PAN');
+    expect(html).not.toContain('रुपैयाँ');
+  });
+
+  it('prints a tax ID and no amount in words for another currency (Unit 8.1)', () => {
+    const html = invoiceDocumentHtml({
+      ...data,
+      currency: 'USD',
+      seller: { name: 'Lake Inn', pan: 'GB123456789', address: 'Windermere', taxIdKind: 'tax_id' },
+      buyerPan: null,
+      totals: { netMinor: '10000', taxes: [], taxableMinor: '10000', totalMinor: '10000', paidMinor: '0', balanceMinor: '10000' },
+    }, en.InvoiceDocument, 'en');
+
+    expect(html).toContain('Tax ID');
+    expect(html).toContain('GB123456789');
+    expect(html).toContain('Total (USD)');
+    expect(html).not.toContain(en.InvoiceDocument.in_words);
+    expect(html).not.toContain('Mangsir');
+  });
+
   it('escapes what staff typed, and marks copies (FR-13.3)', () => {
     expect(invoiceDocumentHtml(data, en.InvoiceDocument, 'en')).toContain('Asha &lt;Gurung&gt;');
     expect(invoiceDocumentHtml(data, en.InvoiceDocument, 'en')).not.toContain('Copy of original');

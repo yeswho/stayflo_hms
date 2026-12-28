@@ -28,10 +28,11 @@ const settings = {
   name: 'Janakpur Inn',
   timezone: 'Asia/Kathmandu',
   fiscalCalendar: 'nepal',
+  country: 'NP',
   checkinTime: '14:00',
   checkoutTime: '12:00',
   nightAuditTime: '',
-  vatPan: '',
+  taxId: '',
   address: { line1: '', city: 'Janakpur', district: '', province: 'Madhesh', postalCode: '' },
 };
 type At = { propertySlug: string; propertyId: string };

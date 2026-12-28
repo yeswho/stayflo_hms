@@ -122,24 +122,38 @@ export function allocate(total: bigint, weights: readonly (bigint | number)[]): 
   return parts;
 }
 
-/** Groups the integer part Nepal/India style: `10000000` → `1,00,00,000`. */
-function groupLakh(whole: string): string {
+/** Currencies grouped in lakh and crore (`1,00,00,000`); every other one in thousands (`10,000,000`). */
+const LAKH_CURRENCIES = new Set(['NPR', 'INR', 'BDT', 'PKR']);
+
+/** Groups the integer part: South Asian style for those currencies, `10000000` → `1,00,00,000`, else by thousands. */
+function groupDigits(whole: string, currency: string): string {
   if (whole.length <= 3) {
     return whole;
+  }
+  if (!LAKH_CURRENCIES.has(currency)) {
+    return whole.replace(/\B(?=(?:\d{3})+$)/g, ',');
   }
   return `${whole.slice(0, -3).replace(/\B(?=(?:\d{2})+$)/g, ',')},${whole.slice(-3)}`;
 }
 
+/** The sign before an amount: `₹` for rupees in India, `रु.` for Nepali rupees in Nepali, else the code and a space. */
+function currencyPrefix(currency: string, locale: 'en' | 'ne'): string {
+  if (currency === 'INR') {
+    return '₹';
+  }
+  return `${locale === 'ne' && currency === 'NPR' ? 'रु.' : currency} `;
+}
+
 /**
- * Formats for display with lakh/crore grouping (PRD FR-18.2): `formatMoney(1_00_000_00n, 'NPR')` →
- * `NPR 1,00,000.00`, and in Nepali `रु. १,००,०००.००`.
+ * Formats for display (PRD FR-18.2): `formatMoney(1_00_000_00n, 'NPR')` → `NPR 1,00,000.00`, in Nepali
+ * `रु. १,००,०००.००`; `₹1,00,000.00` for INR; `USD 100,000.00` in thousands for other currencies.
  * Deliberately not Intl: browsers without Nepali locale data fall back to Western grouping, and the
  * server, the browser and printed invoices must agree.
  */
 export function formatMoney(minor: bigint, currency: string, locale: 'en' | 'ne' = 'en', options: { symbol?: boolean } = {}): string {
   const [whole, fraction] = toDecimalString(minor < 0n ? -minor : minor, currency).split('.');
   // Without the symbol for columns whose header names the currency (the trial balance)
-  const symbol = options.symbol === false ? '' : `${locale === 'ne' && currency === 'NPR' ? 'रु.' : currency} `;
-  const text = `${minor < 0n ? '-' : ''}${symbol}${groupLakh(whole!)}${fraction === undefined ? '' : `.${fraction}`}`;
+  const symbol = options.symbol === false ? '' : currencyPrefix(currency, locale);
+  const text = `${minor < 0n ? '-' : ''}${symbol}${groupDigits(whole!, currency)}${fraction === undefined ? '' : `.${fraction}`}`;
   return locale === 'ne' ? toDevanagariDigits(text) : text;
 }

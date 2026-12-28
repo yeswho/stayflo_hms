@@ -524,6 +524,78 @@ Test file conventions (set up in Unit 0.2):
 
 ---
 
+## Phase P8 — International readiness
+
+### Unit 8.1 — Markets: INR, India and international properties; StayFlo without the Nepal theme
+- **Depends on:** 7.5 · **Covers:** FR-1.3, FR-18 (both reworded in this unit), FR-19.1
+- **Why:** StayFlo is built Nepal-first, and Nepal is hardcoded as the only market: the property defaults (`NPR`, `Asia/Kathmandu`, the `nepal` fiscal calendar), the seeded taxes (10% service charge and 13% VAT), the 9-digit PAN, `+977` phone normalization, BS dates everywhere, and a marketing site titled "HMS Nepal". This unit makes the country a per-property setting: Nepal becomes one market among others, India is the second, and any other country works with neutral defaults.
+- **Build:**
+  - **Market registry** (pure, shared by the app and worker, e.g. `src/utils/markets.ts`). `NP`, `IN` and `OTHER`, each giving:
+    - the default currency: `NPR`, `INR`, or any ISO 4217 code for `OTHER`;
+    - the default timezone: `Asia/Kathmandu`, `Asia/Kolkata`, or the browser's zone for `OTHER`;
+    - the fiscal calendar;
+    - the tax template;
+    - the tax ID label and format: PAN (9 digits), GSTIN (15 characters, checksum-validated) or a free-text Tax ID;
+    - the phone country code used for normalization (`+977`, `+91`, none);
+    - whether BS dates are shown (NP only).
+  - **Schema** (`tenancy/schema.ts` + migration):
+    - `property.country` (ISO 3166-1 alpha-2, `NP`/`IN`/other). The migration backfills `NP` for existing rows, then drops the column defaults for `currency`, `timezone` and `fiscal_calendar`; the create form fills them from the chosen market.
+    - `fiscal_calendar` gains `april` (1 April–31 March; India).
+    - `vat_pan` becomes `tax_id`, validated by the market's format.
+    - Currency stays fixed after creation (ADR-009).
+  - **Property form and onboarding** (Unit 7.2 wizard): country first. Choosing it fills currency, timezone and fiscal calendar, each still editable at creation. The tax ID field's label and validation follow the country.
+  - **Taxes** (`accounting/template.ts`): the template becomes per market.
+    - **NP:** unchanged (SC 10% then VAT 13%, compound).
+    - **IN:** GST as CGST + SGST halves (accounts `2120`/`2130`, "CGST payable"/"SGST payable"), with room slabs from the tax rule's price per night (≤ ₹7,500: 5% total; above: 18%) and F&B at 5%; no service charge seeded. **Confirm current GST rates with an Indian CA before release**; they are data, editable in Tax settings.
+    - **OTHER:** one editable `VAT` code at 0% that the property sets itself.
+    - Intra- vs inter-state IGST is out of scope (hotel stays are taxed where the property is, so CGST + SGST applies).
+  - **Fiscal year** (`utils/fiscal-year.ts`): `april` labels (`2026-27`) for invoice series, reports and the period lock.
+  - **Dates:** `<DualDate>` and the BS columns show BS only for NP properties. Every other place uses AD, in the property's locale format.
+  - **Invoices** (`invoicing/document.ts`):
+    - The PAN label follows the market (PAN / GSTIN / Tax ID).
+    - Amount in words uses the existing `INR` entry. Currencies without an entry omit the line instead of failing.
+    - The heading is "Tax invoice" in every market.
+  - **Guests and imports:** phone normalization uses the property's market code instead of always `+977`. Numbers that already have a `+` are left as they are.
+  - **Payments:** gateways already declare their currencies (Khalti and Fonepay: `NPR`). Settings → Payments lists only the gateways for the property's currency. Cash, card terminal and bank transfer work in every currency. An Indian gateway (e.g. Razorpay) is a later unit.
+  - **Money display:** `formatMoney` uses Intl for symbols and grouping per currency: ₹ and lakh grouping for INR, and NPR unchanged. `रु.` and Devanagari digits stay for `ne`.
+  - **Remove the Nepal theme** (marketing and copy, en and ne):
+    - Hero h1 "HMS Nepal" becomes a market-neutral title naming the category ("Hotel management for hotels and hotel groups").
+    - The `Nepal` section becomes `Markets` ("Local where your hotel is": Nepal and India, each with its currency, taxes, calendar and language).
+    - The nav item "Made for Nepal" becomes "Markets".
+    - The FAQ "Nepali requirements" item becomes "Which countries does StayFlo support?".
+    - Meta description, OpenGraph and schema.org lose "built for hotels in Nepal".
+    - Pricing keeps the NPR plan table, plus one line: "Billing in INR or another currency: contact us".
+    - Staff-screen copy that assumes Nepal (`Guests.phone_hint`, `PropertyForm` fiscal options, `SetupPage.property_intro`, `AdminOrgs.period_end_hint`) follows the property's market.
+    - The Nepali UI language stays: it is a language, not the theme.
+  - **Docs:**
+    - PRODUCT.md: "launching in Nepal, built for any market", and principle 3 reads "Local by market".
+    - PRD: FR-1.1 and FR-1.3 use market defaults, FR-18 becomes "Localization & markets", and M13 drops "Nepal" from its title.
+    - ARCHITECTURE: ADR-009 (no NPR default), plus a new ADR-029 "Markets as per-property country packs".
+    - Update the e2e and visual specs for the new h1.
+- **Out of scope** (left on the Phase 2 roadmap): plan prices and StayFlo billing in INR or other currencies (the Stripe Billing adapter); Indian payment gateways; e-invoicing (IRN) and GST return exports; Hindi or other UI languages; FX across properties (group consolidation).
+- **Tests:**
+  - Market registry: defaults, GSTIN checksum and PAN format.
+  - `april` fiscal-year labels and boundaries (31 March / 1 April in `Asia/Kolkata`).
+  - The IN tax template: a ₹7,000 and a ₹9,000 room night post 5% and 18% as CGST + SGST lines, and an F&B charge posts 5%.
+  - Integration: creating an IN property seeds the IN accounts, taxes and charge codes, and an INR folio posts, settles and invoices end to end with a GSTIN on the document. The migration backfills `NP`, and existing NP properties are unchanged (same taxes, BS dates, PAN).
+  - Phone normalization per market.
+  - UI: the property form fills defaults from the country, and BS is hidden for an IN property.
+  - e2e: new homepage h1 in en and ne, and no "Nepal" in the hero, nav or meta.
+- **Done when:**
+  - An Indian hotel can be created and run end to end in INR with GST, an April–March fiscal year and GSTIN invoices.
+  - An `OTHER` property works with its own currency, timezone and taxes.
+  - Every existing Nepal property behaves exactly as before.
+  - The public site no longer presents StayFlo as Nepal-only.
+  - The gate passes, with `check:i18n` and the design workflow (`/impeccable audit` and `polish` on the marketing page and the property form).
+- *Built:* `src/utils/markets.ts` (`MARKETS`, `marketOf`, GSTIN checksum, `taxIdError`) and `utils/countries.ts` (moved from guests). Migration `0084` adds `property.country` (backfilled `NP` by its default) and the `april` calendar, and renames `vat_pan` to `tax_id`. Migration `0085` lets `invoice.buyer_pan` hold any market's tax ID. `TenantContext.country`; per-market `ACCOUNTING_TEMPLATES`; tax IDs checked by `withTaxIdCheck` on the client and `checkTaxId` in the services. Invoices snapshot `seller.taxIdKind` and mark the output taxes. Phones are normalized by the property's (or the group's single) country. Settings → Payments lists only the gateways for the currency. `formatMoney` groups by thousands outside the lakh currencies and prints `₹` for INR. The marketing site has a neutral h1, a Markets section (Nepal and India folios side by side) and AD dates in its specimens. ADR-029. *Deviations:*
+  - **The DB column defaults stay** (`NPR`, `Asia/Kathmandu`, `nepal`, now also `country 'NP'`). They are one consistent Nepal property for rows written outside the app, and 51 test fixtures insert properties through them. The app always sends all four, and `CreatePropertyInput` has no defaults.
+  - **`OTHER` seeds no tax**, rather than a 0% VAT: `tax_code.rate_bps` must be 1–10000. The accountant adds the property's taxes in Tax settings.
+  - **`money.ts` stays non-Intl** (ARCHITECTURE §11: server, browser and invoices must agree, and test browsers lack locale data). Grouping and symbols are a small table.
+  - **Column names `buyer_pan` and `payee_pan` are kept** (append-only invoice rows, and no rename of applied data). They hold the market's tax ID.
+  - **The country is fixed after creation**, like the currency: it decides the seeded taxes and the tax ID's format.
+
+---
+
 ## Dependency overview
 
 ```mermaid
@@ -543,6 +615,7 @@ flowchart LR
   P5 --> P6["P6 migration"]
   U06 --> P7["P7 platform"]
   P4 --> P7
+  P7 --> P8["P8 international (8.1 markets, INR)"]
 ```
 
 ## Phase 2–3 roadmap (epic level; to be split into units after MVP)

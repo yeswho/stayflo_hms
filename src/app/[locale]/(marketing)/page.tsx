@@ -8,8 +8,9 @@ import { Features } from '@/templates/Features';
 import { Footer } from '@/templates/Footer';
 import { Hero } from '@/templates/Hero';
 import { Integrity } from '@/templates/Integrity';
+import { Markets } from '@/templates/Markets';
 import { Navbar } from '@/templates/Navbar';
-import { Nepal } from '@/templates/Nepal';
+
 import { Pricing } from '@/templates/Pricing';
 import { AppConfig } from '@/utils/AppConfig';
 import { getBaseUrl, getI18nPath } from '@/utils/Helpers';
@@ -51,8 +52,9 @@ export default async function Index(props: IndexProps) {
   const { locale } = await props.params;
   setRequestLocale(locale);
 
-  // Kathmandu's calendar day: a display date only, never a posting date (postings use the business date)
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date());
+  // The sample tape chart's date: today in UTC, as the page serves every country. A display date only,
+  // never a posting date (postings use the business date)
+  const today = new Date().toISOString().slice(0, 10);
   const plans = await getPublicPlans();
   const t = await getTranslations({ locale, namespace: 'Index' });
   // What search engines read as the product and its prices (schema.org), from the same plan rows
@@ -85,7 +87,7 @@ export default async function Index(props: IndexProps) {
       <main id="main">
         <Hero today={today} />
         <Features today={today} />
-        <Nepal today={today} />
+        <Markets />
         <Integrity />
         <Pricing plans={plans} trial={TRIAL} />
         <FAQ />

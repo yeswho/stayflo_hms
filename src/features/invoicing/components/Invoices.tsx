@@ -10,9 +10,12 @@ import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { useTaxIdKind } from '@/hooks/useTaxIdKind';
 import { getPathname, useRouter } from '@/libs/I18nNavigation';
+import { TAX_ID_INPUT } from '@/utils/markets';
 import { formatMoney } from '@/utils/money';
 import { formatAd } from '@/utils/nepali-date';
+import { withTaxIdCheck } from '@/utils/taxIdField';
 import { CreditNoteInput, IssueInvoiceInput } from '../model';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
@@ -36,6 +39,7 @@ type Sheetful = { mode: 'issue' } | { mode: 'credit'; invoice: InvoiceRow } | nu
  */
 export function Invoices(props: Props) {
   const t = useTranslations('Invoices');
+  const taxIdKind = useTaxIdKind();
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const router = useRouter();
   const [sheet, setSheet] = useState<Sheetful>(null);
@@ -172,7 +176,7 @@ export function Invoices(props: Props) {
                             "
                             >
                               {props.windows.length > 1 && win && `${t('window', { number: win.windowNo })} · `}
-                              {inv.buyerPan ? <span className="num">{t('pan', { pan: inv.buyerPan })}</span> : t('no_pan')}
+                              {inv.buyerPan ? <span className="num">{t('pan', { pan: inv.buyerPan, kind: taxIdKind })}</span> : t('no_pan', { kind: taxIdKind })}
                             </span>
                           </td>
                           <td
@@ -243,14 +247,15 @@ export function Invoices(props: Props) {
 
 function IssueForm(props: Props & { issue: PropertyAction; submissionKey: string; onDone: (number: string) => void }) {
   const t = useTranslations('Invoices');
+  const taxIdKind = useTaxIdKind();
   const [values, setValues] = useState(() => ({ folioId: props.windows[0]!.id, buyerName: '', buyerPan: '' }));
   const target = props.windows.find(w => w.id === values.folioId) ?? props.windows[0]!;
   const form = useActionForm(
-    IssueInvoiceInput,
+    withTaxIdCheck(IssueInvoiceInput, 'buyerPan', taxIdKind),
     input => props.issue({ ...props.property, input, idempotencyKey: props.submissionKey }),
     result => props.onDone((result.data as { number: string }).number),
     {
-      explain: field => (field === 'buyerPan' ? t('error_pan') : field === 'folioId' ? t('error_nothing') : undefined),
+      explain: field => (field === 'buyerPan' ? t('error_pan', { kind: taxIdKind }) : field === 'folioId' ? t('error_nothing') : undefined),
       summary: errors => (errors.folioId?.[0] === 'nothing_to_invoice' ? t('error_nothing') : undefined),
     },
   );
@@ -280,14 +285,13 @@ function IssueForm(props: Props & { issue: PropertyAction; submissionKey: string
         <Field id="inv-buyer" label={t('buyer_name')} hint={t('buyer_name_hint', { payee: target.payeeName })} error={err.buyerName}>
           <Input id="inv-buyer" autoComplete="off" placeholder={target.payeeName} maxLength={120} value={values.buyerName} onChange={event => setValues(v => ({ ...v, buyerName: event.target.value }))} {...describedBy('inv-buyer', err.buyerName, true)} />
         </Field>
-        <Field id="inv-pan" label={t('buyer_pan')} hint={target.payeePan ? t('buyer_pan_hint_payee', { pan: target.payeePan }) : t('buyer_pan_hint')} error={err.buyerPan}>
+        <Field id="inv-pan" label={t('buyer_pan', { kind: taxIdKind })} hint={target.payeePan ? t('buyer_pan_hint_payee', { pan: target.payeePan }) : t('buyer_pan_hint', { kind: taxIdKind })} error={err.buyerPan}>
           <Input
             id="inv-pan"
-            inputMode="numeric"
+            {...TAX_ID_INPUT[taxIdKind]}
             autoComplete="off"
-            className="num"
+            className="num uppercase"
             placeholder={target.payeePan ?? ''}
-            maxLength={9}
             value={values.buyerPan}
             onChange={event => setValues(v => ({ ...v, buyerPan: event.target.value }))}
             {...describedBy('inv-pan', err.buyerPan, true)}

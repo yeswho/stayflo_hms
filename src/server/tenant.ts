@@ -1,4 +1,5 @@
 import type { PropertyRole } from './rbac';
+import type { FiscalCalendar } from '@/utils/fiscal-year';
 import { auth } from '@clerk/nextjs/server';
 import { and, eq } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
@@ -37,8 +38,10 @@ export type TenantContext = Omit<OrgContext, 'scope'> & {
   currency: string;
   /** The property's current business date (AD, `YYYY-MM-DD`). Hotel "today", never `new Date()`. */
   businessDate: string;
-  /** Nepal (BS dates shown, Shrawan–Ashadh fiscal year) or Gregorian. */
-  fiscalCalendar: 'nepal' | 'gregorian';
+  /** Nepal (BS dates shown, Shrawan–Ashadh fiscal year), April (1 April–31 March) or Gregorian. */
+  fiscalCalendar: FiscalCalendar;
+  /** ISO 3166-1 alpha-2; picks the market's rules (`src/utils/markets.ts`, Unit 8.1). */
+  country: string;
 };
 
 export type AnyContext = OrgContext | TenantContext;
@@ -93,6 +96,7 @@ export const requireTenant = cache(async (propertySlug: string): Promise<TenantC
       currency: property.currency,
       businessDate: property.currentBusinessDate,
       fiscalCalendar: property.fiscalCalendar,
+      country: property.country,
     })
     .from(property)
     .where(and(eq(property.orgId, org.orgId), eq(property.slug, propertySlug), eq(property.isActive, true)))
@@ -118,6 +122,7 @@ export const requireTenant = cache(async (propertySlug: string): Promise<TenantC
     currency: row.currency,
     businessDate: row.businessDate,
     fiscalCalendar: row.fiscalCalendar,
+    country: row.country,
   };
 });
 

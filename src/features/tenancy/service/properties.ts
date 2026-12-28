@@ -8,6 +8,7 @@ import { DomainError } from '@/server/errors';
 import { assertCanReactivateProperty, assertWithinLimits } from '@/server/planLimits';
 import { ORG_ROLE } from '@/server/rbac';
 import { dateInTimeZone } from '@/utils/BusinessDate';
+import { marketOf, MARKETS, taxIdError } from '@/utils/markets';
 import { businessDay, organization, property } from '../schema';
 import 'server-only';
 
@@ -69,7 +70,7 @@ export async function createProperty(
     .returning({ id: property.id, slug: property.slug });
 
   await tx.insert(businessDay).values({ orgId: ctx.orgId, propertyId: created!.id, businessDate });
-  // Chart of accounts, charge codes and Nepal taxes (FR-1.3, Unit 4.1)
+  // Chart of accounts, charge codes and the market's taxes (FR-1.3, Units 4.1 and 8.1)
   await seedAccounting(tx, { orgId: ctx.orgId, propertyId: created!.id });
 
   await audit({
@@ -93,14 +94,20 @@ export async function updatePropertySettings(ctx: TenantContext, tx: DbExecutor,
       checkinTime: property.checkinTime,
       checkoutTime: property.checkoutTime,
       nightAuditTime: property.nightAuditTime,
-      vatPan: property.vatPan,
+      taxId: property.taxId,
       address: property.address,
+      country: property.country,
     })
     .from(property)
     .where(and(eq(property.orgId, ctx.orgId), eq(property.id, ctx.propertyId)))
     .for('update');
   if (!current) {
     throw new DomainError('NOT_FOUND', 'This property does not exist in your organization.');
+  }
+
+  const taxIdProblem = input.taxId === null ? null : taxIdError(MARKETS[marketOf(current.country)].taxId, input.taxId);
+  if (taxIdProblem) {
+    throw new DomainError('VALIDATION_ERROR', 'This tax ID does not fit the property\'s country.', { fieldErrors: { taxId: [taxIdProblem] } });
   }
 
   // A time zone change doesn't move the business date: only night audit advances it.

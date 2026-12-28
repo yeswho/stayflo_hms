@@ -65,9 +65,9 @@ describe('other transforms', () => {
   });
 
   it('normalizes phones like the guest form (+977)', () => {
-    expect(convertCell(field('guests', 'phone'), '984-1234567', { currency: null })).toEqual({ ok: true, value: '+9779841234567' });
-    expect(convertCell(field('guests', 'phone'), '९८४१२३४५६७', { currency: null })).toEqual({ ok: true, value: '+9779841234567' });
-    expect(convertCell(field('guests', 'phone'), 'call me', { currency: null })).toEqual({ ok: false, error: 'bad_phone' });
+    expect(convertCell(field('guests', 'phone'), '984-1234567', { currency: null, country: 'NP' })).toEqual({ ok: true, value: '+9779841234567' });
+    expect(convertCell(field('guests', 'phone'), '९८४१२३४५६७', { currency: null, country: 'NP' })).toEqual({ ok: true, value: '+9779841234567' });
+    expect(convertCell(field('guests', 'phone'), 'call me', { currency: null, country: 'NP' })).toEqual({ ok: false, error: 'bad_phone' });
   });
 
   it('reads yes and no, veg and non-veg', () => {
@@ -82,13 +82,13 @@ describe('other transforms', () => {
   });
 
   it('uppercases codes and checks their shape, and bounds numbers', () => {
-    expect(convertCell(field('rooms', 'room_type_code'), ' dlx ', { currency: null })).toEqual({ ok: true, value: 'DLX' });
-    expect(convertCell(field('rooms', 'room_number'), '101 A', { currency: null })).toEqual({ ok: false, error: 'bad_code' });
-    expect(convertCell(field('menu_items', 'avg_prep_minutes'), '15', { currency: null })).toEqual({ ok: true, value: 15 });
-    expect(convertCell(field('menu_items', 'avg_prep_minutes'), '300', { currency: null })).toEqual({ ok: false, error: 'out_of_range' });
-    expect(convertCell(field('menu_items', 'avg_prep_minutes'), '1.5', { currency: null })).toEqual({ ok: false, error: 'bad_number' });
-    expect(convertCell(field('rooms', 'features'), 'balcony, mountain view; balcony', { currency: null })).toEqual({ ok: true, value: ['balcony', 'mountain view'] });
-    expect(convertCell(field('guests', 'id_doc_type'), 'Driving License', { currency: null })).toEqual({ ok: true, value: 'driving_licence' });
+    expect(convertCell(field('rooms', 'room_type_code'), ' dlx ', { currency: null, country: 'NP' })).toEqual({ ok: true, value: 'DLX' });
+    expect(convertCell(field('rooms', 'room_number'), '101 A', { currency: null, country: 'NP' })).toEqual({ ok: false, error: 'bad_code' });
+    expect(convertCell(field('menu_items', 'avg_prep_minutes'), '15', { currency: null, country: 'NP' })).toEqual({ ok: true, value: 15 });
+    expect(convertCell(field('menu_items', 'avg_prep_minutes'), '300', { currency: null, country: 'NP' })).toEqual({ ok: false, error: 'out_of_range' });
+    expect(convertCell(field('menu_items', 'avg_prep_minutes'), '1.5', { currency: null, country: 'NP' })).toEqual({ ok: false, error: 'bad_number' });
+    expect(convertCell(field('rooms', 'features'), 'balcony, mountain view; balcony', { currency: null, country: 'NP' })).toEqual({ ok: true, value: ['balcony', 'mountain view'] });
+    expect(convertCell(field('guests', 'id_doc_type'), 'Driving License', { currency: null, country: 'NP' })).toEqual({ ok: true, value: 'driving_licence' });
   });
 });
 
@@ -98,7 +98,7 @@ describe('mapping a row', () => {
   it('fills first and last names from a full name, and reports bad cells by field', () => {
     const mapping = { full_name: { column: 'Guest' }, phone: { column: 'Mobile' }, dob: { column: 'Born (BS)', format: 'bs' as const }, vip: { column: 'VIP' } };
 
-    expect(mapRow('guests', mapping, columns, ['Sita Sharma', '9801234567', '2050-01-01', 'maybe'], null)).toEqual({
+    expect(mapRow('guests', mapping, columns, ['Sita Sharma', '9801234567', '2050-01-01', 'maybe'], { currency: null, country: 'NP' })).toEqual({
       values: { full_name: { first: 'Sita', last: 'Sharma' }, first_name: 'Sita', last_name: 'Sharma', phone: '+9779801234567', dob: '1993-04-13' },
       errors: { vip: 'bad_yes_no' },
     });
@@ -107,11 +107,11 @@ describe('mapping a row', () => {
   it('marks required fields left blank, and a one-of group with neither', () => {
     const mapping = { category: { column: 'Cat' }, name: { column: 'Item' }, charge_code: { column: 'Code' }, price: { column: 'Price' } };
 
-    expect(mapRow('menu_items', mapping, ['Cat', 'Item', 'Code', 'Price'], ['Mains', '', 'food', '450.50'], 'NPR')).toEqual({
+    expect(mapRow('menu_items', mapping, ['Cat', 'Item', 'Code', 'Price'], ['Mains', '', 'food', '450.50'], { currency: 'NPR', country: 'NP' })).toEqual({
       values: { category: 'Mains', name: null, charge_code: 'FOOD', price: '45050' },
       errors: { name: 'required' },
     });
-    expect(mapRow('guests', { phone: { column: 'Mobile' } }, columns, ['', '9801234567', '', ''], null).errors).toEqual({ full_name: 'required' });
+    expect(mapRow('guests', { phone: { column: 'Mobile' } }, columns, ['', '9801234567', '', ''], { currency: null, country: 'NP' }).errors).toEqual({ full_name: 'required' });
   });
 
   it('checks a mapping: unknown fields, columns not in the file, required fields unmapped', () => {

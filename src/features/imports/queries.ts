@@ -3,6 +3,7 @@ import type { ImportEntity } from './model';
 import type { ImportBlocker } from './schema';
 import type { OrgContext } from '@/server/tenant';
 import { and, asc, count, desc, eq, isNotNull, ne, or } from 'drizzle-orm';
+import { groupCountry } from '@/features/tenancy';
 import { property } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { can, canOnProperty } from '@/server/rbac';
@@ -81,7 +82,7 @@ export type ImportTemplateView = { id: string; name: string; mapping: ImportMapp
 export function getImport(ctx: OrgContext, batchId: string) {
   return withTenant(ctx, async (tx) => {
     const [row] = await tx
-      .select({ ...columns, columns: importBatch.columns, mapping: importBatch.mapping, templateId: importBatch.templateId, currency: property.currency })
+      .select({ ...columns, columns: importBatch.columns, mapping: importBatch.mapping, templateId: importBatch.templateId, currency: property.currency, country: property.country })
       .from(importBatch)
       .leftJoin(property, and(eq(property.orgId, importBatch.orgId), eq(property.id, importBatch.propertyId)))
       .where(and(eq(importBatch.orgId, ctx.orgId), eq(importBatch.id, batchId)));
@@ -99,7 +100,7 @@ export function getImport(ctx: OrgContext, batchId: string) {
       .from(importTemplate)
       .where(and(eq(importTemplate.orgId, ctx.orgId), eq(importTemplate.entity, row.entity)))
       .orderBy(asc(importTemplate.name));
-    const { columns: headings, mapping, templateId, currency, ...batch } = row;
+    const { columns: headings, mapping, templateId, currency, country, ...batch } = row;
     return {
       batch: view(batch),
       columns: headings ?? [],
@@ -107,6 +108,7 @@ export function getImport(ctx: OrgContext, batchId: string) {
       mapping: mapping as ImportMapping | null,
       templateId,
       currency,
+      country: row.propertyId ? country : await groupCountry(tx, ctx.orgId),
       templates: templates as ImportTemplateView[],
     };
   });
@@ -124,7 +126,7 @@ export async function importTargets(ctx: OrgContext) {
     return {
       properties: properties.filter(p => canOnProperty(ctx, p.id, 'import.manage')).map(p => ({ id: p.id, name: p.name })),
       /** Times are shown in the group's first property's zone: organization pages have none of their own. */
-      timezone: properties[0]?.timezone ?? 'Asia/Kathmandu',
+      timezone: properties[0]?.timezone ?? 'UTC',
       guests: can(ctx, 'import.manage'),
       storage,
     };

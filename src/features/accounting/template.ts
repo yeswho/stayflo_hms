@@ -1,20 +1,33 @@
-// The accounting setup every new property starts with (PRD FR-1.3, FR-12.2): a hotel chart of accounts,
-// standard charge codes and Nepal's taxes (10 % service charge, then 13 % VAT on the charge plus the
-// service charge). Accountants edit it afterwards; nothing here is fixed except the `systemKey` roles.
+import type { Market } from '@/utils/markets';
+
+// The accounting setup every new property starts with (PRD FR-1.3, FR-12.2), by market (Unit 8.1): a hotel
+// chart of accounts, standard charge codes and the market's taxes. Accountants edit it afterwards; nothing
+// here is fixed except the `systemKey` roles.
+// - Nepal: 10 % service charge, then 13 % VAT on the charge plus the service charge.
+// - India: GST as CGST + SGST halves. Rooms by price per night (up to ₹7,500: 5 %, above: 18 %), food and
+//   drink 5 %, other services 18 %. Rates as of the September 2025 GST changes; an Indian CA should
+//   confirm them, and they are data a property changes in Tax settings.
+// - Anywhere else: no taxes; the property adds its own.
 
 type AccountType = 'asset' | 'liability' | 'equity' | 'revenue' | 'expense';
 type AccountRole = 'guest_ledger' | 'city_ledger' | 'advance_deposits' | 'cash' | 'bank' | 'card_clearing' | 'wallet_clearing' | 'rounding';
+type AccountTemplate = { code: string; name: string; type: AccountType; systemKey?: AccountRole };
+type TaxTemplate = { code: string; name: string; rateBps: number; compoundOrder: number; account: string };
+/** A tax on a charge code, optionally only within a slab of the price per night [slabMin, slabMax), in minor units. */
+type ChargeTaxTemplate = { tax: string; slabMinMinor?: bigint; slabMaxMinor?: bigint };
+type ChargeTemplate = { code: string; name: string; category: 'room' | 'fnb' | 'misc'; account: string; taxes: readonly ChargeTaxTemplate[]; systemKey?: 'room' | 'cancellation_fee' };
 
-export const ACCOUNT_TEMPLATE: readonly { code: string; name: string; type: AccountType; systemKey?: AccountRole }[] = [
+export type AccountingTemplate = { accounts: readonly AccountTemplate[]; taxes: readonly TaxTemplate[]; charges: readonly ChargeTemplate[] };
+
+const accounts = (wallets: string, taxAccounts: readonly AccountTemplate[]): AccountTemplate[] => [
   { code: '1000', name: 'Cash on hand', type: 'asset', systemKey: 'cash' },
   { code: '1010', name: 'Bank', type: 'asset', systemKey: 'bank' },
   { code: '1020', name: 'Card clearing', type: 'asset', systemKey: 'card_clearing' },
-  { code: '1030', name: 'Wallet clearing (Khalti, Fonepay)', type: 'asset', systemKey: 'wallet_clearing' },
+  { code: '1030', name: wallets, type: 'asset', systemKey: 'wallet_clearing' },
   { code: '1100', name: 'Guest ledger', type: 'asset', systemKey: 'guest_ledger' },
   { code: '1110', name: 'City ledger', type: 'asset', systemKey: 'city_ledger' },
   { code: '2000', name: 'Advance deposits', type: 'liability', systemKey: 'advance_deposits' },
-  { code: '2100', name: 'VAT payable', type: 'liability' },
-  { code: '2110', name: 'Service charge payable', type: 'liability' },
+  ...taxAccounts,
   { code: '2200', name: 'Accounts payable', type: 'liability' },
   { code: '3000', name: 'Owner\'s equity', type: 'equity' },
   { code: '3100', name: 'Retained earnings', type: 'equity' },
@@ -27,18 +40,58 @@ export const ACCOUNT_TEMPLATE: readonly { code: string; name: string; type: Acco
   { code: '5100', name: 'Rounding differences', type: 'expense', systemKey: 'rounding' },
 ];
 
-export const TAX_TEMPLATE = [
-  { code: 'SC', name: 'Service charge', rateBps: 1000, compoundOrder: 1, account: '2110' },
-  { code: 'VAT', name: 'VAT', rateBps: 1300, compoundOrder: 2, account: '2100' },
-] as const;
-
-export const CHARGE_TEMPLATE: readonly { code: string; name: string; category: 'room' | 'fnb' | 'misc'; account: string; taxes: readonly ('SC' | 'VAT')[]; systemKey?: 'room' | 'cancellation_fee' }[] = [
-  { code: 'ROOM', name: 'Room', category: 'room', account: '4000', taxes: ['SC', 'VAT'], systemKey: 'room' },
-  { code: 'FOOD', name: 'Food', category: 'fnb', account: '4100', taxes: ['SC', 'VAT'] },
-  { code: 'BEV', name: 'Beverage', category: 'fnb', account: '4110', taxes: ['SC', 'VAT'] },
-  { code: 'MINIBAR', name: 'Minibar', category: 'fnb', account: '4110', taxes: ['SC', 'VAT'] },
-  { code: 'LAUNDRY', name: 'Laundry', category: 'misc', account: '4200', taxes: ['SC', 'VAT'] },
-  { code: 'MISC', name: 'Miscellaneous', category: 'misc', account: '4300', taxes: ['VAT'] },
-  // Posted by the cancellation job (Unit 4.2). VAT only: no service was given, so no service charge
-  { code: 'CXL', name: 'Cancellation fee', category: 'misc', account: '4300', taxes: ['VAT'], systemKey: 'cancellation_fee' },
+const charges = (taxes: { room: readonly ChargeTaxTemplate[]; fnb: readonly ChargeTaxTemplate[]; service: readonly ChargeTaxTemplate[]; other: readonly ChargeTaxTemplate[]; cancellation: readonly ChargeTaxTemplate[] }): ChargeTemplate[] => [
+  { code: 'ROOM', name: 'Room', category: 'room', account: '4000', taxes: taxes.room, systemKey: 'room' },
+  { code: 'FOOD', name: 'Food', category: 'fnb', account: '4100', taxes: taxes.fnb },
+  { code: 'BEV', name: 'Beverage', category: 'fnb', account: '4110', taxes: taxes.fnb },
+  { code: 'MINIBAR', name: 'Minibar', category: 'fnb', account: '4110', taxes: taxes.fnb },
+  { code: 'LAUNDRY', name: 'Laundry', category: 'misc', account: '4200', taxes: taxes.service },
+  { code: 'MISC', name: 'Miscellaneous', category: 'misc', account: '4300', taxes: taxes.other },
+  // Posted by the cancellation job (Unit 4.2)
+  { code: 'CXL', name: 'Cancellation fee', category: 'misc', account: '4300', taxes: taxes.cancellation, systemKey: 'cancellation_fee' },
 ];
+
+const on = (...codes: string[]) => codes.map(tax => ({ tax }));
+
+// India: ₹7,500.00 a night is still the lower slab, so the upper one starts at ₹7,500.01
+const ROOM_SLAB = 750001n;
+const gstRoom = [
+  { tax: 'CGST2_5', slabMaxMinor: ROOM_SLAB },
+  { tax: 'SGST2_5', slabMaxMinor: ROOM_SLAB },
+  { tax: 'CGST9', slabMinMinor: ROOM_SLAB },
+  { tax: 'SGST9', slabMinMinor: ROOM_SLAB },
+];
+
+export const ACCOUNTING_TEMPLATES: Record<Market, AccountingTemplate> = {
+  NP: {
+    accounts: accounts('Wallet clearing (Khalti, Fonepay)', [
+      { code: '2100', name: 'VAT payable', type: 'liability' },
+      { code: '2110', name: 'Service charge payable', type: 'liability' },
+    ]),
+    taxes: [
+      { code: 'SC', name: 'Service charge', rateBps: 1000, compoundOrder: 1, account: '2110' },
+      { code: 'VAT', name: 'VAT', rateBps: 1300, compoundOrder: 2, account: '2100' },
+    ],
+    // Cancellation fee and miscellaneous: VAT only, no service was given
+    charges: charges({ room: on('SC', 'VAT'), fnb: on('SC', 'VAT'), service: on('SC', 'VAT'), other: on('VAT'), cancellation: on('VAT') }),
+  },
+  IN: {
+    accounts: accounts('Wallet clearing', [
+      { code: '2120', name: 'CGST payable', type: 'liability' },
+      { code: '2130', name: 'SGST payable', type: 'liability' },
+    ]),
+    taxes: [
+      { code: 'CGST2_5', name: 'CGST 2.5%', rateBps: 250, compoundOrder: 1, account: '2120' },
+      { code: 'SGST2_5', name: 'SGST 2.5%', rateBps: 250, compoundOrder: 1, account: '2130' },
+      { code: 'CGST9', name: 'CGST 9%', rateBps: 900, compoundOrder: 1, account: '2120' },
+      { code: 'SGST9', name: 'SGST 9%', rateBps: 900, compoundOrder: 1, account: '2130' },
+    ],
+    // A cancellation fee takes the rate of the stay it cancels, approximated by the room slabs on the fee
+    charges: charges({ room: gstRoom, fnb: on('CGST2_5', 'SGST2_5'), service: on('CGST9', 'SGST9'), other: on('CGST9', 'SGST9'), cancellation: gstRoom }),
+  },
+  OTHER: {
+    accounts: accounts('Wallet clearing', [{ code: '2100', name: 'Tax payable', type: 'liability' }]),
+    taxes: [],
+    charges: charges({ room: [], fnb: [], service: [], other: [], cancellation: [] }),
+  },
+};

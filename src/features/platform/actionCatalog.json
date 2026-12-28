@@ -884,6 +884,36 @@
     "line": 14,
     "input": [
       {
+        "name": "address",
+        "type": "{ line: string; city: string; country: string; }",
+        "optional": false
+      },
+      {
+        "name": "company",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "idScanKeys",
+        "type": "string[]",
+        "optional": true
+      },
+      {
+        "name": "passportNo",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "visaNo",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "email",
+        "type": "string | null",
+        "optional": false
+      },
+      {
         "name": "firstName",
         "type": "string",
         "optional": false
@@ -894,8 +924,8 @@
         "optional": false
       },
       {
-        "name": "email",
-        "type": "string | null",
+        "name": "nationality",
+        "type": "string",
         "optional": false
       },
       {
@@ -904,17 +934,12 @@
         "optional": false
       },
       {
+        "name": "idDocNumber",
+        "type": "string",
+        "optional": true
+      },
+      {
         "name": "dob",
-        "type": "string | null",
-        "optional": false
-      },
-      {
-        "name": "address",
-        "type": "{ line: string; city: string; country: string; }",
-        "optional": false
-      },
-      {
-        "name": "company",
         "type": "string | null",
         "optional": false
       },
@@ -942,31 +967,6 @@
         "name": "phone",
         "type": "string | null",
         "optional": false
-      },
-      {
-        "name": "nationality",
-        "type": "string",
-        "optional": false
-      },
-      {
-        "name": "idDocNumber",
-        "type": "string",
-        "optional": true
-      },
-      {
-        "name": "passportNo",
-        "type": "string",
-        "optional": true
-      },
-      {
-        "name": "visaNo",
-        "type": "string",
-        "optional": true
-      },
-      {
-        "name": "idScanKeys",
-        "type": "string[]",
-        "optional": true
       }
     ]
   },
@@ -1026,6 +1026,41 @@
     "line": 19,
     "input": [
       {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "address",
+        "type": "{ line: string; city: string; country: string; }",
+        "optional": false
+      },
+      {
+        "name": "company",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "idScanKeys",
+        "type": "string[]",
+        "optional": true
+      },
+      {
+        "name": "passportNo",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "visaNo",
+        "type": "string",
+        "optional": true
+      },
+      {
+        "name": "email",
+        "type": "string | null",
+        "optional": false
+      },
+      {
         "name": "firstName",
         "type": "string",
         "optional": false
@@ -1036,8 +1071,8 @@
         "optional": false
       },
       {
-        "name": "email",
-        "type": "string | null",
+        "name": "nationality",
+        "type": "string",
         "optional": false
       },
       {
@@ -1046,17 +1081,12 @@
         "optional": false
       },
       {
+        "name": "idDocNumber",
+        "type": "string",
+        "optional": true
+      },
+      {
         "name": "dob",
-        "type": "string | null",
-        "optional": false
-      },
-      {
-        "name": "address",
-        "type": "{ line: string; city: string; country: string; }",
-        "optional": false
-      },
-      {
-        "name": "company",
         "type": "string | null",
         "optional": false
       },
@@ -1076,39 +1106,9 @@
         "optional": false
       },
       {
-        "name": "id",
-        "type": "string",
-        "optional": false
-      },
-      {
         "name": "phone",
         "type": "string | null",
         "optional": false
-      },
-      {
-        "name": "nationality",
-        "type": "string",
-        "optional": false
-      },
-      {
-        "name": "idDocNumber",
-        "type": "string",
-        "optional": true
-      },
-      {
-        "name": "passportNo",
-        "type": "string",
-        "optional": true
-      },
-      {
-        "name": "visaNo",
-        "type": "string",
-        "optional": true
-      },
-      {
-        "name": "idScanKeys",
-        "type": "string[]",
-        "optional": true
       }
     ]
   },
@@ -3897,6 +3897,11 @@
         "optional": false
       },
       {
+        "name": "country",
+        "type": "string",
+        "optional": false
+      },
+      {
         "name": "currency",
         "type": "string",
         "optional": false
@@ -3913,7 +3918,7 @@
       },
       {
         "name": "fiscalCalendar",
-        "type": "'nepal' | 'gregorian'",
+        "type": "'nepal' | 'gregorian' | 'april'",
         "optional": false
       },
       {
@@ -3932,7 +3937,7 @@
         "optional": false
       },
       {
-        "name": "vatPan",
+        "name": "taxId",
         "type": "string | null",
         "optional": false
       },
@@ -3991,7 +3996,7 @@
       },
       {
         "name": "fiscalCalendar",
-        "type": "'nepal' | 'gregorian'",
+        "type": "'nepal' | 'gregorian' | 'april'",
         "optional": false
       },
       {
@@ -4010,7 +4015,7 @@
         "optional": false
       },
       {
-        "name": "vatPan",
+        "name": "taxId",
         "type": "string | null",
         "optional": false
       },

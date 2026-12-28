@@ -11,10 +11,13 @@ import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { useTaxIdKind } from '@/hooks/useTaxIdKind';
 import { useRouter } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
+import { TAX_ID_INPUT } from '@/utils/markets';
 import { formatMoney } from '@/utils/money';
 import { formatAd } from '@/utils/nepali-date';
+import { withTaxIdCheck } from '@/utils/taxIdField';
 import { AddWindowInput, PostChargeInput, ReversePostingInput, TransferInput } from '../model';
 import { GatewayCollectForm, IntentList } from './GatewayCollect';
 import { PaymentForm, RefundForm } from './PaymentForms';
@@ -72,6 +75,7 @@ const check = `
  */
 export function FolioPanel(props: Props) {
   const t = useTranslations('Folio');
+  const taxIdKind = useTaxIdKind();
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const router = useRouter();
   const methodLabel = useMethodLabel();
@@ -201,7 +205,7 @@ export function FolioPanel(props: Props) {
         >
           <p className="text-sm">
             <span className="font-medium">{current.payeeName}</span>
-            {current.payeePan && <span className="ml-2 text-muted-foreground">{t('pan', { pan: current.payeePan })}</span>}
+            {current.payeePan && <span className="ml-2 text-muted-foreground">{t('pan', { pan: current.payeePan, kind: taxIdKind })}</span>}
             {!writable && <span className="ml-2 text-muted-foreground">{current.status === 'settled' ? t('status_settled') : t('status_closed')}</span>}
           </p>
           <p className="text-sm">
@@ -841,16 +845,17 @@ function ReverseForm(props: Props & { posting: PostingView; total: string; submi
 
 function AddWindowForm(props: { property: PropertyRef; reservationId: string; addWindow: PropertyAction; submissionKey: string; onDone: (id: string, windowNo: number) => void }) {
   const t = useTranslations('Folio');
+  const taxIdKind = useTaxIdKind();
   const [values, setValues] = useState({ payeeType: 'company' as 'guest' | 'company', payeeName: '', payeePan: '' });
   const form = useActionForm(
-    AddWindowInput,
+    withTaxIdCheck(AddWindowInput, 'payeePan', taxIdKind),
     input => props.addWindow({ ...props.property, input, idempotencyKey: props.submissionKey }),
     (result) => {
       const data = result.data as { id: string; windowNo: number };
       props.onDone(data.id, data.windowNo);
     },
     {
-      explain: field => (field === 'payeePan' ? t('error_pan') : field === 'payeeName' ? t('error_payee') : undefined),
+      explain: field => (field === 'payeePan' ? t('error_pan', { kind: taxIdKind }) : field === 'payeeName' ? t('error_payee') : undefined),
       summary: errors => (errors.reservationId?.[0] === 'windows' ? t('error_windows') : undefined),
     },
   );
@@ -884,8 +889,15 @@ function AddWindowForm(props: { property: PropertyRef; reservationId: string; ad
         <Field id="w-name" label={t('payee_name')} error={err.payeeName}>
           <Input id="w-name" value={values.payeeName} onChange={event => setValues(v => ({ ...v, payeeName: event.target.value }))} {...describedBy('w-name', err.payeeName)} />
         </Field>
-        <Field id="w-pan" label={t('payee_pan')} hint={t('payee_pan_hint')} error={err.payeePan}>
-          <Input id="w-pan" inputMode="numeric" maxLength={9} className="num" value={values.payeePan} onChange={event => setValues(v => ({ ...v, payeePan: event.target.value }))} {...describedBy('w-pan', err.payeePan, true)} />
+        <Field id="w-pan" label={t('payee_pan', { kind: taxIdKind })} hint={t('payee_pan_hint', { kind: taxIdKind })} error={err.payeePan}>
+          <Input
+            id="w-pan"
+            {...TAX_ID_INPUT[taxIdKind]}
+            className="num uppercase"
+            value={values.payeePan}
+            onChange={event => setValues(v => ({ ...v, payeePan: event.target.value }))}
+            {...describedBy('w-pan', err.payeePan, true)}
+          />
         </Field>
       </div>
       <SheetFooter className="border-t px-5 py-4">

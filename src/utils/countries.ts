@@ -1,5 +1,5 @@
-// ISO 3166-1 alpha-2 codes for the nationality field. Names come from Intl.DisplayNames at render time.
-// The common nationalities at Nepali hotels come first in the picker (see GuestForm).
+// ISO 3166-1 alpha-2 codes for nationality and property country fields. Names come from Intl.DisplayNames at render time.
+// The common nationalities at hotels in StayFlo's markets come first in pickers (GuestForm, PropertyForm).
 
 export const COMMON_COUNTRIES = ['NP', 'IN', 'CN', 'US', 'GB', 'BD', 'LK', 'BT'] as const;
 

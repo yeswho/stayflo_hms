@@ -10,8 +10,11 @@ import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { useTaxIdKind } from '@/hooks/useTaxIdKind';
 import { Link, useRouter } from '@/libs/I18nNavigation';
+import { TAX_ID_INPUT } from '@/utils/markets';
 import { formatMoney } from '@/utils/money';
+import { withTaxIdCheck } from '@/utils/taxIdField';
 import { CreateHouseAccountInput } from '../model';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
@@ -28,6 +31,7 @@ export function HouseAccounts(props: {
   create: PropertyAction;
 }) {
   const t = useTranslations('HouseAccounts');
+  const taxIdKind = useTaxIdKind();
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -67,7 +71,7 @@ export function HouseAccounts(props: {
                 <thead className="text-left text-xs text-muted-foreground">
                   <tr className="border-b">
                     <th scope="col" className="px-4 py-2 font-medium">{t('col_payee')}</th>
-                    <th scope="col" className="px-4 py-2 font-medium">{t('col_pan')}</th>
+                    <th scope="col" className="px-4 py-2 font-medium">{t('col_pan', { kind: taxIdKind })}</th>
                     <th scope="col" className="px-4 py-2 font-medium">{t('col_status')}</th>
                     <th scope="col" className="px-4 py-2 text-right font-medium">{t('col_balance')}</th>
                   </tr>
@@ -123,12 +127,13 @@ export function HouseAccounts(props: {
 
 function CreateForm(props: { property: { propertySlug: string; propertyId: string }; create: PropertyAction; submissionKey: string; onDone: (id: string) => void }) {
   const t = useTranslations('HouseAccounts');
+  const taxIdKind = useTaxIdKind();
   const [values, setValues] = useState({ payeeName: '', payeePan: '' });
   const form = useActionForm(
-    CreateHouseAccountInput,
+    withTaxIdCheck(CreateHouseAccountInput, 'payeePan', taxIdKind),
     input => props.create({ ...props.property, input, idempotencyKey: props.submissionKey }),
     result => props.onDone((result.data as { id: string }).id),
-    { explain: field => (field === 'payeePan' ? t('error_pan') : field === 'payeeName' ? t('error_payee') : undefined) },
+    { explain: field => (field === 'payeePan' ? t('error_pan', { kind: taxIdKind }) : field === 'payeeName' ? t('error_payee') : undefined) },
   );
   const err = form.fieldErrors;
 
@@ -149,8 +154,15 @@ function CreateForm(props: { property: { propertySlug: string; propertyId: strin
         <Field id="h-name" label={t('payee_name')} hint={t('payee_name_hint')} error={err.payeeName}>
           <Input id="h-name" value={values.payeeName} onChange={event => setValues(v => ({ ...v, payeeName: event.target.value }))} {...describedBy('h-name', err.payeeName, true)} />
         </Field>
-        <Field id="h-pan" label={t('payee_pan')} hint={t('payee_pan_hint')} error={err.payeePan}>
-          <Input id="h-pan" inputMode="numeric" maxLength={9} className="num" value={values.payeePan} onChange={event => setValues(v => ({ ...v, payeePan: event.target.value }))} {...describedBy('h-pan', err.payeePan, true)} />
+        <Field id="h-pan" label={t('payee_pan', { kind: taxIdKind })} hint={t('payee_pan_hint', { kind: taxIdKind })} error={err.payeePan}>
+          <Input
+            id="h-pan"
+            {...TAX_ID_INPUT[taxIdKind]}
+            className="num uppercase"
+            value={values.payeePan}
+            onChange={event => setValues(v => ({ ...v, payeePan: event.target.value }))}
+            {...describedBy('h-pan', err.payeePan, true)}
+          />
         </Field>
       </div>
       <SheetFooter className="border-t px-5 py-4">

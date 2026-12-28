@@ -71,7 +71,7 @@ describe('GuestsWorkspace', () => {
       .mockResolvedValueOnce({ ok: false, error: { code: 'CONFLICT', message: 'x', fieldErrors: { phone: ['duplicate'], duplicates: [ASHA], duplicateNames: ['Asha Gurung'] } } })
       .mockResolvedValueOnce({ ok: true, data: { id: 'new-id' } });
     await render(wrap(
-      <GuestsWorkspace rows={guests} query="" page={1} hasMore={false} canSeePii lookup={vi.fn()} actions={{ createGuest, updateGuest: vi.fn(), revealGuestPii: vi.fn() }} />,
+      <GuestsWorkspace phoneCountry="NP" rows={guests} query="" page={1} hasMore={false} canSeePii lookup={vi.fn()} actions={{ createGuest, updateGuest: vi.fn(), revealGuestPii: vi.fn() }} />,
     ));
 
     await expect.element(page.getByRole('link', { name: 'Gurung, Asha' }).first()).toHaveAttribute('href', `/dashboard/guests/${ASHA}`);
@@ -98,7 +98,7 @@ describe('GuestForm: required fields and ID scans', () => {
   it('asks for phone and nationality before calling the server', async () => {
     const createGuest = vi.fn();
     await render(wrap(
-      <GuestsWorkspace rows={guests} query="" page={1} hasMore={false} canSeePii lookup={vi.fn()} actions={{ createGuest, updateGuest: vi.fn(), revealGuestPii: vi.fn() }} />,
+      <GuestsWorkspace phoneCountry="NP" rows={guests} query="" page={1} hasMore={false} canSeePii lookup={vi.fn()} actions={{ createGuest, updateGuest: vi.fn(), revealGuestPii: vi.fn() }} />,
     ));
 
     await page.getByRole('button', { name: 'New guest' }).click();
@@ -118,7 +118,7 @@ describe('GuestForm: required fields and ID scans', () => {
     const upload = vi.fn().mockResolvedValue({ key: 'b2-main:org/org_1/id_scan/00000000-0000-4000-8000-000000000009.jpg', url: 'https://bucket.test/put' });
     const fetchMock = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
     await render(wrap(
-      <GuestsWorkspace rows={guests} query="" page={1} hasMore={false} canSeePii lookup={vi.fn()} actions={{ createGuest, updateGuest: vi.fn(), revealGuestPii: vi.fn(), idScans: { upload, open: vi.fn() } }} />,
+      <GuestsWorkspace phoneCountry="NP" rows={guests} query="" page={1} hasMore={false} canSeePii lookup={vi.fn()} actions={{ createGuest, updateGuest: vi.fn(), revealGuestPii: vi.fn(), idScans: { upload, open: vi.fn() } }} />,
     ));
 
     await page.getByRole('button', { name: 'New guest' }).click();
@@ -141,7 +141,7 @@ describe('GuestForm: required fields and ID scans', () => {
 
   it('says when storage is off instead of hiding the scans', async () => {
     await render(wrap(
-      <GuestsWorkspace rows={guests} query="" page={1} hasMore={false} canSeePii lookup={vi.fn()} actions={{ createGuest: vi.fn(), updateGuest: vi.fn(), revealGuestPii: vi.fn(), idScans: { upload: null, open: vi.fn() } }} />,
+      <GuestsWorkspace phoneCountry="NP" rows={guests} query="" page={1} hasMore={false} canSeePii lookup={vi.fn()} actions={{ createGuest: vi.fn(), updateGuest: vi.fn(), revealGuestPii: vi.fn(), idScans: { upload: null, open: vi.fn() } }} />,
     ));
 
     await page.getByRole('button', { name: 'New guest' }).click();
@@ -165,7 +165,7 @@ describe('GuestProfile', () => {
   });
 
   it('hides ID numbers from a role without guest.pii.read', async () => {
-    await render(wrap(<GuestProfile guest={detail(false)} />));
+    await render(wrap(<GuestProfile phoneCountry="NP" guest={detail(false)} />));
 
     const documents = page.getByRole('region', { name: 'ID documents' });
 
@@ -175,7 +175,7 @@ describe('GuestProfile', () => {
 
   it('shows the numbers only on request, through the audited reveal', async () => {
     const revealGuestPii = vi.fn().mockResolvedValue({ ok: true, data: { idDocNumber: null, passportNo: 'N1234567', visaNo: null } });
-    await render(wrap(<GuestProfile guest={detail(true)} revealPii={revealGuestPii} />));
+    await render(wrap(<GuestProfile phoneCountry="NP" guest={detail(true)} revealPii={revealGuestPii} />));
 
     await expect.element(page.getByText('On file')).toBeInTheDocument();
     expect(revealGuestPii).not.toHaveBeenCalled();

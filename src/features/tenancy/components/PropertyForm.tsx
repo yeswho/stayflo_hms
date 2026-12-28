@@ -2,12 +2,98 @@
 
 import type { PropertyFormValues } from './propertyFormValues';
 import type { ActionResult } from '@/server/action';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
+import { COMMON_COUNTRIES, COUNTRY_CODES } from '@/utils/countries';
+import { FISCAL_CALENDARS } from '@/utils/fiscal-year';
+import { marketOf, MARKETS, normalizeTaxId, TAX_ID_INPUT, taxIdError } from '@/utils/markets';
 
-const TIME_ZONES = ['Asia/Kathmandu', 'Asia/Kolkata', 'Asia/Thimphu', 'Asia/Dhaka', 'Asia/Dubai', 'UTC'];
-const CURRENCIES = ['NPR', 'INR', 'USD'];
+// Fixed lists, so the server and the browser render the same options. The saved value is always added.
+const TIME_ZONES = [
+  'Asia/Kathmandu',
+  'Asia/Kolkata',
+  'Asia/Thimphu',
+  'Asia/Dhaka',
+  'Asia/Colombo',
+  'Asia/Karachi',
+  'Asia/Dubai',
+  'Asia/Bangkok',
+  'Asia/Singapore',
+  'Asia/Kuala_Lumpur',
+  'Asia/Jakarta',
+  'Asia/Shanghai',
+  'Asia/Hong_Kong',
+  'Asia/Tokyo',
+  'Asia/Seoul',
+  'Asia/Riyadh',
+  'Asia/Qatar',
+  'Asia/Jerusalem',
+  'Europe/London',
+  'Europe/Lisbon',
+  'Europe/Paris',
+  'Europe/Berlin',
+  'Europe/Madrid',
+  'Europe/Rome',
+  'Europe/Amsterdam',
+  'Europe/Zurich',
+  'Europe/Athens',
+  'Europe/Istanbul',
+  'Europe/Moscow',
+  'Africa/Cairo',
+  'Africa/Nairobi',
+  'Africa/Lagos',
+  'Africa/Johannesburg',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Toronto',
+  'America/Mexico_City',
+  'America/Bogota',
+  'America/Lima',
+  'America/Sao_Paulo',
+  'America/Buenos_Aires',
+  'Australia/Sydney',
+  'Australia/Perth',
+  'Pacific/Auckland',
+  'Indian/Maldives',
+  'Indian/Mauritius',
+  'UTC',
+];
+const CURRENCIES = [
+  'NPR',
+  'INR',
+  'USD',
+  'EUR',
+  'GBP',
+  'BTN',
+  'BDT',
+  'LKR',
+  'PKR',
+  'MVR',
+  'AED',
+  'SAR',
+  'QAR',
+  'THB',
+  'SGD',
+  'MYR',
+  'IDR',
+  'CNY',
+  'HKD',
+  'JPY',
+  'KRW',
+  'AUD',
+  'NZD',
+  'CAD',
+  'CHF',
+  'ZAR',
+  'KES',
+  'EGP',
+  'TRY',
+  'BRL',
+  'MXN',
+];
 const ADDRESS_FIELDS = ['line1', 'city', 'district', 'province', 'postalCode'] as const;
 
 const inputClass = 'w-full rounded-md border bg-background px-3 py-2 text-sm disabled:opacity-60';
@@ -42,6 +128,7 @@ export function PropertyForm(props: {
   bare?: boolean;
 }) {
   const t = useTranslations('PropertyForm');
+  const locale = useLocale();
   const [values, setValues] = useState(props.initial);
   const [slugEdited, setSlugEdited] = useState(props.mode === 'edit');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -52,6 +139,25 @@ export function PropertyForm(props: {
 
   const set = <K extends keyof PropertyFormValues>(key: K, value: PropertyFormValues[K]) =>
     setValues(current => ({ ...current, [key]: value }));
+  // A new country brings its market's defaults; a market without one (OTHER) keeps the currency and
+  // takes the browser's time zone.
+  const setCountry = (country: string) => {
+    const market = MARKETS[marketOf(country)];
+    setValues(current => ({
+      ...current,
+      country,
+      currency: market.currency ?? current.currency,
+      timezone: market.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+      fiscalCalendar: market.fiscalCalendar,
+    }));
+  };
+  const taxIdKind = MARKETS[marketOf(values.country)].taxId;
+  const countryName = (code: string) => new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code;
+  const otherCountries = COUNTRY_CODES
+    .filter(code => !(COMMON_COUNTRIES as readonly string[]).includes(code))
+    .map(code => ({ code, name: countryName(code) }))
+    .sort((a, b) => a.name.localeCompare(b.name, locale));
+
   const setAddress = (key: (typeof ADDRESS_FIELDS)[number], value: string) =>
     setValues(current => ({ ...current, address: { ...current.address, [key]: value } }));
 
@@ -59,6 +165,12 @@ export function PropertyForm(props: {
     event.preventDefault();
     setStatus(null);
     setErrors({});
+    // The market's tax ID rule, before anything is sent (the server checks it again)
+    if (values.taxId && taxIdError(taxIdKind, normalizeTaxId(values.taxId))) {
+      setErrors({ taxId: t(`tax_id_error_${taxIdKind}`) });
+      setStatus({ kind: 'error', message: t('error_fields') });
+      return;
+    }
     startTransition(async () => {
       const result = await props.onSubmit(values);
       if (result.ok) {
@@ -67,8 +179,12 @@ export function PropertyForm(props: {
         return;
       }
       const { code, fieldErrors = {} } = result.error;
-      setErrors(Object.fromEntries(Object.keys(fieldErrors).map(key =>
-        [key, key === 'slug' && code === 'CONFLICT' ? t('slug_taken') : t('field_invalid')])));
+      setErrors(Object.fromEntries(Object.keys(fieldErrors).map((key) => {
+        if (key === 'taxId') {
+          return [key, t(`tax_id_error_${taxIdKind}`)];
+        }
+        return [key, key === 'slug' && code === 'CONFLICT' ? t('slug_taken') : t('field_invalid')];
+      })));
       const message = code === 'FORBIDDEN'
         ? t('error_forbidden')
         : code === 'VALIDATION_ERROR' || code === 'CONFLICT' ? t('error_fields') : t('error_generic');
@@ -109,7 +225,7 @@ export function PropertyForm(props: {
           id="property-slug"
           label={t('slug')}
           error={errors.slug}
-          hint={fixed ? t('fixed_hint') : t('slug_hint', { slug: values.slug || 'kathmandu' })}
+          hint={fixed ? t('fixed_hint') : t('slug_hint', { slug: values.slug || 'lakeside' })}
         >
           <input
             id="property-slug"
@@ -122,6 +238,23 @@ export function PropertyForm(props: {
               set('slug', event.target.value.toLowerCase());
             }}
           />
+        </Field>
+
+        <Field id="property-country" label={t('country')} error={errors.country} hint={fixed ? t('fixed_hint') : t('country_hint')}>
+          <select
+            id="property-country"
+            className={inputClass}
+            value={values.country}
+            disabled={disabled || fixed}
+            onChange={event => setCountry(event.target.value)}
+          >
+            <optgroup label={t('countries_common')}>
+              {COMMON_COUNTRIES.map(code => <option key={code} value={code}>{countryName(code)}</option>)}
+            </optgroup>
+            <optgroup label={t('countries_all')}>
+              {otherCountries.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
+            </optgroup>
+          </select>
         </Field>
 
         <Field id="property-currency" label={t('currency')} error={errors.currency} hint={fixed ? t('fixed_hint') : undefined}>
@@ -156,20 +289,23 @@ export function PropertyForm(props: {
             disabled={disabled}
             onChange={event => set('fiscalCalendar', event.target.value as PropertyFormValues['fiscalCalendar'])}
           >
-            <option value="nepal">{t('fiscal_nepal')}</option>
-            <option value="gregorian">{t('fiscal_gregorian')}</option>
+            {FISCAL_CALENDARS.map(calendar => <option key={calendar} value={calendar}>{t(`fiscal_${calendar}`)}</option>)}
           </select>
         </Field>
 
-        <Field id="property-vat-pan" label={t('vat_pan')} error={errors.vatPan} hint={t('vat_pan_hint')}>
+        <Field id="property-tax-id" label={t(`tax_id_${taxIdKind}`)} error={errors.taxId} hint={t(`tax_id_hint_${taxIdKind}`)}>
           <input
-            id="property-vat-pan"
-            className={inputClass}
-            value={values.vatPan}
+            id="property-tax-id"
+            className={`
+              ${inputClass}
+              num uppercase
+            `}
+            value={values.taxId}
             disabled={disabled}
-            inputMode="numeric"
-            maxLength={9}
-            onChange={event => set('vatPan', event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            {...TAX_ID_INPUT[taxIdKind]}
+            onChange={event => set('taxId', event.target.value)}
           />
         </Field>
 

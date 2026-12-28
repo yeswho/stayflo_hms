@@ -177,6 +177,7 @@ describe('import detail (Unit 6.1)', () => {
     mapping: null,
     templateId: null,
     currency: 'NPR',
+    country: 'NP',
     templates: [],
   });
   const renderDetail = (data: ImportDetailData, discard = vi.fn(async () => ({ ok: true as const, data: { batchId: BATCH } }))) => {
@@ -237,7 +238,7 @@ describe('column mapping (Unit 6.2)', () => {
     render(
       <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kathmandu">
         <ImportDetail
-          detail={{ batch: batch(batchExtra), columns: ['Room', 'Type', 'Floor'], preview: [{ rowNo: 2, cells: ['101', 'dlx', '1'] }, { rowNo: 3, cells: ['10 2', 'DLX', ''] }], mapping: null, templateId: null, currency: 'NPR', templates: [], ...rest }}
+          detail={{ batch: batch(batchExtra), columns: ['Room', 'Type', 'Floor'], preview: [{ rowNo: 2, cells: ['101', 'dlx', '1'] }, { rowNo: 3, cells: ['10 2', 'DLX', ''] }], mapping: null, templateId: null, currency: 'NPR', country: 'NP', templates: [], ...rest }}
           timezone="Asia/Kathmandu"
           discard={vi.fn()}
           saveMapping={save}
@@ -354,7 +355,7 @@ describe('check and report (Unit 6.3)', () => {
     render(
       <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kathmandu">
         <ImportDetail
-          detail={{ batch: batch({ entity: 'menu_items', status: 'validated', counts: { rows: 3, skippedEmpty: 0, valid: 2, invalid: 1, warnings: 0, newCategories: 1 } }), columns: ['Item', 'Price', 'Code'], preview: [], mapping: menuMapping, templateId: null, currency: 'NPR', templates: [] }}
+          detail={{ batch: batch({ entity: 'menu_items', status: 'validated', counts: { rows: 3, skippedEmpty: 0, valid: 2, invalid: 1, warnings: 0, newCategories: 1 } }), columns: ['Item', 'Price', 'Code'], preview: [], mapping: menuMapping, templateId: null, currency: 'NPR', country: 'NP', templates: [] }}
           report={{ filter: 'all', page: 1, pages: 2, total: 60, first: 1, rows: reportRows }}
           timezone="Asia/Kathmandu"
           discard={vi.fn()}
@@ -376,7 +377,7 @@ describe('check and report (Unit 6.3)', () => {
     render(
       <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kathmandu">
         <ImportDetail
-          detail={{ batch: batch(), columns: ['Room', 'Type'], preview: [{ rowNo: 2, cells: ['101', 'DLX'] }], mapping: { room_number: { column: 'Room' }, room_type_code: { column: 'Type' } }, templateId: null, currency: 'NPR', templates: [] }}
+          detail={{ batch: batch(), columns: ['Room', 'Type'], preview: [{ rowNo: 2, cells: ['101', 'DLX'] }], mapping: { room_number: { column: 'Room' }, room_type_code: { column: 'Type' } }, templateId: null, currency: 'NPR', country: 'NP', templates: [] }}
           report={null}
           timezone="Asia/Kathmandu"
           discard={vi.fn()}
@@ -400,7 +401,7 @@ describe('check and report (Unit 6.3)', () => {
   it('shows the checking state while the worker has the batch', async () => {
     render(
       <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kathmandu">
-        <ImportDetail detail={{ batch: batch({ status: 'validating' }), columns: [], preview: [], mapping: null, templateId: null, currency: 'NPR', templates: [] }} report={null} timezone="Asia/Kathmandu" discard={vi.fn()} saveMapping={vi.fn()} saveTemplate={vi.fn()} validate={vi.fn()} commit={vi.fn()} rollback={vi.fn()} problemsFile={vi.fn()} />
+        <ImportDetail detail={{ batch: batch({ status: 'validating' }), columns: [], preview: [], mapping: null, templateId: null, currency: 'NPR', country: 'NP', templates: [] }} report={null} timezone="Asia/Kathmandu" discard={vi.fn()} saveMapping={vi.fn()} saveTemplate={vi.fn()} validate={vi.fn()} commit={vi.fn()} rollback={vi.fn()} problemsFile={vi.fn()} />
       </NextIntlClientProvider>,
     );
 
@@ -452,7 +453,7 @@ describe('check and report (Unit 6.3)', () => {
   it('shows progress while rows import', async () => {
     render(
       <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kathmandu">
-        <ImportDetail detail={{ batch: batch({ status: 'committing', counts: { rows: 812, valid: 800, committed: 200, linked: 0, failed: 0 } }), columns: [], preview: [], mapping: null, templateId: null, currency: 'NPR', templates: [] }} report={null} timezone="Asia/Kathmandu" discard={vi.fn()} saveMapping={vi.fn()} saveTemplate={vi.fn()} validate={vi.fn()} commit={vi.fn()} rollback={vi.fn()} problemsFile={vi.fn()} />
+        <ImportDetail detail={{ batch: batch({ status: 'committing', counts: { rows: 812, valid: 800, committed: 200, linked: 0, failed: 0 } }), columns: [], preview: [], mapping: null, templateId: null, currency: 'NPR', country: 'NP', templates: [] }} report={null} timezone="Asia/Kathmandu" discard={vi.fn()} saveMapping={vi.fn()} saveTemplate={vi.fn()} validate={vi.fn()} commit={vi.fn()} rollback={vi.fn()} problemsFile={vi.fn()} />
       </NextIntlClientProvider>,
     );
 
@@ -476,6 +477,7 @@ describe('check and report (Unit 6.3)', () => {
         mapping: menuMapping,
         templateId: null,
         currency: 'NPR',
+        country: 'NP',
         templates: [],
       },
       report: { filter: 'all', page: 1, pages: 1, total: 2, first: 1, rows: [{ ...reportRows[0]!, status: 'committed' }, reportRows[1]!] },

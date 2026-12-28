@@ -37,10 +37,11 @@ const settings = {
   currency: 'NPR',
   timezone: 'Asia/Kathmandu',
   fiscalCalendar: 'nepal',
+  country: 'NP',
   checkinTime: '14:00',
   checkoutTime: '12:00',
   nightAuditTime: '',
-  vatPan: '',
+  taxId: '',
   address: { line1: '', city: 'Janakpur', district: '', province: 'Madhesh', postalCode: '' },
 };
 const deluxe = { code: 'DLX', name: 'Deluxe Double', baseOccupancy: 2, maxOccupancy: 3, maxAdults: 3, maxChildren: 1 };

@@ -25,6 +25,8 @@ export type ColumnMapperProps = {
   preview: { rowNo: number; cells: string[] }[];
   /** The property's currency, for prices; null for guests. */
   currency: string | null;
+  /** The country whose local phone numbers get its code (property's, or the group's single one). */
+  country: string | null;
   /** The saved mapping, or null to start from the headings' suggestions. */
   mapping: ImportMapping | null;
   templateId: string | null;
@@ -62,7 +64,7 @@ export function ColumnMapper(props: ColumnMapperProps) {
   const [templatePending, setTemplatePending] = useState(false);
   const [templateError, setTemplateError] = useState<string | null>(null);
 
-  const rows = props.preview.map(row => ({ rowNo: row.rowNo, cells: row.cells, ...mapRow(props.entity, mapping, props.columns, row.cells, props.currency) }));
+  const rows = props.preview.map(row => ({ rowNo: row.rowNo, cells: row.cells, ...mapRow(props.entity, mapping, props.columns, row.cells, { currency: props.currency, country: props.country }) }));
   const mappedFields = fields.filter(field => mapping[field.key]);
   const problemRows = rows.filter(row => mappedFields.some(field => row.errors[field.key])).length;
   const missing = checkMapping(props.entity, mapping, { columns: props.columns, complete: true }).errors;

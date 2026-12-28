@@ -12,7 +12,7 @@ test.describe('Sanity', () => {
     test('should display the homepage', async ({ page }) => {
       await page.goto('/');
 
-      await expect(page.getByRole('heading', { level: 1, name: 'HMS Nepal' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'The hotel management system for hotels and hotel groups' })).toBeVisible();
     });
 
     test('should show pricing and a way to contact StayFlo', async ({ page }) => {

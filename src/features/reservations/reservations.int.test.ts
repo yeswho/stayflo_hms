@@ -187,7 +187,7 @@ describe('create reservation (Unit 2.2)', () => {
   it('reads the booking back and lists it in the guest\'s stays', async () => {
     const result = await book({ override: null, ratePlanId: ids.corp });
     const id = result.ok ? result.data.id : '';
-    const ctx = { ...orgCtx('front_desk'), scope: 'property' as const, propertyId: ids.pokhara, role: 'front_desk' as const, propertySlug: 'pokhara', propertyName: 'Pokhara', timezone: 'Asia/Kathmandu', currency: 'NPR', businessDate: TODAY, fiscalCalendar: 'nepal' as const };
+    const ctx = { ...orgCtx('front_desk'), scope: 'property' as const, propertyId: ids.pokhara, role: 'front_desk' as const, propertySlug: 'pokhara', propertyName: 'Pokhara', timezone: 'Asia/Kathmandu', currency: 'NPR', businessDate: TODAY, fiscalCalendar: 'nepal' as const, country: 'NP' };
 
     expect(await getReservation(ctx, id)).toMatchObject({
       confirmationNo: 'POK-100001',

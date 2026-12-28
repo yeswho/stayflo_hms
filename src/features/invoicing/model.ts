@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { normalizeTaxId } from '@/utils/markets';
 
 // Inputs of the invoicing actions (Unit 4.8).
 
@@ -8,8 +9,8 @@ const blankToNull = (value: unknown) => (typeof value === 'string' && value.trim
 export const IssueInvoiceInput = z.object({
   folioId: z.uuid(),
   buyerName: z.preprocess(blankToNull, z.string().trim().min(1).max(120).nullable()),
-  /** Nepal PAN: 9 digits. */
-  buyerPan: z.preprocess(blankToNull, z.string().trim().regex(/^\d{9}$/).nullable()),
+  /** The buyer's tax ID (PAN, GSTIN, …), normalized; the service checks it fits the property's market. */
+  buyerPan: z.preprocess(value => (typeof value === 'string' ? normalizeTaxId(value) || null : value), z.string().max(20).nullable()),
 });
 export type IssueInvoiceData = z.output<typeof IssueInvoiceInput>;
 

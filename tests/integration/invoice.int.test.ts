@@ -90,7 +90,7 @@ describe('invoices (Unit 4.8)', () => {
     await systemTransaction(db(), async (tx) => {
       await tx.insert(organization).values({ id: ORG, name: 'Himalaya', clerkUpdatedAt: 1 });
       await tx.insert(orgMember).values(['user_fd', 'user_fom', 'user_acc', 'user_hka'].map(userId => ({ orgId: ORG, userId, displayName: userId, clerkRole: 'org:member', clerkMembershipId: `m_${userId}`, clerkCreatedAt: 0, clerkUpdatedAt: 0 })));
-      const [p] = await tx.insert(property).values({ orgId: ORG, slug: 'pokhara', name: 'Hotel Pokhara', vatPan: '601234567', address: { line1: 'Lakeside', city: 'Pokhara' }, currentBusinessDate: TODAY }).returning({ id: property.id });
+      const [p] = await tx.insert(property).values({ orgId: ORG, slug: 'pokhara', name: 'Hotel Pokhara', taxId: '601234567', address: { line1: 'Lakeside', city: 'Pokhara' }, currentBusinessDate: TODAY }).returning({ id: property.id });
       ids.pokhara = p!.id;
       await tx.insert(propertyMember).values([
         { orgId: ORG, propertyId: ids.pokhara, userId: 'user_fd', role: 'front_desk', grantedBy: 'x' },
@@ -133,11 +133,11 @@ describe('invoices (Unit 4.8)', () => {
 
     // Room 10,000, SC 10%, VAT 13% on both (FR-13.1)
     expect(row).toMatchObject({ series: 'invoice', fiscalYear: FY.label, number: 1, buyerName: expect.stringContaining('Asha'), buyerPan: '609876543', issuedBusinessDate: TODAY, printCount: 0, pdfKey: null });
-    expect(row!.seller).toEqual({ name: 'Hotel Pokhara', pan: '601234567', address: 'Lakeside, Pokhara' });
+    expect(row!.seller).toEqual({ name: 'Hotel Pokhara', pan: '601234567', address: 'Lakeside, Pokhara', taxIdKind: 'pan' });
     expect(row!.lines).toEqual([{ date: TODAY, description: 'Room', code: 'ROOM', quantity: 1, unitAmountMinor: '1000000', amountMinor: '1000000' }]);
     expect(row!.totals).toEqual({
       netMinor: '1000000',
-      taxes: [{ code: 'SC', name: 'Service charge', amountMinor: '100000' }, { code: 'VAT', name: 'VAT', amountMinor: '143000' }],
+      taxes: [{ code: 'SC', name: 'Service charge', amountMinor: '100000', output: false }, { code: 'VAT', name: 'VAT', amountMinor: '143000', output: true }],
       taxableMinor: '1100000',
       totalMinor: '1243000',
       paidMinor: '243000',

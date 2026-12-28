@@ -1,6 +1,6 @@
 import { useLocale, useTranslations } from 'next-intl';
 import { cn } from '@/utils/Helpers';
-import { adToBs, formatAd, formatBs, toDevanagariDigits } from '@/utils/nepali-date';
+import { formatAd, toDevanagariDigits } from '@/utils/nepali-date';
 import { addDays } from './landing';
 import { Logo } from './Logo';
 
@@ -17,12 +17,12 @@ type Bar = { from: number; to: number; guest?: string; kind: 'in_house' | 'confi
  */
 const ROOMS: { number: string; type: string; bars: Bar[] }[] = [
   { number: '101', type: 'DLX', bars: [{ from: -1, to: 3, guest: 'Sharma', kind: 'in_house' }, { from: 5, to: 8, guest: 'Müller', kind: 'confirmed' }] },
-  { number: '102', type: 'DLX', bars: [{ from: 2, to: 5, guest: 'Gurung', kind: 'confirmed' }, { from: 7, to: 11, guest: 'Adhikari', kind: 'confirmed' }] },
+  { number: '102', type: 'DLX', bars: [{ from: 2, to: 5, guest: 'Iyer', kind: 'confirmed' }, { from: 7, to: 11, guest: 'Okafor', kind: 'confirmed' }] },
   { number: '103', type: 'DLX', bars: [{ from: 0, to: 2, kind: 'out_of_order' }, { from: 4, to: 11, guest: 'Chen', kind: 'confirmed' }] },
-  { number: '201', type: 'STD', bars: [{ from: 0, to: 3, guest: 'Thapa', kind: 'in_house' }, { from: 4, to: 7, guest: 'Rai', kind: 'confirmed' }] },
-  { number: '202', type: 'STD', bars: [{ from: 3, to: 5, guest: 'Tamang', kind: 'confirmed' }, { from: 6, to: 9, guest: 'Lama', kind: 'confirmed' }] },
-  { number: '203', type: 'STD', bars: [{ from: -2, to: 4, guest: 'Wilson', kind: 'in_house' }, { from: 8, to: 11, guest: 'Basnet', kind: 'confirmed' }] },
-  { number: '204', type: 'STE', bars: [{ from: 1, to: 4, guest: 'Shrestha', kind: 'in_house' }, { from: 6, to: 10, guest: 'Karki', kind: 'confirmed' }] },
+  { number: '201', type: 'STD', bars: [{ from: 0, to: 3, guest: 'Thapa', kind: 'in_house' }, { from: 4, to: 7, guest: 'Rossi', kind: 'confirmed' }] },
+  { number: '202', type: 'STD', bars: [{ from: 3, to: 5, guest: 'Tanaka', kind: 'confirmed' }, { from: 6, to: 9, guest: 'Silva', kind: 'confirmed' }] },
+  { number: '203', type: 'STD', bars: [{ from: -2, to: 4, guest: 'Wilson', kind: 'in_house' }, { from: 8, to: 11, guest: 'Kapoor', kind: 'confirmed' }] },
+  { number: '204', type: 'STE', bars: [{ from: 1, to: 4, guest: 'Shrestha', kind: 'in_house' }, { from: 6, to: 10, guest: 'Haddad', kind: 'confirmed' }] },
 ];
 
 const BAR_STYLE: Record<Bar['kind'], string> = {
@@ -41,6 +41,7 @@ export function TapeChartPreview(props: { today: string }) {
   const first = addDays(props.today, -TODAY);
   const nights = Array.from({ length: NIGHTS }, (_, i) => addDays(first, i));
   const digits = (text: string) => (locale === 'ne' ? toDevanagariDigits(text) : text);
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' });
 
   return (
     <div
@@ -81,15 +82,7 @@ export function TapeChartPreview(props: { today: string }) {
           >
             {t('frame_business_date')}
           </span>
-          <span className="num">{formatBs(adToBs(props.today), { locale })}</span>
-          <span
-            className="
-              num text-muted-foreground
-              max-md:hidden
-            "
-          >
-            {formatAd(props.today, locale)}
-          </span>
+          <span className="num">{formatAd(props.today, locale)}</span>
         </span>
       </div>
 
@@ -109,7 +102,7 @@ export function TapeChartPreview(props: { today: string }) {
                   `)}
                 >
                   <div className="num font-medium">{digits(String(Number(night.slice(8))))}</div>
-                  <div className="num text-xs">{digits(String(adToBs(night).day))}</div>
+                  <div className="text-xs">{weekday.format(new Date(`${night}T00:00:00Z`))}</div>
                 </div>
               ))}
             </div>

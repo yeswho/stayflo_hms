@@ -8,6 +8,7 @@ import { ORG_ROLE } from '@/server/rbac';
 import { storageConfigured } from '@/server/storage';
 import { organization, orgMember, property, propertyMember } from './schema';
 import { loadBranding, readLogo } from './service/branding';
+import { groupCountry } from './service/markets';
 import 'server-only';
 
 /** Everything the staff page shows: active members, active properties and every property role in the org. */
@@ -93,13 +94,14 @@ export async function getPropertySettings(ctx: TenantContext) {
     .select({
       name: property.name,
       slug: property.slug,
+      country: property.country,
       currency: property.currency,
       timezone: property.timezone,
       fiscalCalendar: property.fiscalCalendar,
       checkinTime: property.checkinTime,
       checkoutTime: property.checkoutTime,
       nightAuditTime: property.nightAuditTime,
-      vatPan: property.vatPan,
+      taxId: property.taxId,
       address: property.address,
     })
     .from(property)
@@ -137,4 +139,9 @@ export async function getBrandingSettings(ctx: OrgContext): Promise<BrandingView
 export async function getLogo(ctx: OrgContext) {
   const { logoKey } = await getBranding(ctx);
   return readLogo(ctx.orgId, logoKey);
+}
+
+/** The country of every active property of the group, or null when they differ (`groupCountry`, Unit 8.1). */
+export async function getGroupCountry(ctx: AnyContext): Promise<string | null> {
+  return withTenant(ctx, tx => groupCountry(tx, ctx.orgId));
 }

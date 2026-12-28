@@ -1,5 +1,6 @@
 import type { RegistrationCardData } from '../queries';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
+import type { TaxIdKind } from '@/utils/markets';
 import { useLocale, useTranslations } from 'next-intl';
 import { BrandLogo } from '@/components/BrandLogo';
 import { daysBetween } from '@/utils/BusinessDate';
@@ -25,6 +26,8 @@ function Line(props: { label: string; children?: React.ReactNode; wide?: boolean
 export function RegistrationCard(props: {
   card: RegistrationCardData;
   calendar: FiscalCalendar;
+  /** What the hotel's tax ID is called in its market (Unit 8.1). */
+  taxIdKind: TaxIdKind;
   /** The group's logo and colour (Unit 7.4): on paper only, never in the staff UI around it. */
   branding?: { logoUrl: string | null; primaryColor: string | null };
 }) {
@@ -74,7 +77,7 @@ export function RegistrationCard(props: {
           )}
           <h1 className="text-lg font-semibold" style={brand ? { color: brand } : undefined}>{c.hotel.name}</h1>
           {hotelAddress && <p className="text-sm text-muted-foreground">{hotelAddress}</p>}
-          {c.hotel.vatPan && <p className="num text-xs text-muted-foreground">{t('pan', { pan: c.hotel.vatPan })}</p>}
+          {c.hotel.taxId && <p className="num text-xs text-muted-foreground">{t('pan', { pan: c.hotel.taxId, kind: props.taxIdKind })}</p>}
         </div>
         <div className="text-right">
           <p className="text-sm font-medium">{t('title')}</p>
