@@ -12,6 +12,7 @@ import { ChannelError } from '../providers/types';
 import { channelConnection, channelMapping } from '../schema';
 import { resyncConnection } from './ari';
 import { ownConnection, storedKey } from './connections';
+import { ensureWebhook } from './webhooks';
 import 'server-only';
 
 // Room type and rate plan mapping (Unit 9.2, ADR-030). The partner's catalogue is read on demand and kept
@@ -174,7 +175,7 @@ export async function saveMapping(ctx: TenantContext, tx: DbExecutor, input: Sav
  * Starts or pauses syncing. Starting needs a working connection (not `error`: check it first) and at least
  * one sellable mapped rate, and pushes the whole window; pausing pushes every rate closed.
  */
-export async function setChannelStatus(ctx: TenantContext, tx: DbExecutor, input: { connectionId: string; status: 'active' | 'paused' }, audit: Audit) {
+export async function setChannelStatus(ctx: TenantContext, tx: DbExecutor, input: { connectionId: string; status: 'active' | 'paused' }, audit: Audit, appUrl?: string) {
   const row = await ownConnection(tx, ctx, input.connectionId);
   if (input.status === 'active') {
     if (row.status === 'error') {
@@ -195,7 +196,9 @@ export async function setChannelStatus(ctx: TenantContext, tx: DbExecutor, input
     // Starting sends everything; pausing sends every rate closed (Unit 9.3)
     await resyncConnection(tx, ctx, row.id);
   }
-  await audit({ action: 'channel.set_status', entityType: 'channel_connection', entityId: row.id, before: { status: row.status }, after: { status: input.status } });
+  // Starting also asks the partner to announce bookings (Unit 9.4); the poll covers it until then
+  const hook = input.status === 'active' ? await ensureWebhook(tx, ctx, row, appUrl) : null;
+  await audit({ action: 'channel.set_status', entityType: 'channel_connection', entityId: row.id, before: { status: row.status }, after: { status: input.status, ...hook } });
   return { id: row.id, status: input.status };
 }
 

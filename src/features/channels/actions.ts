@@ -1,11 +1,14 @@
 'use server';
 
+import { Env } from '@/libs/Env';
 import { action } from '@/server/action';
-import { ChannelConnectionInput, ChannelStatusInput, ConnectChannelInput, SaveMappingInput } from './model';
+import { BookChannelAsInput, ChannelBookingInput, ChannelBookingReasonInput, ChannelConnectionInput, ChannelStatusInput, ConnectChannelInput, SaveMappingInput } from './model';
 import * as connections from './service/connections';
 import * as mappings from './service/mappings';
+import * as queue from './service/queue';
 
-// OTA channel connections and their mapping (Units 9.1–9.2, ADR-030): channel.manage (GM and org admin).
+// OTA channel connections and their mapping (Units 9.1–9.3, ADR-030): channel.manage (GM and org admin).
+// OTA bookings that need attention (Unit 9.4): front-office permissions, like booking by hand.
 
 export const connectChannel = action(
   { name: 'channel.connect', scope: 'property', permission: 'channel.manage', input: ConnectChannelInput, idempotent: true },
@@ -36,10 +39,37 @@ export const saveChannelMapping = action(
 
 export const setChannelStatus = action(
   { name: 'channel.set_status', scope: 'property', permission: 'channel.manage', input: ChannelStatusInput, idempotent: true },
-  ({ ctx, tx, input, audit }) => mappings.setChannelStatus(ctx, tx, input, audit),
+  ({ ctx, tx, input, audit }) => mappings.setChannelStatus(ctx, tx, input, audit, Env.NEXT_PUBLIC_APP_URL),
 );
 
 export const resyncChannel = action(
   { name: 'channel.resync', scope: 'property', permission: 'channel.manage', input: ChannelConnectionInput, idempotent: true },
   ({ ctx, tx, input, audit }) => mappings.resyncChannel(ctx, tx, input.connectionId, audit),
+);
+
+// OTA bookings that need attention (Unit 9.4)
+
+export const retryChannelBooking = action(
+  { name: 'channel_booking.retry', scope: 'property', permission: 'reservation.create', input: ChannelBookingInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => queue.retryChannelBooking(ctx, tx, input.id, audit),
+);
+
+export const bookChannelBookingAs = action(
+  { name: 'channel_booking.book_as', scope: 'property', permission: 'reservation.create', input: BookChannelAsInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => queue.bookChannelBookingAs(ctx, tx, input, audit),
+);
+
+export const overbookChannelBooking = action(
+  { name: 'channel_booking.overbook', scope: 'property', permission: 'reservation.overbook', input: ChannelBookingReasonInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => queue.overbookChannelBooking(ctx, tx, input, audit),
+);
+
+export const rejectChannelBooking = action(
+  { name: 'channel_booking.reject', scope: 'property', permission: 'reservation.cancel', input: ChannelBookingReasonInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => queue.rejectChannelBooking(ctx, tx, input, audit),
+);
+
+export const revealChannelGuest = action(
+  { name: 'channel_booking.reveal', scope: 'property', permission: 'guest.pii.read', input: ChannelBookingInput, idempotent: false },
+  ({ ctx, tx, input, audit }) => queue.revealChannelGuest(ctx, tx, input.id, audit),
 );

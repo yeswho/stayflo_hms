@@ -2,9 +2,10 @@ import type { JobHandler } from '@/server/jobs';
 import type { TopicPayload } from '@/server/topics';
 import { emit } from '@/server/outbox';
 import { captureChange, pruneSyncLogs, pushConnection, requestPush, resyncConnection, staleConnections, syncingConnections } from './service/ari';
+import { ackBookings, applyNext, pullBookings, receivingConnections } from './service/bookings';
 import 'server-only';
 
-// Background jobs of the channels feature (Unit 9.3; registered in src/workers/registry.ts). All are
+// Background jobs of the channels feature (Units 9.3–9.4; registered in src/workers/registry.ts). All are
 // idempotent: marking dirty is an upsert, a push sends current values and deletes what it sent.
 
 /** A nightly resync per connection is spread this far apart, so partners aren't hit all at once. */
@@ -47,4 +48,29 @@ export const channelResyncAll: JobHandler<TopicPayload<'channel.resync_all'>> = 
     await emit(tx, 'channel.resync', { propertyId: connection.propertyId, connectionId: connection.id }, { orgId: connection.orgId, dedupeKey: `${connection.id}:${day}`, delayMs: i * RESYNC_SPACING_MS });
   }
   return { connections: connections.length, pruned: await pruneSyncLogs(tx) };
+};
+
+/** `channel.pull` (tenant): stores a connection's new OTA booking revisions (Unit 9.4). */
+export const channelPull: JobHandler<TopicPayload<'channel.pull'>> = async ({ tx, orgId, payload }) =>
+  pullBookings(tx, { orgId: orgId!, propertyId: payload.propertyId }, payload.connectionId);
+
+/** `channel.ack` (tenant): acknowledges the stored revisions to the partner (Unit 9.4). */
+export const channelAck: JobHandler<TopicPayload<'channel.ack'>> = async ({ tx, orgId, payload }) =>
+  ackBookings(tx, { orgId: orgId!, propertyId: payload.propertyId }, payload.connectionId);
+
+/** `channel.apply` (tenant): applies the oldest received revision (Unit 9.4). */
+export const channelApply: JobHandler<TopicPayload<'channel.apply'>> = async ({ tx, orgId, payload }) =>
+  applyNext(tx, { orgId: orgId!, propertyId: payload.propertyId }, payload.connectionId);
+
+/** A pull per connection at most this often from the poll, so a burst of webhooks makes one read. */
+const PULL_BUCKET_MS = 60_000;
+
+/** `channel.pull_all` (platform, every two minutes): a pull per receiving connection, for lost webhooks. */
+export const channelPullAll: JobHandler<TopicPayload<'channel.pull_all'>> = async ({ tx }) => {
+  const connections = await receivingConnections(tx);
+  const bucket = Math.floor(Date.now() / PULL_BUCKET_MS);
+  for (const connection of connections) {
+    await emit(tx, 'channel.pull', { propertyId: connection.propertyId, connectionId: connection.id }, { orgId: connection.orgId, dedupeKey: `${connection.id}:poll:${bucket}` });
+  }
+  return { connections: connections.length };
 };

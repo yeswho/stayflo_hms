@@ -1,13 +1,14 @@
 import type { ChannelCatalog } from './providers/types';
 // drizzle-kit through src/models/Schema.ts: relative or package imports only.
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { roomType } from '../inventory/schema';
 import { ratePlan } from '../rates/schema';
+import { reservation } from '../reservations/schema';
 import { property } from '../tenancy/schema';
 
 // OTA channel manager (Phase 2, P9; ARCHITECTURE §7.5, ADR-030). Unit 9.1: a property's connection to the
-// channel-manager partner; Unit 9.2: its catalogue and mapping; Unit 9.3: the ARI push queue and its log. The partner's API key is a `property_secret` (features/payments), never a column.
+// channel-manager partner; Unit 9.2: its catalogue and mapping; Unit 9.3: the ARI push queue and its log; Unit 9.4: OTA booking revisions and the reservations they became. The partner's API key and the webhook secret are `property_secret`s (features/payments), never columns.
 
 /** `fake` is the deterministic test adapter, allowed only in test mode (checked below). */
 export const channelProviderEnum = pgEnum('channel_provider', ['channex', 'fake']);
@@ -42,6 +43,10 @@ export const channelConnection = pgTable(
     /** The partner's rooms and rates as last read (Unit 9.2), for mapping; mappings to codes gone from it show as broken. */
     catalog: jsonb('catalog').$type<ChannelCatalog>(),
     catalogFetchedAt: timestamp('catalog_fetched_at', { withTimezone: true }),
+    /** The partner's ID for the webhook that announces bookings (Unit 9.4); null: bookings are only polled. */
+    webhookId: text('webhook_id'),
+    /** When the booking feed was last read without an error (Unit 9.4). */
+    bookingsPulledAt: timestamp('bookings_pulled_at', { withTimezone: true }),
   },
   t => [
     foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
@@ -153,5 +158,94 @@ export const channelSyncLog = pgTable(
     index('channel_sync_log_connection_idx').on(t.connectionId, t.startedAt),
     index('channel_sync_log_started_idx').on(t.startedAt),
     check('channel_sync_log_counts', sql`${t.dirtyRows} >= 0 and ${t.items} >= 0 and ${t.rejected} between 0 and ${t.items} and ${t.durationMs} >= 0`),
+  ],
+);
+
+/** `new` books, `modify` changes, `cancel` cancels: the partner's revision status (Unit 9.4). */
+export const channelBookingKindEnum = pgEnum('channel_booking_kind', ['new', 'modify', 'cancel']);
+/**
+ * `received`: stored, not applied yet. `applied`: the reservations match it. `needs_attention`: refused
+ * (no room left, unmapped, unreadable…), nothing taken, waiting for staff. `superseded`: a later revision
+ * of the same booking replaced it before it was applied. `rejected`: staff declined it (they contact the OTA).
+ */
+export const channelBookingStatusEnum = pgEnum('channel_booking_status', ['received', 'applied', 'needs_attention', 'superseded', 'rejected']);
+
+/**
+ * One OTA booking revision as received (Unit 9.4, FR-21.4). The raw revision, which holds the guest's
+ * contact details, is encrypted (`payload_ciphertext`, keyring context `channel_booking:<id>`); the columns
+ * beside it are what the queue shows. Unique per connection and partner revision, so a revision that
+ * arrives twice (webhook and poll, or a redelivery) is stored once. Revisions are never deleted; only the
+ * status columns change.
+ */
+export const channelBooking = pgTable(
+  'channel_booking',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    connectionId: uuid('connection_id').notNull(),
+    /** The partner's IDs: the booking (shared by its revisions) and this revision. */
+    bookingId: text('booking_id').notNull(),
+    revisionId: text('revision_id').notNull(),
+    kind: channelBookingKindEnum('kind'),
+    otaName: text('ota_name'),
+    /** The OTA's own booking reference, as the guest knows it. */
+    otaCode: text('ota_code'),
+    guestName: text('guest_name'),
+    arrival: date('arrival'),
+    departure: date('departure'),
+    rooms: smallint('rooms'),
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }),
+    commissionMinor: bigint('commission_minor', { mode: 'bigint' }),
+    currency: text('currency'),
+    /** When the partner received the revision: one booking's revisions apply in this order. */
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
+    payloadCiphertext: text('payload_ciphertext').notNull(),
+    payloadKeyVersion: integer('payload_key_version').notNull(),
+    status: channelBookingStatusEnum('status').default('received').notNull(),
+    /** Why it needs attention: a code (`sold_out`, `unmapped_room`, `currency_mismatch`…). */
+    reason: text('reason'),
+    /** The refusal's details: field errors, the nights short. */
+    detail: jsonb('detail').$type<Record<string, unknown>>(),
+    ackedAt: timestamp('acked_at', { withTimezone: true }),
+    appliedAt: timestamp('applied_at', { withTimezone: true }),
+    /** Who resolved a booking that needed attention, how (`retry`, `room_type`, `overbook`, `reject`), and when. */
+    resolvedBy: text('resolved_by'),
+    resolution: text('resolution'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ name: 'channel_booking_connection_fk', columns: [t.orgId, t.propertyId, t.connectionId], foreignColumns: [channelConnection.orgId, channelConnection.propertyId, channelConnection.id] }),
+    unique('channel_booking_revision_unique').on(t.connectionId, t.revisionId),
+    index('channel_booking_queue_idx').on(t.connectionId, t.status, t.receivedAt),
+    index('channel_booking_booking_idx').on(t.connectionId, t.bookingId, t.receivedAt),
+    index('channel_booking_property_status_idx').on(t.propertyId, t.status),
+    check('channel_booking_ids', sql`length(${t.bookingId}) between 1 and 100 and length(${t.revisionId}) between 1 and 100`),
+    check('channel_booking_amounts', sql`(${t.amountMinor} is null or ${t.amountMinor} >= 0) and (${t.commissionMinor} is null or ${t.commissionMinor} >= 0)`),
+    check('channel_booking_attention', sql`(${t.status} = 'needs_attention') <= (${t.reason} is not null)`),
+  ],
+);
+
+/**
+ * The reservation each room of an OTA booking became (Unit 9.4). `room_key` is the partner's room ID, or
+ * its position when it has none. A modification matches rooms by key: a new key books, a missing one
+ * cancels. A cancelled room booked again points to its new reservation.
+ */
+export const channelBookingRoom = pgTable(
+  'channel_booking_room',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    bookingId: text('booking_id').notNull(),
+    roomKey: text('room_key').notNull(),
+    reservationId: uuid('reservation_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    primaryKey({ columns: [t.connectionId, t.bookingId, t.roomKey] }),
+    foreignKey({ name: 'channel_booking_room_connection_fk', columns: [t.orgId, t.propertyId, t.connectionId], foreignColumns: [channelConnection.orgId, channelConnection.propertyId, channelConnection.id] }),
+    foreignKey({ name: 'channel_booking_room_reservation_fk', columns: [t.orgId, t.propertyId, t.reservationId], foreignColumns: [reservation.orgId, reservation.propertyId, reservation.id] }),
+    uniqueIndex('channel_booking_room_reservation_unique').on(t.reservationId),
   ],
 );

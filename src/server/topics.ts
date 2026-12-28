@@ -74,6 +74,33 @@ export const TOPICS = {
     attempts: 3,
   },
   /**
+   * Reads a connection's booking feed (Unit 9.4): stores each revision not stored yet, then queues the ack
+   * and the apply. Queued by the partner's webhook, by `channel.pull_all` and after a resolve.
+   */
+  'channel.pull': {
+    queue: 'channels',
+    payload: z.object({ propertyId: z.uuid(), connectionId: z.uuid() }),
+    attempts: 5,
+  },
+  /** Acknowledges a connection's stored revisions to the partner, after the pull that stored them committed (Unit 9.4). */
+  'channel.ack': {
+    queue: 'channels',
+    payload: z.object({ propertyId: z.uuid(), connectionId: z.uuid() }),
+    attempts: 6,
+  },
+  /** Applies a connection's oldest received revision, one per job, then queues the next (Unit 9.4). */
+  'channel.apply': {
+    queue: 'channels',
+    payload: z.object({ propertyId: z.uuid(), connectionId: z.uuid() }),
+    attempts: 5,
+  },
+  /** Every two minutes (platform): a pull per syncing connection, for webhooks that never arrived (Unit 9.4). */
+  'channel.pull_all': {
+    queue: 'channels',
+    payload: z.object({}),
+    attempts: 3,
+  },
+  /**
    * Every minute (platform): queues a push for any connection with changes waiting over 30 seconds, a safety
    * net for a push the debounce skipped (a long transaction, clock skew) (Unit 9.3).
    */

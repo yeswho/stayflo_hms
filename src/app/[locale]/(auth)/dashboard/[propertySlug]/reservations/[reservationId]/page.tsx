@@ -3,6 +3,8 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { PageHeader } from '@/components/PageHeader';
+import { ChannelOrigin } from '@/features/channels/components/ChannelOrigin';
+import { getReservationChannel } from '@/features/channels/queries';
 import { addRoutingRule, addWindow, postCharge, recordPayment, refundPayment, removeRoutingRule, reversePosting, transferPostings } from '@/features/folio/actions';
 import { FolioPanel } from '@/features/folio/components/FolioPanel';
 import { getFolios, getPostableCharges, getRoutingRules } from '@/features/folio/queries';
@@ -71,6 +73,8 @@ export default async function ReservationPage(props: ReservationPageProps) {
   const roomService = can(ctx, 'kot.read') && reservation.status !== 'confirmed' ? await getStayOrders(ctx, reservation.id) : [];
   const canOrder = reservation.status === 'checked_in' && !!currentRoom && can(ctx, 'kot.order');
   const roomServiceStay = { reservationId: reservation.id, roomNumber: currentRoom?.number ?? '', guestName: `${reservation.guest.firstName} ${reservation.guest.lastName}`.trim() };
+  // The OTA booking behind it, if any (Unit 9.4)
+  const channel = reservation.source === 'ota' ? await getReservationChannel(ctx, reservation.id) : null;
   const registration = reservation.status === 'checked_in' || reservation.status === 'checked_out' ? await getRegistration(ctx, reservation.id) : null;
 
   return (
@@ -121,6 +125,7 @@ export default async function ReservationPage(props: ReservationPageProps) {
           : undefined}
       />
       <ReservationView reservation={reservation} calendar={ctx.fiscalCalendar} />
+      {channel && <ChannelOrigin channel={channel} propertySlug={ctx.propertySlug} timezone={ctx.timezone} canQueue />}
       {can(ctx, 'folio.read') && (
         <FolioPanel
           windows={windows}

@@ -44,6 +44,8 @@ export const PERMISSIONS = [
   'reservation.modify',
   'reservation.cancel',
   'reservation.override_rate',
+  // Sell past capacity on purpose: an OTA booking that doesn't fit (Unit 9.4)
+  'reservation.overbook',
   'reservation.no_show',
   'room.assign',
   'frontdesk.checkin',
@@ -103,6 +105,7 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
     'guest.pii.read',
     ...FRONT_DESK_RESERVATIONS,
     'reservation.override_rate',
+    'reservation.overbook',
     'reservation.no_show',
     'room.assign',
     'frontdesk.checkin',

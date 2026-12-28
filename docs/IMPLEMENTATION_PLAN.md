@@ -720,6 +720,16 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
   - Signature verification; PII encrypted in `payload`; guest matching by phone and email.
   - A `pg` test: a direct booking and an OTA booking race for the last room, exactly one wins, and the other ends in `needs_attention`.
 - **Done when:** OTA bookings from the fake channel and the partner sandbox arrive, change and cancel in StayFlo without staff typing them in, and none can oversell. The gate passes, with the design workflow on the queue.
+- **Built (deviations; ARCHITECTURE §7.5 "As built (Unit 9.4)"):**
+  - The webhook carries IDs only and just queues a pull of Channex's unacknowledged feed (`/booking_revisions/feed`), so the raw webhook isn't stored. It is checked by a per-connection secret header, not a signature (HMAC would need one account-level key); the tenant comes from the URL, so no `withSystem()` exception. `channel.pull_all` every 2 minutes replaces the cursor-based `channel.poll`: the feed is everything not yet acknowledged.
+  - Revisions are acknowledged as soon as they are stored (encrypted), not after the apply: Channex drops the guest's contact on ack, and the stored copy is the source. A refused booking is still received.
+  - `channel_booking` is keyed `(connection_id, revision_id)` (Channex's revision IDs are unique); statuses `received | applied | needs_attention | superseded | rejected` (no `ignored`). Reservations link through `channel_booking_room` (one reservation per OTA room), not a `reservation_id` column.
+  - The latest revision states the whole booking: older waiting revisions are `superseded`, and applying is state-based, so out-of-order revisions converge.
+  - Rate restrictions don't refuse an OTA booking (audited `restrictionsIgnored`); capacity and occupancy do.
+  - "Book as another room type" keeps the OTA's price (not a re-quote).
+  - Cancellations waive the property's fee (the OTA's own fee isn't sent as an amount).
+  - Cards: only the type and last 4 from the partner's masked number; Channex sends full card data only through its PCI hosts, so no token is stored.
+  - The reservation page shows the OTA's revisions with their outcomes; the guest's contact from the OTA is revealed (audited) in the queue's side sheet, not on the reservation page.
 
 ### Unit 9.5 — Channel dashboard, reconciliation and alerts
 - **Depends on:** 9.4, 4.11 (reports) · **Covers:** FR-21.6

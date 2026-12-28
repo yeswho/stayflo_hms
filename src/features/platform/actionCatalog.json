@@ -279,6 +279,121 @@
     ]
   },
   {
+    "id": "channel_booking.book_as",
+    "name": "channel_booking.book_as",
+    "kind": "staff",
+    "feature": "channels",
+    "scope": "property",
+    "permission": "reservation.create",
+    "idempotent": true,
+    "exportName": "bookChannelBookingAs",
+    "file": "src/features/channels/actions.ts",
+    "line": 57,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "roomTypeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "ratePlanId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "channel_booking.overbook",
+    "name": "channel_booking.overbook",
+    "kind": "staff",
+    "feature": "channels",
+    "scope": "property",
+    "permission": "reservation.overbook",
+    "idempotent": true,
+    "exportName": "overbookChannelBooking",
+    "file": "src/features/channels/actions.ts",
+    "line": 62,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "channel_booking.reject",
+    "name": "channel_booking.reject",
+    "kind": "staff",
+    "feature": "channels",
+    "scope": "property",
+    "permission": "reservation.cancel",
+    "idempotent": true,
+    "exportName": "rejectChannelBooking",
+    "file": "src/features/channels/actions.ts",
+    "line": 67,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "channel_booking.retry",
+    "name": "channel_booking.retry",
+    "kind": "staff",
+    "feature": "channels",
+    "scope": "property",
+    "permission": "reservation.create",
+    "idempotent": true,
+    "exportName": "retryChannelBooking",
+    "file": "src/features/channels/actions.ts",
+    "line": 52,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "channel_booking.reveal",
+    "name": "channel_booking.reveal",
+    "kind": "staff",
+    "feature": "channels",
+    "scope": "property",
+    "permission": "guest.pii.read",
+    "idempotent": false,
+    "exportName": "revealChannelGuest",
+    "file": "src/features/channels/actions.ts",
+    "line": 72,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "channel.connect",
     "name": "channel.connect",
     "kind": "staff",
@@ -288,7 +403,7 @@
     "idempotent": true,
     "exportName": "connectChannel",
     "file": "src/features/channels/actions.ts",
-    "line": 10,
+    "line": 13,
     "input": [
       {
         "name": "provider",
@@ -322,7 +437,7 @@
     "idempotent": true,
     "exportName": "disconnectChannel",
     "file": "src/features/channels/actions.ts",
-    "line": 20,
+    "line": 23,
     "input": [
       {
         "name": "connectionId",
@@ -341,7 +456,7 @@
     "idempotent": false,
     "exportName": "refreshChannelCatalog",
     "file": "src/features/channels/actions.ts",
-    "line": 27,
+    "line": 30,
     "input": [
       {
         "name": "connectionId",
@@ -360,7 +475,7 @@
     "idempotent": true,
     "exportName": "resyncChannel",
     "file": "src/features/channels/actions.ts",
-    "line": 42,
+    "line": 45,
     "input": [
       {
         "name": "connectionId",
@@ -379,7 +494,7 @@
     "idempotent": true,
     "exportName": "saveChannelMapping",
     "file": "src/features/channels/actions.ts",
-    "line": 32,
+    "line": 35,
     "input": [
       {
         "name": "connectionId",
@@ -408,7 +523,7 @@
     "idempotent": true,
     "exportName": "setChannelStatus",
     "file": "src/features/channels/actions.ts",
-    "line": 37,
+    "line": 40,
     "input": [
       {
         "name": "connectionId",
@@ -432,7 +547,7 @@
     "idempotent": false,
     "exportName": "testChannel",
     "file": "src/features/channels/actions.ts",
-    "line": 15,
+    "line": 18,
     "input": [
       {
         "name": "connectionId",
@@ -2464,7 +2579,7 @@
     "input": [
       {
         "name": "id",
-        "type": "'inventory.materialize:daily' | 'channel.sweep' | 'payments.poll' | 'night_audit.tick' | …",
+        "type": "'inventory.materialize:daily' | 'channel.pull_all' | 'channel.sweep' | 'payments.poll' | …",
         "optional": false
       }
     ]

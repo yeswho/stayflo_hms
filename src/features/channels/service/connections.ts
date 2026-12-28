@@ -12,6 +12,7 @@ import { channelProviderFor } from '../providers';
 import { ChannelError } from '../providers/types';
 import { channelAriDirty, channelConnection, channelSyncLog } from '../schema';
 import { forgetDirty, requestPush } from './ari';
+import { forgetWebhook } from './webhooks';
 import 'server-only';
 
 // A property's connection to the channel-manager partner (Unit 9.1, ADR-030). The API key is a
@@ -245,6 +246,7 @@ export async function disconnectChannel(ctx: TenantContext, tx: DbExecutor, conn
   const now = new Date();
   await tx.update(channelConnection).set({ status: 'disconnected', disconnectedAt: now, updatedAt: now }).where(eq(channelConnection.id, row.id));
   await forgetDirty(tx, ctx, row.id);
+  await forgetWebhook(tx, ctx, row);
   await tx.delete(propertySecret).where(and(eq(propertySecret.orgId, ctx.orgId), eq(propertySecret.propertyId, ctx.propertyId), eq(propertySecret.name, secretName(row.provider))));
   await audit({ action: 'channel.disconnect', entityType: 'channel_connection', entityId: row.id, before: { status: row.status } });
   return { id: row.id };

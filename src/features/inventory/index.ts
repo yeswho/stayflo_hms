@@ -2,6 +2,6 @@
 export { materializeAll, materializeProperty } from './jobs';
 export { CreateRoomInput, CreateRoomTypeInput } from './model';
 export { importedRoomsInUse, removeImportedRooms } from './service/imported';
-export { horizonEnd } from './service/inventory';
+export { horizonEnd, makeRoomFor } from './service/inventory';
 export { createRoom, createRoomType } from './service/rooms';
 export { markRoomDirty, moveRoomStatus } from './service/status';

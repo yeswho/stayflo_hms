@@ -1,4 +1,4 @@
-import type { CancelReservationData, ModifyReservationData, NoShowData } from '../model';
+import type { CancelReservationData, ChannelSale, ModifyReservationData, NoShowData } from '../model';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
@@ -11,6 +11,7 @@ import { can } from '@/server/rbac';
 import { addDays } from '@/utils/BusinessDate';
 import { toDecimalString, toMinor } from '@/utils/money';
 import { cancellationFee } from '../fees';
+import { channelBlocks } from '../model';
 import { reservation, reservationNight } from '../schema';
 import { followStay } from './rooms';
 import 'server-only';
@@ -111,13 +112,16 @@ const total = (nights: { amountMinor: bigint }[]) => nights.reduce((sum, n) => s
  * Works out a modification without writing anything: the new nights and prices, and what to sell and
  * release. Throws the same refusals the modify action returns. The edit sheet's preview runs this too.
  */
-async function planModification(tx: DbExecutor, ctx: TenantContext, input: ModifyReservationData, current: Awaited<ReturnType<typeof lockReservation>>) {
+async function planModification(tx: DbExecutor, ctx: TenantContext, input: ModifyReservationData, current: Awaited<ReturnType<typeof lockReservation>>, channel?: ChannelSale) {
   const { row, nights: before } = current;
   requireConfirmed(row.status);
   if (input.override && !can(ctx, 'reservation.override_rate')) {
     throw new DomainError('FORBIDDEN', 'You can\'t override the rate.', { fieldErrors: { override: ['forbidden'] } });
   }
+  // An OTA modification sends every night's price: a new price is a change even on the same dates
+  const repriced = channel !== undefined && (channel.nights.size !== before.length || before.some(n => channel.nights.get(n.night) !== n.amountMinor));
   const stayChanged = input.override !== null
+    || repriced
     || input.roomTypeId !== row.roomTypeId
     || input.ratePlanId !== row.ratePlanId
     || input.arrival !== row.arrival
@@ -153,10 +157,12 @@ async function planModification(tx: DbExecutor, ctx: TenantContext, input: Modif
   // keep at its booked price needs no price today
   const problems = plan.quote.ok
     ? []
-    : plan.quote.problems.filter(p => !(
-        (p.reason === 'stop_sell' && sameType && held.has(p.night))
-        || (p.reason === 'no_price' && (input.override !== null || (keepPrices && held.has(p.night))))
-      ));
+    : plan.quote.problems.filter(p => (channel
+        ? channelBlocks(p)
+        : !(
+            (p.reason === 'stop_sell' && sameType && held.has(p.night))
+            || (p.reason === 'no_price' && (input.override !== null || (keepPrices && held.has(p.night))))
+          )));
   if (problems.length > 0) {
     throw new DomainError('CONFLICT', 'This rate plan can\'t be sold for this stay.', {
       fieldErrors: { ratePlanId: ['restricted'], reasons: [...new Set(problems.map(p => p.reason))] },
@@ -175,21 +181,22 @@ async function planModification(tx: DbExecutor, ctx: TenantContext, input: Modif
   const after: Night[] = dates.map((night) => {
     const kept = keepPrices ? held.get(night) : undefined;
     const quotedMinor = kept?.quotedMinor ?? quoted.get(night) ?? 0n;
-    return { night, quotedMinor, amountMinor: overrideMinor ?? kept?.amountMinor ?? quotedMinor };
+    return { night, quotedMinor, amountMinor: channel?.nights.get(night) ?? overrideMinor ?? kept?.amountMinor ?? quotedMinor };
   });
 
   const newDates = new Set(dates);
   const changes = sameType
     ? [{ roomTypeId: type.id, sell: dates.filter(d => !held.has(d)), release: before.map(n => n.night).filter(d => !newDates.has(d)) }]
     : [{ roomTypeId: row.roomTypeId, sell: [], release: before.map(n => n.night) }, { roomTypeId: type.id, sell: dates, release: [] }];
-  const rateOverrideReason = input.override?.reason ?? (keepPrices ? row.rateOverrideReason : null);
+  const rateOverrideReason = channel?.reason ?? input.override?.reason ?? (keepPrices ? row.rateOverrideReason : null);
   return { stayChanged, before, after, changes, rateOverrideReason, ratePlanId: plan.id };
 }
 
-export async function modifyReservation(ctx: TenantContext, tx: DbExecutor, input: ModifyReservationData, audit: Audit) {
+/** `channel`: an OTA modification (Unit 9.4), at the OTA's nightly prices and without rate restrictions. */
+export async function modifyReservation(ctx: TenantContext, tx: DbExecutor, input: ModifyReservationData, audit: Audit, channel?: ChannelSale) {
   const current = await lockReservation(tx, ctx, input.id, input.version);
   const { row } = current;
-  const plan = await planModification(tx, ctx, input, current);
+  const plan = await planModification(tx, ctx, input, current, channel);
   const detailsChanged = input.guarantee !== row.guarantee || input.specialRequests !== row.specialRequests;
   if (!plan.stayChanged && !detailsChanged) {
     await audit({ action: 'reservation.modify', entityType: 'reservation', entityId: row.id, reason: 'unchanged' });
@@ -246,8 +253,9 @@ export async function modifyReservation(ctx: TenantContext, tx: DbExecutor, inpu
       ...Object.fromEntries(changed.map(f => [f, input[f]])),
       total: toDecimalString(total(plan.after), ctx.currency),
       ...(input.override && { override: toDecimalString(toMinor(input.override.amount, ctx.currency), ctx.currency) }),
+      ...(channel && { channelRef: channel.channelRef }),
     },
-    reason: input.override?.reason,
+    reason: channel?.reason ?? input.override?.reason,
   });
   return { id: row.id, version: updated!.version, changed: true };
 }

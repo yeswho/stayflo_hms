@@ -2,7 +2,7 @@ import type { SetOverbookAllowanceData } from '../model';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
-import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { DomainError } from '@/server/errors';
 import { emit } from '@/server/outbox';
 import { addDays, daysBetween } from '@/utils/BusinessDate';
@@ -188,4 +188,29 @@ export async function setOverbookAllowance(ctx: TenantContext, tx: DbExecutor, i
     after: { from: input.from, to: input.to, allowance: input.allowance, nights },
   });
   return { roomTypeId: type.id, nights };
+}
+
+/**
+ * A deliberate overbooking (Unit 9.4, `reservation.overbook`): raises the allowance of `roomTypeId` on
+ * each of `nights` just enough to sell `rooms` more, so the capacity CHECK still holds for the sale. Nights
+ * that already have room are left as they are. Returns the nights raised, with their new allowance.
+ */
+export async function makeRoomFor(ctx: TenantContext, tx: DbExecutor, input: { roomTypeId: string; nights: string[]; rooms: number; reason: string }, audit: Audit) {
+  if (input.nights.length === 0) {
+    return [];
+  }
+  const raised = await tx
+    .update(roomTypeInventory)
+    .set({ overbookAllowance: sql`${roomTypeInventory.sold} + ${input.rooms} - (${roomTypeInventory.physical} - ${roomTypeInventory.outOfOrder})` })
+    .where(and(
+      eq(roomTypeInventory.orgId, ctx.orgId),
+      eq(roomTypeInventory.roomTypeId, input.roomTypeId),
+      inArray(roomTypeInventory.stayDate, input.nights),
+      sql`${roomTypeInventory.physical} - ${roomTypeInventory.outOfOrder} + ${roomTypeInventory.overbookAllowance} - ${roomTypeInventory.sold} < ${input.rooms}`,
+    ))
+    .returning({ night: roomTypeInventory.stayDate, allowance: roomTypeInventory.overbookAllowance });
+  if (raised.length > 0) {
+    await audit({ action: 'inventory.overbook', entityType: 'room_type', entityId: input.roomTypeId, after: { nights: raised.sort((a, b) => a.night.localeCompare(b.night)) }, reason: input.reason });
+  }
+  return raised;
 }

@@ -125,3 +125,13 @@ export type CreateBlockData = z.output<typeof CreateBlockInput>;
 
 export const RemoveBlockInput = z.object({ id: z.uuid() });
 export type RemoveBlockData = z.output<typeof RemoveBlockInput>;
+
+/**
+ * A sale made on an OTA (Unit 9.4): the reservation keeps the OTA's price for each night, records the
+ * OTA's booking reference, and is not held to rate restrictions (the OTA sold it before any close reached
+ * it). Room capacity and occupancy limits still apply.
+ */
+export type ChannelSale = { channelRef: string; nights: ReadonlyMap<string, bigint>; reason: string };
+
+/** Quote problems an OTA sale is still refused for: the room can't hold the guests. */
+export const channelBlocks = (problem: { reason: string }) => problem.reason === 'occupancy';

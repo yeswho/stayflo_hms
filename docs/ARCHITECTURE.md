@@ -595,6 +595,8 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 | `channel_mapping` | `org`, `prop`, `id`, `connection_id`, `channel_room_code`, `channel_rate_code` (null: a room row), `room_type_id`, `rate_plan_id`, `occupancy`, `markup_bps`, `active`, `updated_by` | Composite FKs to the connection, room type and plan. Partial uniques: a channel room maps once and a room type is sold as one channel room (room rows); a channel rate maps once (rate rows). CHECK a room row has no plan, occupancy or markup; occupancy 1–20; markup −5000…10000 bps. Configuration, not ledger: the app role may DELETE (saving replaces a connection's rows for codes in the catalogue). Unit 9.2. |
 | `channel_ari_dirty` | `org`, `prop`, `connection_id`, `room_type_id`, `rate_plan_id` (null: the room's availability), `stay_date`, `dirty_since` (`clock_timestamp()`) | Composite FKs to the connection, room type and plan. `unique(connection, room_type, rate_plan, stay_date) NULLS NOT DISTINCT`: a night waits once, however often it changes. Work queue, not history: the app role may DELETE (the push deletes what it sent). Unit 9.3. |
 | `channel_sync_log` | `org`, `prop`, `id`, `connection_id`, `started_at`, `duration_ms`, `dirty_rows`, `items`, `rejected`, `rejections jsonb` (`{code, date, reason}`, first 20), `error` | Indexes `(connection, started_at)` and `(started_at)`. CHECK counts ≥ 0. One row per push that reached a result (sent, refused, or a permanent failure); a transient failure rolls back and retries without a row. SELECT and INSERT only for the app role; the nightly platform job prunes rows over 30 days. Unit 9.3. |
+| `channel_booking` | `org`, `prop`, `id`, `connection_id`, `booking_id`, `revision_id`, `kind new/modify/cancel` (null: unreadable), `ota_name`, `ota_code`, `guest_name`, `arrival`, `departure`, `rooms`, `amount_minor`, `commission_minor`, `currency`, `received_at`, `payload_ciphertext` + `payload_key_version` (the partner's revision, sealed with the keyring, context `channel_booking:<connection>:<revision>`), `status received/applied/needs_attention/superseded/rejected`, `reason`, `detail jsonb`, `acked_at`, `applied_at`, `resolved_by`, `resolution` | UNIQUE `(connection_id, revision_id)`: a revision pulled twice is stored once. Indexes `(connection, status, received_at)` (the apply queue), `(connection, booking_id, received_at)` and `(property, status)`. CHECK amounts ≥ 0, `needs_attention` has a reason. Append-only: the app role may INSERT and SELECT, and UPDATE only the status columns (`kind`, `status`, `reason`, `detail`, `acked_at`, `applied_at`, `resolved_by`, `resolution`); never DELETE. Unit 9.4. |
+| `channel_booking_room` | `org`, `prop`, `connection_id`, `booking_id`, `room_key` (the partner's room ID, else its position), `reservation_id` | PK `(connection_id, booking_id, room_key)`; UNIQUE `reservation_id`; composite FKs to the connection and the reservation. One reservation per OTA room: a later revision of the booking finds its reservations here. Unit 9.4. |
 
 #### Restaurant (`features/restaurant`)
 
@@ -1401,7 +1403,7 @@ sequenceDiagram
   A second delivery finds the order `delivered` and does nothing; a duplicate posting would hit the source unique index anyway. While the business day is `auditing`, the posting trigger refuses with `SF002` → `CONFLICT` and the whole delivery rolls back, so the waiter retries after the audit. Postings use the business date at delivery, which can be the day after the KOT's date.
 - **Guards elsewhere:** check-out is refused while the stay has orders that are not `delivered` or `cancelled` (the check-out page lists them). Night audit gains the pre-check "open kitchen orders" (FR-14.1): acknowledging one carries it over to the next day. Room moves don't affect orders, which belong to the reservation.
 
-### 7.5 OTA channel sync (planned: Units 9.1–9.5, ADR-030)
+### 7.5 OTA channel sync (Units 9.1–9.4 built, 9.5 planned; ADR-030)
 
 *Status: design, built unit by unit. Each P9 unit replaces the part it builds with an "As built" note, and adds its tables to §6.3 and its topics and queues to §8.1.*
 
@@ -1429,6 +1431,19 @@ sequenceDiagram
 - **Status.** Starting (`channel.set_status` → `active`), saving a mapping on a syncing connection, and `channel.resync` mark the whole horizon. Pausing marks it too, so every rate goes out closed once; while paused, changes are not captured. A check that brings an `error` connection back pushes what was waiting; disconnecting forgets it. A nightly `channel.resync_all` (20:30 UTC, 02:15 NPT) resyncs every syncing connection, spread 5 s apart, and prunes the log.
 - **Failures.** `unavailable` and `rate_limited` throw: the job retries with backoff and the rows stay dirty (no log row, the transaction rolls back); a job out of attempts is a dead job (§8.2) in Sentry. `unauthorized`, `not_found` and `rejected` are logged with the reason, set the connection to `error` (a paused one stays paused) with `last_error`, and keep the rows. Items the partner refuses inside a 200 (Channex `meta.warnings`) are logged per code and night; they set an `active` connection to `error` with `last_error = rejected`, and the next clean push sets it back to `active`.
 - **UI:** the card shows the last push (time and items), nights waiting, its error, the first refused items with the partner's reason, and "Send everything again" (`channel.resync`).
+
+*As built (Unit 9.4):* the inbound diagram below is as built. Deviations from the plan, with why:
+- **The webhook only wakes the pull.** Channex's booking webhook carries IDs only (`send_data: false`), and the unacknowledged feed (`/booking_revisions/feed`) is the source of truth. `/api/webhooks/channels/[provider]?o=<org>&c=<connection>` checks a per-connection secret, sent back by Channex as the custom header `x-stayflo-webhook-secret` (compared in constant time), and queues `channel.pull` (dedupe per 5 s). A forged call can at most cause a pull. HMAC signing would need one account-level key, so it isn't used. The tenant comes from the URL and is proven by the secret, so intake runs in `withTenant` and **no `withSystem()` exception is needed**. The secret is a `property_secret` (`<provider>.webhook`, encryption context bound to the connection), registered (`POST /webhooks`) when a connection starts syncing; registration is best effort.
+- **Polling, not a cursor.** `channel.pull_all` (every 2 minutes) queues `channel.pull` for each receiving connection (`active`, `paused`, `error`): the feed returns every revision not yet acknowledged, so no cursor is kept. Up to 5 pages of 100 a pull.
+- **Acknowledged once stored, not once applied.** Channex removes the guest's contact details after an ack, and the stored, encrypted copy is what StayFlo applies from, so `channel.ack` acknowledges right after the insert commits. A revision that can't be booked is still received: the hotel resolves it.
+- **The latest revision states the booking.** `channel.apply` locks the connection, takes the oldest `received` revision (by the partner's `inserted_at`), first marks older waiting revisions of the same booking `superseded`, and applies the whole booking state in a savepoint: a cancellation cancels its live reservations; otherwise rooms no longer in the booking are cancelled, rooms already linked are modified (dates, type, occupancy and the OTA's nightly prices), and new rooms are created and linked in `channel_booking_room`. Out-of-order or repeated revisions converge on the same result. Then it queues the next.
+- **Rules kept and relaxed.** Capacity (the `room_type_inventory` CHECK, stop-sell inventory) and occupancy are enforced; rate restrictions (min stay, CTA/CTD, closed plan dates) are **not**, because the OTA already sold the stay under the restrictions it was sent. The audit records `restrictionsIgnored`. Nightly prices are the OTA's (a rate override, reason "OTA price"); a room without nightly prices spreads its total, the remainder on night 1.
+- **Refused → `needs_attention`, nothing taken.** Reasons: `sold_out`, `unmapped_room`, `unmapped_rate`, `occupancy`, `plan_unavailable`, `room_type_unavailable`, `arrival_passed`, `beyond_horizon`, `in_house` (a cancel or change after check-in), `not_confirmed`, `no_rooms`, `currency_mismatch`, `unreadable`. The savepoint rolls back, so no guest, reservation or inventory is left behind.
+- **Staff resolve** (`/dashboard/[slug]/channel-bookings`, side sheet per booking): *try again* (`channel_booking.retry`, reservation.create), *book as* another room type and plan at the OTA's price (`channel_booking.book_as`, reservation.create; not a re-quote: the guest paid the OTA's price), *overbook* (`channel_booking.overbook`, the new `reservation.overbook`): `makeRoomFor` raises `overbook_allowance` just enough for the nights short, audited as `inventory.overbook` with the reason, then books; *decline* (`channel_booking.reject`, reservation.cancel, with a reason; staff contact the OTA). The guest's contact shows only through `channel_booking.reveal` (guest.pii.read, audited). The front desk shows a banner with the count; the nav has "OTA bookings".
+- **Guests:** the guest of an earlier revision, else a match on email or normalized phone in the group, else a new guest ("Booked on <OTA>").
+- **Money:** `payment_collect = ota` (prepaid) → guarantee `company`, folio window 2 with the OTA as company payee and a routing rule sending the room category there; else guarantee `card` when the OTA passed a card, else `none`. Only the card type and last 4 are kept (the partner's masked number); no token is stored. Commission is kept on `channel_booking`. Cancellations waive the property's fee (the OTA collects its own).
+- **Acting as the system.** Jobs build a `TenantContext` (`systemContext`) with the org-admin role and the property's business date; audits are `actor_type system`. A staff resolve runs as that staff member.
+- **Reservation page:** a reservation booked through a channel shows "Booked on <OTA>" with the OTA's code and every revision with its outcome. The original payload isn't shown there; the guest's contact is on the guest record.
 
 StayFlo talks to OTAs (Booking.com, Expedia, Agoda and others) through **one channel-manager aggregator** behind a `ChannelProvider` interface (ADR-030), the way payments sit behind `PaymentProvider` (ADR-012). There are two directions:
 
@@ -1482,26 +1497,25 @@ sequenceDiagram
   participant W as Worker (channels queue)
   participant R as Reservation service
 
-  CM->>WH: booking revision (signed)
-  WH->>WH: verify signature under the connection's secret (else 401)
-  WH->>DB: insert channel_booking (raw payload, PII encrypted) ON CONFLICT DO NOTHING + emit channel.apply
+  CM->>WH: booking webhook (IDs only, secret header)
+  WH->>WH: compare the connection's secret (else 401)
+  WH->>DB: emit channel.pull (dedupe per 5 s)
   WH-->>CM: 200 at once
-  W->>DB: channel.poll (schedule): fetchBookings(since cursor), same insert, catches lost webhooks
-  W->>DB: channel.apply: next revision for the connection, in order
-  W->>R: new / modify / cancel through the existing services, withTenant(connection's tenant)
+  Note over W: channel.pull_all every 2 minutes queues the same pull
+  W->>CM: channel.pull: fetchBookings (unacknowledged feed)
+  W->>DB: insert channel_booking (payload encrypted) ON CONFLICT DO NOTHING + emit channel.ack, channel.apply
+  W->>CM: channel.ack: ackBooking per stored revision
+  W->>DB: channel.apply: lock connection, oldest received revision, supersede older ones
+  W->>R: savepoint: new / modify / cancel through the existing services (system actor)
   alt fits
-    R->>DB: reservation (source ota, channel_ref), inventory taken, audit (actor_type system)
-    W->>CM: ackBooking (only after commit)
-  else refused (NO_AVAILABILITY, unmapped, closed)
-    W->>DB: channel_booking.status = needs_attention, reason; no inventory taken
-    W->>CM: ackBooking (received; the hotel resolves it)
+    R->>DB: reservation(s) (source ota, channel_ref), inventory taken, audit
+  else refused
+    W->>DB: status needs_attention + reason; savepoint rolled back, nothing taken
   end
 ```
 
-- **Exactly once:** `channel_booking` is unique on `(connection_id, channel_booking_id, revision)`. Webhook and poll write the same rows, so a booking that arrives both ways is stored once.
-- **In order:** revisions of one booking apply in revision order, and one connection applies one booking at a time (a single BullMQ job group per connection). A modify that arrives before its new waits.
-- **Acknowledged after commit,** so a crash between apply and ack means a re-delivery, which the unique key absorbs.
-- **Applied as the system.** The worker builds a `TenantContext` for the connection's property and calls the same services as `action()` would, with `actor_type = 'system'` and the connection and OTA booking ID in the audit entry.
+- **Exactly once:** `channel_booking` is unique on `(connection_id, revision_id)`; the webhook and the poll pull the same feed, so a revision is stored once, and applying the same booking state twice changes nothing.
+- **In order:** one connection applies one revision at a time (the connection row lock), oldest first by the partner's time; older waiting revisions of a booking are superseded by the newer.
 - **Prices:** the OTA's nightly prices are kept, recorded as a rate override with reason "OTA price".
 - **Cancellation fees** come from the OTA, not the property's policy, because the OTA collects them.
 
@@ -1514,9 +1528,9 @@ sequenceDiagram
   - or rejecting it, with a prompt to contact the OTA.
 - Alerts fire when a booking waits more than 30 minutes (Unit 9.5).
 
-**Payments and PCI.** Prepaid (OTA-collected) stays are billed to the OTA as a company payee and settle in the city ledger (Unit 11.3). Hotel-collect stays may carry a card **token** from the partner. StayFlo stores only the token reference and the last 4 digits, never a card number, which keeps StayFlo out of PCI card-data scope.
+**Payments and PCI.** Prepaid (OTA-collected) stays are billed to the OTA as a company payee and settle in the city ledger (Unit 11.3). Hotel-collect stays may carry a card from the partner; Channex shows card data only through its PCI-certified hosts. StayFlo keeps only the card type and the last 4 digits, never a card number or token, which keeps StayFlo out of PCI card-data scope.
 
-**Webhook tenant resolution.** The preferred design follows the Fonepay notifications (§7.1, "As built (Unit 4.6)"): each connection gets its own webhook URL carrying the org and connection IDs, and the signature is checked under that connection's secret, so intake runs in `withTenant` like everything else. If the chosen partner supports only one webhook URL per account, intake needs a narrow `withSystem()` lookup of the connection by the partner's property ID. That would be a new, documented exception to CLAUDE.md rule 1, decided in Unit 9.4.
+**Webhook tenant resolution (decided in Unit 9.4).** Channex allows a webhook per property, so each connection gets its own URL carrying the org and connection IDs, checked under that connection's secret: intake runs in `withTenant` like everything else, and there is no `withSystem()` exception.
 
 ## 8. Async processing: outbox, BullMQ, worker
 
@@ -1742,6 +1756,10 @@ flowchart TB
 | channels | `channel.resync` | `channelResyncAll` | `channelResync` → `resyncConnection` | 3 |
 | channels | `channel.sweep` | scheduler (every minute) | `channelSweep` → `staleConnections` | 3 |
 | channels | `channel.resync_all` | scheduler (20:30 UTC) | `channelResyncAll` → `syncingConnections`, `pruneSyncLogs` | 3 |
+| channels | `channel.pull` | `receiveWebhook`, `channelPullAll` | `channelPull` → `pullBookings` | 5 |
+| channels | `channel.ack` | `pullBookings` | `channelAck` → `ackBookings` | 6 |
+| channels | `channel.apply` | `pullBookings`, `applyNext` | `channelApply` → `applyNext` | 5 |
+| channels | `channel.pull_all` | scheduler (every 2 minutes) | `channelPullAll` → `receivingConnections` | 3 |
 
 #### Reservations
 

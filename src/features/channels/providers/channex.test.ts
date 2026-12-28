@@ -145,6 +145,48 @@ describe('Channex ARI push (Unit 9.3)', () => {
   });
 });
 
+describe('Channex bookings (Unit 9.4)', () => {
+  const revision = (id: string) => ({ type: 'booking_revision', id, attributes: { booking_id: `b-${id}`, status: 'new' } });
+
+  it('reads the unacknowledged feed oldest first, across pages, until a short page', async () => {
+    const http = vi.fn<Http>()
+      .mockResolvedValueOnce(json(200, { data: Array.from({ length: 100 }, (_, i) => revision(`r${i}`)) }))
+      .mockResolvedValueOnce(json(200, { data: [revision('last')] }));
+    const rows = await channex.fetchBookings(test, http);
+
+    expect(rows).toHaveLength(101);
+    expect(rows.at(-1)).toEqual({ id: 'last', attributes: { booking_id: 'b-last', status: 'new' } });
+
+    const url = new URL(String(http.mock.calls[1]![0]));
+
+    expect(url.pathname).toBe('/api/v1/booking_revisions/feed');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ 'filter[property_id]': PROPERTY, 'order[inserted_at]': 'asc', 'pagination[page]': '2', 'pagination[limit]': '100' });
+  });
+
+  it('acknowledges one revision with a POST', async () => {
+    const http = reply(200, { meta: { message: 'Success' } });
+    await channex.ackBooking(test, 'rev/1', http);
+    const [url, init] = http.mock.calls[0]!;
+
+    expect(String(url)).toBe('https://staging.channex.io/api/v1/booking_revisions/rev%2F1/ack');
+    expect(init?.method).toBe('POST');
+  });
+
+  it('registers a booking webhook that sends IDs only, with the secret as a header', async () => {
+    const http = reply(201, { data: { type: 'webhook', id: 'hook-1' } });
+
+    expect(await channex.registerWebhook(test, { callbackUrl: 'https://app.example/api/webhooks/channels/channex?o=org_a&c=1', secret: 's3cret' }, http)).toEqual({ id: 'hook-1' });
+
+    const body = JSON.parse(String(http.mock.calls[0]![1]?.body));
+
+    expect(body).toEqual({ webhook: { property_id: PROPERTY, callback_url: 'https://app.example/api/webhooks/channels/channex?o=org_a&c=1', event_mask: 'booking', headers: { 'x-stayflo-webhook-secret': 's3cret' }, request_params: {}, is_active: true, is_global: false, send_data: false } });
+  });
+
+  it('refuses a feed it can\'t read the way it refuses anything else', async () => {
+    expect(await failure(channex.fetchBookings(test, reply(401, { errors: { title: 'Unauthorized' } })))).toMatchObject({ reason: 'unauthorized' });
+  });
+});
+
 describe('fake channel', () => {
   it('connects with any ID and offers a fixed catalogue, in test mode only', async () => {
     const config = { apiKey: 'fake', testMode: true, partnerPropertyId: 'fake-demo' };

@@ -1,4 +1,4 @@
-import type { AriBatch, AriResult, ChannelCatalog, ChannelConfig, ChannelProvider, Http, PartnerProperty } from './types';
+import type { AriBatch, AriResult, ChannelCatalog, ChannelConfig, ChannelProvider, Http, PartnerProperty, RawRevision, WebhookTarget } from './types';
 import { toDecimalString } from '@/utils/money';
 import { ChannelError } from './types';
 
@@ -6,7 +6,10 @@ import { ChannelError } from './types';
 // raw. Staging and production differ only by host. Reads the property, its room types and its rate plans,
 // and pushes ARI: POST /availability and POST /restrictions, each with a `values` array of date ranges
 // (10 calls a minute per property and endpoint). Channex answers 200 even when it refuses some items, and
-// lists them in `meta.warnings`. Prices go as decimal strings ("2500.00"), never floats. Bookings: 9.4.
+// lists them in `meta.warnings`. Prices go as decimal strings ("2500.00"), never floats. Bookings (9.4):
+// the feed of unacknowledged revisions (GET /booking_revisions/feed, oldest first), the ack (POST
+// /booking_revisions/:id/ack, required for certification), and a property webhook on `booking` events that
+// carries only IDs and a secret header of ours (send_data false): StayFlo then reads the feed.
 // https://docs.channex.io/api-v.1-documentation/api-reference
 // https://docs.channex.io/api-v.1-documentation/ari
 
@@ -16,6 +19,10 @@ const TIMEOUT_MS = 15_000;
 const PAGE_LIMIT = 100;
 /** A property with more pages than this is refused rather than read forever. */
 const MAX_PAGES = 20;
+/** Feed pages read per pull; the rest come with the next pull. */
+const FEED_PAGES = 5;
+/** The header Channex sends back on our webhook: the connection's own secret. */
+export const WEBHOOK_SECRET_HEADER = 'x-stayflo-webhook-secret';
 
 type Resource<A> = { id: string; type: string; attributes: A; relationships?: Record<string, { data: { id: string; type: string } | null }> };
 type Page<A> = { data: Resource<A>[]; meta?: { page?: number; total?: number; limit?: number } };
@@ -32,6 +39,7 @@ const REASON_BY_STATUS: Record<number, ConstructorParameters<typeof ChannelError
 };
 
 async function call<T>(config: ChannelConfig, path: string, http: Http, body?: unknown): Promise<T> {
+  // A POST with an empty body (the ack) still sends JSON
   const url = `${config.testMode ? HOST.test : HOST.live}/api/v1${path}`;
   let response: Response;
   try {
@@ -121,6 +129,44 @@ export const channex: ChannelProvider = {
           occupancies: [...new Set((rate.attributes.options ?? []).map(option => option.occupancy).filter((n): n is number => typeof n === 'number'))].sort((a, b) => a - b),
         })),
     };
+  },
+
+  async fetchBookings(config: ChannelConfig, http: Http = fetch): Promise<RawRevision[]> {
+    const rows: RawRevision[] = [];
+    for (let page = 1; page <= FEED_PAGES; page++) {
+      const query = new URLSearchParams({
+        'filter[property_id]': config.partnerPropertyId,
+        'order[inserted_at]': 'asc',
+        'pagination[page]': String(page),
+        'pagination[limit]': String(PAGE_LIMIT),
+      });
+      const body = await call<Page<Record<string, unknown>>>(config, `/booking_revisions/feed?${query}`, http);
+      rows.push(...body.data.map(item => ({ id: item.id, attributes: item.attributes })));
+      if (body.data.length < PAGE_LIMIT) {
+        break;
+      }
+    }
+    return rows;
+  },
+
+  async ackBooking(config: ChannelConfig, revisionId: string, http: Http = fetch): Promise<void> {
+    await call(config, `/booking_revisions/${encodeURIComponent(revisionId)}/ack`, http, {});
+  },
+
+  async registerWebhook(config: ChannelConfig, target: WebhookTarget, http: Http = fetch): Promise<{ id: string }> {
+    const body = await call<{ data: { id: string } }>(config, '/webhooks', http, {
+      webhook: {
+        property_id: config.partnerPropertyId,
+        callback_url: target.callbackUrl,
+        event_mask: 'booking',
+        headers: { [WEBHOOK_SECRET_HEADER]: target.secret },
+        request_params: {},
+        is_active: true,
+        is_global: false,
+        send_data: false,
+      },
+    });
+    return { id: body.data.id };
   },
 
   async pushAri(config: ChannelConfig, batch: AriBatch, http: Http = fetch): Promise<AriResult> {

@@ -1,11 +1,12 @@
-import type { AriBatch, AriResult, ChannelCatalog, ChannelConfig, ChannelProvider, PartnerProperty } from './types';
+import type { AriBatch, AriResult, ChannelCatalog, ChannelConfig, ChannelProvider, PartnerProperty, RawRevision, WebhookTarget } from './types';
 import { ChannelError } from './types';
 
 // A deterministic, in-memory channel manager (ADR-030) for tests, e2e and demos. Allowed in test mode
 // only (`live: false`, and a DB check). A partner property ID naming a failure makes it fail that way,
 // so the error paths can be shown without a real partner; `fake-rejects` accepts availability and refuses
 // every rate. Pushed ARI is kept per partner property, night by night, like a channel would hold it, and
-// the partner's limit of 10 calls a minute per endpoint is enforced.
+// the partner's limit of 10 calls a minute per endpoint is enforced. Bookings (Unit 9.4): tests queue
+// Channex-shaped revisions with `fakeBooking`; the feed returns those not acknowledged.
 
 const FAILURES = { 'fake-unauthorized': 'unauthorized', 'fake-not-found': 'not_found', 'fake-unavailable': 'unavailable' } as const;
 
@@ -28,6 +29,8 @@ type FakeState = {
   availability: Map<string, number>;
   restrictions: Map<string, Omit<AriBatch['restrictions'][number], 'rateCode' | 'dateFrom' | 'dateTo'>>;
   calls: { endpoint: 'availability' | 'restrictions'; at: number; items: number }[];
+  bookings: (RawRevision & { acked: boolean })[];
+  webhook: WebhookTarget | null;
 };
 const states = new Map<string, FakeState>();
 const RATE_LIMIT = 10;
@@ -36,7 +39,7 @@ const RATE_LIMIT = 10;
 export function fakeChannelState(partnerPropertyId: string): FakeState {
   let state = states.get(partnerPropertyId);
   if (!state) {
-    state = { availability: new Map(), restrictions: new Map(), calls: [] };
+    state = { availability: new Map(), restrictions: new Map(), calls: [], bookings: [], webhook: null };
     states.set(partnerPropertyId, state);
   }
   return state;
@@ -45,6 +48,12 @@ export function fakeChannelState(partnerPropertyId: string): FakeState {
 /** Forgets everything a partner property was sent, as a channel that lost its data would. */
 export function wipeFakeChannel(partnerPropertyId: string) {
   states.delete(partnerPropertyId);
+}
+
+/** Queues a booking revision on the fake channel, as an OTA booking would arrive; returns its revision ID. */
+export function fakeBooking(partnerPropertyId: string, attributes: Record<string, unknown>, id: string = crypto.randomUUID()) {
+  fakeChannelState(partnerPropertyId).bookings.push({ id, attributes: structuredClone(attributes), acked: false });
+  return id;
 }
 
 function nights(from: string, to: string) {
@@ -82,6 +91,26 @@ export const fake: ChannelProvider = {
   async listCatalog(config: ChannelConfig): Promise<ChannelCatalog> {
     failIfAsked(config);
     return structuredClone(CATALOG);
+  },
+
+  async fetchBookings(config: ChannelConfig): Promise<RawRevision[]> {
+    failIfAsked(config);
+    return fakeChannelState(config.partnerPropertyId).bookings.filter(b => !b.acked).map(({ id, attributes }) => ({ id, attributes: structuredClone(attributes) }));
+  },
+
+  async ackBooking(config: ChannelConfig, revisionId: string): Promise<void> {
+    failIfAsked(config);
+    const booking = fakeChannelState(config.partnerPropertyId).bookings.find(b => b.id === revisionId);
+    if (!booking) {
+      throw new ChannelError('not_found', 'The fake channel has no such revision.');
+    }
+    booking.acked = true;
+  },
+
+  async registerWebhook(config: ChannelConfig, target: WebhookTarget): Promise<{ id: string }> {
+    failIfAsked(config);
+    fakeChannelState(config.partnerPropertyId).webhook = target;
+    return { id: `fake-webhook-${config.partnerPropertyId}` };
   },
 
   async pushAri(config: ChannelConfig, batch: AriBatch): Promise<AriResult> {

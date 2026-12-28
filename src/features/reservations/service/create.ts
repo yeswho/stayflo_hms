@@ -1,4 +1,4 @@
-import type { CreateReservationData } from '../model';
+import type { ChannelSale, CreateReservationData } from '../model';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
@@ -11,7 +11,7 @@ import { emit } from '@/server/outbox';
 import { can } from '@/server/rbac';
 import { addDays } from '@/utils/BusinessDate';
 import { toDecimalString, toMinor } from '@/utils/money';
-import { confirmationPrefix } from '../model';
+import { channelBlocks, confirmationPrefix } from '../model';
 import { confirmationSequence, reservation, reservationNight } from '../schema';
 import 'server-only';
 
@@ -36,9 +36,10 @@ async function nextConfirmationNo(tx: DbExecutor, ctx: TenantContext) {
 
 /**
  * `imported`: the reservation comes from an import batch (Unit 6.4): its source is `import`, and it is tagged
- * with the batch so a rollback can find it.
+ * with the batch so a rollback can find it. `channel`: an OTA sale (Unit 9.4), source `ota`, at the OTA's
+ * nightly prices.
  */
-export async function createReservation(ctx: TenantContext, tx: DbExecutor, input: CreateReservationData, audit: Audit, imported?: { batchId: string }) {
+export async function createReservation(ctx: TenantContext, tx: DbExecutor, input: CreateReservationData, audit: Audit, imported?: { batchId: string }, channel?: ChannelSale) {
   if (input.override && !can(ctx, 'reservation.override_rate')) {
     throw new DomainError('FORBIDDEN', 'You can\'t override the rate.', { fieldErrors: { override: ['forbidden'] } });
   }
@@ -67,7 +68,9 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
   }
   const quote = plan.quote;
   // An override supplies the price, so a night without one is fine; every other rule still applies
-  const problems = quote.ok ? [] : quote.problems.filter(p => !(input.override && p.reason === 'no_price'));
+  const problems = quote.ok
+    ? []
+    : quote.problems.filter(p => (channel ? channelBlocks(p) : !(input.override && p.reason === 'no_price')));
   if (problems.length > 0) {
     throw new DomainError('CONFLICT', 'This rate plan can\'t be sold for this stay.', {
       fieldErrors: { ratePlanId: ['restricted'], reasons: [...new Set(problems.map(p => p.reason))] },
@@ -119,18 +122,19 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
     departure: input.departure,
     adults: input.adults,
     children: input.children,
-    source: imported ? 'import' : input.source,
+    source: channel ? 'ota' : imported ? 'import' : input.source,
+    channelRef: channel?.channelRef ?? null,
     importBatchId: imported?.batchId ?? null,
     guarantee: input.guarantee,
     specialRequests: input.specialRequests,
-    rateOverrideReason: input.override?.reason ?? null,
+    rateOverrideReason: channel?.reason ?? input.override?.reason ?? null,
     createdBy: ctx.userId,
   }).returning({ id: reservation.id });
   const reservationId = created!.id;
 
   const snapshot = sold.map(({ night }) => {
     const quotedMinor = quoted.get(night) ?? 0n;
-    return { night, quotedMinor, amountMinor: overrideMinor ?? quotedMinor };
+    return { night, quotedMinor, amountMinor: channel?.nights.get(night) ?? overrideMinor ?? quotedMinor };
   }).sort((a, b) => a.night.localeCompare(b.night));
   await tx.insert(reservationNight).values(snapshot.map(n => ({
     orgId: ctx.orgId,
@@ -160,7 +164,8 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
       departure: input.departure,
       adults: input.adults,
       children: input.children,
-      source: imported ? 'import' : input.source,
+      source: channel ? 'ota' : imported ? 'import' : input.source,
+      ...(channel && { channelRef: channel.channelRef, restrictionsIgnored: quote.ok ? [] : [...new Set(quote.problems.map(p => p.reason))] }),
       total: toDecimalString(total, ctx.currency),
       overbooked: type.overbooking,
       ...(input.override && {
@@ -170,7 +175,7 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
         },
       }),
     },
-    reason: input.override?.reason,
+    reason: channel?.reason ?? input.override?.reason,
   });
   return { id: reservationId, confirmationNo };
 }

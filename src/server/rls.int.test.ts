@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, auditLog, businessDay, channelAriDirty, channelConnection, channelMapping, channelSyncLog, chargeCode, confirmationSequence, dailyStat, folio, folioPosting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule } from '@/models/Schema';
+import { account, auditLog, businessDay, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, confirmationSequence, dailyStat, folio, folioPosting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -136,6 +136,8 @@ describe('tenant isolation with RLS', () => {
         await tx.insert(channelMapping).values({ orgId: type.orgId, propertyId: type.propertyId, connectionId: channel!.id, channelRoomCode: 'fake-dbl', roomTypeId: type.id, updatedBy: 'seed' });
         await tx.insert(channelAriDirty).values({ orgId: type.orgId, propertyId: type.propertyId, connectionId: channel!.id, roomTypeId: type.id, stayDate: '2026-12-07' });
         await tx.insert(channelSyncLog).values({ orgId: type.orgId, propertyId: type.propertyId, connectionId: channel!.id, startedAt: new Date(), durationMs: 5, dirtyRows: 1, items: 1 });
+        await tx.insert(channelBooking).values({ orgId: type.orgId, propertyId: type.propertyId, connectionId: channel!.id, bookingId: 'b1', revisionId: 'r1', receivedAt: new Date(), payloadCiphertext: 'sealed', payloadKeyVersion: 1 });
+        await tx.insert(channelBookingRoom).values({ orgId: type.orgId, propertyId: type.propertyId, connectionId: channel!.id, bookingId: 'b1', roomKey: 'r1', reservationId: booked!.id });
         await tx.insert(propertySecret).values({ orgId: type.orgId, propertyId: type.propertyId, name: 'khalti.credentials', ciphertext: 'sealed', keyVersion: 1, updatedBy: 'seed' });
         await tx.insert(paymentIntent).values({ orgId: type.orgId, propertyId: type.propertyId, folioId: window!.id, provider: 'khalti', amountMinor: 100n, currency: 'NPR', testMode: true, providerRef: `pidx-${type.orgId}`, createdBy: 'seed' });
         await tx.insert(routingRule).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, targetFolioId: window!.id, matchCategory: 'room', createdBy: 'seed' });
@@ -191,6 +193,8 @@ describe('tenant isolation with RLS', () => {
       channelMappings: await tx.select({ orgId: channelMapping.orgId }).from(channelMapping),
       channelAriDirty: await tx.select({ orgId: channelAriDirty.orgId }).from(channelAriDirty),
       channelSyncLogs: await tx.select({ orgId: channelSyncLog.orgId }).from(channelSyncLog),
+      channelBookings: await tx.select({ orgId: channelBooking.orgId }).from(channelBooking),
+      channelBookingRooms: await tx.select({ orgId: channelBookingRoom.orgId }).from(channelBookingRoom),
       secrets: await tx.select({ orgId: propertySecret.orgId }).from(propertySecret),
       intents: await tx.select({ orgId: paymentIntent.orgId }).from(paymentIntent),
       journalEntries: await tx.select({ orgId: journalEntry.orgId }).from(journalEntry),
@@ -251,6 +255,8 @@ describe('tenant isolation with RLS', () => {
       channelMappings: [{ orgId: ORG_A }],
       channelAriDirty: [{ orgId: ORG_A }],
       channelSyncLogs: [{ orgId: ORG_A }],
+      channelBookings: [{ orgId: ORG_A }],
+      channelBookingRooms: [{ orgId: ORG_A }],
       secrets: [{ orgId: ORG_A }],
       intents: [{ orgId: ORG_A }],
       journalEntries: [{ orgId: ORG_A }],
@@ -356,6 +362,9 @@ describe('tenant isolation with RLS', () => {
     // A connection is disconnected, never deleted (Unit 9.1)
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(channelConnection)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(channelSyncLog)))).toBe('42501');
+    // What a channel sent is kept: a revision is never deleted, and its payload never rewritten (Unit 9.4)
+    expect(await pgCode(asTenant(ORG_A, tx => tx.delete(channelBooking)))).toBe('42501');
+    expect(await pgCode(asTenant(ORG_A, tx => tx.update(channelBooking).set({ payloadCiphertext: 'forged' })))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(journalEntry)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.delete(invoice)))).toBe('42501');
     expect(await pgCode(asTenant(ORG_A, tx => tx.update(invoice).set({ buyerName: 'Changed' })))).toBe('42501');

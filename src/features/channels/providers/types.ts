@@ -1,6 +1,6 @@
 // The channel-manager contract (ADR-030, ARCHITECTURE §7.5). An adapter only talks to its partner: no
-// database. Units 9.1–9.2: the connection check and the catalogue read; 9.3: the ARI push. Bookings (9.4)
-// extend this type when they are built.
+// database. Units 9.1–9.2: the connection check and the catalogue read; 9.3: the ARI push; 9.4: the
+// booking feed, its acknowledgement and the webhook that announces new revisions.
 
 export type Http = typeof fetch;
 
@@ -41,6 +41,15 @@ export type AriBatch = { currency: string; availability: AriAvailability[]; rest
 /** Items the partner refused (the rest were accepted): which channel code, from which night, and why. */
 export type AriResult = { rejected: { code: string; date: string; reason: string }[] };
 
+/**
+ * One booking revision as the partner sent it: kept encrypted as received (it holds the guest's contact
+ * details) and read with `parseRevision`. `id` is the revision's ID at the partner.
+ */
+export type RawRevision = { id: string; attributes: Record<string, unknown> };
+
+/** Where the partner posts "a booking changed" for one connection, and the secret header it sends back. */
+export type WebhookTarget = { callbackUrl: string; secret: string };
+
 export type ChannelProvider = {
   name: 'channex' | 'fake';
   /** Whether a live (non-test) connection is allowed. */
@@ -53,6 +62,12 @@ export type ChannelProvider = {
    * Throws a ChannelError when nothing was taken; refused items come back in the result.
    */
   pushAri: (config: ChannelConfig, batch: AriBatch, http?: Http) => Promise<AriResult>;
+  /** Booking revisions not yet acknowledged, oldest first (at most a few hundred per call). */
+  fetchBookings: (config: ChannelConfig, http?: Http) => Promise<RawRevision[]>;
+  /** Tells the partner a revision is safely stored, so it stops offering it. */
+  ackBooking: (config: ChannelConfig, revisionId: string, http?: Http) => Promise<void>;
+  /** Asks the partner to call `target` when a booking of the property changes; returns its webhook ID. */
+  registerWebhook: (config: ChannelConfig, target: WebhookTarget, http?: Http) => Promise<{ id: string }>;
 };
 
 export type ChannelErrorReason = 'unauthorized' | 'not_found' | 'rate_limited' | 'rejected' | 'unavailable';

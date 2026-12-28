@@ -645,6 +645,20 @@
       "when": 1798442384510,
       "tag": "0091_channel-ari-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1798443924758,
+      "tag": "0092_channel-bookings",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1798443934191,
+      "tag": "0093_channel-bookings-rls",
+      "breakpoints": true
     }
   ]
 }

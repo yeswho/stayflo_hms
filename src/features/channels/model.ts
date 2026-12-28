@@ -151,3 +151,33 @@ export function mappingSummary(mapping: { catalog: { rates: unknown[] } | null; 
     broken: mapping.rooms.filter(room => room.broken).length + mapping.rates.filter(rate => rate.broken).length,
   };
 }
+
+// OTA bookings (Unit 9.4) ------------------------------------------------------------------------------
+
+/** Why an OTA booking waits for staff (channel_booking.reason). */
+export const ATTENTION_REASONS = [
+  'sold_out',
+  'unmapped_room',
+  'unmapped_rate',
+  'occupancy',
+  'plan_unavailable',
+  'room_type_unavailable',
+  'arrival_passed',
+  'beyond_horizon',
+  'in_house',
+  'not_confirmed',
+  'no_rooms',
+  'currency_mismatch',
+  'unreadable',
+] as const;
+
+/** One OTA booking revision in the queue: apply it again, decline it, or show its guest's contact. */
+export const ChannelBookingInput = z.object({ id: z.uuid() });
+
+/** Book every room of a waiting OTA booking as another room type and plan, at the OTA's prices. */
+export const BookChannelAsInput = z.object({ id: z.uuid(), roomTypeId: z.uuid(), ratePlanId: z.uuid() });
+
+const why = z.string().trim().min(3).max(500);
+
+/** Book a waiting OTA booking past capacity (`reservation.overbook`), or decline it; both need a reason. */
+export const ChannelBookingReasonInput = z.object({ id: z.uuid(), reason: why });

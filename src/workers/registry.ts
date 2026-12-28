@@ -1,6 +1,6 @@
 import type { JobHandler } from '@/server/jobs';
 import type { Topic, TopicPayload } from '@/server/topics';
-import { ariChanged, channelPush, channelResync, channelResyncAll, channelSweep } from '@/features/channels';
+import { ariChanged, channelAck, channelApply, channelPull, channelPullAll, channelPush, channelResync, channelResyncAll, channelSweep } from '@/features/channels';
 import { commitImport, parseImport, rollbackImport, validateImport } from '@/features/imports';
 import { materializeAll, materializeProperty } from '@/features/inventory';
 import { renderInvoicePdf } from '@/features/invoicing';
@@ -36,4 +36,8 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'channel.resync': channelResync,
   'channel.resync_all': channelResyncAll,
   'channel.sweep': channelSweep,
+  'channel.pull': channelPull,
+  'channel.ack': channelAck,
+  'channel.apply': channelApply,
+  'channel.pull_all': channelPullAll,
 };
