@@ -4,7 +4,8 @@ import { z } from 'zod';
 // server-only imports here.
 
 /** Text the guest gives at the desk: trimmed, and empty means "not given". */
-const optionalText = (max: number) => z.string().trim().max(max).transform(value => (value === '' ? null : value));
+// `null` too: staff forms send the browser's parsed values, which the action parses again
+const optionalText = (max: number) => z.string().trim().max(max).transform(value => (value === '' ? null : value)).nullable();
 
 /** The most ID scans one registration keeps (front and back of two documents). */
 export const MAX_ID_SCANS = 4;

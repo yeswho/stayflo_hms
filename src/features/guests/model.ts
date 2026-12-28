@@ -51,25 +51,27 @@ const phoneCountry = z.union([z.literal(''), z.string().regex(/^[A-Z]{2}$/)]).op
  * object level because the country is a sibling field; the format itself is checked on the field (a
  * country only adds a code, never makes a number valid or invalid).
  */
-function withPhone<T extends { phone: string; phoneCountry: string | null }>(input: T): Omit<T, 'phone' | 'phoneCountry'> & { phone: string | null } {
+function withPhone<T extends { phone: string | null; phoneCountry: string | null }>(input: T): Omit<T, 'phone' | 'phoneCountry'> & { phone: string | null } {
   const { phoneCountry: country, phone, ...rest } = input;
-  return { ...rest, phone: phone === '' ? null : normalizePhone(phone, country) };
+  return { ...rest, phone: phone === '' || phone === null ? null : normalizePhone(phone, country) };
 }
 
 /** Text fields: trimmed, and empty means "not given". */
-const optionalText = (max: number) => z.string().trim().max(max).transform(value => (value === '' ? null : value));
+// An optional field arrives empty from a form (`''`) or already parsed (`null`): staff forms check with this
+// schema in the browser and send the parsed values, which the action parses again. Both mean "not given".
+const optionalText = (max: number) => z.string().trim().max(max).transform(value => (value === '' ? null : value)).nullable();
 
 const PiiText = optionalText(50);
 
 const GuestFields = z.object({
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().max(100),
-  email: z.string().trim().toLowerCase().max(254).refine(value => value === '' || z.email().safeParse(value).success).transform(value => (value === '' ? null : value)),
-  phone: z.string().trim().max(30).refine(value => value === '' || normalizePhone(value, null) !== null),
+  email: z.string().trim().toLowerCase().max(254).refine(value => value === '' || z.email().safeParse(value).success).transform(value => (value === '' ? null : value)).nullable(),
+  phone: z.string().trim().max(30).refine(value => value === '' || normalizePhone(value, null) !== null).nullable(),
   phoneCountry,
-  nationality: z.union([z.literal(''), z.enum(COUNTRY_CODES as [string, ...string[]])]).transform(value => (value === '' ? null : value)),
-  idDocType: z.union([z.literal(''), z.enum(ID_DOC_TYPES)]).transform(value => (value === '' ? null : value)),
-  dob: z.union([z.literal(''), z.iso.date()]).transform(value => (value === '' ? null : value)),
+  nationality: z.union([z.literal(''), z.enum(COUNTRY_CODES as [string, ...string[]])]).transform(value => (value === '' ? null : value)).nullable(),
+  idDocType: z.union([z.literal(''), z.enum(ID_DOC_TYPES)]).transform(value => (value === '' ? null : value)).nullable(),
+  dob: z.union([z.literal(''), z.iso.date()]).transform(value => (value === '' ? null : value)).nullable(),
   address: z.object({ line: z.string().trim().max(200), city: z.string().trim().max(100), country: z.string().trim().max(100) }),
   company: optionalText(200),
   notes: optionalText(2000),

@@ -19,7 +19,8 @@ const stayDates = (value: { arrival: string; departure: string }, ctx: z.Refinem
   }
 };
 
-const specialRequests = z.string().trim().max(1000).transform(value => (value === '' ? null : value));
+// Empty from a form, or `null` when the browser's parsed values are parsed again by the action: both mean none
+const specialRequests = z.string().trim().max(1000).transform(value => (value === '' ? null : value)).nullable();
 /** A nightly price replacing the quoted one, with the reason (`reservation.override_rate`). */
 const override = z.object({
   amount: z.string().trim().regex(/^\d{1,9}(?:\.\d{1,3})?$/),

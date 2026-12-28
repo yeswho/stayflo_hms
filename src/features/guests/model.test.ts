@@ -61,6 +61,17 @@ describe('CreateGuestInput', () => {
     expect(CreateGuestInput.parse({ ...base, phone: '9801234567', nationality: 'NP', passportNo: ' ' }).passportNo).toBeNull();
   });
 
+  it('accepts its own output: the form checks in the browser, then the action parses the result again', () => {
+    const quick = { ...base, phone: '9801234567', nationality: 'NP', idDocNumber: '', passportNo: '', visaNo: '' };
+    const inBrowser = CreateGuestInput.parse(quick);
+    const onServer = CreateGuestInput.safeParse(inBrowser);
+
+    expect(onServer.error?.issues).toBeUndefined();
+    expect(onServer.data).toEqual(inBrowser);
+    expect(UpdateGuestInput.safeParse(UpdateGuestInput.parse({ ...quick, id: '00000000-0000-4000-8000-0000000000a1' })).success).toBe(true);
+    expect(ImportedGuestInput.safeParse(ImportedGuestInput.parse(base)).success).toBe(true);
+  });
+
   it('requires a first name, phone and nationality from staff, but not from an import', () => {
     const result = CreateGuestInput.safeParse({ ...base, firstName: ' ' });
 
