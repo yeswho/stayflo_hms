@@ -125,6 +125,25 @@ describe('group blocks', () => {
 
     await expect.element(screen.getByRole('alert')).toHaveTextContent('Not enough DLX rooms are free on 22 Dec 2026.');
   });
+
+  it('starts the cut-off date from the arrival, says what it means, and keeps a date set by hand', async () => {
+    const screen = await render(wrap(<GroupBlocks property={property} blocks={[]} past={false} currency="NPR" businessDate="2026-12-07" horizonEnd="2027-12-07" choices={choices} createBlock={ok({ id: ID(7) })} />));
+    await screen.getByRole('button', { name: 'New group' }).click();
+    const cutOff = screen.getByLabelText('Cut-off date');
+
+    // Arrival in 14 days: two weeks before it would be today, so halfway there instead
+    await expect.element(cutOff).toHaveValue('2026-12-13');
+    await expect.element(cutOff).toHaveAccessibleDescription('Rooms stay held for the group until 13 Dec 2026. From 14 Dec 2026, rooms without a guest go back on sale.');
+
+    await screen.getByLabelText('Arrival').fill('2027-01-20');
+
+    await expect.element(cutOff).toHaveValue('2027-01-06');
+
+    await cutOff.fill('2027-01-10');
+    await screen.getByLabelText('Arrival').fill('2027-01-25');
+
+    await expect.element(cutOff).toHaveValue('2027-01-10');
+  });
 });
 
 describe('group block page', () => {

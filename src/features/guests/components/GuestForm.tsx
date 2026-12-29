@@ -25,10 +25,12 @@ const check = `
 
 type Pii = { idDocNumber: string; passportNo: string; visaNo: string };
 
-function initialValues(guest: GuestDetail | undefined) {
+function initialValues(guest: GuestDetail | undefined, name = '') {
+  // A new guest can start from a typed name: the first word is the first name, the rest the last name
+  const [first = '', ...rest] = name.trim().split(/\s+/);
   return {
-    firstName: guest?.firstName ?? '',
-    lastName: guest?.lastName ?? '',
+    firstName: guest?.firstName ?? first,
+    lastName: guest?.lastName ?? rest.join(' '),
     email: guest?.email ?? '',
     phone: guest?.phone ?? '',
     nationality: guest?.nationality ?? '',
@@ -72,6 +74,8 @@ export function GuestForm(props: {
   submissionKey: string;
   /** The country whose local numbers get its code: the property's, or the group's single one (Unit 8.1). */
   phoneCountry: string | null;
+  /** A new guest's name as the host already has it (typed in a search). */
+  initialName?: string;
   /** `values` are the saved profile fields, for a host that shows the guest right away (the booking form). */
   onSaved: (result: { id: string; changed?: boolean }, values: { firstName: string; lastName: string; phone: string; email: string }) => void;
 }) {
@@ -79,7 +83,7 @@ export function GuestForm(props: {
   const locale = useLocale();
   const dialCode = props.phoneCountry ? MARKETS[marketOf(props.phoneCountry)].dialCode : null;
   const editing = Boolean(props.guest);
-  const [values, setValues] = useState(() => initialValues(props.guest));
+  const [values, setValues] = useState(() => initialValues(props.guest, props.initialName));
   // Create: PII fields start empty and are sent. Edit: sent only after "Show" loaded them.
   const [pii, setPii] = useState<Pii | null>(editing ? null : { idDocNumber: '', passportNo: '', visaNo: '' });
   const [revealError, setRevealError] = useState<string | null>(null);

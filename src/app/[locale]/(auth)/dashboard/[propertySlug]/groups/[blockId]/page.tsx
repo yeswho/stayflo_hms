@@ -3,11 +3,12 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { PageHeader } from '@/components/PageHeader';
-import { lookupGuests } from '@/features/guests/actions';
+import { createGuest, lookupGuests, openGuestIdScan, requestGuestIdScanUpload, revealGuestPii } from '@/features/guests/actions';
 import { horizonEnd } from '@/features/inventory';
 import { pickUpReservation, releaseGroupBlock, saveGroupDeposits, updateGroupBlock } from '@/features/reservations/actions';
 import { getGroupBlock, getGroupChoices } from '@/features/reservations/groupQueries';
 import { can } from '@/server/rbac';
+import { storageConfigured } from '@/server/storage';
 import { requireTenantPage } from '@/server/tenant';
 import { GroupWorkspace } from './GroupWorkspace';
 
@@ -49,6 +50,15 @@ export default async function GroupPage(props: GroupPageProps) {
         pickUp={can(ctx, 'reservation.create') ? pickUpReservation : null}
         canOpenAccount={can(ctx, 'folio.read')}
         lookupGuests={lookupGuests}
+        newGuest={can(ctx, 'guest.manage')
+          ? {
+              createGuest,
+              revealGuestPii,
+              guestIdScans: { upload: (await storageConfigured()) ? requestGuestIdScanUpload : null, open: openGuestIdScan },
+              canSeePii: can(ctx, 'guest.pii.read'),
+              country: ctx.country,
+            }
+          : null}
       />
     </>
   );

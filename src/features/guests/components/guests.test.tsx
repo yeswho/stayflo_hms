@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import messages from '@/locales/en.json';
+import { FindOrCreateGuest } from './FindOrCreateGuest';
 import { GuestPicker } from './GuestPicker';
 import { GuestProfile } from './GuestProfile';
 import { GuestsWorkspace } from './GuestsWorkspace';
@@ -204,5 +205,52 @@ describe('GuestProfile', () => {
     await expect.element(page.getByText('N1234567')).toBeInTheDocument();
     expect(revealGuestPii).toHaveBeenCalledWith({ input: { id: ASHA } });
     await expect.element(page.getByText('Viewing these numbers was recorded in the audit log.')).toBeInTheDocument();
+  });
+});
+
+describe('FindOrCreateGuest', () => {
+  it('creates a guest who isn\'t on file from the typed name and chooses them, without submitting the form around it', async () => {
+    const lookup = vi.fn().mockResolvedValue([]);
+    const createGuest = vi.fn().mockResolvedValue({ ok: true, data: { id: 'new-id' } });
+    const onSelect = vi.fn();
+    const outerSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    await render(wrap(
+      <form onSubmit={outerSubmit}>
+        <FindOrCreateGuest
+          id="fc"
+          label="Find guest"
+          lookup={lookup}
+          creation={{ createGuest, revealGuestPii: vi.fn(), canSeePii: false, country: 'NP' }}
+          createDescription="Saved to the guest list, then added to this group."
+          onSelect={onSelect}
+        />
+      </form>,
+    ));
+
+    await page.getByRole('combobox', { name: 'Find guest' }).fill('Bikash Kumar Rai');
+
+    await expect.element(page.getByText('No guests match.')).toBeInTheDocument();
+
+    await page.getByRole('button', { name: 'New guest' }).click();
+
+    await expect.element(page.getByLabelText('First name')).toHaveValue('Bikash');
+    await expect.element(page.getByLabelText('Last name')).toHaveValue('Kumar Rai');
+
+    await page.getByLabelText('Phone').fill('980 123 4567');
+    await page.getByLabelText('Nationality').selectOptions('NP');
+    await page.getByRole('button', { name: 'Create guest' }).click();
+
+    await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith({ id: 'new-id', name: 'Bikash Kumar Rai' }));
+
+    expect(createGuest.mock.calls[0]![0].input).toMatchObject({ firstName: 'Bikash', lastName: 'Kumar Rai', phone: '+9779801234567' });
+    expect(outerSubmit).not.toHaveBeenCalled();
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('is only the search without permission to create guests', async () => {
+    await render(wrap(<FindOrCreateGuest id="fc" label="Find guest" lookup={vi.fn()} creation={null} createDescription="" onSelect={vi.fn()} />));
+
+    await expect.element(page.getByRole('combobox', { name: 'Find guest' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'New guest' })).not.toBeInTheDocument();
   });
 });

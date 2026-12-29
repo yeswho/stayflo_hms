@@ -1,4 +1,5 @@
 import { useLocale, useTranslations } from 'next-intl';
+import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { formatAd, toDevanagariDigits } from '@/utils/nepali-date';
 
 // Dates on the group pages (Unit 12.1). Words come from the locale files and formatAd(), not Intl, so Nepali
@@ -22,4 +23,19 @@ export function useNightLabel() {
     const date = locale === 'ne' ? toDevanagariDigits(day) : day;
     return withMonth ? `${weekday} ${date} ${month}` : `${weekday} ${date}`;
   };
+}
+
+/**
+ * The cut-off date a new group starts with: two weeks before arrival (the usual deadline for the rooming list),
+ * or halfway from today to the arrival when that is later, so a group booked at short notice still gets time to
+ * send its names. Never before today, always before the arrival.
+ */
+export function defaultCutOff(businessDate: string, arrival: string) {
+  const lead = daysBetween(businessDate, arrival);
+  if (lead <= 1) {
+    return businessDate;
+  }
+  const halfway = addDays(businessDate, Math.floor((lead - 1) / 2));
+  const twoWeeks = addDays(arrival, -14);
+  return twoWeeks > halfway ? twoWeeks : halfway;
 }

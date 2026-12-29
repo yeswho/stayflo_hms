@@ -19,7 +19,7 @@ import { cn } from '@/utils/Helpers';
 import { formatMoney, toMinor } from '@/utils/money';
 import { formatAd, formatCount } from '@/utils/nepali-date';
 import { CreateGroupBlockInput, MAX_GROUP_NIGHTS, UpdateGroupBlockInput } from '../model';
-import { stayDates, useNightLabel } from './groupDates';
+import { defaultCutOff, stayDates, useNightLabel } from './groupDates';
 
 /**
  * Group blocks (Unit 12.1, FR-24.1): the groups still to come or in the house, or those that left, with how
@@ -212,12 +212,14 @@ export function GroupBlockForm(props: {
     ratePlanId: block?.ratePlanId ?? props.choices.plans[0]?.id ?? '',
     arrival: block?.arrival ?? addDays(props.businessDate, 14),
     departure: block?.departure ?? addDays(props.businessDate, 16),
-    releaseDate: block?.releaseDate ?? addDays(props.businessDate, 7),
+    releaseDate: block?.releaseDate ?? defaultCutOff(props.businessDate, addDays(props.businessDate, 14)),
     contactName: block?.contactName ?? '',
     contactEmail: block?.contactEmail ?? '',
     contactPhone: block?.contactPhone ?? '',
     notes: block?.notes ?? '',
   }));
+  // A new group's cut-off follows its arrival until someone sets it by hand
+  const [cutOffSet, setCutOffSet] = useState(Boolean(block));
   const [rows, setRows] = useState<RoomRow[]>(() => (block
     ? block.rooms.map(r => ({ key: r.roomTypeId, roomTypeId: r.roomTypeId, rate: r.rate, counts: Object.fromEntries(r.nights.map(n => [n.night, String(n.held)])) }))
     : props.choices.types.slice(0, 1).map(type => ({ key: type.id, roomTypeId: type.id, rate: '', counts: {} }))));
@@ -283,8 +285,18 @@ export function GroupBlockForm(props: {
     },
   );
   const err = form.fieldErrors;
-  const set = (field: keyof typeof values) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-    setValues(v => ({ ...v, [field]: event.target.value }));
+  const set = (field: keyof typeof values) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    const value = event.target.value;
+    if (field === 'releaseDate') {
+      setCutOffSet(true);
+    }
+    setValues(v => ({
+      ...v,
+      [field]: value,
+      ...(field === 'arrival' && !cutOffSet && value && { releaseDate: defaultCutOff(props.businessDate, value) }),
+    }));
+  };
+  const cutOffValid = values.releaseDate >= props.businessDate && values.releaseDate < values.arrival;
   const setRow = (key: string, change: Partial<RoomRow>) => setRows(all => all.map(r => (r.key === key ? { ...r, ...change } : r)));
   const unused = props.choices.types.filter(type => !rows.some(r => r.roomTypeId === type.id));
   const totals = dates.map(d => rows.reduce((sum, r) => sum + (Number.parseInt(r.counts[d] ?? '0', 10) || 0), 0));
@@ -317,15 +329,33 @@ export function GroupBlockForm(props: {
             </select>
           </Field>
         </div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           <Field id="g-arrival" label={t('arrival')} error={err.arrival}>
             <Input id="g-arrival" type="date" className="num" min={addDays(props.businessDate, 1)} max={props.horizonEnd} value={values.arrival} disabled={released} onChange={set('arrival')} {...describedBy('g-arrival', err.arrival)} />
           </Field>
           <Field id="g-departure" label={t('departure')} error={err.departure}>
             <Input id="g-departure" type="date" className="num" min={addDays(values.arrival, 1)} max={props.horizonEnd} value={values.departure} disabled={released} onChange={set('departure')} {...describedBy('g-departure', err.departure)} />
           </Field>
-          <Field id="g-release" label={t('release_date')} hint={t('release_hint')} error={err.releaseDate}>
-            <Input id="g-release" type="date" className="num" min={props.businessDate} max={addDays(values.arrival, -1)} value={values.releaseDate} disabled={released} onChange={set('releaseDate')} {...describedBy('g-release', err.releaseDate, true)} />
+          <Field
+            id="g-release"
+            className="col-span-2 space-y-1.5"
+            label={t('release_date')}
+            hint={cutOffValid
+              ? t('release_hint', { date: formatAd(values.releaseDate, locale), next: formatAd(addDays(values.releaseDate, 1), locale) })
+              : t('release_hint_plain')}
+            error={err.releaseDate}
+          >
+            <Input
+              id="g-release"
+              type="date"
+              className="w-[calc(50%-0.375rem)] num"
+              min={props.businessDate}
+              max={addDays(values.arrival, -1)}
+              value={values.releaseDate}
+              disabled={released}
+              onChange={set('releaseDate')}
+              {...describedBy('g-release', err.releaseDate, true)}
+            />
           </Field>
         </div>
 

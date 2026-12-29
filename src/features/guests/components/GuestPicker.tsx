@@ -18,6 +18,8 @@ export function GuestPicker(props: {
   lookup: GuestLookup;
   onSelect: (guest: GuestRow) => void;
   onSearchAll?: (query: string) => void;
+  /** The text as it is typed, for a host that offers to create the guest from it. */
+  onQueryChange?: (query: string) => void;
   defaultQuery?: string;
   placeholder?: string;
   className?: string;
@@ -75,6 +77,7 @@ export function GuestPicker(props: {
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
+          props.onQueryChange?.(event.target.value);
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}

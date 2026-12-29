@@ -3726,9 +3726,9 @@
       }
     },
     "group_block": {
-      "create": "Holds rooms for a group (wedding, tour, conference) by room type and night at the group's price, taking them off sale until the release date, and opens the group's account for deposits.",
+      "create": "Holds rooms for a group (wedding, tour, conference) by room type and night at the group's price, taking them off sale until the cut-off date, and opens the group's account for deposits.",
       "update": "Changes a group block's terms and the rooms it holds; a night never holds fewer rooms than the group's reservations use. A released block changes only its name, contact and notes.",
-      "release": "Releases a group block now: rooms nobody used go back on sale and no more guests can be added. The hourly sweep does this the day after the release date.",
+      "release": "Releases a group block now: rooms nobody used go back on sale and no more guests can be added. The hourly sweep does this the day after the cut-off date.",
       "save_deposits": "Replaces a group block's deposit schedule: what the group owes by each date, counted against payments on its account."
     },
     "partner": {
@@ -5158,7 +5158,7 @@
   },
   "Groups": {
     "title_bar": "Groups",
-    "title_bar_description": "Rooms held for weddings, tours and conferences, filled with named reservations before the release date.",
+    "title_bar_description": "Rooms held for weddings, tours and conferences, filled with named reservations before the cut-off date.",
     "detail_description": "Rooms held, the rooming list and deposits for this group.",
     "views": "Which groups",
     "view_current": "Upcoming and in house",
@@ -5172,7 +5172,7 @@
     "caption_past": "Past groups",
     "group": "Group",
     "dates": "Dates",
-    "release_date": "Release date",
+    "release_date": "Cut-off date",
     "room_nights": "Room nights used",
     "reservations": "Reservations",
     "deposits_outstanding": "Deposits owed",
@@ -5181,7 +5181,7 @@
     "used_of_held_label": "{used} of {held} rooms used",
     "no_schedule": "No schedule",
     "overdue_amount": "{amount} overdue",
-    "form_description": "The rooms are taken from sale now. Unused rooms go back on sale after the release date.",
+    "form_description": "The rooms are taken from sale now. Unused rooms go back on sale after the cut-off date.",
     "edit_released_description": "This group was released: its rooms and dates are fixed. You can still change its name, contact and notes.",
     "name": "Group name",
     "name_placeholder": "Sharma wedding",
@@ -5189,7 +5189,8 @@
     "plan_hint": "Sets meals, taxes and the cancellation policy. The group price below replaces its rates.",
     "arrival": "Arrival",
     "departure": "Departure",
-    "release_hint": "Unused rooms go back on sale the day after.",
+    "release_hint": "Rooms stay held for the group until {date}. From {next}, rooms without a guest go back on sale.",
+    "release_hint_plain": "The last day to send guest names. Rooms without a guest then go back on sale.",
     "rooms_legend": "Rooms held",
     "rooms_hint": "Rooms per night for each type, and the group's nightly price.",
     "rooms_hint_edit": "A night can't hold fewer rooms than the group's reservations use. A new price applies to later reservations.",
@@ -5214,8 +5215,8 @@
     "hold_rooms": "Hold rooms",
     "saved": "Group saved.",
     "error_name": "Enter a name of 2 to 120 characters.",
-    "error_release_past": "The release date is before the business date.",
-    "error_release_before": "Release the rooms before the arrival.",
+    "error_release_past": "The cut-off date is before the business date.",
+    "error_release_before": "Set the cut-off date before the arrival.",
     "error_horizon": "Groups can be held until {date}.",
     "error_departure": "Departure is after the arrival, at most {max} nights later.",
     "error_arrival_past": "Arrival is before the business date.",
@@ -5237,7 +5238,7 @@
     "rooms_caption": "Rooms used of rooms held, by room type and night",
     "rooms_summary_open": "{used} of {held} room nights used · {free} free",
     "rooms_summary_released": "{used} room nights used",
-    "rooms_footnote_open": "Each cell shows rooms used of rooms held. Held rooms are off sale for everyone else until the release date.",
+    "rooms_footnote_open": "Each cell shows rooms used of rooms held. Held rooms are off sale for everyone else until the cut-off date.",
     "rooms_footnote_released": "Released: rooms nobody used went back on sale. Changes to these stays now use the hotel's rooms.",
     "rooming_list": "Rooming list",
     "rooming_count": "{count, plural, one {{count, number, count} reservation} other {{count, number, count} reservations}}",
@@ -5289,6 +5290,7 @@
     "error_guest": "Choose the guest.",
     "error_full": "The group has no room of this type left on {nights}. Add rooms to the group first.",
     "error_occupancy": "Too many guests for this room type.",
+    "new_guest_description": "Saved to the guest list, then added to this group.",
     "find_guest": "Find guest"
   },
   "PartnerInviteEmail": {
