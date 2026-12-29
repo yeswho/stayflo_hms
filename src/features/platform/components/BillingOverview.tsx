@@ -1,4 +1,5 @@
 import type { BillingView, Meter, PlanView } from '../billingModel';
+import type { BillingAction } from './StripeBilling';
 import { useLocale, useTranslations } from 'next-intl';
 import { DualDate } from '@/components/DualDate';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -8,15 +9,21 @@ import { cn } from '@/utils/Helpers';
 import { formatMoney } from '@/utils/money';
 import { toDevanagariDigits } from '@/utils/nepali-date';
 import { meterTone, SUBSCRIPTION_TONE } from '../billingModel';
+import { StripeManage, StripeSubscribe } from './StripeBilling';
 
 const TEXT = { neutral: '', warn: 'text-signal-warn', danger: 'text-signal-danger', ok: 'text-signal-ok', info: 'text-signal-info' } as const;
 const FILL = { neutral: 'bg-foreground/70', warn: 'bg-signal-warn', danger: 'bg-signal-danger', ok: 'bg-signal-ok', info: 'bg-signal-info' } as const;
 
 /**
  * /dashboard/billing (FR-16.3): the group's plan and where its trial or paid period stands, what it uses of
- * the plan's limits, the plans to compare, and how to pay or change plan. Read-only: StayFlo changes plans.
+ * the plan's limits, the plans to compare, and how to pay or change plan. In Nepal StayFlo changes plans;
+ * abroad the group subscribes on Stripe (Unit 12.4), and `checkout` says how it came back from there.
  */
-export function BillingOverview(props: { billing: BillingView }) {
+export function BillingOverview(props: {
+  billing: BillingView;
+  actions?: { checkout: BillingAction; portal: BillingAction } | null;
+  checkout?: 'success' | 'cancelled' | null;
+}) {
   const t = useTranslations('BillingPage');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const { billing } = props;
@@ -115,24 +122,43 @@ export function BillingOverview(props: { billing: BillingView }) {
 
       <section aria-labelledby="billing-pay" className="max-w-prose">
         <h2 id="billing-pay" className="mb-2 text-sm font-medium">{t('pay_title')}</h2>
-        {billing.upgrade.kind === 'contact'
-          ? (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  {t('pay_manual', { methods: billing.upgrade.methods.map(m => t(`method_${m}`)).join(t('method_joiner')) })}
-                </p>
-                <Button asChild variant="outline" size="sm" className="mt-3">
-                  <a href={`mailto:${billing.upgrade.email}?subject=${encodeURIComponent(t('mail_subject', { org: billing.orgName }))}`}>
-                    {t('pay_email', { email: billing.upgrade.email })}
-                  </a>
-                </Button>
-              </>
-            )
-          : (
-              <Button asChild size="sm">
-                <a href={billing.upgrade.url}>{t('pay_checkout')}</a>
-              </Button>
-            )}
+        {props.checkout && (
+          <p role="status" className="mb-3 rounded-md border px-3 py-2 text-sm">
+            {t(props.checkout === 'success' ? 'stripe_back_success' : 'stripe_back_cancelled')}
+          </p>
+        )}
+        {billing.upgrade.kind === 'stripe'
+          ? billing.upgrade.subscribed
+            ? (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    {t('stripe_subscribed', { currency: current?.currency ?? '', email: billing.upgrade.email })}
+                  </p>
+                  {props.actions && <StripeManage portal={props.actions.portal} />}
+                </>
+              )
+            : (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    {t(sub?.status === 'trialing' ? 'stripe_intro_trial' : 'stripe_intro', { currency: billing.plans[0]?.currency ?? '' })}
+                  </p>
+                  {props.actions && <StripeSubscribe plans={billing.plans} current={sub?.planCode ?? null} checkout={props.actions.checkout} />}
+                </>
+              )
+          : billing.upgrade.kind === 'contact'
+            ? (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    {t('pay_manual', { methods: billing.upgrade.methods.map(m => t(`method_${m}`)).join(t('method_joiner')) })}
+                  </p>
+                  <Button asChild variant="outline" size="sm" className="mt-3">
+                    <a href={`mailto:${billing.upgrade.email}?subject=${encodeURIComponent(t('mail_subject', { org: billing.orgName }))}`}>
+                      {t('pay_email', { email: billing.upgrade.email })}
+                    </a>
+                  </Button>
+                </>
+              )
+            : null}
       </section>
     </div>
   );

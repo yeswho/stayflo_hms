@@ -226,7 +226,9 @@ export function RefundForm(props: {
   const methodLabel = useMethodLabel();
   const money = (minor: bigint) => formatMoney(minor, props.currency, locale);
   const paid = props.posting?.payment ?? null;
-  const viaGatewayPossible = paid?.method === 'khalti' && Boolean(props.gatewayRefund);
+  // The gateways with a refund API (Units 4.5, 12.4); Fonepay payments go back by hand
+  const gateway = paid && (paid.method === 'khalti' || paid.method === 'stripe' || paid.method === 'razorpay') ? paid.method : null;
+  const viaGatewayPossible = gateway !== null && Boolean(props.gatewayRefund);
   const [viaGateway, setViaGateway] = useState(viaGatewayPossible);
   const left = paid ? -BigInt(props.posting!.amountMinor) - BigInt(paid.refundedMinor) : -BigInt(props.window.balanceMinor);
   const [values, setValues] = useState(() => ({
@@ -254,7 +256,7 @@ export function RefundForm(props: {
         ? t('error_closed')
         : errors.paymentId
           ? t('error_refund_payment')
-          : errors.provider ? t('khalti_refund_refused') : undefined),
+          : errors.provider ? t(`${gateway ?? 'khalti'}_refund_refused`) : undefined),
     },
   );
   const err = form.fieldErrors;
@@ -313,8 +315,8 @@ export function RefundForm(props: {
               onChange={event => setViaGateway(event.target.checked)}
             />
             <span>
-              {t('refund_via_khalti')}
-              <span className="block text-xs text-muted-foreground">{t('refund_via_khalti_hint')}</span>
+              {t(`refund_via_${gateway ?? 'khalti'}`)}
+              <span className="block text-xs text-muted-foreground">{t(`refund_via_${gateway ?? 'khalti'}_hint`)}</span>
             </span>
           </label>
         )}

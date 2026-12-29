@@ -11,5 +11,7 @@ export function useMethodLabel() {
     khalti: t('method_khalti'),
     fonepay: t('method_fonepay'),
     other: t('method_other'),
+    stripe: t('method_stripe'),
+    razorpay: t('method_razorpay'),
   })[method];
 }

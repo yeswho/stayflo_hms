@@ -152,7 +152,7 @@ export const routingRule = pgTable(
   ],
 );
 
-export const paymentMethodEnum = pgEnum('payment_method', ['cash', 'card_terminal', 'bank', 'khalti', 'fonepay', 'other']);
+export const paymentMethodEnum = pgEnum('payment_method', ['cash', 'card_terminal', 'bank', 'khalti', 'fonepay', 'other', 'stripe', 'razorpay']);
 export const paymentKindEnum = pgEnum('payment_kind', ['payment', 'refund']);
 
 /**

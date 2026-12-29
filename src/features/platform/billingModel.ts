@@ -1,5 +1,6 @@
 import type { Tone } from '@/components/statusTones';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
+import * as z from 'zod';
 
 // The tenant billing page (/dashboard/billing, FR-16.3): plain JSON from the server to the page. Amounts are
 // minor-unit strings (JSON has no bigint); dates are AD `YYYY-MM-DD` in Nepal time.
@@ -27,17 +28,20 @@ export type PlanView = {
 
 export type Meter = { used: number; max: number | null };
 
-/** How a group changes plan or pays: the manual provider sends them to StayFlo (ADR-016). */
+/**
+ * How a group changes plan or pays (ADR-016, ADR-040): Nepali groups (and every group while StayFlo's
+ * Stripe isn't set up) write to StayFlo; groups abroad subscribe on Stripe, then manage it in Stripe's portal.
+ */
 export type UpgradePath
   = | { kind: 'contact'; email: string; methods: readonly ('bank_transfer' | 'fonepay')[] }
-    | { kind: 'checkout'; url: string };
+    | { kind: 'stripe'; subscribed: boolean; email: string };
 
 export type BillingView = {
   orgName: string;
   fiscalCalendar: FiscalCalendar;
   today: string;
   /** Null only for a group created before plans existed and not yet backfilled. */
-  subscription: { planCode: string; status: SubscriptionStatus; periodEnd: string } | null;
+  subscription: { planCode: string; status: SubscriptionStatus; periodEnd: string; provider: 'manual' | 'stripe' } | null;
   usage: { properties: Meter; rooms: Meter };
   plans: PlanView[];
   upgrade: UpgradePath;
@@ -53,3 +57,7 @@ export function meterTone(meter: Meter): Tone {
   }
   return meter.used === meter.max ? 'warn' : 'danger';
 }
+
+/** Subscribe through Stripe (Unit 12.4): the plan the owner chose on the billing page. */
+export const BillingCheckoutInput = z.object({ planCode: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/) });
+export const BillingPortalInput = z.object({});

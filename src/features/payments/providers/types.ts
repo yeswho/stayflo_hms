@@ -3,8 +3,14 @@
 
 export type Http = typeof fetch;
 
-/** Decrypted credentials and mode. Khalti uses the secret key; Fonepay all four. */
-export type ProviderConfig = { secretKey: string; testMode: boolean; merchantCode?: string; username?: string; password?: string };
+/** The real gateways (the fake one is for development and e2e only, Unit 10.3). */
+export type GatewayName = 'khalti' | 'fonepay' | 'stripe' | 'razorpay';
+
+/**
+ * Decrypted credentials and mode. Khalti uses the secret key; Fonepay merchant code, username, password and
+ * secret key; Stripe the secret key and webhook secret; Razorpay the key id, key secret and webhook secret.
+ */
+export type ProviderConfig = { secretKey: string; testMode: boolean; merchantCode?: string; username?: string; password?: string; keyId?: string; webhookSecret?: string };
 
 type InitiateRequest = {
   /** Minor units of `currency`. */
@@ -43,11 +49,11 @@ type LookupResult = {
 };
 
 export type PaymentProvider = {
-  name: 'khalti' | 'fonepay' | 'fake';
+  name: GatewayName | 'fake';
   /** Currencies the provider takes. */
   currencies: readonly string[];
-  /** The smallest amount it accepts, in minor units. */
-  minimumMinor: bigint;
+  /** The smallest amount it accepts in this currency, in minor units. */
+  minimum: (currency: string) => bigint;
   /** Whether a successful lookup always reports the paid amount; if so, a missing amount is refused too. */
   reportsAmount: boolean;
   /** How long a request stays payable when the provider doesn't say (minutes). */

@@ -11,7 +11,7 @@ import { cn } from '@/utils/Helpers';
 // answers with the page reloaded, so the server's state is what the guest sees.
 
 type Call = { token: string; input: unknown };
-type Online = 'khalti' | 'fonepay' | 'fake';
+type Online = 'khalti' | 'fonepay' | 'stripe' | 'razorpay' | 'fake';
 
 export type BookingCalls = {
   cancel: (call: Call) => Promise<ActionResult<{ status: 'released' | 'cancelled'; feeMinor: string }>>;

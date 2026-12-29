@@ -135,7 +135,7 @@ export async function checkout(ctx: TenantContext, tx: DbExecutor, input: Checko
 export async function payStay(
   ctx: TenantContext,
   tx: DbExecutor,
-  input: { reservationId: string; confirmationNo: string; provider: 'khalti' | 'fonepay' | 'fake'; amountMinor: bigint; returnUrl: string },
+  input: { reservationId: string; confirmationNo: string; provider: 'khalti' | 'fonepay' | 'stripe' | 'razorpay' | 'fake'; amountMinor: bigint; returnUrl: string },
   audit: Audit,
   deps: Deps,
 ) {

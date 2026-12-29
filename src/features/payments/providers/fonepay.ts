@@ -79,7 +79,7 @@ async function call(http: Http, config: ProviderConfig, path: string, body: obje
 export const fonepay: PaymentProvider = {
   name: 'fonepay',
   currencies: ['NPR'],
-  minimumMinor: 100n,
+  minimum: () => 100n,
   // The status check reports only success/failed/pending; the amount is fixed in the QR we asked for
   reportsAmount: false,
   defaultExpiryMinutes: EXPIRY_MINUTES,

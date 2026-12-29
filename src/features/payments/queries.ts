@@ -1,3 +1,4 @@
+import type { GatewayName } from './providers/types';
 import type { TenantContext } from '@/server/tenant';
 import { and, desc, eq, gt, inArray, or } from 'drizzle-orm';
 import { withTenant } from '@/server/db';
@@ -8,13 +9,15 @@ import 'server-only';
 
 export type GatewaySettingsView = Awaited<ReturnType<typeof gatewaySettings>>;
 
-type Provider = 'khalti' | 'fonepay';
+type Provider = GatewayName;
 
 /** Each gateway's settings for the settings page (Units 4.5–4.6). Never the credentials. */
 export function getGatewaySettings(ctx: TenantContext): Promise<Record<Provider, GatewaySettingsView>> {
   return withTenant(ctx, async tx => ({
     khalti: await gatewaySettings(tx, ctx, 'khalti'),
     fonepay: await gatewaySettings(tx, ctx, 'fonepay'),
+    stripe: await gatewaySettings(tx, ctx, 'stripe'),
+    razorpay: await gatewaySettings(tx, ctx, 'razorpay'),
   }));
 }
 
@@ -27,7 +30,7 @@ export async function getCollectableGateways(ctx: TenantContext): Promise<Provid
 export type IntentView = {
   id: string;
   folioId: string;
-  provider: 'khalti' | 'fonepay' | 'fake';
+  provider: GatewayName | 'fake';
   amountMinor: string;
   status: 'created' | 'pending' | 'succeeded' | 'failed' | 'expired' | 'refunded';
   paymentUrl: string | null;

@@ -65,4 +65,37 @@ describe('GatewaySettings (Units 4.5–4.6)', () => {
     await expect.element(page.getByLabelText('API password')).toHaveAttribute('aria-invalid', 'true');
     await expect.element(page.getByText('Enter all the Fonepay credentials to switch it on.').first()).toBeVisible();
   });
+
+  it('saves Stripe\'s key and webhook secret, shows the webhook URL, and explains a key of the wrong mode', async () => {
+    const save = vi.fn().mockResolvedValue({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'x', fieldErrors: { secretKey: ['live_key_in_test'] } } });
+    const url = 'https://hotel.test/api/webhooks/stripe?o=org_1&p=00000000-0000-4000-8000-000000000099';
+    await render(wrap(<GatewaySettings timezone="America/New_York" provider="stripe" settings={settings()} property={property} save={save} webhookUrl={url} />));
+
+    await expect.element(page.getByLabelText('Webhook URL')).toHaveValue(url);
+    await expect.element(page.getByLabelText('Webhook signing secret')).toHaveAttribute('type', 'password');
+
+    await page.getByLabelText('Take payments through Stripe').click();
+    await page.getByLabelText('Secret key', { exact: true }).fill('sk_live_51HotelOwnKey000');
+    await page.getByLabelText('Webhook signing secret').fill('whsec_lakeside_000000000000');
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ input: { provider: 'stripe', enabled: true, testMode: true, secretKey: 'sk_live_51HotelOwnKey000', webhookSecret: 'whsec_lakeside_000000000000' } }));
+    await expect.element(page.getByText('That is a live key, but Stripe is set to test mode. Use a test key, or switch the mode.').first()).toBeVisible();
+  });
+
+  it('asks Razorpay for its key ID, key secret and webhook secret', async () => {
+    const save = vi.fn().mockResolvedValue({ ok: true, data: {} });
+    await render(wrap(<GatewaySettings timezone="Asia/Kolkata" provider="razorpay" settings={settings()} property={property} save={save} webhookUrl="https://hotel.test/api/webhooks/razorpay?o=org_1&p=x" />));
+
+    await expect.element(page.getByLabelText('Key ID')).toHaveAttribute('type', 'text');
+    await expect.element(page.getByLabelText('Key secret')).toHaveAttribute('type', 'password');
+
+    await page.getByLabelText('Take payments through Razorpay').click();
+    await page.getByLabelText('Key ID').fill('rzp_test_GoaKey01');
+    await page.getByLabelText('Key secret').fill('goaSecret0123');
+    await page.getByLabelText('Webhook signing secret').fill('goa_hook_secret');
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ input: { provider: 'razorpay', enabled: true, testMode: true, keyId: 'rzp_test_GoaKey01', secretKey: 'goaSecret0123', webhookSecret: 'goa_hook_secret' } }));
+  });
 });

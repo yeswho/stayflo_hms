@@ -1,5 +1,5 @@
 import type { CreateIntentData, GatewayRefundData } from '../model';
-import type { Http } from '../providers/types';
+import type { GatewayName, Http } from '../providers/types';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
@@ -10,8 +10,10 @@ import { recordSystemAudit } from '@/server/audit';
 import { DomainError } from '@/server/errors';
 import { emit } from '@/server/outbox';
 import { toDecimalString, toMinor } from '@/utils/money';
+import { verifyStripeSignature } from '@/utils/stripe';
 import { providerFor } from '../providers';
 import { verifyNotification } from '../providers/fonepay';
+import { verifyRazorpaySignature } from '../providers/razorpay';
 import { ProviderError } from '../providers/types';
 import { paymentIntent } from '../schema';
 import { gatewayConfig } from './gateways';
@@ -30,7 +32,7 @@ type Deps = { http?: Http; now?: Date };
 const STALE_MS = 30 * 60_000;
 
 /** The ledger's payment method for a gateway: the fake one (Unit 10.3) books as `other`. */
-const ledgerMethod = (provider: 'khalti' | 'fonepay' | 'fake') => (provider === 'fake' ? 'other' as const : provider);
+const ledgerMethod = (provider: GatewayName | 'fake') => (provider === 'fake' ? 'other' as const : provider);
 
 /** A provider failure as a domain error the form can explain. */
 function providerFailure(error: unknown): never {
@@ -63,7 +65,7 @@ export async function createIntent(ctx: TenantContext, tx: DbExecutor, input: Cr
 export async function requestPayment(
   ctx: TenantContext,
   tx: DbExecutor,
-  input: { folioId: string; provider: 'khalti' | 'fonepay' | 'fake'; amountMinor: bigint; returnUrl?: string; orderName?: string },
+  input: { folioId: string; provider: GatewayName | 'fake'; amountMinor: bigint; returnUrl?: string; orderName?: string },
   audit: Audit,
   deps: Deps & { origin: string },
 ) {
@@ -73,8 +75,9 @@ export async function requestPayment(
     throw new DomainError('CONFLICT', `${input.provider} only takes ${provider.currencies.join(', ')}.`, { fieldErrors: { provider: ['currency'] } });
   }
   const { amountMinor } = input;
-  if (amountMinor < provider.minimumMinor) {
-    throw new DomainError('VALIDATION_ERROR', 'Below the gateway\'s minimum.', { fieldErrors: { amount: ['minimum', toDecimalString(provider.minimumMinor, ctx.currency)] } });
+  const minimum = provider.minimum(ctx.currency);
+  if (amountMinor < minimum) {
+    throw new DomainError('VALIDATION_ERROR', 'Below the gateway\'s minimum.', { fieldErrors: { amount: ['minimum', toDecimalString(minimum, ctx.currency)] } });
   }
   const config = await gatewayConfig(tx, ctx, input.provider);
   const id = crypto.randomUUID();
@@ -259,4 +262,65 @@ export async function handleFonepayNotification(tx: DbExecutor, scope: { orgId: 
   }
   const settled = await settleIntent(tx, scope, intent.id, { ...deps, expectRef: params.PRN });
   return { outcome: 'settled' as const, status: settled?.status ?? 'pending' };
+}
+
+/** The events that can change a Stripe Checkout or Razorpay payment link (Unit 12.4); others are acknowledged. */
+const WEBHOOK_EVENTS = {
+  stripe: ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed', 'checkout.session.expired'],
+  razorpay: ['payment_link.paid', 'payment_link.partially_paid', 'payment_link.expired', 'payment_link.cancelled'],
+} as const;
+
+/** The provider reference an event is about: the Checkout session, or the payment link. */
+function webhookReference(provider: 'stripe' | 'razorpay', event: Record<string, unknown>): string | null {
+  const type = provider === 'stripe' ? event.type : event.event;
+  if (typeof type !== 'string' || !(WEBHOOK_EVENTS[provider] as readonly string[]).includes(type)) {
+    return null;
+  }
+  const id = provider === 'stripe'
+    ? (event.data as { object?: { id?: unknown } } | undefined)?.object?.id
+    : (event.payload as { payment_link?: { entity?: { id?: unknown } } } | undefined)?.payment_link?.entity?.id;
+  return typeof id === 'string' && /^[\w-]{1,128}$/.test(id) ? id : null;
+}
+
+/**
+ * A Stripe or Razorpay webhook (Unit 12.4), sent to the property's own URL. The signature must be the
+ * provider's over the exact body under this property's webhook secret; then the intent the event names is
+ * settled through the lookup like any other, so even a valid event can't post money by itself. Delivered
+ * twice (providers retry), it finds the intent final and changes nothing.
+ */
+export async function handleGatewayWebhook(
+  tx: DbExecutor,
+  scope: { orgId: string; propertyId: string },
+  provider: 'stripe' | 'razorpay',
+  request: { signature: string | null; body: string },
+  deps: Deps = {},
+) {
+  const config = await gatewayConfig(tx, scope, provider, { requireEnabled: false }).catch(() => null);
+  const valid = config?.webhookSecret
+    ? provider === 'stripe'
+      ? verifyStripeSignature(config.webhookSecret, request.signature, request.body, deps.now)
+      : verifyRazorpaySignature(config.webhookSecret, request.signature, request.body)
+    : false;
+  if (!valid) {
+    return { outcome: 'invalid_signature' as const };
+  }
+  let event: Record<string, unknown>;
+  try {
+    event = JSON.parse(request.body) as Record<string, unknown>;
+  } catch {
+    return { outcome: 'ignored' as const };
+  }
+  const ref = webhookReference(provider, event);
+  if (!ref) {
+    return { outcome: 'ignored' as const };
+  }
+  const [intent] = await tx
+    .select({ id: paymentIntent.id })
+    .from(paymentIntent)
+    .where(and(eq(paymentIntent.orgId, scope.orgId), eq(paymentIntent.propertyId, scope.propertyId), eq(paymentIntent.provider, provider), eq(paymentIntent.providerRef, ref)));
+  if (!intent) {
+    return { outcome: 'unknown_reference' as const };
+  }
+  const settled = await settleIntent(tx, scope, intent.id, { ...deps, expectRef: ref });
+  return { outcome: 'settled' as const, intentId: intent.id, status: settled?.status ?? 'pending', returnUrl: settled?.returnUrl ?? null };
 }

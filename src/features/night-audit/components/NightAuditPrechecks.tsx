@@ -52,7 +52,7 @@ export function NightAuditPrechecks(props: Props) {
   // The business date against the property's calendar: ahead means it can't be closed yet; behind means catching up
   const ahead = props.data.businessDate > props.data.calendarDate;
   const behind = daysBetween(props.data.businessDate, props.data.calendarDate);
-  const providerName = (provider: string) => (provider === 'khalti' ? 'Khalti' : provider === 'fonepay' ? 'Fonepay' : provider);
+  const providerName = (provider: string) => ({ khalti: 'Khalti', fonepay: 'Fonepay', stripe: 'Stripe', razorpay: 'Razorpay' } as Record<string, string>)[provider] ?? provider;
 
   const rows: Record<PrecheckName, Row[]> = {
     arrival: checks.arrival.map(a => ({

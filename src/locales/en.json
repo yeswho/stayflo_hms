@@ -1963,7 +1963,38 @@
     "fonepay_expired": "The QR code expired. Show a new one.",
     "error_invoiced": "This charge is on an invoice. Issue a credit note for the invoice to correct it.",
     "method_fake": "Test gateway",
-    "city_ledger_line": "Billed to {account} (city ledger)"
+    "city_ledger_line": "Billed to {account} (city ledger)",
+    "method_stripe": "Stripe",
+    "collect_stripe": "Collect via Stripe",
+    "stripe_amount_hint": "The guest pays this on Stripe’s page, by card; the folio is credited once Stripe confirms it.",
+    "stripe_create": "Create payment link",
+    "stripe_minimum": "Stripe takes at least {amount}.",
+    "stripe_unauthorized": "Stripe refused the key. Check it in Payment gateways.",
+    "stripe_unavailable": "Stripe isn’t answering. Try again in a moment.",
+    "stripe_not_configured": "Stripe isn’t set up for this hotel.",
+    "stripe_ready_title": "Payment link ready",
+    "stripe_ready_description": "Send the link to the guest, or open it on their phone. They pay on Stripe’s page.",
+    "stripe_auto": "The payment is posted on its own when Stripe confirms it, even if you close this.",
+    "stripe_expired": "The link expired. Create a new one.",
+    "refund_via_stripe": "Send back through Stripe",
+    "refund_via_stripe_hint": "Stripe returns the money to the guest’s card.",
+    "stripe_refund_refused": "Stripe refused the refund. Nothing was recorded.",
+    "method_razorpay": "Razorpay",
+    "collect_razorpay": "Collect via Razorpay",
+    "razorpay_amount_hint": "The guest pays this on Razorpay’s page, by card or UPI; the folio is credited once Razorpay confirms it.",
+    "razorpay_create": "Create payment link",
+    "razorpay_minimum": "Razorpay takes at least {amount}.",
+    "razorpay_unauthorized": "Razorpay refused the key. Check it in Payment gateways.",
+    "razorpay_unavailable": "Razorpay isn’t answering. Try again in a moment.",
+    "razorpay_not_configured": "Razorpay isn’t set up for this hotel.",
+    "razorpay_ready_title": "Payment link ready",
+    "razorpay_ready_description": "Send the link to the guest, or open it on their phone. They pay on Razorpay’s page.",
+    "razorpay_auto": "The payment is posted on its own when Razorpay confirms it, even if you close this.",
+    "razorpay_expired": "The link expired. Create a new one.",
+    "refund_via_razorpay": "Send back through Razorpay",
+    "refund_via_razorpay_hint": "Razorpay returns the money to the guest’s card or account.",
+    "razorpay_refund_refused": "Razorpay refused the refund. Nothing was recorded.",
+    "link_qr_label": "QR code of the {provider} link for {amount}"
   },
   "HouseAccounts": {
     "title_bar": "House accounts",
@@ -2136,7 +2167,9 @@
     "error_commission": "Enter a percentage from 0 to 50, with up to two decimals.",
     "commission_value": "{percent} % of room revenue",
     "less_commission": "less {amount} commission",
-    "error_no_commissions": "The commission can't be written off: the chart of accounts has no active expense account {code} Commissions. Add it, or switch it back on, in Accounting."
+    "error_no_commissions": "The commission can't be written off: the chart of accounts has no active expense account {code} Commissions. Add it, or switch it back on, in Accounting.",
+    "method_stripe": "Stripe",
+    "method_razorpay": "Razorpay"
   },
   "GroupReport": {
     "title_bar": "Group reports",
@@ -2265,7 +2298,7 @@
     "field_merchantCode": "Merchant code",
     "field_username": "API username",
     "field_password": "API password",
-    "credentials_saved": "Credentials are saved (changed {date}). Leave all four blank to keep them.",
+    "credentials_saved": "Credentials are saved (changed {date}). Leave them all blank to keep them.",
     "notify_url": "Notification URL",
     "notify_url_hint": "Give this to Fonepay as this hotel’s payment notification URL.",
     "copy": "Copy",
@@ -2273,7 +2306,20 @@
     "error_required": "Enter all the {provider} credentials to switch it on.",
     "error_format": "That doesn’t look right. Copy it again from {provider}.",
     "none_title": "No online gateway takes {currency} yet",
-    "none_body": "Khalti and Fonepay take Nepali rupees only. Cash, card and bank transfer work as usual on the folio."
+    "none_body": "Khalti and Fonepay take Nepali rupees, Razorpay Indian rupees, and Stripe most other major currencies. Cash, card and bank transfer work as usual on the folio.",
+    "stripe": "Stripe",
+    "razorpay": "Razorpay",
+    "stripe_description": "Staff create a payment link for a folio, and guests booking on the website pay the same way: on Stripe’s page, by card. The folio is credited when Stripe confirms it. Money goes to this hotel’s own Stripe account.",
+    "razorpay_description": "Staff create a payment link for a folio, and guests booking on the website pay the same way: on Razorpay’s page, by UPI, card or net banking. The folio is credited when Razorpay confirms it. Money goes to this hotel’s own Razorpay account.",
+    "stripe_key_none": "From the Stripe dashboard: Developers → API keys (sk_test_ in test mode, sk_live_ when live), and the signing secret of the webhook below.",
+    "razorpay_key_none": "From the Razorpay dashboard: Account & Settings → API keys (rzp_test_ in test mode, rzp_live_ when live), and the secret you set on the webhook below.",
+    "field_webhookSecret": "Webhook signing secret",
+    "field_keyId": "Key ID",
+    "field_secretKey_razorpay": "Key secret",
+    "webhook_url": "Webhook URL",
+    "stripe_webhook_hint": "In Stripe, add a webhook endpoint with this URL for the events checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed and checkout.session.expired, then paste its signing secret above.",
+    "razorpay_webhook_hint": "In Razorpay, add a webhook with this URL for the events payment_link.paid, payment_link.expired and payment_link.cancelled, with a secret of your choosing, and enter that secret above.",
+    "error_mode_key": "That is a {key, select, test {test} other {live}} key, but {provider} is set to {mode, select, test {test} other {live}} mode. Use a {mode, select, test {test} other {live}} key, or switch the mode."
   },
   "CbmsSettings": {
     "title_bar": "IRD (CBMS)",
@@ -2969,7 +3015,9 @@
     "col_days_61_90": "61–90 days",
     "col_days_90_plus": "Over 90 days",
     "col_credit_limit": "Credit limit",
-    "value_company": "Company"
+    "value_company": "Company",
+    "value_stripe": "Stripe",
+    "value_razorpay": "Razorpay"
   },
   "MenuPage": {
     "title_bar": "Menu",
@@ -3370,6 +3418,10 @@
     },
     "accounting": {
       "seed_defaults": "Creates the default chart of accounts, tax codes and charge codes for a new property."
+    },
+    "billing": {
+      "checkout": "Opens a Stripe Checkout page for a group outside Nepal to subscribe to a plan in INR or USD; the plan changes only when Stripe confirms.",
+      "portal": "Opens Stripe’s customer portal for a group billed through Stripe: card, invoices, cancelling."
     },
     "branding": {
       "update": "Saves the group's logo, brand colour and invoice footer, used on printed documents and the app header."
@@ -4496,9 +4548,21 @@
     "method_fonepay": "Fonepay",
     "method_joiner": " or ",
     "pay_email": "Email {email}",
-    "pay_checkout": "Change plan",
     "mail_subject": "Billing: {org}",
-    "over_limit": "Over the limit: deactivate some to add more, or change plan."
+    "over_limit": "Over the limit: deactivate some to add more, or change plan.",
+    "stripe_intro": "Subscribe online: choose a plan and pay by card on Stripe. You are billed monthly in {currency}, and can change card or cancel at any time.",
+    "stripe_intro_trial": "Subscribe online: choose a plan and pay by card on Stripe, billed monthly in {currency}. Your trial runs to its end first: the first charge comes when it ends.",
+    "stripe_choose": "Plan",
+    "stripe_price": "{price} a month",
+    "stripe_subscribe": "Continue to payment",
+    "stripe_opening": "Opening Stripe…",
+    "stripe_manage": "Manage billing",
+    "stripe_subscribed": "You pay StayFlo through Stripe, monthly in {currency}. Change your card, download invoices or cancel in Stripe. To change plan, email {email}.",
+    "stripe_back_success": "Thank you. Your plan updates here once Stripe confirms the payment, usually within a minute.",
+    "stripe_back_cancelled": "Checkout was cancelled. Nothing was charged.",
+    "stripe_error": "Stripe couldn’t be opened. Try again, or email us if it keeps happening.",
+    "stripe_error_unavailable": "Stripe isn’t answering. Try again in a moment.",
+    "stripe_error_subscribed": "Your group already pays through Stripe. Reload the page to manage it."
   },
   "SetupPage": {
     "title_bar": "Set up a property",
@@ -5033,7 +5097,11 @@
     "cancel_confirm": "Yes, cancel it",
     "cancel_keep": "Keep it",
     "cancelling": "Cancelling…",
-    "pay_at_hotel_note": "You pay at the hotel when you stay."
+    "pay_at_hotel_note": "You pay at the hotel when you stay.",
+    "pay_stripe": "Stripe",
+    "pay_razorpay": "Razorpay",
+    "pay_stripe_hint": "Pay now by card on Stripe’s secure page.",
+    "pay_razorpay_hint": "Pay now by UPI, card or net banking."
   },
   "StatementDocument": {
     "statement": "Statement",
@@ -5071,7 +5139,9 @@
     "method_other": "Other",
     "col_commission": "Commission",
     "less_commission": "Less agency commission",
-    "net_due": "Net due"
+    "net_due": "Net due",
+    "method_stripe": "Stripe",
+    "method_razorpay": "Razorpay"
   },
   "StatementEmail": {
     "subject": "Statement from {hotel} for {account}, {date}",

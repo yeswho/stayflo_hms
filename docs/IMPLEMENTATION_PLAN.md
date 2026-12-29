@@ -905,6 +905,11 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
   - A Stripe `BillingProvider` for StayFlo subscriptions billed in INR or USD by a non-Nepal entity, with plan prices per currency.
 - **Tests:** adapter tests with mocked HTTP; webhook idempotency; currency filtering in Settings → Payments; billing in two currencies.
 - **Done when:** an Indian or international property can take online payments, and StayFlo can bill groups outside Nepal. The gate passes.
+- **Built (Unit 12.4):**
+  - Payments: `providers/stripe.ts` (Checkout Sessions), `providers/razorpay.ts` (Payment Links), `src/utils/stripe.ts` (form encoding, signatures); `minimum` per currency; `gatewaysFor` gives Razorpay and Stripe by currency; credentials and the mode check in `service/gateways.ts`; `handleGatewayWebhook`; routes `/api/webhooks/stripe` and `/api/webhooks/razorpay` (GET return through the shared `gatewayReturn.ts`, now Khalti's too; POST signed webhook per property). Enums gain `stripe`, `razorpay` (migration `0118`), posting to `wallet_clearing`. Settings → Payments lists every gateway for the currency with its webhook URL; the folio's collect and refund sheets, the website checkout, the city ledger statement, reports and night audit name them.
+  - Billing: `plan_price` (INR and USD placeholders, migration `0119`); `subscription.provider_customer`, `currency`; `src/libs/BillingEnv.ts`; `service/stripeBilling.ts` (billing currency by market, Checkout, portal, webhook read, sync); actions `billing.checkout`, `billing.portal`; route `/api/webhooks/stripe-billing`; the billing page's plan picker, Manage billing and the back-from-Checkout notice.
+  - **Deviations (ADR-040):** the billing webhook runs in `withSystem()` (rule 1 exception, allowed in ESLint for that file); a superadmin's change to a Stripe-billed group is overwritten by the next Stripe event.
+  - Not built: self-serve plan changes for a Stripe-billed group (support changes it), tax on StayFlo's invoices abroad (GST, VAT), Razorpay for StayFlo's own billing, partial captures, Stripe's own payout reconciliation.
 
 ## Phase P13 — Reporting at scale
 

@@ -15,17 +15,30 @@ import { SaveGatewayInput } from '../model';
 import { CopyField } from './CopyField';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
-type Provider = 'khalti' | 'fonepay';
-type CredentialField = 'merchantCode' | 'username' | 'password' | 'secretKey';
+type Provider = 'khalti' | 'fonepay' | 'stripe' | 'razorpay';
+type CredentialField = 'merchantCode' | 'username' | 'password' | 'secretKey' | 'keyId' | 'webhookSecret';
 
-/** What each provider asks for, in the order its merchant dashboard lists them. Secrets are masked. */
-const FIELDS: Record<Provider, ReadonlyArray<{ name: CredentialField; secret: boolean }>> = {
+/**
+ * What each provider asks for, in the order its merchant dashboard lists them. Secrets are masked.
+ * `label` when the provider calls a field something else (Razorpay's "key secret").
+ */
+const FIELDS: Record<Provider, ReadonlyArray<{ name: CredentialField; secret: boolean; label?: 'field_secretKey_razorpay' }>> = {
   khalti: [{ name: 'secretKey', secret: true }],
   fonepay: [
     { name: 'merchantCode', secret: false },
     { name: 'username', secret: false },
     { name: 'password', secret: true },
     { name: 'secretKey', secret: true },
+  ],
+  // Unit 12.4: the hotel's own accounts, and the secret that signs the events they send this property
+  stripe: [
+    { name: 'secretKey', secret: true },
+    { name: 'webhookSecret', secret: true },
+  ],
+  razorpay: [
+    { name: 'keyId', secret: false },
+    { name: 'secretKey', secret: true, label: 'field_secretKey_razorpay' },
+    { name: 'webhookSecret', secret: true },
   ],
 };
 
@@ -49,6 +62,8 @@ export function GatewaySettings(props: {
   timezone: string;
   save: PropertyAction | null;
   notifyUrl?: string;
+  /** Stripe and Razorpay (Unit 12.4): the URL to add as this property's webhook endpoint. */
+  webhookUrl?: string;
 }) {
   const t = useTranslations('Gateways');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
@@ -71,7 +86,11 @@ export function GatewaySettings(props: {
     {
       explain: (_field, reason) => (reason === 'required'
         ? t('error_required', { provider: name })
-        : reason === 'no_encryption' ? t('error_no_encryption') : t('error_format', { provider: name })),
+        : reason === 'no_encryption'
+          ? t('error_no_encryption')
+          : reason === 'live_key_in_test' || reason === 'test_key_in_live'
+            ? t('error_mode_key', { provider: name, key: reason === 'test_key_in_live' ? 'test' : 'live', mode: reason === 'test_key_in_live' ? 'live' : 'test' })
+            : t('error_format', { provider: name })),
     },
   );
   const err = form.fieldErrors;
@@ -134,7 +153,7 @@ export function GatewaySettings(props: {
           const last = index === fields.length - 1;
           const hint = !last ? undefined : savedAt ? t(fields.length > 1 ? 'credentials_saved' : 'key_saved', { date: savedAt }) : t(`${provider}_key_none`);
           return (
-            <Field key={field.name} id={id(field.name)} label={t(`field_${field.name}`)} hint={hint} error={err[field.name]}>
+            <Field key={field.name} id={id(field.name)} label={t(field.label ?? `field_${field.name}`)} hint={hint} error={err[field.name]}>
               <Input
                 id={id(field.name)}
                 type={field.secret ? 'password' : 'text'}
@@ -153,6 +172,9 @@ export function GatewaySettings(props: {
 
         {props.notifyUrl && (
           <CopyField id={id('notify')} label={t('notify_url')} hint={t('notify_url_hint')} value={props.notifyUrl} />
+        )}
+        {props.webhookUrl && (provider === 'stripe' || provider === 'razorpay') && (
+          <CopyField id={id('webhook')} label={t('webhook_url')} hint={t(`${provider}_webhook_hint`)} value={props.webhookUrl} />
         )}
 
         {!readOnly && (

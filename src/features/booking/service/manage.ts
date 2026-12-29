@@ -52,7 +52,7 @@ export type BookingView = {
   /** Cancelling now: allowed, its fee, until when it is free, and the fee after that. Null when it can't be cancelled here. */
   cancel: { feeMinor: string; freeUntil: string | null; feeAfterMinor: string } | null;
   /** An online payment still open: its page or QR code. */
-  payment: { provider: 'khalti' | 'fonepay' | 'fake'; paymentUrl: string | null; qrPayload: string | null; expiresAt: string | null } | null;
+  payment: { provider: 'khalti' | 'fonepay' | 'stripe' | 'razorpay' | 'fake'; paymentUrl: string | null; qrPayload: string | null; expiresAt: string | null } | null;
   /** Ways to pay again while the booking is held. */
   payWith: Array<Exclude<PaymentMethod, 'hotel'>>;
   checkinTime: string;
@@ -166,7 +166,7 @@ export async function cancelByGuest(ctx: TenantContext, tx: DbExecutor, reservat
 }
 
 /** Opens a new online payment for a held booking (the first one failed or was abandoned), until the hold ends. */
-export async function payAgain(ctx: TenantContext, tx: DbExecutor, reservationId: string, provider: 'khalti' | 'fonepay' | 'fake', audit: Audit, deps: { now?: Date; http?: typeof fetch; appOrigin: string; siteOrigin: string; returnUrl: string }) {
+export async function payAgain(ctx: TenantContext, tx: DbExecutor, reservationId: string, provider: 'khalti' | 'fonepay' | 'stripe' | 'razorpay' | 'fake', audit: Audit, deps: { now?: Date; http?: typeof fetch; appOrigin: string; siteOrigin: string; returnUrl: string }) {
   const view = await bookingViewIn(tx, ctx, reservationId);
   const now = deps.now ?? new Date();
   if (!view || view.status !== 'held' || new Date(view.holdExpiresAt!) <= now) {

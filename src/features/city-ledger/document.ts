@@ -22,7 +22,7 @@ export type StatementData = {
   /** Σ item credits: what the agency deducts from the total due. "0" when none. */
   commissionMinor: string;
   /** Payments of the 90 days up to the date, newest first. */
-  payments: Array<{ date: string; method: 'cash' | 'card_terminal' | 'bank' | 'khalti' | 'fonepay' | 'other'; reference: string | null; amountMinor: string }>;
+  payments: Array<{ date: string; method: 'cash' | 'card_terminal' | 'bank' | 'khalti' | 'fonepay' | 'other' | 'stripe' | 'razorpay'; reference: string | null; amountMinor: string }>;
   aging: Record<AgingBucket | 'total', string>;
 };
 
@@ -31,7 +31,7 @@ export type StatementDocumentLabels = Record<
   | 'open_items' | 'col_date' | 'col_reference' | 'col_due' | 'col_days' | 'col_amount' | 'col_open'
   | 'no_items' | 'aging' | 'days_0_30' | 'days_31_60' | 'days_61_90' | 'days_90_plus' | 'total_due'
   | 'payments' | 'no_payments' | 'col_method' | 'overdue' | 'col_commission' | 'less_commission' | 'net_due'
-  | 'method_cash' | 'method_card_terminal' | 'method_bank' | 'method_khalti' | 'method_fonepay' | 'method_other',
+  | 'method_cash' | 'method_card_terminal' | 'method_bank' | 'method_khalti' | 'method_fonepay' | 'method_other' | 'method_stripe' | 'method_razorpay',
   string
 >;
 

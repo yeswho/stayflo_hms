@@ -63,7 +63,7 @@ export const khalti: PaymentProvider = {
   name: 'khalti',
   currencies: ['NPR'],
   // Khalti's minimum is Rs 10
-  minimumMinor: 1000n,
+  minimum: () => 1000n,
   reportsAmount: true,
   defaultExpiryMinutes: 60,
 

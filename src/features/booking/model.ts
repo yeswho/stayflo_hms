@@ -7,7 +7,7 @@ import { daysBetween } from '@/utils/BusinessDate';
 /** How long a website booking holds its room while the guest pays online. */
 export const HOLD_MINUTES = 15;
 
-const PAYMENT_METHODS = ['khalti', 'fonepay', 'fake', 'hotel'] as const;
+const PAYMENT_METHODS = ['khalti', 'fonepay', 'stripe', 'razorpay', 'fake', 'hotel'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 const name = z.string().trim().min(1, 'required').max(80, 'too_long');
@@ -51,5 +51,5 @@ export type CheckoutData = z.output<typeof CheckoutInput>;
 
 /** On the booking's own page: cancel it (`version` as shown), pay again, or ask whether it was paid. */
 export const CancelBookingInput = z.object({ version: z.number().int().min(1) });
-export const PayBookingInput = z.object({ payment: z.enum(['khalti', 'fonepay', 'fake']) });
+export const PayBookingInput = z.object({ payment: z.enum(['khalti', 'fonepay', 'stripe', 'razorpay', 'fake']) });
 export const CheckPaymentInput = z.object({});

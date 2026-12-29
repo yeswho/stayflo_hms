@@ -28,13 +28,30 @@ export const SaveGatewayInput = z.discriminatedUnion('provider', [
     password: credential(/^.+$/, 4, 200),
     secretKey: credential(/^\S+$/, 8, 200),
   }),
+  // Unit 12.4: the hotel's own Stripe account (secret or restricted key) and its webhook's signing secret
+  z.object({
+    provider: z.literal('stripe'),
+    enabled: z.boolean(),
+    testMode: z.boolean(),
+    secretKey: credential(/^[rs]k_(?:test|live)_\w+$/, 20, 255),
+    webhookSecret: credential(/^whsec_\w+$/, 20, 255),
+  }),
+  // Unit 12.4: the hotel's own Razorpay account and the secret of the webhook it adds for this property
+  z.object({
+    provider: z.literal('razorpay'),
+    enabled: z.boolean(),
+    testMode: z.boolean(),
+    keyId: credential(/^rzp_(?:test|live)_\w+$/, 14, 60),
+    secretKey: credential(/^\w+$/, 10, 100),
+    webhookSecret: credential(/^\S+$/, 6, 200),
+  }),
 ]);
 export type SaveGatewayData = z.output<typeof SaveGatewayInput>;
 
 /** Ask the guest to pay `amount` (property currency) on a folio window through a gateway (FR-11.2). */
 export const CreateIntentInput = z.object({
   folioId: z.uuid(),
-  provider: z.enum(['khalti', 'fonepay']),
+  provider: z.enum(['khalti', 'fonepay', 'stripe', 'razorpay']),
   amount: z.string().trim().regex(/^\d{1,12}(?:\.\d{1,3})?$/),
 });
 export type CreateIntentData = z.output<typeof CreateIntentInput>;

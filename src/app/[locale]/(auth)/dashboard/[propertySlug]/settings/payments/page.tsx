@@ -30,9 +30,10 @@ export default async function PaymentsSettingsPage(props: PaymentsPageProps) {
   }
   const settings = await getGatewaySettings(ctx);
   const property = { propertySlug: ctx.propertySlug, propertyId: ctx.propertyId };
-  // Fonepay notifies this property's own URL: each property has its own merchant credentials
-  const notifyUrl = `${await publicOrigin()}/api/webhooks/fonepay?o=${encodeURIComponent(ctx.orgId)}&p=${ctx.propertyId}`;
-  // Only the gateways that take the property's currency (Unit 8.1): Khalti and Fonepay are NPR only
+  // Fonepay, Stripe and Razorpay call this property's own URL: each property has its own credentials
+  const origin = await publicOrigin();
+  const hookUrl = (provider: string) => `${origin}/api/webhooks/${provider}?o=${encodeURIComponent(ctx.orgId)}&p=${ctx.propertyId}`;
+  // Only the gateways that take the property's currency (Units 8.1, 12.4)
   const gateways = gatewaysFor(ctx.currency);
 
   return (
@@ -47,8 +48,18 @@ export default async function PaymentsSettingsPage(props: PaymentsPageProps) {
           )
         : (
             <div className="space-y-6">
-              {gateways.includes('khalti') && <GatewaySettings provider="khalti" settings={settings.khalti} property={property} timezone={ctx.timezone} save={saveGateway} />}
-              {gateways.includes('fonepay') && <GatewaySettings provider="fonepay" settings={settings.fonepay} property={property} timezone={ctx.timezone} save={saveGateway} notifyUrl={notifyUrl} />}
+              {gateways.map(provider => (
+                <GatewaySettings
+                  key={provider}
+                  provider={provider}
+                  settings={settings[provider]}
+                  property={property}
+                  timezone={ctx.timezone}
+                  save={saveGateway}
+                  notifyUrl={provider === 'fonepay' ? hookUrl('fonepay') : undefined}
+                  webhookUrl={provider === 'stripe' || provider === 'razorpay' ? hookUrl(provider) : undefined}
+                />
+              ))}
             </div>
           )}
     </>

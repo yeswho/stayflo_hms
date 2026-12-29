@@ -35,7 +35,7 @@ export type PostingView = {
 };
 export type PaymentView = {
   id: string;
-  method: 'cash' | 'card_terminal' | 'bank' | 'khalti' | 'fonepay' | 'other';
+  method: 'cash' | 'card_terminal' | 'bank' | 'khalti' | 'fonepay' | 'other' | 'stripe' | 'razorpay';
   reference: string | null;
   cardLast4: string | null;
   originalAmountMinor: string | null;

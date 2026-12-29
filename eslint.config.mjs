@@ -16,7 +16,7 @@ function boundaries({ rawDb = false, systemTx = false, txHelpers = false, featur
         : [{
             name: '@/server/db',
             importNames: ['withSystem'],
-            message: 'withSystem() bypasses RLS. Only the Clerk mirror (webhook and Staff-page sync), the outbox relay and platform admin may use it.',
+            message: 'withSystem() bypasses RLS. Only the Clerk mirror (webhook and Staff-page sync), the outbox relay, the Stripe billing webhook and platform admin may use it.',
           }]),
     ],
     patterns: [
@@ -105,6 +105,11 @@ export default antfu(
   },
   {
     files: ['src/app/api/webhooks/clerk/route.ts'],
+    rules: { 'ts/no-restricted-imports': boundaries({ systemTx: true }) },
+  },
+  {
+    // StayFlo's own Stripe billing (ADR-040): no user, and the group comes from Stripe's record, read with StayFlo's key
+    files: ['src/app/api/webhooks/stripe-billing/route.ts'],
     rules: { 'ts/no-restricted-imports': boundaries({ systemTx: true }) },
   },
   {

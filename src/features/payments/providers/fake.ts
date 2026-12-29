@@ -20,7 +20,7 @@ const STATUS: Record<Account['state'], LookupStatus> = { pending: 'pending', pai
 export const fake: PaymentProvider = {
   name: 'fake',
   currencies: ['NPR', 'INR', 'USD', 'EUR', 'GBP', 'AUD'],
-  minimumMinor: 1n,
+  minimum: () => 1n,
   reportsAmount: true,
   defaultExpiryMinutes: 60,
   async initiate(_config, request) {

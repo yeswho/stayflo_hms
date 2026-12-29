@@ -22,11 +22,11 @@ import { formatInstant } from '@/utils/nepali-date';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type PropertyRef = { propertySlug: string; propertyId: string };
-type Provider = 'khalti' | 'fonepay';
+type Provider = 'khalti' | 'fonepay' | 'stripe' | 'razorpay';
 type Created = { id: string; provider: Provider; paymentUrl: string | null; qrPayload: string | null; expiresAt: string; amountMinor: string };
 type Settled = { status: IntentView['status'] };
 
-const CollectInput = z.object({ folioId: z.uuid(), provider: z.enum(['khalti', 'fonepay']), amount: z.string().trim().regex(/^\d{1,12}(?:\.\d{1,3})?$/) });
+const CollectInput = z.object({ folioId: z.uuid(), provider: z.enum(['khalti', 'fonepay', 'stripe', 'razorpay']), amount: z.string().trim().regex(/^\d{1,12}(?:\.\d{1,3})?$/) });
 
 /** While a Fonepay QR is on screen, how often the sheet asks whether it was paid. */
 const POLL_MS = 5000;
@@ -171,7 +171,7 @@ export function GatewayCollectForm(props: {
                 </summary>
                 <QrCode
                   value={created.paymentUrl}
-                  label={t('khalti_qr_label', { amount })}
+                  label={t('link_qr_label', { provider: t(`method_${provider}`), amount })}
                   className="
                     mt-2 aspect-square w-full max-w-56 rounded-md border
                   "

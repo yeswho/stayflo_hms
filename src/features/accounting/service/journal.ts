@@ -23,6 +23,9 @@ const METHOD_ROLE: Record<PaymentMethod, 'cash' | 'bank' | 'card_clearing' | 'wa
   bank: 'bank',
   khalti: 'wallet_clearing',
   fonepay: 'wallet_clearing',
+  // Online gateways settle to the bank later, net of fees, like the wallets (Unit 12.4)
+  stripe: 'wallet_clearing',
+  razorpay: 'wallet_clearing',
   other: 'bank',
 };
 

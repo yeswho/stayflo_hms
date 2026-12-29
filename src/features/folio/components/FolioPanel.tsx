@@ -26,7 +26,7 @@ import { useMethodLabel } from './useMethodLabel';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type PropertyRef = { propertySlug: string; propertyId: string };
-type Sheetful = { mode: 'post' } | { mode: 'reverse'; posting: PostingView; totalMinor: bigint } | { mode: 'window' } | { mode: 'move'; postings: PostingView[]; totalMinor: bigint } | { mode: 'pay' } | { mode: 'collect'; provider: 'khalti' | 'fonepay' } | { mode: 'refund'; posting: PostingView | null } | null;
+type Sheetful = { mode: 'post' } | { mode: 'reverse'; posting: PostingView; totalMinor: bigint } | { mode: 'window' } | { mode: 'move'; postings: PostingView[]; totalMinor: bigint } | { mode: 'pay' } | { mode: 'collect'; provider: 'khalti' | 'fonepay' | 'stripe' | 'razorpay' } | { mode: 'refund'; posting: PostingView | null } | null;
 type Counterpart = NonNullable<PostingView['counterpart']>;
 type Props = {
   windows: FolioWindow[];
@@ -41,7 +41,7 @@ type Props = {
   rules: RoutingRuleView[];
   can: { post: boolean; reverse: boolean; transfer: boolean; routing: boolean; collect: boolean; refund: boolean };
   /** Gateways staff can ask a guest to pay through here (Unit 4.5), and this folio's requests. */
-  gateways: Array<'khalti' | 'fonepay'>;
+  gateways: Array<'khalti' | 'fonepay' | 'stripe' | 'razorpay'>;
   intents: IntentView[];
   actions: {
     post: PropertyAction;
@@ -123,7 +123,7 @@ export function FolioPanel(props: Props) {
   const pickedTotal = pickedPostings.reduce((sum, p) => sum + totalOf(p), 0n);
   const canCollect = props.can.collect && Boolean(props.actions.pay) && writable;
   const canRefund = props.can.refund && Boolean(props.actions.refund) && writable;
-  const canGateway = (provider: 'khalti' | 'fonepay') => props.can.collect && Boolean(props.actions.createIntent) && props.gateways.includes(provider) && writable;
+  const canGateway = (provider: 'khalti' | 'fonepay' | 'stripe' | 'razorpay') => props.can.collect && Boolean(props.actions.createIntent) && props.gateways.includes(provider) && writable;
   /** What is left to refund of a payment line. */
   const refundable = (p: PostingView) => (p.kind === 'payment' && p.payment ? -BigInt(p.amountMinor) - BigInt(p.payment.refundedMinor) : 0n);
   const actionColumn = props.can.reverse || canRefund;

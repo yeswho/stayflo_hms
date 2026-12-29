@@ -1,5 +1,5 @@
 import type { SaveGatewayData } from '../model';
-import type { ProviderConfig } from '../providers/types';
+import type { GatewayName, ProviderConfig } from '../providers/types';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
@@ -9,6 +9,8 @@ import { loadKeyring } from '@/libs/KeyringEnv';
 import { DomainError } from '@/server/errors';
 import { decryptSecret, encryptSecret } from '@/server/secrets';
 import { gatewaysFor } from '../providers';
+import { razorpayKeyMatchesMode } from '../providers/razorpay';
+import { stripeKeyMatchesMode } from '../providers/stripe';
 import { paymentGateway, propertySecret } from '../schema';
 import 'server-only';
 
@@ -18,7 +20,7 @@ import 'server-only';
 
 type Scope = { orgId: string; propertyId: string };
 type Audit = (entry: AuditEntry) => Promise<void>;
-type Provider = 'khalti' | 'fonepay';
+type Provider = GatewayName;
 
 const secretName = (provider: Provider) => `${provider}.credentials`;
 
@@ -26,6 +28,9 @@ const secretName = (provider: Provider) => `${provider}.credentials`;
 const FIELDS = {
   khalti: ['secretKey'],
   fonepay: ['merchantCode', 'username', 'password', 'secretKey'],
+  // Unit 12.4: the hotel's own accounts; the webhook secret checks the events Stripe and Razorpay send
+  stripe: ['secretKey', 'webhookSecret'],
+  razorpay: ['keyId', 'secretKey', 'webhookSecret'],
 } as const satisfies Record<Provider, readonly (keyof Omit<ProviderConfig, 'testMode'>)[]>;
 const context = (scope: Scope, name: string) => `${scope.propertyId}/${name}`;
 
@@ -123,6 +128,13 @@ export async function saveGateway(ctx: TenantContext, tx: DbExecutor, input: Sav
   // All or nothing: new credentials replace the old as a set; none keeps them
   if ((replacing || (input.enabled && !stored)) && missing.length > 0) {
     throw new DomainError('VALIDATION_ERROR', 'Enter all the credentials.', { fieldErrors: Object.fromEntries(missing.map(field => [field, ['required']])) });
+  }
+  // Stripe and Razorpay keys carry their mode: a test key can't take live payments (Unit 12.4)
+  if (replacing && input.provider === 'stripe' && !stripeKeyMatchesMode(given.secretKey!, input.testMode)) {
+    throw new DomainError('VALIDATION_ERROR', 'The key is for the other mode.', { fieldErrors: { secretKey: [input.testMode ? 'live_key_in_test' : 'test_key_in_live'] } });
+  }
+  if (replacing && input.provider === 'razorpay' && !razorpayKeyMatchesMode(given.keyId!, input.testMode)) {
+    throw new DomainError('VALIDATION_ERROR', 'The key is for the other mode.', { fieldErrors: { keyId: [input.testMode ? 'live_key_in_test' : 'test_key_in_live'] } });
   }
   if (replacing) {
     const keyring = loadKeyring();

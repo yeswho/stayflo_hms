@@ -8,8 +8,11 @@ import { property } from '../tenancy/schema';
 // credentials are configuration (mutable); `payment_intent` is the gateway's state machine. Only a
 // verified success becomes a ledger `payment` (features/folio), which stays append-only.
 
-/** `fake`: a test gateway for development and end-to-end tests (Unit 10.3), refused unless PAYMENTS_FAKE=1. */
-export const paymentProviderEnum = pgEnum('payment_provider', ['khalti', 'fonepay', 'fake']);
+/**
+ * `fake`: a test gateway for development and end-to-end tests (Unit 10.3), refused unless PAYMENTS_FAKE=1.
+ * `stripe` and `razorpay` (Unit 12.4): the hotel's own accounts, for currencies other than NPR.
+ */
+export const paymentProviderEnum = pgEnum('payment_provider', ['khalti', 'fonepay', 'fake', 'stripe', 'razorpay']);
 export const paymentIntentStatusEnum = pgEnum('payment_intent_status', ['created', 'pending', 'succeeded', 'failed', 'expired', 'refunded']);
 
 /** A gateway switched on for a property, and whether it talks to the provider's sandbox. */

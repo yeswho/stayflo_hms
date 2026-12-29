@@ -354,7 +354,7 @@
       },
       {
         "name": "payment",
-        "type": "'khalti' | 'fonepay' | 'fake' | 'hotel'",
+        "type": "'khalti' | 'fonepay' | 'stripe' | 'razorpay' | 'fake' | 'hotel'",
         "optional": false
       },
       {
@@ -383,7 +383,7 @@
     "input": [
       {
         "name": "payment",
-        "type": "'khalti' | 'fonepay' | 'fake'",
+        "type": "'khalti' | 'fonepay' | 'stripe' | 'razorpay' | 'fake'",
         "optional": false
       }
     ]
@@ -3199,7 +3199,7 @@
     "input": [
       {
         "name": "provider",
-        "type": "'khalti' | 'fonepay'",
+        "type": "'khalti' | 'fonepay' | 'stripe' | 'razorpay'",
         "optional": false
       },
       {
@@ -3291,7 +3291,7 @@
       },
       {
         "name": "provider",
-        "type": "'khalti' | 'fonepay'",
+        "type": "'khalti' | 'fonepay' | 'stripe' | 'razorpay'",
         "optional": false
       },
       {
@@ -3651,6 +3651,38 @@
         "optional": false
       }
     ]
+  },
+  {
+    "id": "billing.checkout",
+    "name": "billing.checkout",
+    "kind": "staff",
+    "feature": "platform",
+    "scope": "org",
+    "permission": "org.billing.manage",
+    "idempotent": false,
+    "exportName": "startBillingCheckout",
+    "file": "src/features/platform/billingActions.ts",
+    "line": 14,
+    "input": [
+      {
+        "name": "planCode",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "billing.portal",
+    "name": "billing.portal",
+    "kind": "staff",
+    "feature": "platform",
+    "scope": "org",
+    "permission": "org.billing.manage",
+    "idempotent": false,
+    "exportName": "openBillingPortal",
+    "file": "src/features/platform/billingActions.ts",
+    "line": 20,
+    "input": []
   },
   {
     "id": "rates.fn.lookupAvailability",

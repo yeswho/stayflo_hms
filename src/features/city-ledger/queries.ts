@@ -79,7 +79,7 @@ export function getCompanyAccounts(ctx: TenantContext): Promise<{ accounts: Comp
 }
 
 export type OpenItemView = { id: string; businessDate: string; dueDate: string; description: string; amountMinor: string; openMinor: string; creditMinor: string; ageDays: number; overdue: boolean; folio: { id: string; reservationId: string | null; confirmationNo: string | null } };
-type ArPaymentView = { id: string; businessDate: string; method: 'cash' | 'card_terminal' | 'bank' | 'khalti' | 'fonepay' | 'other'; reference: string | null; amountMinor: string; items: number };
+type ArPaymentView = { id: string; businessDate: string; method: 'cash' | 'card_terminal' | 'bank' | 'khalti' | 'fonepay' | 'other' | 'stripe' | 'razorpay'; reference: string | null; amountMinor: string; items: number };
 type WriteOffView = { id: string; businessDate: string; account: string; amountMinor: string; reason: string };
 export type CompanyAccountDetail = {
   account: CompanyAccountRow;

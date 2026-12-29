@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { PageHeader } from '@/components/PageHeader';
 import { PageMessage } from '@/features/dashboard/PageMessage';
+import { openBillingPortal, startBillingCheckout } from '@/features/platform/billingActions';
 import { getBilling } from '@/features/platform/billingQueries';
 import { BillingOverview } from '@/features/platform/components/BillingOverview';
 import { can } from '@/server/rbac';
@@ -9,6 +10,7 @@ import { requireOrgContext } from '@/server/tenant';
 
 type BillingPageProps = {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ checkout?: string }>;
 };
 
 export async function generateMetadata(props: BillingPageProps): Promise<Metadata> {
@@ -23,6 +25,8 @@ export default async function BillingPage(props: BillingPageProps) {
   setRequestLocale(locale);
   const t = await getTranslations({ locale, namespace: 'BillingPage' });
   const ctx = await requireOrgContext();
+  // Back from Stripe Checkout (Unit 12.4): only says what to tell the owner; the plan changes by webhook
+  const { checkout } = await props.searchParams;
 
   const titleBar = <PageHeader title={t('title_bar')} description={t('title_bar_description')} />;
 
@@ -48,7 +52,11 @@ export default async function BillingPage(props: BillingPageProps) {
   return (
     <>
       {titleBar}
-      <BillingOverview billing={await getBilling(ctx)} />
+      <BillingOverview
+        billing={await getBilling(ctx)}
+        actions={{ checkout: startBillingCheckout, portal: openBillingPortal }}
+        checkout={checkout === 'success' || checkout === 'cancelled' ? checkout : null}
+      />
     </>
   );
 }

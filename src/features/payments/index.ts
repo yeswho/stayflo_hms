@@ -4,4 +4,4 @@ export { fakePayment, fakePaymentAnswer } from './providers/fake';
 export { ProviderError } from './providers/types';
 export type { IntentView } from './queries';
 export { onlineGateways } from './service/gateways';
-export { handleFonepayNotification, refundViaGateway, requestPayment, settleIntent } from './service/intents';
+export { handleFonepayNotification, handleGatewayWebhook, refundViaGateway, requestPayment, settleIntent } from './service/intents';

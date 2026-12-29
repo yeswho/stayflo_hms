@@ -9,7 +9,7 @@
 // A reversal or a line moved out is negative, so its sides swap. Lines are then summed per account and
 // side, so an entry shows a day's gross debits and credits on each account.
 
-export type PaymentMethod = 'cash' | 'card_terminal' | 'bank' | 'khalti' | 'fonepay' | 'other';
+export type PaymentMethod = 'cash' | 'card_terminal' | 'bank' | 'khalti' | 'fonepay' | 'other' | 'stripe' | 'razorpay';
 
 export type JournalPosting = {
   id: string;
