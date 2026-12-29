@@ -11,6 +11,7 @@ import { runAuditStep, runScheduledAudit, tickAudits } from '@/features/night-au
 import { notify, sendBookingEmail, sendGroupDepositReminder } from '@/features/notifications';
 import { partnerInvited } from '@/features/partners';
 import { pollIntents, verifyIntent } from '@/features/payments';
+import { pricingEvaluate, pricingSweep } from '@/features/rates';
 import { renderReportExport } from '@/features/reports';
 import { groupBlockRelease, groupBlockSweep, reservationCancelled, reservationCreated } from '@/features/reservations';
 import { pruneGuestAttempts } from '@/features/restaurant';
@@ -28,6 +29,8 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'group_block.sweep': groupBlockSweep,
   'group_block.release': groupBlockRelease,
   'group_block.remind': sendGroupDepositReminder,
+  'pricing.sweep': pricingSweep,
+  'pricing.evaluate': pricingEvaluate,
   'payments.poll': pollIntents,
   'payments.verify': verifyIntent,
   'city_ledger.statement': cityLedgerStatement,

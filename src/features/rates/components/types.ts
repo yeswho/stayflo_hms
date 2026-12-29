@@ -18,6 +18,7 @@ export type RatePlanActions = {
 export type RateGridActions = {
   setPrices: PropertyAction;
   setRestrictions: PropertyAction;
+  lockPrices: PropertyAction;
 };
 
 export type { AvailabilityResult } from '../availability';

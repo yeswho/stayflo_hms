@@ -55,6 +55,12 @@ export const ratePlan = pgTable(
      * through the partner portal or by staff; never on the website.
      */
     isPrivate: boolean('is_private').default(false).notNull(),
+    /**
+     * Dynamic pricing limits (Unit 12.3): the most a base plan's prices may fall (negative basis points) and
+     * rise (positive) under its pricing rules, applied to the sum of the rules that match a night. Null = no limit.
+     */
+    pricingFloorBps: integer('pricing_floor_bps'),
+    pricingCeilingBps: integer('pricing_ceiling_bps'),
     sort: integer('sort').default(0).notNull(),
     isActive: boolean('is_active').default(true).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -77,6 +83,9 @@ export const ratePlan = pgTable(
     index('rate_plan_parent_id_idx').on(t.parentId),
     check('rate_plan_code_format', sql`${t.code} ~ '^[A-Z0-9][A-Z0-9-]{0,9}$'`),
     check('rate_plan_private_offline', sql`not (${t.isPrivate} and ${t.bookableOnline})`),
+    check('rate_plan_pricing_limits', sql`
+      (${t.pricingFloorBps} is null or ${t.pricingFloorBps} between -9000 and 0)
+      and (${t.pricingCeilingBps} is null or ${t.pricingCeilingBps} between 0 and 10000)`),
     check('rate_plan_not_own_parent', sql`${t.parentId} is distinct from ${t.id}`),
     check('rate_plan_derivation', sql`
       (${t.parentId} is null) = (${t.derivation} = 'none')
@@ -102,6 +111,14 @@ export const ratePrice = pgTable(
     // Per extra adult or child beyond the room type's base occupancy
     extraAdultMinor: bigint('extra_adult_minor', { mode: 'bigint' }).default(sql`0`).notNull(),
     extraChildMinor: bigint('extra_child_minor', { mode: 'bigint' }).default(sql`0`).notNull(),
+    /**
+     * Dynamic pricing (Unit 12.3, ADR-039). `amount_minor` is always the selling price. When pricing rules
+     * adjust a night, `base_amount_minor` keeps the price staff set and `rule_bps` the adjustment applied;
+     * otherwise both are empty and `amount_minor` is the staff price. A locked night is never adjusted.
+     */
+    baseAmountMinor: bigint('base_amount_minor', { mode: 'bigint' }),
+    ruleBps: integer('rule_bps').default(0).notNull(),
+    locked: boolean('locked').default(false).notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .defaultNow()
       .notNull()
@@ -121,6 +138,10 @@ export const ratePrice = pgTable(
     }),
     index('rate_price_property_date_idx').on(t.propertyId, t.stayDate),
     check('rate_price_amounts', sql`${t.amountMinor} > 0 and ${t.extraAdultMinor} >= 0 and ${t.extraChildMinor} >= 0`),
+    check('rate_price_rule', sql`
+      (${t.ruleBps} = 0) = (${t.baseAmountMinor} is null)
+      and (${t.baseAmountMinor} is null or ${t.baseAmountMinor} > 0)
+      and not (${t.locked} and ${t.ruleBps} <> 0)`),
   ],
 );
 
@@ -169,5 +190,59 @@ export const rateRestriction = pgTable(
       and (${t.minLos} is null or ${t.maxLos} is null or ${t.minLos} <= ${t.maxLos})`),
     // An empty row means no restriction: it is deleted instead
     check('rate_restriction_not_empty', sql`${t.minLos} is not null or ${t.maxLos} is not null or ${t.cta} or ${t.ctd} or ${t.stopSell}`),
+  ],
+);
+
+/** What a pricing rule looks at (Unit 12.3): the room type's occupancy that night, or days until it. */
+export const pricingRuleKindEnum = pgEnum('pricing_rule_kind', ['occupancy', 'lead_time']);
+
+/**
+ * A dynamic pricing rule of a base plan (Unit 12.3, FR-24.3, ADR-039). When a night matches it, its
+ * adjustment (basis points) is added to the others that match; the plan's limits clamp the sum.
+ * Occupancy is `[min, max)` in basis points of the room type's rooms to sell; lead time `[min, max]` days
+ * before the night. A null bound is open. A rule starts inactive, so it can be previewed first.
+ */
+export const pricingRule = pgTable(
+  'pricing_rule',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    ratePlanId: uuid('rate_plan_id').notNull(),
+    // Null: every room type of the plan
+    roomTypeId: uuid('room_type_id'),
+    name: text('name').notNull(),
+    kind: pricingRuleKindEnum('kind').notNull(),
+    minValue: integer('min_value'),
+    maxValue: integer('max_value'),
+    adjustmentBps: integer('adjustment_bps').notNull(),
+    isActive: boolean('is_active').default(false).notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  t => [
+    unique('pricing_rule_org_id_id_unique').on(t.orgId, t.id),
+    foreignKey({
+      name: 'pricing_rule_rate_plan_fk',
+      columns: [t.orgId, t.propertyId, t.ratePlanId],
+      foreignColumns: [ratePlan.orgId, ratePlan.propertyId, ratePlan.id],
+    }),
+    foreignKey({
+      name: 'pricing_rule_room_type_fk',
+      columns: [t.orgId, t.propertyId, t.roomTypeId],
+      foreignColumns: [roomType.orgId, roomType.propertyId, roomType.id],
+    }),
+    index('pricing_rule_plan_idx').on(t.ratePlanId),
+    check('pricing_rule_name', sql`length(${t.name}) between 1 and 80`),
+    check('pricing_rule_bounds', sql`
+      (${t.minValue} is not null or ${t.maxValue} is not null)
+      and (${t.minValue} is null or ${t.maxValue} is null or ${t.minValue} <= ${t.maxValue})
+      and (${t.kind} <> 'occupancy' or (coalesce(${t.minValue}, 0) between 0 and 10000 and coalesce(${t.maxValue}, 0) between 0 and 10000))
+      and (${t.kind} <> 'lead_time' or (coalesce(${t.minValue}, 0) between 0 and 730 and coalesce(${t.maxValue}, 0) between 0 and 730))`),
+    check('pricing_rule_adjustment', sql`${t.adjustmentBps} between -9000 and 10000 and ${t.adjustmentBps} <> 0`),
   ],
 );

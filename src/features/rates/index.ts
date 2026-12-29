@@ -3,6 +3,7 @@
 export { ariGrid } from './ari';
 export type { AvailabilityResult, QuoteScope } from './availability';
 export { availabilityIn } from './availability';
+export { pricingEvaluate, pricingSweep } from './jobs';
 export type { AvailabilitySearch } from './model';
 export { AvailabilitySearchInput } from './model';
 export type { CancellationPolicy } from './policy';

@@ -1,7 +1,7 @@
 'use client';
 
 import type { LucideIcon } from 'lucide-react';
-import { BedDouble, BookOpenText, Briefcase, Building, Building2, Building2 as Buildings, Calculator, CalendarDays, CalendarPlus, CalendarRange, CalendarX2, ChartColumn, ChartPie, ChefHat, ClipboardList, ConciergeBell, CreditCard, DoorOpen, FileUp, Gauge, Globe, HardDrive, Inbox, Landmark, Layers, LayoutDashboard, ListChecks, Loader2, Menu, MoonStar, Network, Palette, PanelLeftClose, PanelLeftOpen, QrCode, Receipt, Scale, ScrollText, Settings, Table2, Tags, UserCog, Users, UserSearch, UsersRound, Wallet, Workflow, Wrench } from 'lucide-react';
+import { BedDouble, BookOpenText, Briefcase, Building, Building2, Building2 as Buildings, Calculator, CalendarDays, CalendarPlus, CalendarRange, CalendarX2, ChartColumn, ChartPie, ChefHat, ClipboardList, ConciergeBell, CreditCard, DoorOpen, FileUp, Gauge, Globe, HardDrive, Inbox, Landmark, Layers, LayoutDashboard, ListChecks, Loader2, Menu, MoonStar, Network, Palette, PanelLeftClose, PanelLeftOpen, QrCode, Receipt, Scale, ScrollText, Settings, Table2, Tags, TrendingUp, UserCog, Users, UserSearch, UsersRound, Wallet, Workflow, Wrench } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useLinkStatus } from 'next/link';
 import { useState } from 'react';
@@ -26,6 +26,7 @@ const ICONS = {
   'inventory': Layers,
   'rate-grid': Table2,
   'rate-plans': Tags,
+  'pricing-rules': TrendingUp,
   'room-board': BedDouble,
   'hk-tasks': ClipboardList,
   'my-tasks': ListChecks,

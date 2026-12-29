@@ -248,6 +248,21 @@ export const TOPICS = {
     payload: z.object({}),
     attempts: 3,
   },
+  /**
+   * Hourly (platform, Unit 12.3): queues `pricing.evaluate` for every property with an active pricing rule,
+   * so prices follow occupancy and lead time as bookings come in and days pass.
+   */
+  'pricing.sweep': {
+    queue: 'default',
+    payload: z.object({}),
+    attempts: 3,
+  },
+  /** Reprices a property's base plans from their pricing rules (tenant job; idempotent, writes only changes). */
+  'pricing.evaluate': {
+    queue: 'default',
+    payload: z.object({ propertyId: z.uuid() }),
+    attempts: 5,
+  },
   /** Gives a group block's unpicked rooms back to sale (tenant job; a block already released is a no-op). */
   'group_block.release': {
     queue: 'default',

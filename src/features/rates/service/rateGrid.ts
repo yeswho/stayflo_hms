@@ -10,6 +10,7 @@ import { emit } from '@/server/outbox';
 import { toMinor } from '@/utils/money';
 import { isRestricted, percentToBps } from '../model';
 import { ratePlan } from '../schema';
+import { repriceIn } from './pricing';
 import 'server-only';
 
 // The rate grid (PRD FR-4.2, FR-4.3, ADR-007): nightly prices of base plans and selling restrictions,
@@ -113,6 +114,9 @@ export async function setPrices(ctx: TenantContext, tx: DbExecutor, input: SetPr
         from nights cross join unnest(${uuids(typeIds)}) as type_id
         on conflict (rate_plan_id, room_type_id, stay_date) do update set
           amount_minor = excluded.amount_minor,
+          -- The price set is the new base; the plan's rules apply to it below (Unit 12.3)
+          base_amount_minor = null,
+          rule_bps = 0,
           extra_adult_minor = ${keepOr(extraAdult, 'extra_adult_minor')},
           extra_child_minor = ${keepOr(extraChild, 'extra_child_minor')},
           updated_at = now()
@@ -123,14 +127,14 @@ export async function setPrices(ctx: TenantContext, tx: DbExecutor, input: SetPr
   } else {
     const delta = change.by.kind === 'percent'
       // Rounded half away from zero to the minor unit, like percentOf() in utils/money
-      ? sql`round(p.amount_minor::numeric * ${percentToBps(change.by.percent)} / 10000)::bigint`
+      ? sql`round(coalesce(p.base_amount_minor, p.amount_minor)::numeric * ${percentToBps(change.by.percent)} / 10000)::bigint`
       : sql`${minor(change.by.amount, ctx.currency, 'adjustAmount').toString()}::bigint`;
     const matching = sql`${scope} and p.stay_date in (select night from nights)`;
 
     const tooLow = await tx.execute(sql`
       with ${nightsCte(input)}
       select distinct p.stay_date::text as night from rate_price p
-      where ${matching} and p.amount_minor + ${delta} <= 0
+      where ${matching} and coalesce(p.base_amount_minor, p.amount_minor) + ${delta} <= 0
       order by night limit 5`);
     const nights = rowsOf<{ night: string }>(tooLow).map(row => row.night);
     if (nights.length > 0) {
@@ -141,7 +145,7 @@ export async function setPrices(ctx: TenantContext, tx: DbExecutor, input: SetPr
     const result = await tx.execute(sql`
       with ${nightsCte(input)},
       written as (
-        update rate_price p set amount_minor = p.amount_minor + ${delta}, updated_at = now()
+        update rate_price p set amount_minor = coalesce(p.base_amount_minor, p.amount_minor) + ${delta}, base_amount_minor = null, rule_bps = 0, updated_at = now()
         where ${matching}
         returning 1
       )
@@ -158,7 +162,9 @@ export async function setPrices(ctx: TenantContext, tx: DbExecutor, input: SetPr
     entityId: target.id,
     after: { roomTypeIds: typeIds, from: input.from, to: input.to, weekdays: input.weekdays, change, cells: changed },
   });
-  return { cells: changed };
+  // Staff change the base price; the plan's pricing rules (Unit 12.3) price the nights from it again now
+  const repriced = await repriceIn(ctx, tx, audit, change.mode === 'set' ? 'rate_price.set' : 'rate_price.adjusted', { ratePlanIds: [target.id], from: input.from, to: input.to });
+  return { cells: changed, repriced };
 }
 
 /**

@@ -12,7 +12,7 @@ const NREF = '00000000-0000-4000-8000-0000000000b2';
 const DLX = '00000000-0000-4000-8000-0000000000d1';
 const STD = '00000000-0000-4000-8000-0000000000e1';
 const NIGHTS = ['2026-12-08', '2026-12-09', '2026-12-10'];
-const cell = (price: string | null, restrictions: RateCell['restrictions'] = null): RateCell => ({ price, extraAdult: price && '0.00', extraChild: price && '0.00', restrictions });
+const cell = (price: string | null, restrictions: RateCell['restrictions'] = null): RateCell => ({ price, base: null, ruleBps: 0, locked: false, extraAdult: price && '0.00', extraChild: price && '0.00', restrictions });
 const none = { minLos: null, maxLos: null, cta: false, ctd: false, stopSell: false };
 
 const grid: RateGridData = {
@@ -36,8 +36,9 @@ const grid: RateGridData = {
 };
 
 const actions = (overrides: Record<string, unknown> = {}) => ({
-  setPrices: vi.fn().mockResolvedValue({ ok: true, data: { cells: 1 } }),
+  setPrices: vi.fn().mockResolvedValue({ ok: true, data: { cells: 1, repriced: 0 } }),
   setRestrictions: vi.fn().mockResolvedValue({ ok: true, data: { nights: 1, cleared: false } }),
+  lockPrices: vi.fn().mockResolvedValue({ ok: true, data: { cells: 1, repriced: 0 } }),
   ...overrides,
 });
 
@@ -165,5 +166,41 @@ describe('RateGridWorkspace', () => {
 
     await expect.element(page.getByText('No rate plans yet')).toBeInTheDocument();
     await expect.element(page.getByRole('link', { name: 'plans' })).toBeInTheDocument();
+  });
+
+  it('shows a rule\'s adjustment and a lock, edits from the price staff set, and locks in bulk', async () => {
+    const a = actions();
+    const ruled: RateGridData = {
+      ...grid,
+      types: [
+        { id: STD, code: 'STD', name: 'Standard', nights: {
+          [NIGHTS[0]!]: { ...cell('4400.00'), base: '4000.00', ruleBps: 1000 },
+          [NIGHTS[1]!]: { ...cell('4000.00'), locked: true },
+          [NIGHTS[2]!]: cell(null),
+        } },
+      ],
+    };
+    renderWorkspace({ actions: a, grid: ruled });
+
+    await expect.element(page.getByText('+10 %', { exact: true })).toBeInTheDocument();
+    await expect.element(page.getByText('locked', { exact: true })).toBeInTheDocument();
+    await expect.element(cellButton(/STD, Tue 8 Dec 2026: NPR 4,400\. \+10 % by pricing rules from NPR 4,000\./)).toBeInTheDocument();
+    await expect.element(cellButton(/STD, Wed 9 Dec 2026: NPR 4,000\. Locked/)).toBeInTheDocument();
+
+    await cellButton(/^STD, Tue 8 Dec 2026/).click();
+
+    await expect.element(page.getByRole('textbox').first()).toHaveValue('4000');
+
+    await userEvent.keyboard('{Escape}');
+    await page.getByRole('button', { name: 'Edit prices' }).click();
+    await page.getByLabelText('Lock', { exact: true }).click();
+    await page.getByRole('button', { name: /^Lock 3 prices/ }).click();
+
+    expect(a.lockPrices).toHaveBeenCalledWith(expect.objectContaining({
+      input: { ratePlanId: BAR, roomTypeIds: [STD], from: '2026-12-08', to: '2026-12-10', weekdays: [0, 1, 2, 3, 4, 5, 6], locked: true },
+    }));
+    expect(a.setPrices).not.toHaveBeenCalled();
+
+    await expect.element(page.getByRole('status').first()).toHaveTextContent('1 price locked.');
   });
 });

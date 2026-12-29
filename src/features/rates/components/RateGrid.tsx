@@ -4,6 +4,7 @@ import type { RateCell, RateGridData } from './types';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import { cn } from '@/utils/Helpers';
+import { bpsToPercent } from '@/utils/money';
 import { formatAd, toDevanagariDigits } from '@/utils/nepali-date';
 import { gridAmount } from './gridHelpers';
 
@@ -32,6 +33,8 @@ function PriceCell(props: {
   row: number;
   col: number;
   shown: string | null;
+  /** What the input starts with: the price staff set, which rules adjust (Unit 12.3) */
+  editable: string | null;
   label: string;
   stopSell: boolean;
   marks: string[];
@@ -54,7 +57,7 @@ function PriceCell(props: {
     if (committingRef.current || !props.onSave) {
       return;
     }
-    if (typed.trim() === '' || typed.trim() === props.shown) {
+    if (typed.trim() === '' || typed.trim() === props.editable) {
       finish();
       return;
     }
@@ -134,7 +137,7 @@ function PriceCell(props: {
             title={error ?? undefined}
             inputMode="decimal"
             disabled={saving}
-            defaultValue={props.shown?.replaceAll(',', '') ?? ''}
+            defaultValue={props.editable?.replaceAll(',', '') ?? ''}
             onFocus={event => event.currentTarget.select()}
             className="
               h-8 w-20 rounded-sm border border-ring bg-card px-1.5 text-right
@@ -197,6 +200,9 @@ export function RateGrid(props: {
         ...(r.ctd ? [t('mark_ctd')] : []),
       ]
     : []);
+  // Dynamic pricing (Unit 12.3): the rules' adjustment, or a lock that keeps them off
+  const signed = (bps: number) => `${bps > 0 ? '+' : '−'}${bpsToPercent(Math.abs(bps))} %`;
+  const pricing = (cell: RateCell) => (cell.locked ? [t('mark_locked')] : cell.ruleBps !== 0 ? [signed(cell.ruleBps)] : []);
   const describe = (r: RateCell['restrictions']) => (r
     ? [
         r.stopSell && t('detail_stop_sell'),
@@ -274,9 +280,12 @@ export function RateGrid(props: {
                 const cell = type.nights[night]!;
                 const price = props.saved[`${grid.plan?.id}|${type.id}|${night}`] ?? cell.price;
                 const shown = price === null ? null : gridAmount(price, grid.currency, locale);
+                const base = cell.base === null ? shown : gridAmount(cell.base, grid.currency, locale);
                 const when = `${type.code}, ${weekdays[dayOfWeek(night)]} ${formatAd(night, locale)}`;
                 const label = [
                   `${when}: ${price === null ? t('no_price') : `${grid.currency} ${shown}`}.`,
+                  cell.ruleBps !== 0 && cell.base !== null && t('detail_rule', { adjustment: signed(cell.ruleBps), base: `${grid.currency} ${base}` }),
+                  cell.locked && t('detail_locked'),
                   describe(cell.restrictions),
                 ].filter(Boolean).join(' ');
                 return (
@@ -285,9 +294,10 @@ export function RateGrid(props: {
                     row={row}
                     col={col}
                     shown={shown}
+                    editable={base}
                     label={label}
                     stopSell={cell.restrictions?.stopSell ?? false}
-                    marks={marks(cell.restrictions)}
+                    marks={[...pricing(cell), ...marks(cell.restrictions)]}
                     onSave={props.onSavePrice && (typed => props.onSavePrice!(type.id, night, typed))}
                   />
                 );

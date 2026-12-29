@@ -67,6 +67,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
             ...item(can(ctx, 'rates.read'), `${base}/inventory`, t('inventory'), 'inventory'),
             ...item(can(ctx, 'rates.read'), `${base}/rates`, t('rates'), 'rate-grid'),
             ...item(can(ctx, 'rates.read'), `${base}/rates/plans`, t('rate_plans'), 'rate-plans'),
+            ...item(can(ctx, 'rates.read'), `${base}/rates/rules`, t('pricing_rules'), 'pricing-rules'),
           ],
         },
         {

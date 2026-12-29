@@ -11,7 +11,7 @@ import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatAd } from '@/utils/nepali-date';
-import { SetPricesInput } from '../model';
+import { LockPricesInput, SetPricesInput } from '../model';
 import { countNights } from './gridHelpers';
 import { NightRangeFields } from './NightRangeFields';
 import { WeekdayField } from './WeekdayField';
@@ -31,7 +31,9 @@ export function PricesForm(props: {
   calendar: FiscalCalendar;
   currency: string;
   onSubmit: (input: Record<string, unknown>) => Promise<ActionResult<unknown>>;
-  onSaved: (cells: number, mode: 'set' | 'adjust') => void;
+  /** Locks or unlocks the nights (Unit 12.3): locked nights keep the price staff set; rules skip them. */
+  onLock: (input: Record<string, unknown>) => Promise<ActionResult<unknown>>;
+  onSaved: (cells: number, mode: 'set' | 'adjust' | 'lock' | 'unlock') => void;
 }) {
   const t = useTranslations('RateGridPage');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
@@ -39,7 +41,7 @@ export function PricesForm(props: {
     roomTypeIds: props.types.map(type => type.id),
     ...props.defaults,
     weekdays: [0, 1, 2, 3, 4, 5, 6],
-    mode: 'set' as 'set' | 'adjust',
+    mode: 'set' as 'set' | 'adjust' | 'lock' | 'unlock',
     amount: '',
     extraAdult: '',
     extraChild: '',
@@ -81,7 +83,15 @@ export function PricesForm(props: {
     result => props.onSaved((result.data as { cells: number }).cells, values.mode),
     { explain, detailKeys: ['nights', 'horizon'] },
   );
-  const errors = form.fieldErrors;
+  const lockForm = useActionForm(
+    LockPricesInput,
+    input => props.onLock(input),
+    result => props.onSaved((result.data as { cells: number }).cells, values.mode),
+    { explain, detailKeys: ['nights', 'horizon'] },
+  );
+  const locking = values.mode === 'lock' || values.mode === 'unlock';
+  const active = locking ? lockForm : form;
+  const errors = active.fieldErrors;
   const err = (...fields: string[]) => fields.map(field => errors[field]).find(Boolean);
   const nights = countNights(values.from, values.to, values.weekdays);
   const cells = nights * values.roomTypeIds.length;
@@ -89,6 +99,11 @@ export function PricesForm(props: {
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
+    const range = { ratePlanId: props.plan.id, roomTypeIds: values.roomTypeIds, from: values.from, to: values.to, weekdays: values.weekdays };
+    if (locking) {
+      lockForm.submit({ ...range, locked: values.mode === 'lock' });
+      return;
+    }
     const signed = `${values.direction === 'lower' ? '-' : ''}${values.adjustment.trim()}`;
     form.submit({
       ratePlanId: props.plan.id,
@@ -156,7 +171,7 @@ export function PricesForm(props: {
 
         <fieldset className="space-y-3">
           <legend className="mb-2 text-sm font-medium">{t('field_change')}</legend>
-          <div className="flex gap-5">
+          <div className="grid grid-cols-2 gap-x-5 gap-y-2">
             <label className="flex items-center gap-2 text-sm">
               <input type="radio" name="pf-mode" className={check} checked={values.mode === 'set'} onChange={() => setValues(v => ({ ...v, mode: 'set' }))} />
               {t('mode_set')}
@@ -165,75 +180,85 @@ export function PricesForm(props: {
               <input type="radio" name="pf-mode" className={check} checked={values.mode === 'adjust'} onChange={() => setValues(v => ({ ...v, mode: 'adjust' }))} />
               {t('mode_adjust')}
             </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="radio" name="pf-mode" className={check} checked={values.mode === 'lock'} onChange={() => setValues(v => ({ ...v, mode: 'lock' }))} />
+              {t('mode_lock')}
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="radio" name="pf-mode" className={check} checked={values.mode === 'unlock'} onChange={() => setValues(v => ({ ...v, mode: 'unlock' }))} />
+              {t('mode_unlock')}
+            </label>
           </div>
 
-          {values.mode === 'set'
-            ? (
-                <div className="space-y-3 border-l pl-4">
-                  <Field id="pf-amount" label={t('field_price', { currency: props.currency })} hint={t('price_hint')} error={err('change.amount', 'amount')}>
-                    <Input id="pf-amount" className="w-36 text-right num" inputMode="decimal" autoComplete="off" value={values.amount} onChange={set('amount')} {...describedBy('pf-amount', err('change.amount', 'amount'), true)} />
-                  </Field>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field id="pf-extra-adult" label={t('field_extra_adult')} error={err('change.extraAdult', 'extraAdult')}>
-                      <Input id="pf-extra-adult" className="text-right num" inputMode="decimal" autoComplete="off" value={values.extraAdult} onChange={set('extraAdult')} {...describedBy('pf-extra-adult', err('change.extraAdult', 'extraAdult'))} />
-                    </Field>
-                    <Field id="pf-extra-child" label={t('field_extra_child')} error={err('change.extraChild', 'extraChild')}>
-                      <Input id="pf-extra-child" className="text-right num" inputMode="decimal" autoComplete="off" value={values.extraChild} onChange={set('extraChild')} {...describedBy('pf-extra-child', err('change.extraChild', 'extraChild'))} />
-                    </Field>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{t('extra_hint')}</p>
+          {locking && <p className="border-l pl-4 text-sm text-muted-foreground">{values.mode === 'lock' ? t('lock_hint') : t('unlock_hint')}</p>}
+          {!locking && values.mode === 'set' && (
+            <div className="space-y-3 border-l pl-4">
+              <Field id="pf-amount" label={t('field_price', { currency: props.currency })} hint={t('price_hint')} error={err('change.amount', 'amount')}>
+                <Input id="pf-amount" className="w-36 text-right num" inputMode="decimal" autoComplete="off" value={values.amount} onChange={set('amount')} {...describedBy('pf-amount', err('change.amount', 'amount'), true)} />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field id="pf-extra-adult" label={t('field_extra_adult')} error={err('change.extraAdult', 'extraAdult')}>
+                  <Input id="pf-extra-adult" className="text-right num" inputMode="decimal" autoComplete="off" value={values.extraAdult} onChange={set('extraAdult')} {...describedBy('pf-extra-adult', err('change.extraAdult', 'extraAdult'))} />
+                </Field>
+                <Field id="pf-extra-child" label={t('field_extra_child')} error={err('change.extraChild', 'extraChild')}>
+                  <Input id="pf-extra-child" className="text-right num" inputMode="decimal" autoComplete="off" value={values.extraChild} onChange={set('extraChild')} {...describedBy('pf-extra-child', err('change.extraChild', 'extraChild'))} />
+                </Field>
+              </div>
+              <p className="text-xs text-muted-foreground">{t('extra_hint')}</p>
+            </div>
+          )}
+          {!locking && values.mode === 'adjust' && (
+            <div className="space-y-1.5 border-l pl-4">
+              <label htmlFor="pf-direction" className="text-sm font-medium">{t('field_adjustment')}</label>
+              <div className="grid grid-cols-[1fr_6rem_5.5rem] gap-2">
+                <select
+                  id="pf-direction"
+                  className={selectClass}
+                  value={values.direction}
+                  onChange={event => setValues(v => ({ ...v, direction: event.target.value as 'higher' | 'lower' }))}
+                >
+                  <option value="higher">{t('adjust_higher')}</option>
+                  <option value="lower">{t('adjust_lower')}</option>
+                </select>
+                <div>
+                  <label htmlFor="pf-adjustment" className="sr-only">{t('field_adjustment_value')}</label>
+                  <Input id="pf-adjustment" className="text-right num" inputMode="decimal" autoComplete="off" value={values.adjustment} onChange={set('adjustment')} {...describedBy('pf-adjustment', adjustError)} />
                 </div>
-              )
-            : (
-                <div className="space-y-1.5 border-l pl-4">
-                  <label htmlFor="pf-direction" className="text-sm font-medium">{t('field_adjustment')}</label>
-                  <div className="grid grid-cols-[1fr_6rem_5.5rem] gap-2">
-                    <select
-                      id="pf-direction"
-                      className={selectClass}
-                      value={values.direction}
-                      onChange={event => setValues(v => ({ ...v, direction: event.target.value as 'higher' | 'lower' }))}
+                <div>
+                  <label htmlFor="pf-unit" className="sr-only">{t('field_adjustment_unit')}</label>
+                  <select id="pf-unit" className={selectClass} value={values.unit} onChange={event => setValues(v => ({ ...v, unit: event.target.value as 'percent' | 'amount' }))}>
+                    <option value="percent">%</option>
+                    <option value="amount">{props.currency}</option>
+                  </select>
+                </div>
+              </div>
+              {adjustError
+                ? (
+                    <p
+                      id="pf-adjustment-error"
+                      className="text-xs text-destructive"
                     >
-                      <option value="higher">{t('adjust_higher')}</option>
-                      <option value="lower">{t('adjust_lower')}</option>
-                    </select>
-                    <div>
-                      <label htmlFor="pf-adjustment" className="sr-only">{t('field_adjustment_value')}</label>
-                      <Input id="pf-adjustment" className="text-right num" inputMode="decimal" autoComplete="off" value={values.adjustment} onChange={set('adjustment')} {...describedBy('pf-adjustment', adjustError)} />
-                    </div>
-                    <div>
-                      <label htmlFor="pf-unit" className="sr-only">{t('field_adjustment_unit')}</label>
-                      <select id="pf-unit" className={selectClass} value={values.unit} onChange={event => setValues(v => ({ ...v, unit: event.target.value as 'percent' | 'amount' }))}>
-                        <option value="percent">%</option>
-                        <option value="amount">{props.currency}</option>
-                      </select>
-                    </div>
-                  </div>
-                  {adjustError
-                    ? (
-                        <p
-                          id="pf-adjustment-error"
-                          className="text-xs text-destructive"
-                        >
-                          {adjustError}
-                        </p>
-                      )
-                    : <p className="text-xs text-muted-foreground">{t('adjust_hint')}</p>}
-                </div>
-              )}
+                      {adjustError}
+                    </p>
+                  )
+                : <p className="text-xs text-muted-foreground">{t('adjust_hint')}</p>}
+            </div>
+          )}
         </fieldset>
       </div>
 
       <div className="flex flex-wrap items-center gap-3 border-t px-5 py-4">
-        <Button type="submit" pending={form.pending}>
-          {cells > 0 ? t('submit_prices', { count: cells }) : t('submit')}
+        <Button type="submit" pending={active.pending}>
+          {cells > 0
+            ? t(values.mode === 'lock' ? 'submit_lock' : values.mode === 'unlock' ? 'submit_unlock' : 'submit_prices', { count: cells })
+            : t('submit')}
         </Button>
-        {form.message && (
+        {active.message && (
           <p
             role="alert"
             className="w-full text-sm text-destructive"
           >
-            {form.message}
+            {active.message}
           </p>
         )}
       </div>

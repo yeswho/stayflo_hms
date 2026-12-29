@@ -185,6 +185,62 @@ export const SetPricesInput = z.object({
 }).superRefine(toAfterFrom);
 export type SetPricesData = z.infer<typeof SetPricesInput>;
 
+/** Locks or unlocks nightly prices (Unit 12.3): a locked night keeps the price staff set; rules skip it. */
+export const LockPricesInput = z.object({
+  ratePlanId: z.uuid(),
+  roomTypeIds: z.array(z.uuid()).min(1).max(100),
+  ...nightRange,
+  locked: z.boolean(),
+}).superRefine(toAfterFrom);
+export type LockPricesData = z.infer<typeof LockPricesInput>;
+
+// Dynamic pricing rules (Unit 12.3, FR-24.3). Occupancy is entered in whole percent, lead time in days;
+// the adjustment as a signed percentage from −90 to +100.
+const adjustment = z.string().trim().regex(PERCENT).refine((value) => {
+  const bps = percentToBps(value);
+  return bps >= -9000 && bps <= 10_000 && bps !== 0;
+}, 'Between -90 and 100, not 0');
+const bound = z.number().int().min(0).max(730).nullable();
+
+export const SavePricingRuleInput = z.object({
+  id: z.uuid().nullable(),
+  ratePlanId: z.uuid(),
+  roomTypeId: z.uuid().nullable(),
+  name: z.string().trim().min(1).max(80),
+  kind: z.enum(['occupancy', 'lead_time']),
+  min: bound,
+  max: bound,
+  adjustment,
+}).superRefine((value, ctx) => {
+  if (value.min === null && value.max === null) {
+    ctx.addIssue({ code: 'custom', path: ['min'], message: 'Set at least one bound' });
+  }
+  if (value.kind === 'occupancy') {
+    for (const key of ['min', 'max'] as const) {
+      if (value[key] !== null && value[key]! > 100) {
+        ctx.addIssue({ code: 'custom', path: [key], message: 'At most 100 %' });
+      }
+    }
+  }
+  if (value.min !== null && value.max !== null && value.max < value.min) {
+    ctx.addIssue({ code: 'custom', path: ['max'], message: 'Not below the lower bound' });
+  }
+});
+export type SavePricingRuleData = z.infer<typeof SavePricingRuleInput>;
+
+export const SetPricingRuleActiveInput = z.object({ id: z.uuid(), active: z.boolean() });
+export const DeletePricingRuleInput = z.object({ id: z.uuid() });
+
+/** A non-negative whole or two-decimal percentage, or empty for no limit. */
+const limit = z.string().trim().refine(value => value === '' || (/^\d{1,3}(?:\.\d{1,2})?$/.test(value)), 'A percentage');
+
+/** How far a base plan's prices may fall and rise under its rules: "20" = at most −20 %; empty = no limit. */
+export const SetPricingLimitsInput = z.object({
+  ratePlanId: z.uuid(),
+  floor: limit.refine(value => value === '' || percentToBps(value) <= 9000, 'At most 90'),
+  ceiling: limit.refine(value => value === '' || percentToBps(value) <= 10_000, 'At most 100'),
+});
+
 const los = z.number().int().min(1).max(365).nullable();
 
 /** Restrictions for a scope and range; with nothing set it clears them. Replaces what was there. */

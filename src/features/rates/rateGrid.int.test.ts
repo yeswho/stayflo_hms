@@ -227,9 +227,9 @@ describe('rate grid (Unit 1.4)', () => {
 
       const dlx = nref.types[1]!.nights;
 
-      expect(dlx[TODAY]).toEqual({ price: '4500.00', extraAdult: '0.00', extraChild: '0.00', restrictions: { minLos: 2, maxLos: 7, cta: true, ctd: false, stopSell: false } });
+      expect(dlx[TODAY]).toEqual({ price: '4500.00', base: null, ruleBps: 0, locked: false, extraAdult: '0.00', extraChild: '0.00', restrictions: { minLos: 2, maxLos: 7, cta: true, ctd: false, stopSell: false } });
       expect(nref.types[0]!.nights[TODAY]!.restrictions).toEqual({ minLos: 2, maxLos: 10, cta: false, ctd: false, stopSell: false });
-      expect(dlx[addDays(TODAY, 2)]).toEqual({ price: null, extraAdult: null, extraChild: null, restrictions: null });
+      expect(dlx[addDays(TODAY, 2)]).toEqual({ price: null, base: null, ruleBps: 0, locked: false, extraAdult: null, extraChild: null, restrictions: null });
 
       const bar = await getRateGrid(ctx(), { from: TODAY, nights: 1 });
 

@@ -9,6 +9,7 @@ import { addDays } from '@/utils/BusinessDate';
 import { toDecimalString } from '@/utils/money';
 import { bpsToPercent, derivePrice, isRestricted, mergeRestrictions, storedDerivation } from './model';
 import { ratePlan, ratePrice, rateRestriction } from './schema';
+import { PREVIEW_NIGHTS, previewRule, pricingRulesIn } from './service/pricing';
 import 'server-only';
 
 /** A stored policy as the editor shows it: fees as decimal strings, never bigint or basis points. */
@@ -84,7 +85,11 @@ export function rateGridStart(requested: string | undefined, businessDate: strin
   return requested > latest ? latest : requested;
 }
 
-export type RateCell = { price: string | null; extraAdult: string | null; extraChild: string | null; restrictions: Restrictions | null };
+/**
+ * A grid cell. `price` is what sells; with pricing rules on it (Unit 12.3), `base` is the price staff set and
+ * `ruleBps` the adjustment, else `base` is null. A locked night keeps the staff price.
+ */
+export type RateCell = { price: string | null; base: string | null; ruleBps: number; locked: boolean; extraAdult: string | null; extraChild: string | null; restrictions: Restrictions | null };
 
 /**
  * Rate grid page: the property's active plans, and for the selected one (or the first base plan) each
@@ -144,6 +149,9 @@ export function getRateGrid(ctx: TenantContext, request: { planId?: string; from
         roomTypeId: ratePrice.roomTypeId,
         night: ratePrice.stayDate,
         amount: ratePrice.amountMinor,
+        base: ratePrice.baseAmountMinor,
+        ruleBps: ratePrice.ruleBps,
+        locked: ratePrice.locked,
         extraAdult: ratePrice.extraAdultMinor,
         extraChild: ratePrice.extraChildMinor,
       })
@@ -183,6 +191,9 @@ export function getRateGrid(ctx: TenantContext, request: { planId?: string; from
           const merged = mergeRestrictions(restrictions.filter(r => r.night === night && (r.roomTypeId === null || r.roomTypeId === type.id)));
           return [night, {
             price: money(row ? derivePrice(row.amount, derivation) : null),
+            base: money(row?.base ? derivePrice(row.base, derivation) : null),
+            ruleBps: row?.ruleBps ?? 0,
+            locked: row?.locked ?? false,
             extraAdult: money(row?.extraAdult ?? null),
             extraChild: money(row?.extraChild ?? null),
             restrictions: isRestricted(merged) ? merged : null,
@@ -194,3 +205,84 @@ export function getRateGrid(ctx: TenantContext, request: { planId?: string; from
 }
 
 export type RateGridData = Awaited<ReturnType<typeof getRateGrid>>;
+
+/**
+ * Pricing rules page (Unit 12.3): the property's active base plans with their limits, room types, and every
+ * rule as the editor shows it (occupancy in whole percent, lead time in days, the adjustment as a percentage).
+ */
+export function getPricingRules(ctx: TenantContext) {
+  return withTenant(ctx, async (tx) => {
+    const plans = await tx
+      .select({ id: ratePlan.id, code: ratePlan.code, name: ratePlan.name, floorBps: ratePlan.pricingFloorBps, ceilingBps: ratePlan.pricingCeilingBps })
+      .from(ratePlan)
+      .where(and(eq(ratePlan.orgId, ctx.orgId), eq(ratePlan.propertyId, ctx.propertyId), eq(ratePlan.isActive, true), isNull(ratePlan.parentId)))
+      .orderBy(asc(ratePlan.sort), asc(ratePlan.code));
+    const types = await tx
+      .select({ id: roomType.id, code: roomType.code, name: roomType.name })
+      .from(roomType)
+      .where(and(eq(roomType.orgId, ctx.orgId), eq(roomType.propertyId, ctx.propertyId), eq(roomType.isActive, true)))
+      .orderBy(asc(roomType.sort), asc(roomType.code));
+    const rules = await pricingRulesIn(tx, ctx);
+    const scale = (kind: 'occupancy' | 'lead_time', value: number | null) => (value === null ? null : kind === 'occupancy' ? value / 100 : value);
+    return {
+      businessDate: ctx.businessDate,
+      plans: plans.map(plan => ({
+        id: plan.id,
+        code: plan.code,
+        name: plan.name,
+        floor: plan.floorBps === null ? '' : bpsToPercent(-plan.floorBps),
+        ceiling: plan.ceilingBps === null ? '' : bpsToPercent(plan.ceilingBps),
+      })),
+      types,
+      rules: rules.map(rule => ({
+        id: rule.id,
+        ratePlanId: rule.ratePlanId,
+        roomTypeId: rule.roomTypeId,
+        name: rule.name,
+        kind: rule.kind,
+        min: scale(rule.kind, rule.minValue),
+        max: scale(rule.kind, rule.maxValue),
+        adjustment: bpsToPercent(rule.adjustmentBps),
+        isActive: rule.isActive,
+      })),
+    };
+  });
+}
+
+export type PricingRulesData = Awaited<ReturnType<typeof getPricingRules>>;
+export type PricingRuleRow = PricingRulesData['rules'][number];
+
+/** A night a rule change would reprice, for the preview (money as decimal strings). */
+export type PreviewRow = { night: string; roomType: string; before: string; after: string; afterBps: number; occupancy: number; leadDays: number };
+
+/**
+ * What switching a rule on (or off) would change over the next {@link PREVIEW_NIGHTS} nights, before it
+ * does. Null for a rule of another property.
+ */
+export function getRulePreview(ctx: TenantContext, ruleId: string, active: boolean) {
+  return withTenant(ctx, async (tx) => {
+    const changes = await previewRule(tx, ctx, ruleId, active);
+    if (changes === null) {
+      return null;
+    }
+    const types = await tx
+      .select({ id: roomType.id, code: roomType.code })
+      .from(roomType)
+      .where(and(eq(roomType.orgId, ctx.orgId), eq(roomType.propertyId, ctx.propertyId)));
+    const code = new Map(types.map(type => [type.id, type.code]));
+    return {
+      nights: PREVIEW_NIGHTS,
+      rows: changes
+        .sort((a, b) => a.night.localeCompare(b.night) || (code.get(a.roomTypeId) ?? '').localeCompare(code.get(b.roomTypeId) ?? ''))
+        .map((change): PreviewRow => ({
+          night: change.night,
+          roomType: code.get(change.roomTypeId) ?? '',
+          before: toDecimalString(change.beforeMinor, ctx.currency),
+          after: toDecimalString(change.afterMinor, ctx.currency),
+          afterBps: change.afterBps,
+          occupancy: Math.floor(change.occupancyBps / 100),
+          leadDays: change.leadDays,
+        })),
+    };
+  });
+}

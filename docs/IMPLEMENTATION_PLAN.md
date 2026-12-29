@@ -893,6 +893,10 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
 - **Build:** rules by occupancy and lead time (for example, +10% above 80% occupancy), evaluated by a job that writes the rate grid through the rates service (so 9.3 pushes the result), with a floor and ceiling per plan, a preview before activation, and an audit of every automatic change.
 - **Tests:** rule evaluation; floor and ceiling; a manual price lock wins over rules; the job is idempotent.
 - **Done when:** a revenue manager can set rules once and see prices follow demand on every channel. The gate passes.
+- **Built (Unit 12.3):**
+  - `pricing_rule`; `rate_plan.pricing_floor_bps`/`pricing_ceiling_bps`; `rate_price.base_amount_minor`, `rule_bps`, `locked` (migrations `0116`, `0117` RLS). Pure `pricing.ts` (occupancy, matching, sum and clamp); `service/pricing.ts` (evaluate, optimistic write, `rate_price.auto` audit and `ari.changed`, rules, limits, lock, preview); `setPrices` now edits the base and reprices. Actions `pricing_rule.save`, `pricing_rule.set_active`, `pricing_rule.delete`, `rate_plan.pricing_limits`, `rate_price.lock`; read `previewPricingRule`. Jobs `pricing.sweep` (hourly at :25 UTC) and `pricing.evaluate`. Page `/rates/rules`; the rate grid's rule and lock marks and its Lock/Unlock modes.
+  - **Deviations (ADR-039):** floor and ceiling are percentage limits on the summed adjustment, not absolute prices; the grid keeps the staff price as a base rather than the job overwriting it; rules also reprice inline after every change, not only from the job.
+  - Not built: forecast-driven pricing, rules by weekday or season, absolute price limits, pricing derived plans by their own rules.
 
 ### Unit 12.4 — Stripe and Indian payment gateways; StayFlo billing outside Nepal
 - **Depends on:** 7.1 (BillingProvider seam), 4.5, 8.1 · **Covers:** PRD §6 "Stripe Billing adapter"; new FR-24.4

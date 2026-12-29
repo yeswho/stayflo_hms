@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
-import { setPrices, setRestrictions } from '@/features/rates/actions';
+import { lockPrices, setPrices, setRestrictions } from '@/features/rates/actions';
 import { RateGridManager } from '@/features/rates/components/RateGridManager';
 import { getRateGrid, GRID_WINDOWS, latestRateGridStart, rateGridStart } from '@/features/rates/queries';
 import { can } from '@/server/rbac';
@@ -47,7 +47,7 @@ export default async function RatesPage(props: RatesPageProps) {
         businessDate={ctx.businessDate}
         calendar={ctx.fiscalCalendar}
         latestStart={latestRateGridStart(ctx.businessDate, nights)}
-        actions={canEdit ? { setPrices, setRestrictions } : undefined}
+        actions={canEdit ? { setPrices, setRestrictions, lockPrices } : undefined}
       />
     </>
   );

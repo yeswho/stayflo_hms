@@ -3662,7 +3662,7 @@
     "idempotent": false,
     "exportName": "lookupAvailability",
     "file": "src/features/rates/actions.ts",
-    "line": 46,
+    "line": 75,
     "input": [
       {
         "name": "propertySlug",
@@ -3677,6 +3677,132 @@
     ]
   },
   {
+    "id": "rates.fn.previewPricingRule",
+    "name": "previewPricingRule",
+    "kind": "function",
+    "feature": "rates",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "previewPricingRule",
+    "file": "src/features/rates/actions.ts",
+    "line": 96,
+    "input": [
+      {
+        "name": "propertySlug",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "ruleId",
+        "type": "unknown",
+        "optional": false
+      },
+      {
+        "name": "active",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "pricing_rule.delete",
+    "name": "pricing_rule.delete",
+    "kind": "staff",
+    "feature": "rates",
+    "scope": "property",
+    "permission": "rates.manage",
+    "idempotent": false,
+    "exportName": "deletePricingRule",
+    "file": "src/features/rates/actions.ts",
+    "line": 60,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "pricing_rule.save",
+    "name": "pricing_rule.save",
+    "kind": "staff",
+    "feature": "rates",
+    "scope": "property",
+    "permission": "rates.manage",
+    "idempotent": true,
+    "exportName": "savePricingRule",
+    "file": "src/features/rates/actions.ts",
+    "line": 50,
+    "input": [
+      {
+        "name": "id",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "ratePlanId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "roomTypeId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "kind",
+        "type": "'occupancy' | 'lead_time'",
+        "optional": false
+      },
+      {
+        "name": "min",
+        "type": "number | null",
+        "optional": false
+      },
+      {
+        "name": "max",
+        "type": "number | null",
+        "optional": false
+      },
+      {
+        "name": "adjustment",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "pricing_rule.set_active",
+    "name": "pricing_rule.set_active",
+    "kind": "staff",
+    "feature": "rates",
+    "scope": "property",
+    "permission": "rates.manage",
+    "idempotent": false,
+    "exportName": "setPricingRuleActive",
+    "file": "src/features/rates/actions.ts",
+    "line": 55,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "active",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "rate_plan.create",
     "name": "rate_plan.create",
     "kind": "staff",
@@ -3686,7 +3812,7 @@
     "idempotent": true,
     "exportName": "createRatePlan",
     "file": "src/features/rates/actions.ts",
-    "line": 14,
+    "line": 16,
     "input": [
       {
         "name": "code",
@@ -3736,6 +3862,35 @@
     ]
   },
   {
+    "id": "rate_plan.pricing_limits",
+    "name": "rate_plan.pricing_limits",
+    "kind": "staff",
+    "feature": "rates",
+    "scope": "property",
+    "permission": "rates.manage",
+    "idempotent": false,
+    "exportName": "setPricingLimits",
+    "file": "src/features/rates/actions.ts",
+    "line": 65,
+    "input": [
+      {
+        "name": "ratePlanId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "floor",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "ceiling",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "rate_plan.set_active",
     "name": "rate_plan.set_active",
     "kind": "staff",
@@ -3745,7 +3900,7 @@
     "idempotent": false,
     "exportName": "setRatePlanActive",
     "file": "src/features/rates/actions.ts",
-    "line": 24,
+    "line": 26,
     "input": [
       {
         "name": "id",
@@ -3769,7 +3924,7 @@
     "idempotent": false,
     "exportName": "updateRatePlan",
     "file": "src/features/rates/actions.ts",
-    "line": 19,
+    "line": 21,
     "input": [
       {
         "name": "code",
@@ -3824,6 +3979,50 @@
     ]
   },
   {
+    "id": "rate_price.lock",
+    "name": "rate_price.lock",
+    "kind": "staff",
+    "feature": "rates",
+    "scope": "property",
+    "permission": "rates.manage",
+    "idempotent": false,
+    "exportName": "lockPrices",
+    "file": "src/features/rates/actions.ts",
+    "line": 43,
+    "input": [
+      {
+        "name": "locked",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "weekdays",
+        "type": "number[]",
+        "optional": false
+      },
+      {
+        "name": "ratePlanId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "roomTypeIds",
+        "type": "string[]",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "rate_price.set",
     "name": "rate_price.set",
     "kind": "staff",
@@ -3833,7 +4032,7 @@
     "idempotent": false,
     "exportName": "setPrices",
     "file": "src/features/rates/actions.ts",
-    "line": 31,
+    "line": 33,
     "input": [
       {
         "name": "change",
@@ -3877,7 +4076,7 @@
     "idempotent": false,
     "exportName": "setRestrictions",
     "file": "src/features/rates/actions.ts",
-    "line": 36,
+    "line": 38,
     "input": [
       {
         "name": "minLos",

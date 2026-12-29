@@ -813,6 +813,20 @@
       "when": 1798530222978,
       "tag": "0115_partner-portal-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1798534410823,
+      "tag": "0116_pricing-rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1798534421146,
+      "tag": "0117_pricing-rules-rls",
+      "breakpoints": true
     }
   ]
 }

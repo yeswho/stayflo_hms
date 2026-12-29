@@ -81,7 +81,10 @@ export function RateGridWorkspace(props: {
           : reason === 'decimals' ? t('error_decimals', { currency: grid.currency }) : reason === 'past' ? t('error_past', { date: formatAd(props.businessDate, locale) }) : tForms('error_generic'),
       };
     }
-    setSaved(current => ({ ...current, [`${plan.id}|${roomTypeId}|${night}`]: price }));
+    // Rules may price the night from it (Unit 12.3): then the refreshed grid shows what sells, not the base typed
+    if ((result.data as { repriced?: number }).repriced === 0) {
+      setSaved(current => ({ ...current, [`${plan.id}|${roomTypeId}|${night}`]: price }));
+    }
     const type = grid.types.find(row => row.id === roomTypeId)!;
     setCellNotice(t('notice_cell_saved', { price: `${grid.currency} ${gridAmount(price, grid.currency, locale)}`, type: type.code, date: formatAd(night, locale) }));
     props.onChanged();
@@ -151,7 +154,12 @@ export function RateGridWorkspace(props: {
                 calendar={props.calendar}
                 currency={grid.currency}
                 onSubmit={input => call(actions.setPrices, input)}
-                onSaved={(cells, mode) => done(mode === 'set' ? t('notice_prices_set', { count: cells }) : t('notice_prices_adjusted', { count: cells }))}
+                onLock={input => call(actions.lockPrices, input)}
+                onSaved={(cells, mode) => done(mode === 'set'
+                  ? t('notice_prices_set', { count: cells })
+                  : mode === 'adjust'
+                    ? t('notice_prices_adjusted', { count: cells })
+                    : mode === 'lock' ? t('notice_prices_locked', { count: cells }) : t('notice_prices_unlocked', { count: cells }))}
               />
             )}
             {sheet === 'restrictions' && (

@@ -26,6 +26,8 @@ export const SCHEDULERS = [
   { id: 'fx.nrb_all:daily', queue: 'default', topic: 'fx.nrb_all', pattern: '0 6 * * *', tz: 'UTC' },
   // Group blocks past their release date give their unpicked rooms back; deposit reminders (Unit 12.1)
   { id: 'group_block.sweep:hourly', queue: 'default', topic: 'group_block.sweep', pattern: '15 * * * *', tz: 'UTC' },
+  // Prices follow occupancy and lead time under each property's pricing rules (Unit 12.3)
+  { id: 'pricing.sweep:hourly', queue: 'default', topic: 'pricing.sweep', pattern: '25 * * * *', tz: 'UTC' },
   { id: 'channel.resync_all:daily', queue: 'channels', topic: 'channel.resync_all', pattern: '30 20 * * *', tz: 'UTC' },
 ] as const satisfies readonly SchedulerDefinition[];
 
