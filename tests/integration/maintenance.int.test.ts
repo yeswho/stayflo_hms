@@ -4,9 +4,9 @@ import { createTestDb } from '@tests/support/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reportIssue } from '@/features/housekeeping/actions';
-import { blockTicketRoom, createTicket, setTicketStatus, updateTicket } from '@/features/maintenance/actions';
-import { getTickets } from '@/features/maintenance/queries';
-import { createReservation } from '@/features/reservations/actions';
+import { blockRoomWithTicket, blockTicketRoom, createTicket, openTicketForBlock, setTicketStatus, updateTicket } from '@/features/maintenance/actions';
+import { getTickets, getUntrackedBlocks } from '@/features/maintenance/queries';
+import { createReservation, createRoomBlock, removeRoomBlock } from '@/features/reservations/actions';
 import { guest, hkTask, maintenanceTicket, organization, orgMember, property, propertyMember, ratePlan, ratePrice, room, roomAssignment, roomType, roomTypeInventory } from '@/models/Schema';
 import { requireTenant } from '@/server/tenant';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
@@ -191,5 +191,60 @@ describe('maintenance tickets (Unit 3.3)', () => {
     const tickets = await db().select({ title: maintenanceTicket.title, roomId: maintenanceTicket.roomId, hkTaskId: maintenanceTicket.hkTaskId, createdBy: maintenanceTicket.createdBy }).from(maintenanceTicket).where(and(eq(maintenanceTicket.hkTaskId, task!.id), isNull(maintenanceTicket.closedAt)));
 
     expect(tickets).toEqual([{ title: 'Shower drains slowly', roomId: rooms['105'], hkTaskId: task!.id, createdBy: 'user_hka' }]);
+  });
+
+  it('gives a room blocked out of order without a ticket one that takes the block over, or both in one step', async () => {
+    const tenant = async () => requireTenant('pokhara');
+    const fields = { title: 'AC not cooling', description: '', priority: 'normal', assignedTo: null };
+    // A front office manager blocks and reports, but doesn't manage maintenance
+    as('user_fom');
+    const plain = await call(createRoomBlock, { roomId: rooms['101'], type: 'out_of_order', from: day(0), to: day(2), reason: 'AC not cooling' });
+    await call(createRoomBlock, { roomId: rooms['102'], type: 'out_of_service', from: day(0), to: day(1), reason: 'Deep clean' });
+
+    // Only the out-of-order block, which no ticket tracks, is listed
+    expect(await getUntrackedBlocks(await tenant())).toEqual([{ id: plain.data.id, room: { id: rooms['101'], number: '101' }, from: day(0), to: day(2), reason: 'AC not cooling' }]);
+
+    const opened = await call(openTicketForBlock, { blockId: plain.data.id, ...fields });
+
+    expect(opened).toMatchObject({ ok: true, data: { blockAssignmentId: plain.data.id } });
+    expect(await getUntrackedBlocks(await tenant())).toEqual([]);
+    expect(await outOfOrder()).toEqual([1, 1, 0, 0]);
+    expect((await getTickets(await tenant())).find(t => t.id === opened.data.id)).toMatchObject({ room: { number: '101' }, block: { from: day(0), to: day(2) }, blockEnded: false });
+    // Once per block; not for out of service
+    expect(await call(openTicketForBlock, { blockId: plain.data.id, ...fields })).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { blockId: ['has_ticket'] } } });
+
+    const service = (await db().select({ id: roomAssignment.id }).from(roomAssignment).where(eq(roomAssignment.blockType, 'out_of_service')))[0]!;
+
+    expect(await call(openTicketForBlock, { blockId: service.id, ...fields })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+
+    // Both in one step: the ticket titled from the reason's first line, the whole reason as its description
+    const both = await call(blockRoomWithTicket, { roomId: rooms['103'], from: day(0), to: day(3), reason: 'Shower leaking\nWater under the door', priority: 'high' });
+
+    expect(both.ok).toBe(true);
+    expect(await outOfOrder()).toEqual([2, 2, 1, 0]);
+    expect(await blockOf(both.data.id)).toMatchObject({ blockType: 'out_of_order', blockReason: 'Shower leaking\nWater under the door', startDate: day(0), endDate: day(3) });
+
+    const [made] = await db().select().from(maintenanceTicket).where(eq(maintenanceTicket.id, both.data.id));
+
+    expect(made).toMatchObject({ title: 'Shower leaking', description: 'Shower leaking\nWater under the door', priority: 'high', roomId: rooms['103'], createdBy: 'user_fom' });
+
+    // Front desk reports tickets but can't block a room
+    as('user_fd');
+
+    expect(await call(blockRoomWithTicket, { roomId: rooms['104'], from: day(0), to: day(1), reason: 'Broken lock', priority: 'urgent' })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN', fieldErrors: { block: ['forbidden'] } } });
+    expect(await outOfOrder()).toEqual([2, 2, 1, 0]);
+
+    // The block removed on the Room blocks page: the room is back on sale, the ticket stays open and says so
+    as('user_fom');
+
+    expect((await call(removeRoomBlock, { id: both.data.blockAssignmentId })).ok).toBe(true);
+    expect((await getTickets(await tenant())).find(t => t.id === both.data.id)).toMatchObject({ status: 'open', block: null, blockEnded: true });
+    expect(await getUntrackedBlocks(await tenant())).toEqual([]);
+
+    // Resolving the first ticket ends the block it took over, as for a block the ticket made
+    as('user_hks');
+
+    expect(await status(opened.data.id, 'open', 'resolved')).toMatchObject({ ok: true, data: { blockReleased: true } });
+    expect(await outOfOrder()).toEqual([0, 0, 0, 0]);
   });
 });

@@ -2762,6 +2762,45 @@
     ]
   },
   {
+    "id": "maintenance.report_out_of_order",
+    "name": "maintenance.report_out_of_order",
+    "kind": "staff",
+    "feature": "maintenance",
+    "scope": "property",
+    "permission": "maintenance.create",
+    "idempotent": true,
+    "exportName": "blockRoomWithTicket",
+    "file": "src/features/maintenance/actions.ts",
+    "line": 37,
+    "input": [
+      {
+        "name": "roomId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "priority",
+        "type": "'low' | 'normal' | 'high' | 'urgent'",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "maintenance.set_status",
     "name": "maintenance.set_status",
     "kind": "staff",
@@ -2786,6 +2825,45 @@
       {
         "name": "to",
         "type": "'open' | 'closed' | 'in_progress' | 'resolved'",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "maintenance.ticket_for_block",
+    "name": "maintenance.ticket_for_block",
+    "kind": "staff",
+    "feature": "maintenance",
+    "scope": "property",
+    "permission": "maintenance.create",
+    "idempotent": true,
+    "exportName": "openTicketForBlock",
+    "file": "src/features/maintenance/actions.ts",
+    "line": 31,
+    "input": [
+      {
+        "name": "title",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "description",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "priority",
+        "type": "'low' | 'normal' | 'high' | 'urgent'",
+        "optional": false
+      },
+      {
+        "name": "assignedTo",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "blockId",
+        "type": "string",
         "optional": false
       }
     ]

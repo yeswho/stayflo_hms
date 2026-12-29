@@ -124,7 +124,7 @@ describe('RoomBlocks', () => {
     const createBlock = vi.fn()
       .mockResolvedValueOnce({ ok: false, error: { code: 'CONFLICT', message: 'x', fieldErrors: { roomId: ['oversold'], nights: ['2026-12-07'] } } })
       .mockResolvedValueOnce({ ok: true, data: { id: ID(7) } });
-    await render(wrap(<RoomBlocks property={property} blocks={[]} rooms={rooms} businessDate="2026-12-07" createBlock={createBlock} removeBlock={vi.fn()} />));
+    await render(wrap(<RoomBlocks property={property} blocks={[]} rooms={rooms} businessDate="2026-12-07" createBlock={createBlock} removeBlock={vi.fn()} blockWithTicket={null} />));
 
     await expect.element(page.getByText('No rooms are blocked.')).toBeVisible();
 
@@ -157,6 +157,7 @@ describe('RoomBlocks', () => {
         businessDate="2026-12-07"
         createBlock={vi.fn()}
         removeBlock={removeBlock}
+        blockWithTicket={null}
       />,
     ));
 
@@ -166,5 +167,34 @@ describe('RoomBlocks', () => {
 
     await expect.element(page.getByRole('status')).toHaveTextContent('Room 102 is back in service from the business date.');
     expect(removeBlock).toHaveBeenCalledWith(expect.objectContaining({ input: { id: ID(7) } }));
+  });
+
+  it('opens a maintenance ticket with an out-of-order block by default, and none for out of service', async () => {
+    const createBlock = vi.fn().mockResolvedValue({ ok: true, data: { id: ID(7) } });
+    const blockWithTicket = vi.fn().mockResolvedValue({ ok: true, data: { id: ID(8), blockAssignmentId: ID(7) } });
+    await render(wrap(<RoomBlocks property={property} blocks={[]} rooms={rooms} businessDate="2026-12-07" createBlock={createBlock} removeBlock={vi.fn()} blockWithTicket={blockWithTicket} />));
+    await page.getByRole('button', { name: 'Block a room' }).click();
+
+    await expect.element(page.getByRole('checkbox', { name: /Also open a maintenance ticket/ })).toBeChecked();
+
+    await page.getByLabelText('Reason', { exact: true }).fill('AC repair');
+    await page.getByLabelText('Priority').selectOptions('urgent');
+    await page.getByRole('button', { name: 'Block room' }).click();
+
+    await vi.waitFor(() => expect(blockWithTicket).toHaveBeenCalledWith(expect.objectContaining({ input: { roomId: ID(1), from: '2026-12-07', to: '2026-12-08', reason: 'AC repair', priority: 'urgent' } })));
+
+    expect(createBlock).not.toHaveBeenCalled();
+
+    await expect.element(page.getByRole('status')).toHaveTextContent('Room 101 is out of order, with a maintenance ticket.');
+
+    await page.getByRole('button', { name: 'Block a room' }).click();
+    await page.getByRole('radio', { name: /Out of service/ }).click();
+
+    await expect.element(page.getByRole('checkbox', { name: /Also open a maintenance ticket/ })).not.toBeInTheDocument();
+
+    await page.getByLabelText('Reason').fill('Deep clean');
+    await page.getByRole('button', { name: 'Block room' }).click();
+
+    await vi.waitFor(() => expect(createBlock).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ type: 'out_of_service', reason: 'Deep clean' }) })));
   });
 });

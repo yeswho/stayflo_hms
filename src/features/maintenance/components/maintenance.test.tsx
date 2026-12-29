@@ -1,4 +1,4 @@
-import type { TicketView } from '../queries';
+import type { TicketView, UntrackedBlock } from '../queries';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -26,6 +26,7 @@ const ticket = (n: number, extra: Partial<TicketView>): TicketView => ({
   asset: null,
   assignedTo: null,
   block: null,
+  blockEnded: false,
   fromTask: false,
   createdBy: 'user_hka',
   createdAt: `2026-12-0${n}T08:00:00.000Z`,
@@ -34,15 +35,16 @@ const ticket = (n: number, extra: Partial<TicketView>): TicketView => ({
 const ok = (data: object) => vi.fn().mockResolvedValue({ ok: true, data });
 const rooms = [{ id: ID(1), number: '101' }, { id: ID(2), number: '102' }];
 const staff = [{ userId: 'user_eng', name: 'Bikash Rai' }];
-const actions = () => ({ create: ok({ id: ID(7), blocked: false }), update: ok({}), setStatus: ok({ blockReleased: true }), blockRoom: ok({}) });
-const desk = (props: { tickets: TicketView[]; manage?: boolean; actions?: ReturnType<typeof actions> }) => wrap(
+const actions = () => ({ create: ok({ id: ID(7), blocked: false }), update: ok({}), setStatus: ok({ blockReleased: true }), blockRoom: ok({}), ticketForBlock: ok({ id: ID(8), blockAssignmentId: ID(5) }) });
+const desk = (props: { tickets: TicketView[]; untracked?: UntrackedBlock[]; manage?: boolean; actions?: ReturnType<typeof actions> }) => wrap(
   <MaintenanceDesk
     tickets={props.tickets}
+    untracked={props.untracked ?? []}
     rooms={rooms}
     staff={staff}
     property={property}
     businessDate="2026-12-07"
-    can={{ manage: props.manage ?? true, block: props.manage ?? true }}
+    can={{ create: true, manage: props.manage ?? true, block: props.manage ?? true }}
     actions={props.actions ?? actions()}
   />,
 );
@@ -123,5 +125,31 @@ describe('MaintenanceDesk (Unit 3.3)', () => {
     await page.getByRole('button', { name: 'Open ticket' }).click();
 
     expect(calls.create).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ roomId: null, asset: 'Lobby door', block: null, assignedTo: null }) }));
+  });
+
+  it('lists rooms out of order without a ticket, opens one that takes over the block, and says when a ticket\'s room is back in service', async () => {
+    const acts = actions();
+    await render(desk({
+      tickets: [ticket(6, { title: 'Broken window', blockEnded: true })],
+      untracked: [{ id: ID(5), room: { id: ID(2), number: '102' }, from: '2026-12-07', to: '2026-12-09', reason: 'AC not cooling\nCompressor noise' }],
+      actions: acts,
+    }));
+
+    await expect.element(page.getByText('Room back in service; the ticket is still open.')).toBeVisible();
+
+    const list = page.getByRole('list', { name: /Out of order without a ticket/ });
+
+    await expect.element(list).toHaveTextContent(/Room 102.*7 Dec 2026 – 8 Dec 2026.*AC not cooling/);
+
+    await page.getByRole('button', { name: 'Open ticket: Room 102' }).click();
+
+    await expect.element(page.getByLabelText('What\'s wrong')).toHaveValue('AC not cooling');
+
+    await page.getByLabelText('Priority').selectOptions('high');
+    await page.getByRole('dialog').getByRole('button', { name: 'Open ticket' }).click();
+
+    await vi.waitFor(() => expect(acts.ticketForBlock).toHaveBeenCalledWith(expect.objectContaining({
+      input: { blockId: ID(5), title: 'AC not cooling', description: null, priority: 'high', assignedTo: null },
+    })));
   });
 });

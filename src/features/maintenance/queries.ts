@@ -1,5 +1,5 @@
 import type { TenantContext } from '@/server/tenant';
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, ne, notExists, sql } from 'drizzle-orm';
 import { orgMember, propertyMember, room, roomAssignment } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { maintenanceTicket } from './schema';
@@ -18,6 +18,8 @@ export type TicketView = {
   assignedTo: string | null;
   /** The ticket's out-of-order block, while it hasn't ended: [from, to). */
   block: { from: string; to: string } | null;
+  /** An open ticket whose block ended (removed on the Room blocks page, or ran out): the room is back on sale. */
+  blockEnded: boolean;
   /** Opened from an attendant's reported issue. */
   fromTask: boolean;
   createdBy: string;
@@ -81,6 +83,7 @@ export function getTickets(ctx: TenantContext): Promise<TicketView[]> {
       asset: r.asset,
       assignedTo: r.assignedTo,
       block: r.blockId ? live.get(r.blockId) ?? null : null,
+      blockEnded: r.blockId !== null && !live.has(r.blockId) && (r.status === 'open' || r.status === 'in_progress'),
       fromTask: r.hkTaskId !== null,
       createdBy: r.createdBy,
       createdAt: r.createdAt.toISOString(),
@@ -110,4 +113,30 @@ export function getTicketRooms(ctx: TenantContext) {
     .from(room)
     .where(and(eq(room.orgId, ctx.orgId), eq(room.propertyId, ctx.propertyId), eq(room.isActive, true)))
     .orderBy(sql`length(${room.number})`, asc(room.number)));
+}
+
+export type UntrackedBlock = { id: string; room: { id: string; number: string }; from: string; to: string; reason: string };
+
+/**
+ * Rooms out of order by a plain block with no maintenance ticket: blocked from the Room board or the Room
+ * blocks page, still running. Each can be given a ticket that takes the block over.
+ */
+export function getUntrackedBlocks(ctx: TenantContext): Promise<UntrackedBlock[]> {
+  return withTenant(ctx, async (tx) => {
+    const rows = await tx
+      .select({ id: roomAssignment.id, roomId: room.id, number: room.number, from: roomAssignment.startDate, to: roomAssignment.endDate, reason: roomAssignment.blockReason })
+      .from(roomAssignment)
+      .innerJoin(room, eq(room.id, roomAssignment.roomId))
+      .where(and(
+        eq(roomAssignment.orgId, ctx.orgId),
+        eq(roomAssignment.propertyId, ctx.propertyId),
+        eq(roomAssignment.kind, 'block'),
+        eq(roomAssignment.blockType, 'out_of_order'),
+        isNull(roomAssignment.releasedAt),
+        gt(roomAssignment.endDate, ctx.businessDate),
+        notExists(tx.select({ one: sql`1` }).from(maintenanceTicket).where(and(eq(maintenanceTicket.orgId, roomAssignment.orgId), eq(maintenanceTicket.blockAssignmentId, roomAssignment.id)))),
+      ))
+      .orderBy(asc(roomAssignment.startDate), sql`length(${room.number})`, asc(room.number));
+    return rows.map(r => ({ id: r.id, room: { id: r.roomId, number: r.number }, from: r.from, to: r.to, reason: r.reason ?? '' }));
+  });
 }

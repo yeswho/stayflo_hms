@@ -1,4 +1,4 @@
-import type { BlockTicketRoomData, CreateTicketData, SetTicketStatusData, UpdateTicketData } from '../model';
+import type { BlockTicketRoomData, BlockWithTicketData, CreateTicketData, SetTicketStatusData, TicketForBlockData, UpdateTicketData } from '../model';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
@@ -177,4 +177,79 @@ export async function blockTicketRoom(ctx: TenantContext, tx: DbExecutor, input:
   await tx.update(maintenanceTicket).set({ blockAssignmentId: block.id }).where(eq(maintenanceTicket.id, ticket.id));
   await audit({ action: 'maintenance.block_room', entityType: 'maintenance_ticket', entityId: ticket.id, after: { blockAssignmentId: block.id, from: input.from, to: input.to } });
   return { id: ticket.id, blockAssignmentId: block.id };
+}
+
+/** The ticket's title from a block's reason: its first line, cut to the title's length. */
+const titleFrom = (reason: string) => reason.trim().split('\n')[0]!.trim().slice(0, 120);
+
+/**
+ * A plain out-of-order block that is still running and has no ticket, under its row lock: what a ticket
+ * can take over. NOT_FOUND for any other row; CONFLICT when it ended or already has a ticket.
+ */
+async function lockOpenBlock(ctx: TenantContext, tx: DbExecutor, blockId: string) {
+  const [block] = await tx
+    .select({ id: roomAssignment.id, roomId: roomAssignment.roomId, endDate: roomAssignment.endDate, releasedAt: roomAssignment.releasedAt, reason: roomAssignment.blockReason })
+    .from(roomAssignment)
+    .where(and(
+      eq(roomAssignment.orgId, ctx.orgId),
+      eq(roomAssignment.propertyId, ctx.propertyId),
+      eq(roomAssignment.id, blockId),
+      eq(roomAssignment.kind, 'block'),
+      eq(roomAssignment.blockType, 'out_of_order'),
+    ))
+    .for('update');
+  if (!block) {
+    throw new DomainError('NOT_FOUND', 'This out-of-order block does not exist at this property.', { fieldErrors: { blockId: ['not_found'] } });
+  }
+  if (block.releasedAt || block.endDate <= ctx.businessDate) {
+    throw new DomainError('CONFLICT', 'This block has ended: the room is back in service.', { fieldErrors: { blockId: ['ended'] } });
+  }
+  const [linked] = await tx
+    .select({ id: maintenanceTicket.id })
+    .from(maintenanceTicket)
+    .where(and(eq(maintenanceTicket.orgId, ctx.orgId), eq(maintenanceTicket.blockAssignmentId, block.id)));
+  if (linked) {
+    throw new DomainError('CONFLICT', 'This block already has a maintenance ticket.', { fieldErrors: { blockId: ['has_ticket'] } });
+  }
+  return block;
+}
+
+async function insertBlockTicket(ctx: TenantContext, tx: DbExecutor, block: { id: string; roomId: string }, fields: { title: string; description: string | null; priority: CreateTicketData['priority']; assignedTo: string | null }) {
+  const [ticket] = await tx
+    .insert(maintenanceTicket)
+    .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, roomId: block.roomId, asset: null, ...fields, blockAssignmentId: block.id, createdBy: ctx.userId })
+    .returning({ id: maintenanceTicket.id });
+  return ticket!.id;
+}
+
+/**
+ * Opens a ticket for a room already out of order by a plain block (maintenance.create). The ticket takes
+ * the block over: resolving or closing it ends the block, as for a block the ticket made. No new block
+ * and no inventory change, so it needs no room.block.
+ */
+export async function openTicketForBlock(ctx: TenantContext, tx: DbExecutor, input: TicketForBlockData, audit: Audit) {
+  await checkAssignee(ctx, tx, input.assignedTo);
+  const block = await lockOpenBlock(ctx, tx, input.blockId);
+  const { blockId: _blockId, ...fields } = input;
+  const id = await insertBlockTicket(ctx, tx, block, fields);
+  await audit({ action: 'maintenance.ticket_for_block', entityType: 'maintenance_ticket', entityId: id, after: { ...fields, roomId: block.roomId, blockAssignmentId: block.id } });
+  return { id, blockAssignmentId: block.id };
+}
+
+/**
+ * Takes a room out of order with a ticket for it, in one transaction (maintenance.create and room.block):
+ * the block as the Room blocks page makes it, with its reason, then a ticket titled from that reason
+ * that owns the block.
+ */
+export async function blockRoomWithTicket(ctx: TenantContext, tx: DbExecutor, input: BlockWithTicketData, audit: Audit) {
+  if (!can(ctx, 'room.block')) {
+    throw new DomainError('FORBIDDEN', 'Taking a room out of order needs room.block.', { fieldErrors: { block: ['forbidden'] } });
+  }
+  const block = await createBlock(ctx, tx, { roomId: input.roomId, type: 'out_of_order', from: input.from, to: input.to, reason: input.reason }, audit);
+  const reason = input.reason.trim();
+  const title = titleFrom(reason);
+  const fields = { title: title.length >= 3 ? title : reason.slice(0, 120), description: reason === title ? null : reason, priority: input.priority, assignedTo: null };
+  const id = await insertBlockTicket(ctx, tx, { id: block.id, roomId: input.roomId }, fields);
+  await audit({ action: 'maintenance.report_out_of_order', entityType: 'maintenance_ticket', entityId: id, after: { ...fields, roomId: input.roomId, blockAssignmentId: block.id, from: input.from, to: input.to } });
+  return { id, blockAssignmentId: block.id };
 }

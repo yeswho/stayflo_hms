@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
+import { blockRoomWithTicket } from '@/features/maintenance/actions';
 import { createRoomBlock, removeRoomBlock } from '@/features/reservations/actions';
 import { RoomBlocks } from '@/features/reservations/components/RoomBlocks';
 import { getBlockableRooms, getRoomBlocks } from '@/features/reservations/queries';
@@ -42,6 +43,7 @@ export default async function RoomBlocksPage(props: RoomBlocksPageProps) {
         businessDate={ctx.businessDate}
         createBlock={createRoomBlock}
         removeBlock={removeRoomBlock}
+        blockWithTicket={can(ctx, 'maintenance.create') ? blockRoomWithTicket : null}
         initialRoomId={typeof room === 'string' ? room : undefined}
       />
     </>

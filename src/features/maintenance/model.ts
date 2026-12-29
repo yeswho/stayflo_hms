@@ -61,5 +61,25 @@ export const SetTicketStatusInput = z.object({
 }).refine(v => TICKET_TRANSITIONS[v.from].includes(v.to), { path: ['to'], message: 'transition' });
 export type SetTicketStatusData = z.output<typeof SetTicketStatusInput>;
 
+/**
+ * A ticket for a room already out of order by a plain room block (from the Room board or Room blocks
+ * page): the ticket takes over the block, so resolving or closing it puts the room back in service.
+ */
+export const TicketForBlockInput = z.object({ blockId: z.uuid(), ...ticketFields });
+export type TicketForBlockData = z.output<typeof TicketForBlockInput>;
+
+/**
+ * A room taken out of order with a ticket for it in one step (the Room blocks sheet): the block's fields
+ * (out of order, [from, to)) and the ticket's priority; the ticket's title is the block's reason.
+ */
+export const BlockWithTicketInput = z.object({
+  roomId: z.uuid(),
+  from: z.iso.date(),
+  to: z.iso.date(),
+  reason: z.string().trim().min(3).max(500),
+  priority: z.enum(PRIORITIES),
+}).refine(v => v.to > v.from, { path: ['to'], message: 'After the start' });
+export type BlockWithTicketData = z.output<typeof BlockWithTicketInput>;
+
 export const BlockTicketRoomInput = z.object({ id: z.uuid(), from: z.iso.date(), to: z.iso.date() }).refine(v => v.to > v.from, { path: ['to'], message: 'After the start' });
 export type BlockTicketRoomData = z.output<typeof BlockTicketRoomInput>;

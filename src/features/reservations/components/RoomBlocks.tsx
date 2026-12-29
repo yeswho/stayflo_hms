@@ -20,7 +20,8 @@ import { BLOCK_TYPES, CreateBlockInput } from '../model';
 /**
  * Room blocks (FR-3.3, Unit 2.4): the blocks that haven't ended, and a side sheet to block a room. Out of
  * order takes the room out of inventory and assignment; out of service only flags it. Removing ends a block
- * from the business date on.
+ * from the business date on. An out-of-order block can open a maintenance ticket with it, so the repair is
+ * tracked and resolving the ticket puts the room back in service.
  */
 export function RoomBlocks(props: {
   property: PropertyRef;
@@ -29,6 +30,8 @@ export function RoomBlocks(props: {
   businessDate: string;
   createBlock: PropertyAction;
   removeBlock: PropertyAction;
+  /** Out of order with a maintenance ticket, for users who may report one (maintenance.create); else null. */
+  blockWithTicket: PropertyAction | null;
   /** Opens the new-block sheet on this room (from the housekeeping board's "Block" link). */
   initialRoomId?: string;
 }) {
@@ -148,9 +151,9 @@ export function RoomBlocks(props: {
             <BlockForm
               {...props}
               submissionKey={key}
-              onDone={(room) => {
+              onDone={(room, ticket) => {
                 setOpen(false);
-                setNotice(t('created', { room }));
+                setNotice(ticket ? t('created_with_ticket', { room }) : t('created', { room }));
                 router.refresh();
               }}
             />
@@ -161,14 +164,22 @@ export function RoomBlocks(props: {
   );
 }
 
-function BlockForm(props: Parameters<typeof RoomBlocks>[0] & { submissionKey: string; onDone: (room: string) => void }) {
+const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
+
+function BlockForm(props: Parameters<typeof RoomBlocks>[0] & { submissionKey: string; onDone: (room: string, ticket: boolean) => void }) {
   const t = useTranslations('RoomBlocks');
+  // A broken room is a repair to track: the ticket is on by default where the user may open one
+  const [ticket, setTicket] = useState(true);
+  const [priority, setPriority] = useState<(typeof PRIORITIES)[number]>('normal');
   const [values, setValues] = useState(() => ({ roomId: (props.rooms.some(r => r.id === props.initialRoomId) ? props.initialRoomId : props.rooms[0]?.id) ?? '', type: 'out_of_order' as string, from: props.businessDate, to: addDays(props.businessDate, 1), reason: '' }));
   const room = props.rooms.find(r => r.id === values.roomId);
+  const withTicket = ticket && values.type === 'out_of_order' && props.blockWithTicket !== null;
   const form = useActionForm(
     CreateBlockInput,
-    input => props.createBlock({ ...props.property, input, idempotencyKey: props.submissionKey }),
-    () => props.onDone(room?.number ?? ''),
+    input => (withTicket
+      ? props.blockWithTicket!({ ...props.property, input: { roomId: input.roomId, from: input.from, to: input.to, reason: input.reason, priority }, idempotencyKey: props.submissionKey })
+      : props.createBlock({ ...props.property, input, idempotencyKey: props.submissionKey })),
+    () => props.onDone(room?.number ?? '', withTicket),
     {
       detailKeys: ['holders', 'nights', 'date'],
       explain: (field, reason) => (field === 'reason'
@@ -236,6 +247,36 @@ function BlockForm(props: Parameters<typeof RoomBlocks>[0] & { submissionKey: st
         <Field id="b-reason" label={t('reason')} error={err.reason}>
           <textarea id="b-reason" className={textareaClass} value={values.reason} onChange={set('reason')} {...describedBy('b-reason', err.reason)} />
         </Field>
+        {values.type === 'out_of_order' && props.blockWithTicket && (
+          <fieldset className="space-y-3 border-t pt-4">
+            <legend className="sr-only">{t('ticket_legend')}</legend>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="
+                  mt-0.5 size-4 accent-primary
+                  focus-visible:outline-2 focus-visible:outline-offset-2
+                  focus-visible:outline-ring
+                "
+                checked={ticket}
+                onChange={event => setTicket(event.target.checked)}
+              />
+              <span>
+                {t('ticket')}
+                <span className="block text-xs text-muted-foreground">{t('ticket_hint')}</span>
+              </span>
+            </label>
+            {ticket && (
+              <div className="pl-6">
+                <Field id="b-priority" label={t('ticket_priority')}>
+                  <select id="b-priority" className={selectClass} value={priority} onChange={event => setPriority(event.target.value as (typeof PRIORITIES)[number])}>
+                    {PRIORITIES.map(p => <option key={p} value={p}>{t(`priority_${p}`)}</option>)}
+                  </select>
+                </Field>
+              </div>
+            )}
+          </fieldset>
+        )}
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}

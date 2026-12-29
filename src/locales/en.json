@@ -1110,7 +1110,16 @@
     "error_to": "Choose a day after the first night, at most a year later.",
     "error_occupied": "The room is held on some of these nights ({holders}). Move those stays first.",
     "error_oversold": "Its room type is sold out on some of these nights, so a room can't come out. Move reservations to another type first.",
-    "error_generic": "That didn't work. Try again."
+    "error_generic": "That didn't work. Try again.",
+    "created_with_ticket": "Room {room} is out of order, with a maintenance ticket.",
+    "ticket_legend": "Maintenance ticket",
+    "ticket": "Also open a maintenance ticket",
+    "ticket_hint": "Titled from the reason. Resolving the ticket puts the room back in service.",
+    "ticket_priority": "Priority",
+    "priority_urgent": "Urgent",
+    "priority_high": "High",
+    "priority_normal": "Normal",
+    "priority_low": "Low"
   },
   "TapeChart": {
     "title_bar": "Tape chart",
@@ -1568,7 +1577,18 @@
     "block_to_hint": "The first night it can be sold again.",
     "create": "Open ticket",
     "save": "Save",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "back_in_service": "Room back in service; the ticket is still open.",
+    "untracked_title": "Out of order without a ticket",
+    "untracked_hint": "Blocked from the Room board or Room blocks, with no repair tracked. Open a ticket to give the repair an owner.",
+    "open_ticket": "Open ticket",
+    "block_ticket_title": "Ticket for room {number}",
+    "block_ticket_description": "The room is already out of order. The ticket takes over the block.",
+    "block_ticket_nights": "Out of order",
+    "block_ticket_reason": "Block reason",
+    "block_ticket_note": "Resolving or closing the ticket puts the room back in service.",
+    "error_has_ticket": "This block already has a ticket. Reload the page.",
+    "error_block_ended": "This block has ended, so the room is back in service. Reload the page."
   },
   "AccountingSettings": {
     "title_bar": "Accounting",
@@ -3425,7 +3445,9 @@
     "maintenance": {
       "block_room": "Takes the room of a maintenance job out of order for dates.",
       "create": "Opens a maintenance job, optionally blocking its room.",
+      "report_out_of_order": "Takes a room out of order and opens a maintenance job for it in one step.",
       "set_status": "Moves a maintenance job between open, in progress and closed.",
+      "ticket_for_block": "Opens a maintenance job for a room already out of order; the job takes over the block.",
       "update": "Edits a maintenance job."
     },
     "menu_category": {

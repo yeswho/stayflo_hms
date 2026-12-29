@@ -1,6 +1,6 @@
 'use client';
 
-import type { StaffMember, TicketView } from '../queries';
+import type { StaffMember, TicketView, UntrackedBlock } from '../queries';
 import type { ActionCall, ActionResult } from '@/server/action';
 import { Wrench } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -16,12 +16,12 @@ import { useRouter } from '@/libs/I18nNavigation';
 import { addDays } from '@/utils/BusinessDate';
 import { cn } from '@/utils/Helpers';
 import { formatAd } from '@/utils/nepali-date';
-import { CreateTicketInput, PRIORITIES, UpdateTicketInput } from '../model';
+import { CreateTicketInput, PRIORITIES, TicketForBlockInput, UpdateTicketInput } from '../model';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type PropertyRef = { propertySlug: string; propertyId: string };
 type Status = TicketView['status'];
-type Sheetful = { mode: 'new' } | { mode: 'edit'; ticket: TicketView } | null;
+type Sheetful = { mode: 'new' } | { mode: 'edit'; ticket: TicketView } | { mode: 'block'; block: UntrackedBlock } | null;
 
 const COLUMNS: Status[] = ['open', 'in_progress', 'resolved'];
 const RANK = { urgent: 0, high: 1, normal: 2, low: 3 } as const;
@@ -36,16 +36,19 @@ const check = `
  * Maintenance tickets (FR-9.4, Unit 3.3): a board of open, in-progress and resolved tickets (kanban-lite:
  * columns of ruled lists, moved with buttons, not dragged), or the same as one table with closed ones
  * too. Anyone who may report opens a ticket in the side sheet; managers edit, move, assign and take a
- * room out of order. Urgency is in words and ink weight; colour stays for errors.
+ * room out of order. Urgency is in words and ink weight; colour stays for errors. Rooms out of order by a
+ * plain block with no ticket are listed above, each with a way to open a ticket that takes the block over.
  */
 export function MaintenanceDesk(props: {
   tickets: TicketView[];
+  /** Out-of-order blocks with no ticket (blocked from the Room board or Room blocks page). */
+  untracked: UntrackedBlock[];
   rooms: { id: string; number: string }[];
   staff: StaffMember[];
   property: PropertyRef;
   businessDate: string;
-  can: { manage: boolean; block: boolean };
-  actions: { create: PropertyAction; update: PropertyAction; setStatus: PropertyAction; blockRoom: PropertyAction };
+  can: { create: boolean; manage: boolean; block: boolean };
+  actions: { create: PropertyAction; update: PropertyAction; setStatus: PropertyAction; blockRoom: PropertyAction; ticketForBlock: PropertyAction };
 }) {
   const t = useTranslations('Maintenance');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
@@ -104,9 +107,16 @@ export function MaintenanceDesk(props: {
       {priorityWord[ticket.priority]}
     </span>
   );
-  const outOfOrder = (ticket: TicketView) => ticket.block && (
-    <span className="block pb-1 text-xs">{t('out_of_order_until', { date: formatAd(addDays(ticket.block.to, -1), locale) })}</span>
-  );
+  const outOfOrder = (ticket: TicketView) => (ticket.block
+    ? <span className="block pb-1 text-xs">{t('out_of_order_until', { date: formatAd(addDays(ticket.block.to, -1), locale) })}</span>
+    : ticket.blockEnded && (
+      <span className="block pb-1 text-xs text-muted-foreground">
+        {t('back_in_service')}
+      </span>
+    ));
+  const nightsOf = (from: string, to: string) => (addDays(from, 1) === to
+    ? formatAd(from, locale)
+    : `${formatAd(from, locale)} – ${formatAd(addDays(to, -1), locale)}`);
   const buttons = (ticket: TicketView) => props.can.manage && (
     <div className="flex flex-wrap gap-1">
       {MOVES[ticket.status].map((to, n) => (
@@ -154,6 +164,42 @@ export function MaintenanceDesk(props: {
       </div>
       <p role="status" className={notice ? 'text-sm' : 'sr-only'}>{notice}</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+
+      {props.untracked.length > 0 && (
+        <section aria-labelledby="untracked" className="space-y-2">
+          <div>
+            <h2 id="untracked" className="text-sm font-medium">
+              {t('untracked_title')}
+              <span className="ml-2 num font-normal text-muted-foreground">{props.untracked.length}</span>
+            </h2>
+            <p className="text-xs text-muted-foreground">{t('untracked_hint')}</p>
+          </div>
+          <ul
+            className="divide-y rounded-md border border-signal-warn/40 bg-card"
+            aria-labelledby="untracked"
+          >
+            {props.untracked.map(block => (
+              <li
+                key={block.id}
+                className="flex items-center gap-4 px-4 py-2.5 text-sm"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-baseline gap-x-3">
+                    <span className="num font-medium">{t('room', { number: block.room.number })}</span>
+                    <span className="num text-xs text-muted-foreground">{nightsOf(block.from, block.to)}</span>
+                  </p>
+                  <p className="line-clamp-2 wrap-break-word">{block.reason}</p>
+                </div>
+                {props.can.create && (
+                  <Button type="button" size="sm" variant="outline" aria-label={`${t('open_ticket')}: ${t('room', { number: block.room.number })}`} onClick={() => open({ mode: 'block', block })}>
+                    {t('open_ticket')}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {view === 'board'
         ? (
@@ -321,6 +367,9 @@ export function MaintenanceDesk(props: {
           {sheet?.mode === 'edit' && (
             <TicketForm {...props} ticket={sheet.ticket} submissionKey={key} onDone={title => done(t('saved', { title }))} />
           )}
+          {sheet?.mode === 'block' && (
+            <BlockTicketForm {...props} block={sheet.block} nights={nightsOf(sheet.block.from, sheet.block.to)} submissionKey={key} onDone={title => done(t('created', { title }))} />
+          )}
         </SheetContent>
       </Sheet>
     </div>
@@ -477,6 +526,74 @@ function TicketForm(props: Parameters<typeof MaintenanceDesk>[0] & { ticket?: Ti
           </p>
         )}
         <Button type="submit" pending={form.pending}>{form.pending ? t('saving') : editing ? t('save') : t('create')}</Button>
+      </SheetFooter>
+    </form>
+  );
+}
+
+/** A ticket for a room already out of order: its title starts as the block's reason. */
+function BlockTicketForm(props: Parameters<typeof MaintenanceDesk>[0] & { block: UntrackedBlock; nights: string; submissionKey: string; onDone: (title: string) => void }) {
+  const t = useTranslations('Maintenance');
+  const [values, setValues] = useState(() => ({ title: props.block.reason.split('\n')[0]!.trim().slice(0, 120), description: '', priority: 'normal' as string, assignedTo: '' }));
+  const set = (field: keyof typeof values) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setValues(v => ({ ...v, [field]: event.target.value }));
+  const priorityWord = { urgent: t('priority_urgent'), high: t('priority_high'), normal: t('priority_normal'), low: t('priority_low') };
+  const form = useActionForm(
+    TicketForBlockInput,
+    input => props.actions.ticketForBlock({ ...props.property, input, idempotencyKey: props.submissionKey }),
+    () => props.onDone(values.title.trim()),
+    { summary: errors => (errors.blockId?.[0] === 'has_ticket' ? t('error_has_ticket') : errors.blockId?.[0] === 'ended' ? t('error_block_ended') : undefined) },
+  );
+  const err = form.fieldErrors;
+
+  return (
+    <form
+      noValidate
+      className="flex min-h-full flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        form.submit({ blockId: props.block.id, ...values, assignedTo: props.can.manage && values.assignedTo ? values.assignedTo : null });
+      }}
+    >
+      <SheetHeader className="px-5 pt-5">
+        <SheetTitle>{t('block_ticket_title', { number: props.block.room.number })}</SheetTitle>
+        <SheetDescription>{t('block_ticket_description')}</SheetDescription>
+      </SheetHeader>
+      <div className="flex-1 space-y-4 px-5 py-4">
+        <dl className="
+          grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md border bg-card
+          px-4 py-2.5 text-sm
+        "
+        >
+          <dt className="text-muted-foreground">{t('block_ticket_nights')}</dt>
+          <dd className="num">{props.nights}</dd>
+          <dt className="text-muted-foreground">{t('block_ticket_reason')}</dt>
+          <dd className="wrap-break-word">{props.block.reason}</dd>
+        </dl>
+        <Field id="bt-title" label={t('title_label')} error={err.title}>
+          <Input id="bt-title" value={values.title} onChange={set('title')} {...describedBy('bt-title', err.title)} />
+        </Field>
+        <Field id="bt-description" label={t('description_label')} error={err.description}>
+          <textarea id="bt-description" className={textareaClass} value={values.description} onChange={set('description')} {...describedBy('bt-description', err.description)} />
+        </Field>
+        <Field id="bt-priority" label={t('priority_label')} error={err.priority}>
+          <select id="bt-priority" className={selectClass} value={values.priority} onChange={set('priority')}>
+            {PRIORITIES.map(p => <option key={p} value={p}>{priorityWord[p]}</option>)}
+          </select>
+        </Field>
+        {props.can.manage && (
+          <Field id="bt-assignee" label={t('assignee_label')} error={err.assignedTo}>
+            <select id="bt-assignee" className={selectClass} value={values.assignedTo} onChange={set('assignedTo')} {...describedBy('bt-assignee', err.assignedTo)}>
+              <option value="">{t('nobody')}</option>
+              {props.staff.map(s => <option key={s.userId} value={s.userId}>{s.name}</option>)}
+            </select>
+          </Field>
+        )}
+        <p className="text-xs text-muted-foreground">{t('block_ticket_note')}</p>
+      </div>
+      <SheetFooter className="border-t px-5 py-4">
+        {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
+        <Button type="submit" pending={form.pending}>{form.pending ? t('saving') : t('create')}</Button>
       </SheetFooter>
     </form>
   );
