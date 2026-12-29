@@ -222,10 +222,37 @@ export async function finishTask(ctx: TenantContext, tx: DbExecutor, input: Task
   }
   await tx
     .update(hkTask)
-    .set({ status: 'done', startedAt: sql`coalesce(${hkTask.startedAt}, now())`, finishedAt: now })
+    .set({ status: 'done', startedAt: sql`coalesce(${hkTask.startedAt}, now())`, finishedAt: now, finishedBy: ctx.userId })
     .where(eq(hkTask.id, task.id));
   await audit({ action: 'hk_task.done', entityType: 'hk_task', entityId: task.id, after: { type: task.type, room: roomStatus } });
   return { id: task.id, status: 'done' as const, roomStatus: roomStatus.to };
+}
+
+/**
+ * Closes the business date's open tasks a Room board move has made moot (FR-9.1 with FR-9.2): a room
+ * marked clean has had its departure clean or stayover service; one marked inspected has had its
+ * inspection too. A departure clean stays open while the guest is still in: check-out dirties the room
+ * again and its task is the one that counts. Each closed task is marked as done on the board, with who.
+ */
+export async function closeTasksOnBoard(tx: DbExecutor, scope: Scope & { userId: string; businessDate: string }, roomId: string, to: 'clean' | 'inspected', audit: Audit) {
+  const types: TaskType[] = to === 'inspected' ? ['departure', 'stayover', 'inspection'] : ['departure', 'stayover'];
+  const stillIn = (await guestStillIn(tx, scope, scope.businessDate)).has(roomId);
+  const closed = await tx
+    .update(hkTask)
+    .set({ status: 'done', startedAt: sql`coalesce(${hkTask.startedAt}, now())`, finishedAt: now, finishedBy: scope.userId, finishedOnBoard: true })
+    .where(and(
+      eq(hkTask.orgId, scope.orgId),
+      eq(hkTask.propertyId, scope.propertyId),
+      eq(hkTask.roomId, roomId),
+      eq(hkTask.businessDate, scope.businessDate),
+      inArray(hkTask.status, ['pending', 'in_progress']),
+      inArray(hkTask.type, stillIn ? types.filter(type => type !== 'departure') : types),
+    ))
+    .returning({ id: hkTask.id, type: hkTask.type });
+  for (const task of closed) {
+    await audit({ action: 'hk_task.done', entityType: 'hk_task', entityId: task.id, after: { type: task.type, onBoard: true, room: to } });
+  }
+  return closed.map(task => task.id);
 }
 
 /** The attendant reports something that needs maintenance (hk.update_status), which opens a ticket. */

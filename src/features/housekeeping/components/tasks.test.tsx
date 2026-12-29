@@ -29,6 +29,7 @@ const task = (n: number, extra: Partial<TaskRow>): TaskRow => ({
   assignedTo: 'user_hka',
   notes: null,
   issue: null,
+  finishedOnBoard: false,
   guestIn: false,
   ...extra,
 });

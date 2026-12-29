@@ -168,7 +168,7 @@ Acceptance criteria (AC) use Given / When / Then.
 - AC: *Given* a folio with a non-zero balance, *when* a front desk agent checks out, *then* it is blocked unless the user has `folio.settle_with_balance`.
 
 ### M9 — Housekeeping & maintenance
-- **FR-9.1** Room status board: HK status (clean/dirty/inspected/pickup) × occupancy (vacant/occupied/due out/arrival), with filters by floor and attendant.
+- **FR-9.1** Room status board: HK status (clean/dirty/inspected/pickup) × occupancy (vacant/occupied/due out/arrival), with filters by floor and attendant. Marking a room clean or inspected on the board also closes that room's tasks for the day that the move has already covered, and the task lists show them as done on the board. A departure clean stays open while the guest is still in.
 - **FR-9.2** Daily tasks are generated at night-audit close: departures, stayovers, inspections. The supervisor assigns attendants (manually or by balanced auto-split).
 - **FR-9.3** A mobile attendant view lists the attendant's own tasks with one-tap start, done and needs-maintenance.
 - **FR-9.4** Maintenance tickets: room or asset, priority, assignee, status. They can optionally block the room OOO.

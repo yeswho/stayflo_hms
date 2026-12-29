@@ -248,7 +248,7 @@ export function TaskManager(props: {
                               : <span className="inline-block py-1">{task.assignedTo ? nameOf.get(task.assignedTo) ?? task.assignedTo : '–'}</span>}
                           </td>
                           <td className="px-4 py-2">
-                            <span className={cn(!open && 'text-muted-foreground')}>{statusWord[task.status]}</span>
+                            <span className={cn(!open && 'text-muted-foreground')}>{task.finishedOnBoard ? tm('status_done_on_board') : statusWord[task.status]}</span>
                             {task.notes && (
                               <span className="
                                 block text-xs text-muted-foreground

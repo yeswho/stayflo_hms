@@ -6,8 +6,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { checkIn, checkOut } from '@/features/frontdesk/actions';
 import { assignTasks, autoSplitTasks, finishTask, generateTasks, reportIssue, skipTask, startTask } from '@/features/housekeeping/actions';
 import { getMyTasks, getRoomStatusBoard } from '@/features/housekeeping/queries';
+import { setHkStatus } from '@/features/inventory/actions';
 import { assignRoom, createReservation } from '@/features/reservations/actions';
-import { guest, hkTask, organization, orgMember, property, propertyMember, ratePlan, ratePrice, reservation, room, roomStatusLog, roomType, roomTypeInventory } from '@/models/Schema';
+import { auditLog, guest, hkTask, organization, orgMember, property, propertyMember, ratePlan, ratePrice, reservation, room, roomStatusLog, roomType, roomTypeInventory } from '@/models/Schema';
 import { requireTenant } from '@/server/tenant';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
@@ -250,5 +251,61 @@ describe('housekeeping tasks (Unit 3.2)', () => {
     const board = await getRoomStatusBoard(await requireTenant('pokhara'));
 
     expect(board.map(r => [r.number, r.attendant])).toEqual([['101', 'user_hka'], ['102', 'user_hka'], ['103', null], ['104', 'user_hka2'], ['105', 'user_hka2']]);
+  });
+
+  it('closes the day\'s tasks a Room board move makes moot, but not a departure clean while the guest is in', async () => {
+    await setUpDay();
+    as('user_hks');
+    await call(generateTasks, { date: day(1) });
+    const board = async (number: string, from: string, to: string) => call(setHkStatus, { roomId: rooms[number], from, to });
+    const state = async () => Object.fromEntries((await db()
+      .select({ number: room.number, type: hkTask.type, status: hkTask.status, onBoard: hkTask.finishedOnBoard, by: hkTask.finishedBy })
+      .from(hkTask)
+      .innerJoin(room, eq(room.id, hkTask.roomId))).map(t => [`${t.number} ${t.type}`, `${t.status}${t.onBoard ? ' on board' : ''}${t.by ? ` by ${t.by}` : ''}`]));
+
+    // 101's guest leaves; the supervisor marks the room clean on the board: its departure clean is done
+    as('user_fom');
+
+    expect((await leave(stays['101']!)).ok).toBe(true);
+
+    as('user_hks');
+
+    expect(await board('101', 'dirty', 'clean')).toMatchObject({ ok: true, data: { hkStatus: 'clean', tasksClosed: 1 } });
+
+    // 105's guest is still in: inspecting the room leaves its departure clean open, for after check-out
+    expect(await board('105', 'clean', 'inspected')).toMatchObject({ ok: true, data: { tasksClosed: 0 } });
+
+    // A stayover serviced: clean closes it. Dirty closes nothing
+    expect(await board('102', 'clean', 'dirty')).toMatchObject({ ok: true, data: { tasksClosed: 0 } });
+    expect(await board('102', 'dirty', 'clean')).toMatchObject({ ok: true, data: { tasksClosed: 1 } });
+
+    // The arrival's inspection closes only on inspected
+    await board('103', 'inspected', 'dirty');
+
+    expect(await board('103', 'dirty', 'clean')).toMatchObject({ ok: true, data: { tasksClosed: 0 } });
+    expect(await board('103', 'clean', 'inspected')).toMatchObject({ ok: true, data: { tasksClosed: 1 } });
+
+    expect(await state()).toEqual({
+      '101 departure': 'done on board by user_hks',
+      '102 stayover': 'done on board by user_hks',
+      '103 inspection': 'done on board by user_hks',
+      '104 stayover': 'pending',
+      '105 departure': 'pending',
+    });
+
+    // Worked as a task, it records who finished it, not the board
+    await call(assignTasks, { taskIds: [await task('104', 'stayover')], userId: 'user_hka' });
+    as('user_hka');
+
+    expect((await call(finishTask, { taskId: await task('104', 'stayover') })).ok).toBe(true);
+    expect((await state())['104 stayover']).toBe('done by user_hka');
+
+    const mine = await getMyTasks(await requireTenant('pokhara'));
+
+    expect(mine.map(t => [t.roomNumber, t.finishedOnBoard])).toEqual([['104', false]]);
+
+    const entries = await db().select({ after: auditLog.after }).from(auditLog).where(eq(auditLog.action, 'hk_task.done'));
+
+    expect(entries.filter(e => (e.after as { onBoard?: boolean }).onBoard)).toHaveLength(3);
   });
 });

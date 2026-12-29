@@ -1425,7 +1425,8 @@
     "error_generic": "The status couldn't be saved. Try again.",
     "filter_attendant": "Attendant",
     "all_attendants": "Everyone",
-    "no_attendant": "Not assigned"
+    "no_attendant": "Not assigned",
+    "moved_tasks_closed": "Room {room} is now {status}. {count, plural, one {Its housekeeping task is} other {Its # housekeeping tasks are}} closed."
   },
   "MyTasks": {
     "title_bar": "My tasks",
@@ -1460,7 +1461,8 @@
     "report_description": "What needs fixing? Maintenance sees it with the room.",
     "issue_label": "What's wrong",
     "report_send": "Report",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "status_done_on_board": "Done on the Room board"
   },
   "HkTasks": {
     "title_bar": "Housekeeping tasks",
@@ -3514,7 +3516,7 @@
       "bulk_add": "Adds a numbered range of rooms of one type.",
       "create": "Adds one room.",
       "set_active": "Switches a room on or off.",
-      "set_hk_status": "Sets a room's housekeeping status (clean, dirty, inspected, pick-up).",
+      "set_hk_status": "Sets a room's housekeeping status (clean, dirty, inspected, pick-up); clean or inspected also closes the day's tasks it makes moot.",
       "unblock": "Ends a room block.",
       "update": "Edits a room's number, floor, type or features."
     },

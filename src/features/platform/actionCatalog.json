@@ -2242,7 +2242,7 @@
     "idempotent": false,
     "exportName": "setOverbookAllowance",
     "file": "src/features/inventory/actions.ts",
-    "line": 56,
+    "line": 57,
     "input": [
       {
         "name": "roomTypeId",
@@ -2276,7 +2276,7 @@
     "idempotent": true,
     "exportName": "createRoomType",
     "file": "src/features/inventory/actions.ts",
-    "line": 21,
+    "line": 22,
     "input": [
       {
         "name": "code",
@@ -2325,7 +2325,7 @@
     "idempotent": false,
     "exportName": "setRoomTypeActive",
     "file": "src/features/inventory/actions.ts",
-    "line": 31,
+    "line": 32,
     "input": [
       {
         "name": "id",
@@ -2349,7 +2349,7 @@
     "idempotent": false,
     "exportName": "updateRoomType",
     "file": "src/features/inventory/actions.ts",
-    "line": 26,
+    "line": 27,
     "input": [
       {
         "name": "code",
@@ -2403,7 +2403,7 @@
     "idempotent": true,
     "exportName": "bulkAddRooms",
     "file": "src/features/inventory/actions.ts",
-    "line": 41,
+    "line": 42,
     "input": [
       {
         "name": "floor",
@@ -2447,7 +2447,7 @@
     "idempotent": true,
     "exportName": "createRoom",
     "file": "src/features/inventory/actions.ts",
-    "line": 36,
+    "line": 37,
     "input": [
       {
         "name": "number",
@@ -2481,7 +2481,7 @@
     "idempotent": false,
     "exportName": "setRoomActive",
     "file": "src/features/inventory/actions.ts",
-    "line": 51,
+    "line": 52,
     "input": [
       {
         "name": "id",
@@ -2505,7 +2505,7 @@
     "idempotent": false,
     "exportName": "setHkStatus",
     "file": "src/features/inventory/actions.ts",
-    "line": 62,
+    "line": 64,
     "input": [
       {
         "name": "roomId",
@@ -2534,7 +2534,7 @@
     "idempotent": false,
     "exportName": "updateRoom",
     "file": "src/features/inventory/actions.ts",
-    "line": 46,
+    "line": 47,
     "input": [
       {
         "name": "number",

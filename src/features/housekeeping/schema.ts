@@ -1,7 +1,7 @@
 // Housekeeping tables (ARCHITECTURE §6.3 "Housekeeping"). Imported by drizzle-kit through
 // src/models/Schema.ts, so only relative or package imports here.
 import { sql } from 'drizzle-orm';
-import { check, date, foreignKey, index, pgEnum, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, index, pgEnum, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { room } from '../inventory/schema';
 
 export const hkTaskTypeEnum = pgEnum('hk_task_type', ['departure', 'stayover', 'inspection', 'turndown']);
@@ -31,6 +31,10 @@ export const hkTask = pgTable(
     issueAt: timestamp('issue_at', { withTimezone: true }),
     startedAt: timestamp('started_at', { withTimezone: true }),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
+    // Who finished it; null on tasks finished before this was kept
+    finishedBy: text('finished_by'),
+    // Closed by a supervisor moving the room to clean or inspected on the Room board, not worked as a task
+    finishedOnBoard: boolean('finished_on_board').default(false).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .defaultNow()

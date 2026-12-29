@@ -69,7 +69,10 @@ export function StatusBoard(props: {
     setPending(null);
     if (result.ok) {
       setSaved(s => ({ ...s, [room.id]: to }));
-      setNotice(t('moved', { room: room.number, status: statusWord[to] }));
+      const closed = (result.data as { tasksClosed?: number } | undefined)?.tasksClosed ?? 0;
+      setNotice(closed > 0
+        ? t('moved_tasks_closed', { room: room.number, status: statusWord[to], count: closed })
+        : t('moved', { room: room.number, status: statusWord[to] }));
     } else {
       const now = result.error.fieldErrors?.hkStatus?.[0] as HkStatus | undefined;
       setError(now && now in statusWord

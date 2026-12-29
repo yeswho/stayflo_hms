@@ -563,7 +563,7 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 
 | Table | Key columns | Constraints & indexes |
 |---|---|---|
-| `hk_task` | `org`, `prop`, `id`, `room_id`, `business_date`, `type departure/stayover/inspection/turndown`, `assigned_to null`, `status pending/in_progress/done/inspected/skipped`, `notes`, `started_at`, `finished_at` | `unique(room_id, business_date, type)`. Index `(prop, business_date, assigned_to)`. |
+| `hk_task` | `org`, `prop`, `id`, `room_id`, `business_date`, `type departure/stayover/inspection/turndown`, `assigned_to null`, `status pending/in_progress/done/inspected/skipped`, `notes`, `started_at`, `finished_at`, `finished_by null`, `finished_on_board` | `unique(room_id, business_date, type)`. Index `(prop, business_date, assigned_to)`. |
 | `maintenance_ticket` | `org`, `prop`, `id`, `room_id null`, `asset`, `title`, `description`, `priority`, `status open/in_progress/resolved/closed`, `assigned_to`, `block_assignment_id null` | Optionally creates an OOO block |
 
 #### Finance (`features/folio`, `features/payments`, `features/accounting`, `features/invoicing`, `features/night-audit`)
@@ -855,6 +855,10 @@ sequenceDiagram
   - **Inspection done** moves a clean room to inspected; attendants can't finish one.
   - **Issue** records `issue` and, the first time, opens a maintenance ticket (Unit 3.3).
   - On the board, `room.set_hk_status` stays closed to attendants: they move rooms by finishing their tasks.
+  - **The board closes moot tasks.** A supervisor's board move to **clean** closes the room's open departure clean and stayover service for today. A move to **inspected** closes those and its inspection. This runs in the same transaction (`closeTasksOnBoard`, exported by `@/features/housekeeping` and called by the inventory action), so the task list agrees with the board. Each closed task gets `finished_on_board = true`, `finished_by` and an `hk_task.done` audit entry with `onBoard`. The lists show it as "Done on the Room board".
+    - A departure clean stays open while its guest is still checked in. Check-out dirties the room again, and that task is the one that counts.
+    - A move to dirty or pick-up reopens nothing.
+    - `finished_by` is also set when a task is worked (migration `0111`).
 - **Screens.**
   - `/housekeeping/my-tasks` (`hk.read` + `hk.update_status`) shows the user's own tasks of the business date, mobile first. For attendants, assignment is the "own" in hk.read.
   - `/housekeeping/tasks` (`hk.assign`) is the supervisor's page.

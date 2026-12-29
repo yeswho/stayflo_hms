@@ -1,5 +1,6 @@
 'use server';
 
+import { closeTasksOnBoard } from '@/features/housekeeping';
 import { action } from '@/server/action';
 import {
   BulkAddRoomsInput,
@@ -58,8 +59,15 @@ export const setOverbookAllowance = action(
   ({ ctx, tx, input, audit }) => inventory.setOverbookAllowance(ctx, tx, input, audit),
 );
 
-// Housekeeping board (/dashboard/[propertySlug]/housekeeping, Unit 3.1)
+// Housekeeping board (/dashboard/[propertySlug]/housekeeping, Unit 3.1). Marking a room clean or
+// inspected also closes the day's housekeeping tasks it makes moot, so the task list agrees with the board.
 export const setHkStatus = action(
   { name: 'room.set_hk_status', scope: 'property', permission: 'hk.update_status', input: SetHkStatusInput },
-  ({ ctx, tx, input, audit }) => status.setHkStatus(ctx, tx, input, audit),
+  async ({ ctx, tx, input, audit }) => {
+    const moved = await status.setHkStatus(ctx, tx, input, audit);
+    const tasksClosed = input.to === 'clean' || input.to === 'inspected'
+      ? (await closeTasksOnBoard(tx, { orgId: ctx.orgId, propertyId: ctx.propertyId, userId: ctx.userId, businessDate: ctx.businessDate }, moved.roomId, input.to, audit)).length
+      : 0;
+    return { ...moved, tasksClosed };
+  },
 );

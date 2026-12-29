@@ -127,6 +127,8 @@ export type TaskRow = {
   assignedTo: string | null;
   notes: string | null;
   issue: string | null;
+  /** Closed by a Room board move to clean or inspected, not worked as a task. */
+  finishedOnBoard: boolean;
   /** A departure whose guest hasn't checked out yet: not ready to clean. */
   guestIn: boolean;
 };
@@ -146,6 +148,7 @@ function taskRows(ctx: TenantContext, only: string | null): Promise<TaskRow[]> {
         assignedTo: hkTask.assignedTo,
         notes: hkTask.notes,
         issue: hkTask.issue,
+        finishedOnBoard: hkTask.finishedOnBoard,
       })
       .from(hkTask)
       .innerJoin(room, eq(room.id, hkTask.roomId))

@@ -95,7 +95,7 @@ export function MyTasks(props: {
                   <span className="text-xs">
                     {task.status === 'in_progress'
                       ? <span className="font-medium text-foreground">{t('status_in_progress')}</span>
-                      : task.status === 'done' ? t('status_done') : task.status === 'skipped' ? t('status_skipped') : null}
+                      : task.status === 'done' ? (task.finishedOnBoard ? t('status_done_on_board') : t('status_done')) : task.status === 'skipped' ? t('status_skipped') : null}
                   </span>
                 </div>
                 <p className="text-sm">
