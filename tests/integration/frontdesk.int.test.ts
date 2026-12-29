@@ -3,7 +3,7 @@ import type { DbExecutor, TenantScope } from '@/server/tx';
 import { createTestDb } from '@tests/support/db';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkIn, checkOut, walkIn } from '@/features/frontdesk/actions';
+import { checkIn, checkOut, updateRegistration, walkIn } from '@/features/frontdesk/actions';
 import { getFrontDeskBoard } from '@/features/frontdesk/queries';
 import { assignRoom, changeDeparture, createReservation } from '@/features/reservations/actions';
 import { auditLog, guest, organization, orgMember, property, propertyMember, ratePlan, ratePrice, registration, reservation, reservationNight, room, roomAssignment, roomType, roomTypeInventory } from '@/models/Schema';
@@ -184,6 +184,58 @@ describe('front desk: check-in, walk-in, check-out (Unit 2.7)', () => {
 
     // The audit names the fields, never the numbers
     expect(entries).toEqual([{ action: 'guest.update', after: { piiFields: ['passportNo', 'visaNo'] } }]);
+  });
+
+  it('completes a registration after check-in: the details, a card signed later and more ID scans, never unsigned', async () => {
+    const id = await book(0, 2);
+    await assign(id, '102');
+    const first = `org/${ORG}/property/${ids.pokhara}/id_scan/${crypto.randomUUID()}.jpg`;
+    await arrive(id, { cardSigned: false, purposeOfVisit: '', arrivedFrom: '', idScanKeys: [first] });
+    const scan = () => `org/${ORG}/property/${ids.pokhara}/id_scan/${crypto.randomUUID()}.jpg`;
+    const complete = (extra: object = {}) => call(updateRegistration, { reservationId: id, purposeOfVisit: 'Trekking', arrivedFrom: 'Pokhara airport', nextDestination: 'Jomsom', cardSigned: true, addIdScanKeys: [], ...extra });
+    const reg = async () => (await db().select().from(registration).where(eq(registration.reservationId, id)))[0]!;
+
+    expect((await reg()).signedAt).toBeNull();
+
+    const added = scan();
+
+    expect(await complete({ addIdScanKeys: [added] })).toMatchObject({ ok: true, data: { signed: true, idScans: 2 } });
+
+    const signed = await reg();
+
+    expect(signed).toMatchObject({ purposeOfVisit: 'Trekking', arrivedFrom: 'Pokhara airport', nextDestination: 'Jomsom', idScanKeys: [first, added] });
+    expect(signed.signedAt).not.toBeNull();
+
+    // A signature stays: unticking or saving again keeps its time; an empty field clears
+    expect((await complete({ cardSigned: false, nextDestination: '' })).ok).toBe(true);
+    expect(await reg()).toMatchObject({ signedAt: signed.signedAt, nextDestination: null });
+
+    const [entry] = await db().select({ before: auditLog.before, after: auditLog.after }).from(auditLog).where(and(eq(auditLog.action, 'frontdesk.update_registration'), eq(auditLog.entityId, id))).orderBy(asc(auditLog.at)).limit(1);
+
+    expect(entry).toMatchObject({ before: { purposeOfVisit: null, cardSigned: false, idScans: 1 }, after: { purposeOfVisit: 'Trekking', cardSigned: true, idScans: 2 } });
+
+    // At most four scans, only this property's, and still after check-out
+    expect(await complete({ addIdScanKeys: [scan(), scan(), scan()] })).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR', fieldErrors: { addIdScanKeys: ['too_many', '2'] } } });
+    expect(await complete({ addIdScanKeys: ['org/org_other/property/x/id_scan/a.jpg'] })).toMatchObject({ ok: false, error: { fieldErrors: { addIdScanKeys: ['invalid'] } } });
+
+    await setBusinessDate(day(2));
+    await leave(id);
+
+    expect((await complete({ purposeOfVisit: 'Business' })).ok).toBe(true);
+  });
+
+  it('completes only a registration that exists, and only for someone who checks guests in', async () => {
+    const id = await book(0, 2);
+
+    expect(await call(updateRegistration, { reservationId: id, purposeOfVisit: null, arrivedFrom: null, nextDestination: null, cardSigned: true, addIdScanKeys: [] })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+
+    await systemTransaction(db(), async (tx) => {
+      await tx.insert(orgMember).values({ orgId: ORG, userId: 'user_hk', clerkRole: 'org:member', clerkMembershipId: 'm_user_hk', clerkCreatedAt: 0, clerkUpdatedAt: 0 });
+      await tx.insert(propertyMember).values({ orgId: ORG, propertyId: ids.pokhara, userId: 'user_hk', role: 'hk_supervisor', grantedBy: 'x' });
+    });
+    as('user_hk');
+
+    expect(await call(updateRegistration, { reservationId: id, purposeOfVisit: null, arrivedFrom: null, nextDestination: null, cardSigned: true, addIdScanKeys: [] })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
   });
 
   it('walks a guest in: books from today and checks in to the room in one go, or does neither', async () => {

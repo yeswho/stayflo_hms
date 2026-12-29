@@ -66,6 +66,21 @@ export const CheckOutInput = z.object({
 });
 export type CheckOutData = z.output<typeof CheckOutInput>;
 
+/**
+ * Complete a registration after check-in: what the guest declared, the card signed later, and ID scans
+ * uploaded later (added to those on file, up to the maximum). A signature, once recorded, stays.
+ */
+export const UpdateRegistrationInput = z.object({
+  reservationId: z.uuid(),
+  purposeOfVisit: optionalText(100),
+  arrivedFrom: optionalText(100),
+  nextDestination: optionalText(100),
+  /** Record the signature now; ignored when the card is already signed. */
+  cardSigned: z.boolean(),
+  addIdScanKeys: z.array(z.string().max(300)).max(MAX_ID_SCANS),
+});
+export type UpdateRegistrationData = z.output<typeof UpdateRegistrationInput>;
+
 /** Ask where to upload one ID scan. */
 export const IdScanUploadInput = z.object({ contentType: z.string().max(100), bytes: z.number().int().min(1) });
 

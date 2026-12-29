@@ -1296,7 +1296,7 @@
     "idempotent": false,
     "exportName": "requestIdScanUpload",
     "file": "src/features/frontdesk/actions.ts",
-    "line": 38,
+    "line": 46,
     "input": [
       {
         "name": "propertySlug",
@@ -1320,7 +1320,7 @@
     "idempotent": true,
     "exportName": "checkIn",
     "file": "src/features/frontdesk/actions.ts",
-    "line": 13,
+    "line": 14,
     "input": [
       {
         "name": "purposeOfVisit",
@@ -1389,7 +1389,7 @@
     "idempotent": true,
     "exportName": "checkOut",
     "file": "src/features/frontdesk/actions.ts",
-    "line": 23,
+    "line": 24,
     "input": [
       {
         "name": "reservationId",
@@ -1418,7 +1418,7 @@
     "idempotent": false,
     "exportName": "openIdScan",
     "file": "src/features/frontdesk/actions.ts",
-    "line": 28,
+    "line": 35,
     "input": [
       {
         "name": "reservationId",
@@ -1433,6 +1433,50 @@
     ]
   },
   {
+    "id": "frontdesk.update_registration",
+    "name": "frontdesk.update_registration",
+    "kind": "staff",
+    "feature": "frontdesk",
+    "scope": "property",
+    "permission": "frontdesk.checkin",
+    "idempotent": true,
+    "exportName": "updateRegistration",
+    "file": "src/features/frontdesk/actions.ts",
+    "line": 30,
+    "input": [
+      {
+        "name": "reservationId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "purposeOfVisit",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "arrivedFrom",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "nextDestination",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "cardSigned",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "addIdScanKeys",
+        "type": "string[]",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "frontdesk.walk_in",
     "name": "frontdesk.walk_in",
     "kind": "staff",
@@ -1442,7 +1486,7 @@
     "idempotent": true,
     "exportName": "walkIn",
     "file": "src/features/frontdesk/actions.ts",
-    "line": 18,
+    "line": 19,
     "input": [
       {
         "name": "purposeOfVisit",

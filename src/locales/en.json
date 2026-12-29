@@ -1249,6 +1249,16 @@
     "checked_out_at": "Checked out",
     "card_signed_at": "Signed {time}",
     "card_not_signed": "Not signed yet",
+    "registration_complete": "Complete registration",
+    "registration_edit": "Edit registration",
+    "registration_saved": "Registration saved.",
+    "registration_sheet_title": "Registration",
+    "registration_sheet_description": "What the guest gave after check-in. Saving records who changed it and when.",
+    "registration_signed_hint": "Recorded with the time you save. Once recorded it can't be removed.",
+    "registration_too_many": "A registration keeps at most {max} ID scans. Remove some of the new ones.",
+    "registration_scans_full": "This registration already has {max} ID scans, the most it keeps.",
+    "registration_save": "Save registration",
+    "registration_saving": "Saving…",
     "scans_none": "None",
     "scans_count": "{count, plural, one {{count, number, count} scan} other {{count, number, count} scans}}",
     "scan_open": "Scan {number}",
@@ -3325,6 +3335,7 @@
         "requestIdScanUpload": "Returns a short-lived upload link for one check-in ID scan. Checks its own permission; null when storage is off."
       },
       "open_id_scan": "Signs a one-minute link to a registration's ID scan. Every view is audited.",
+      "update_registration": "Completes a registration after check-in: purpose, arrived from, next destination, a card signed later and more ID scans.",
       "walk_in": "Books and checks in a walk-in guest in one step."
     },
     "guest": {

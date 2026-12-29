@@ -11,7 +11,7 @@ import { getBillingOptions } from '@/features/city-ledger/queries';
 import { addRoutingRule, addWindow, postCharge, recordPayment, refundPayment, removeRoutingRule, reversePosting, transferPostings } from '@/features/folio/actions';
 import { FolioPanel } from '@/features/folio/components/FolioPanel';
 import { getFolios, getPostableCharges, getRoutingRules } from '@/features/folio/queries';
-import { checkIn, checkOut, openIdScan, requestIdScanUpload } from '@/features/frontdesk/actions';
+import { checkIn, checkOut, openIdScan, requestIdScanUpload, updateRegistration } from '@/features/frontdesk/actions';
 import { FrontDeskActions } from '@/features/frontdesk/components/FrontDeskActions';
 import { RegistrationPanel } from '@/features/frontdesk/components/RegistrationPanel';
 import { getRegistration } from '@/features/frontdesk/queries';
@@ -171,7 +171,16 @@ export default async function ReservationPage(props: ReservationPageProps) {
             )
           : <RoomServicePanel stay={roomServiceStay} orders={roomService} currency={ctx.currency} canOrder={false} />
       )}
-      {registration && <RegistrationPanel reservationId={reservation.id} registration={registration} property={property} timezone={ctx.timezone} openScan={openIdScan} />}
+      {registration && (
+        <RegistrationPanel
+          reservationId={reservation.id}
+          registration={registration}
+          property={property}
+          timezone={ctx.timezone}
+          openScan={openIdScan}
+          edit={can(ctx, 'frontdesk.checkin') ? { save: updateRegistration, requestUpload: (await storageConfigured()) ? requestIdScanUpload : null } : null}
+        />
+      )}
     </>
   );
 }

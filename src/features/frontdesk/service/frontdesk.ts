@@ -1,4 +1,4 @@
-import type { CheckInData, CheckOutData, OpenIdScanData, RegistrationData, WalkInData } from '../model';
+import type { CheckInData, CheckOutData, OpenIdScanData, RegistrationData, UpdateRegistrationData, WalkInData } from '../model';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
@@ -10,12 +10,13 @@ import { markRoomDirty } from '@/features/inventory';
 import { issueReservationInvoices } from '@/features/invoicing';
 import { checkInStay, checkOutStay, createReservation } from '@/features/reservations';
 import { openOrdersFor } from '@/features/restaurant';
-import { guest } from '@/models/Schema';
+import { guest, reservation } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { can } from '@/server/rbac';
 import { isOwnKey, presignDownload } from '@/server/storage';
 import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { toDecimalString } from '@/utils/money';
+import { MAX_ID_SCANS } from '../model';
 import { registration } from '../schema';
 import 'server-only';
 
@@ -145,6 +146,61 @@ export async function checkOut(ctx: TenantContext, tx: DbExecutor, input: CheckO
     await audit({ action: 'frontdesk.checkout_with_balance', entityType: 'reservation', entityId: stay.id, after: { balance: toDecimalString(balance, ctx.currency) } });
   }
   return { id: stay.id, version: stay.version, early: stay.early, departure: stay.departure, invoices: [...billed.flatMap(b => (b.invoiced ? [b.invoiced] : [])), ...invoices.map(i => i.number)], cityLedger: billed.length };
+}
+
+/**
+ * Completes the registration of a stay in the house or checked out (FR-8.2): purpose, arrived from and
+ * next destination as given now, the card signed later (the signature's time is when it was recorded, and
+ * a recorded one is never removed), and ID scans uploaded later, added to those on file. Audited with the
+ * fields before and after; scans by count, as at check-in.
+ */
+export async function updateRegistration(ctx: TenantContext, tx: DbExecutor, input: UpdateRegistrationData, audit: Audit) {
+  if (input.addIdScanKeys.some(key => !isOwnKey(ctx, 'id_scan', key))) {
+    throw new DomainError('VALIDATION_ERROR', 'An ID scan isn\'t one uploaded for this property.', { fieldErrors: { addIdScanKeys: ['invalid'] } });
+  }
+  const [row] = await tx
+    .select({
+      id: registration.id,
+      status: reservation.status,
+      purposeOfVisit: registration.purposeOfVisit,
+      arrivedFrom: registration.arrivedFrom,
+      nextDestination: registration.nextDestination,
+      signedAt: registration.signedAt,
+      keys: registration.idScanKeys,
+    })
+    .from(registration)
+    .innerJoin(reservation, eq(reservation.id, registration.reservationId))
+    .where(and(eq(registration.orgId, ctx.orgId), eq(registration.propertyId, ctx.propertyId), eq(registration.reservationId, input.reservationId)))
+    .for('update', { of: registration });
+  if (!row) {
+    throw new DomainError('NOT_FOUND', 'This stay has no registration: check the guest in first.', { fieldErrors: { reservationId: ['not_found'] } });
+  }
+  if (row.status !== 'checked_in' && row.status !== 'checked_out') {
+    throw new DomainError('CONFLICT', 'Only a stay checked in or out has a registration to complete.', { fieldErrors: { status: [row.status] } });
+  }
+  const keys = [...row.keys, ...input.addIdScanKeys.filter(key => !row.keys.includes(key))];
+  if (keys.length > MAX_ID_SCANS) {
+    throw new DomainError('VALIDATION_ERROR', `A registration keeps at most ${MAX_ID_SCANS} ID scans.`, { fieldErrors: { addIdScanKeys: ['too_many', String(MAX_ID_SCANS - row.keys.length)] } });
+  }
+  const signs = input.cardSigned && !row.signedAt;
+  await tx
+    .update(registration)
+    .set({
+      purposeOfVisit: input.purposeOfVisit,
+      arrivedFrom: input.arrivedFrom,
+      nextDestination: input.nextDestination,
+      idScanKeys: keys,
+      ...(signs && { signedAt: sql`now()` }),
+    })
+    .where(eq(registration.id, row.id));
+  await audit({
+    action: 'frontdesk.update_registration',
+    entityType: 'reservation',
+    entityId: input.reservationId,
+    before: { purposeOfVisit: row.purposeOfVisit, arrivedFrom: row.arrivedFrom, nextDestination: row.nextDestination, cardSigned: row.signedAt !== null, idScans: row.keys.length },
+    after: { purposeOfVisit: input.purposeOfVisit, arrivedFrom: input.arrivedFrom, nextDestination: input.nextDestination, cardSigned: row.signedAt !== null || signs, idScans: keys.length },
+  });
+  return { reservationId: input.reservationId, signed: row.signedAt !== null || signs, idScans: keys.length };
 }
 
 /** A one-minute link to an ID scan of a registration. ID scans are PII: every view is audited. */

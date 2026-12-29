@@ -1249,6 +1249,16 @@
     "checked_out_at": "चेक आउट",
     "card_signed_at": "{time} मा सही भयो",
     "card_not_signed": "अझै सही भएको छैन",
+    "registration_complete": "दर्ता पूरा गर्नुहोस्",
+    "registration_edit": "दर्ता सम्पादन",
+    "registration_saved": "दर्ता सेभ भयो।",
+    "registration_sheet_title": "दर्ता",
+    "registration_sheet_description": "चेक-इनपछि पाहुनाले दिएको विवरण। सेभ गर्दा कसले र कहिले बदल्यो भन्ने राखिन्छ।",
+    "registration_signed_hint": "सेभ गरेको समयसँग राखिन्छ। एकपटक राखेपछि हटाउन सकिँदैन।",
+    "registration_too_many": "एउटा दर्तामा बढीमा {max} ID स्क्यान रहन्छन्। नयाँ मध्ये केही हटाउनुहोस्।",
+    "registration_scans_full": "यो दर्तामा पहिल्यै {max} ID स्क्यान छन्, जति रहन सक्छन्।",
+    "registration_save": "दर्ता सेभ गर्नुहोस्",
+    "registration_saving": "सेभ हुँदै…",
     "scans_none": "छैन",
     "scans_count": "{count, plural, other {{count, number, count} स्क्यान}}",
     "scan_open": "स्क्यान {number}",
@@ -3325,6 +3335,7 @@
         "requestIdScanUpload": "चेक-इनको एउटा आईडी स्क्यानका लागि छोटो समयको अपलोड लिङ्क दिन्छ। अनुमति आफैँ जाँच्छ; भण्डारण नभए null।"
       },
       "open_id_scan": "दर्ताको आईडी स्क्यानको एक मिनेटे लिङ्क बनाउँछ। हरेक हेराइ अडिट हुन्छ।",
+      "update_registration": "चेक-इनपछि दर्ता पूरा गर्छ: उद्देश्य, कहाँबाट आएको, अर्को गन्तव्य, पछि हस्ताक्षर गरिएको कार्ड र थप ID स्क्यान।",
       "walk_in": "वाक-इन पाहुनालाई एकै पटकमा बुक र चेक-इन गर्छ।"
     },
     "guest": {
