@@ -829,6 +829,7 @@ sequenceDiagram
   - `field` is an enum with one value, `hk_status`. Service status is date-ranged in room blocks (`room_assignment`, Unit 2.4), which have their own audit, and the `room.service_status` column stays unused.
   - Check-out logs its dirty room with `source = 'check_out'`, whatever the room's previous status, because a room is dirty once its guest has gone.
 - **Board.** `getRoomStatusBoard` (`features/housekeeping/queries.ts`) runs three reads: active rooms, tonight's blocks, and the holds of guests in the house or arriving today.
+  - **Out of order outranks the cleaning status on screen.** A room out of order tonight shows an "Out of order" badge (danger tone), with its housekeeping status beside it in grey, because that status still says whether it's ready once the block ends. It counts under the status filter's "Out of order" option and not under clean, inspected or dirty. Out of service adds only a grey tag, since the room is still sold. Display only: the status, its moves and the data are unchanged.
   - **Occupancy** is vacant, occupied, or due out. Due out means the guest's departure is today or earlier and they haven't left; it wins over occupied.
   - **Arrival** flags a confirmed arrival of today holding the room tonight.
   - **Filters** (floor, status, occupancy or arrivals) run in the browser over the property's rooms. Filtering by attendant needs tasks (Unit 3.2).

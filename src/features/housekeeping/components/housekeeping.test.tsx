@@ -46,6 +46,8 @@ describe('StatusBoard (Unit 3.1)', () => {
     await expect.element(page.getByRole('row', { name: /101/ })).toHaveTextContent(/Dirty\s*Due out/);
     await expect.element(page.getByRole('row', { name: /102/ })).toHaveTextContent('Arrival today');
     await expect.element(page.getByRole('row', { name: /104/ })).toHaveTextContent(/Out of order\s*New carpet/);
+    // Out of order leads the status cell, the cleaning status kept beside it in words
+    await expect.element(page.getByRole('row', { name: /104/ }).getByRole('cell').nth(1)).toHaveTextContent(/^Out of order\s*Dirty$/);
     // Dirty: pick-up or clean; inspected: only dirty
     await expect.element(page.getByRole('button', { name: 'Mark pick-up 101' })).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Mark clean 101' })).toBeVisible();
@@ -57,10 +59,13 @@ describe('StatusBoard (Unit 3.1)', () => {
   it('filters by floor, status and occupancy', async () => {
     await renderBoard();
 
-    await page.getByLabelText('Status').selectOptions('Dirty (2)');
+    // 104 is dirty but out of order: it counts as out of order, not as a room to clean
+    await page.getByLabelText('Status').selectOptions('Dirty (1)');
 
-    await expect.element(page.getByText('2 of 4 rooms')).toBeVisible();
+    await expect.element(page.getByText('1 of 4 rooms')).toBeVisible();
+    await expect.element(page.getByRole('row', { name: /104/ })).not.toBeInTheDocument();
 
+    await page.getByLabelText('Status').selectOptions('Out of order (1)');
     await page.getByLabelText('Floor').selectOptions('Floor 2');
 
     await expect.element(page.getByRole('row', { name: /104/ })).toBeVisible();

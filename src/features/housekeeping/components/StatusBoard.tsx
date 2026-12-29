@@ -16,7 +16,7 @@ import { cn } from '@/utils/Helpers';
 type HkStatus = BoardRoom['hkStatus'];
 type PropertyRef = { propertySlug: string; propertyId: string };
 type SetStatus = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
-type Filters = { floor: string; status: '' | HkStatus; occupancy: '' | 'vacant' | 'occupied' | 'due_out' | 'arrival'; attendant: string };
+type Filters = { floor: string; status: '' | HkStatus | 'out_of_order'; occupancy: '' | 'vacant' | 'occupied' | 'due_out' | 'arrival'; attendant: string };
 
 const STATUS_ORDER: HkStatus[] = ['dirty', 'pickup', 'clean', 'inspected'];
 const NO_FLOOR = '-';
@@ -26,7 +26,9 @@ const FORWARD_ORDER: HkStatus[] = ['clean', 'inspected', 'pickup'];
 /**
  * The room status board (FR-9.1, Unit 3.1): every room's housekeeping status, occupancy, today's arrival
  * and tonight's block, filtered by floor, status and occupancy. Each row offers the moves the status
- * machine allows from where the room is; a move shows at once and the page reloads behind it.
+ * machine allows from where the room is; a move shows at once and the page reloads behind it. A room out
+ * of order tonight leads with that, its cleaning status kept beside it in grey, and counts as out of order
+ * rather than as clean or inspected; out of service only adds a tag, since the room is still sold.
  */
 export function StatusBoard(props: {
   rooms: BoardRoom[];
@@ -50,15 +52,17 @@ export function StatusBoard(props: {
   const moveWord: Record<HkStatus, string> = { dirty: t('mark_dirty'), pickup: t('mark_pickup'), clean: t('mark_clean'), inspected: t('mark_inspected') };
   const occupancyWord = { vacant: t('vacant'), occupied: t('occupied'), due_out: t('due_out') };
 
+  // Out of order outranks the cleaning status: such a room isn't ready, however clean it is
+  const outOfOrder = (r: BoardRoom) => r.block?.type === 'out_of_order';
   const rooms = props.rooms.map(r => ({ ...r, hkStatus: saved[r.id] ?? r.hkStatus }));
   const floors = [...new Set(rooms.map(r => r.floor ?? NO_FLOOR))];
   const shown = rooms.filter(r =>
     (!filters.floor || (r.floor ?? NO_FLOOR) === filters.floor)
-    && (!filters.status || r.hkStatus === filters.status)
+    && (!filters.status || (filters.status === 'out_of_order' ? outOfOrder(r) : r.hkStatus === filters.status && !outOfOrder(r)))
     && (!filters.occupancy || (filters.occupancy === 'arrival' ? r.arrival : r.occupancy === filters.occupancy))
     && (!filters.attendant || (filters.attendant === NOBODY ? r.attendant === null : r.attendant === filters.attendant)));
   const nameOf = new Map(props.housekeepers.map(h => [h.userId, h.name]));
-  const countOf = (status: HkStatus) => rooms.filter(r => r.hkStatus === status).length;
+  const countOf = (status: HkStatus) => rooms.filter(r => r.hkStatus === status && !outOfOrder(r)).length;
   const set = (key: keyof Filters) => (event: React.ChangeEvent<HTMLSelectElement>) => setFilters(f => ({ ...f, [key]: event.target.value }));
 
   const move = async (room: BoardRoom, to: HkStatus) => {
@@ -104,6 +108,7 @@ export function StatusBoard(props: {
           <select className={cn(selectClass, 'w-40 text-foreground')} value={filters.status} onChange={set('status')}>
             <option value="">{t('all_statuses')}</option>
             {STATUS_ORDER.map(s => <option key={s} value={s}>{t('status_option', { status: statusWord[s], count: countOf(s) })}</option>)}
+            <option value="out_of_order">{t('status_option', { status: t('out_of_order'), count: rooms.filter(outOfOrder).length })}</option>
           </select>
         </label>
         <label className="grid gap-1 text-xs text-muted-foreground">
@@ -243,7 +248,39 @@ export function StatusBoard(props: {
                           max-sm:px-2
                         "
                         >
-                          <StatusBadge tone={HK_TONE[r.hkStatus]}>{statusWord[r.hkStatus]}</StatusBadge>
+                          {outOfOrder(r)
+                            ? (
+                                <span className="
+                                  inline-flex flex-wrap items-center gap-x-2
+                                  gap-y-1
+                                "
+                                >
+                                  <StatusBadge tone="danger">{t('out_of_order')}</StatusBadge>
+                                  <span className="
+                                    text-xs text-muted-foreground
+                                  "
+                                  >
+                                    {statusWord[r.hkStatus]}
+                                  </span>
+                                </span>
+                              )
+                            : (
+                                <span className="
+                                  inline-flex flex-wrap items-center gap-x-2
+                                  gap-y-1
+                                "
+                                >
+                                  <StatusBadge tone={HK_TONE[r.hkStatus]}>{statusWord[r.hkStatus]}</StatusBadge>
+                                  {r.block?.type === 'out_of_service' && (
+                                    <span className="
+                                      text-xs text-muted-foreground
+                                    "
+                                    >
+                                      {t('out_of_service')}
+                                    </span>
+                                  )}
+                                </span>
+                              )}
                         </td>
                         <td className="
                           px-4 py-2
