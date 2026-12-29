@@ -25,6 +25,8 @@ export function TaxesStep(props: {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // As in BaseRateStep: the button goes by the saved flag, not by the transition still loading the next page
+  const [saved, setSaved] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -83,13 +85,14 @@ export function TaxesStep(props: {
       {props.completeSetup && (
         <div className="flex items-center gap-3 border-t pt-5">
           <Button
-            pending={pending}
+            pending={pending && !saved}
+            disabled={saved}
             onClick={() => start(async () => {
               setError(null);
               const result = await props.completeSetup!({ ...props.property, input: {} });
               if (result.ok) {
+                setSaved(true);
                 router.push(props.next);
-                router.refresh();
               } else {
                 setError(result.error.code === 'CONFLICT' ? t('error_steps_open') : result.error.code === 'FORBIDDEN' ? tForms('error_forbidden') : tForms('error_generic'));
               }
@@ -98,6 +101,21 @@ export function TaxesStep(props: {
             {t('confirm_taxes')}
           </Button>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {saved && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t.rich('saved_next', { link: chunks => (
+                <Link
+                  className="
+                    underline underline-offset-4
+                    hover:text-foreground
+                  "
+                  href={props.next}
+                >
+                  {chunks}
+                </Link>
+              ) })}
+            </p>
+          )}
         </div>
       )}
     </div>

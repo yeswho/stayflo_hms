@@ -8,7 +8,7 @@ import { describedBy } from '@/components/form/fieldProps';
 import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useRouter } from '@/libs/I18nNavigation';
+import { Link, useRouter } from '@/libs/I18nNavigation';
 import { SetBaseRateInput } from '../model';
 
 /**
@@ -30,12 +30,17 @@ export function BaseRateStep(props: {
   const router = useRouter();
   const [prices, setPrices] = useState<Record<string, string>>(() => ({ ...props.current?.prices }));
   const [taxInclusive, setTaxInclusive] = useState(props.current?.taxInclusive ?? true);
+  // Set once the prices are saved. The button's transition also waits for the next step to load, so the
+  // button would keep saying "saving" while that loads. It goes by this flag instead, and the link
+  // underneath still works if the page load stalls.
+  const [saved, setSaved] = useState(false);
   const form = useActionForm(
     SetBaseRateInput,
     input => props.setBaseRate({ ...props.property, input }),
     () => {
+      setSaved(true);
+      // The setup page is rendered for each request, so this load reads the new prices; no refresh needed
       router.push(props.next);
-      router.refresh();
     },
     { explain: (field, reason) => (reason === undefined && field.startsWith('prices') ? t('invalid_price') : undefined) },
   );
@@ -94,8 +99,23 @@ export function BaseRateStep(props: {
       </label>
 
       <div className="flex items-center gap-3 border-t pt-5">
-        <Button type="submit" pending={form.pending}>{t('save_rate')}</Button>
+        <Button type="submit" pending={form.pending && !saved} disabled={saved}>{t('save_rate')}</Button>
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
+        {saved && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t.rich('saved_next', { link: chunks => (
+              <Link
+                className="
+                  underline underline-offset-4
+                  hover:text-foreground
+                "
+                href={props.next}
+              >
+                {chunks}
+              </Link>
+            ) })}
+          </p>
+        )}
       </div>
     </form>
   );

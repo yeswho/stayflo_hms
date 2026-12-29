@@ -4614,6 +4614,7 @@
     "tax_inclusive": "Prices include taxes",
     "tax_inclusive_hint": "Guests pay the price shown. Untick it when the service charge and VAT are added on top.",
     "save_rate": "Save prices and continue",
+    "saved_next": "Saved. Opening the next step… <link>Continue</link> if it doesn’t open.",
     "taxes_intro": "The taxes the property charges, in the order they apply. Each tax is worked out on the amount with the ones before it.",
     "taxes_none": "No taxes are set up for this property.",
     "taxes_change": "Something different here? Change it on the <link>accounting settings</link> page, then come back.",

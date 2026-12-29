@@ -58,6 +58,12 @@ describe('setup wizard (Unit 7.2)', () => {
 
     await vi.waitFor(() => expect(router.push).toHaveBeenCalledWith('/dashboard/setup?property=janakpur-inn&step=taxes'));
 
+    // Saved: the button stops saying "saving" while the next step loads, and a link opens it if the load stalls
+    await expect.element(page.getByRole('status')).toHaveTextContent(/Saved\. Opening the next step/);
+    await expect.element(page.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/dashboard/setup?property=janakpur-inn&step=taxes');
+    await expect.element(page.getByRole('button', { name: 'Save prices and continue' })).toBeDisabled();
+    expect(router.refresh).not.toHaveBeenCalled();
+
     expect(setBaseRate).toHaveBeenCalledWith({
       ...property,
       input: { taxInclusive: false, prices: [{ roomTypeId: types[0]!.id, amount: '4500' }, { roomTypeId: types[1]!.id, amount: '2800.50' }] },
@@ -85,6 +91,9 @@ describe('setup wizard (Unit 7.2)', () => {
     await userEvent.click(page.getByRole('button', { name: 'Taxes are right, finish setup' }));
 
     await vi.waitFor(() => expect(completeSetup).toHaveBeenCalledWith({ ...property, input: {} }));
+
+    await expect.element(page.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/dashboard/setup?property=janakpur-inn');
+    expect(router.push).toHaveBeenCalledWith('/dashboard/setup?property=janakpur-inn');
   });
 
   it('shows the review read-only once confirmed', async () => {
