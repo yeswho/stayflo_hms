@@ -799,6 +799,20 @@
       "when": 1798524190068,
       "tag": "0113_group-blocks-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1798530221770,
+      "tag": "0114_partner-portal",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1798530222978,
+      "tag": "0115_partner-portal-rls",
+      "breakpoints": true
     }
   ]
 }

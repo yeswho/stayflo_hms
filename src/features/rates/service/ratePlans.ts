@@ -83,12 +83,16 @@ async function resolve(ctx: TenantContext, tx: DbExecutor, input: PlanInput, pla
     }
   }
 
+  if (input.isPrivate && input.bookableOnline) {
+    throw new DomainError('VALIDATION_ERROR', 'A negotiated rate isn\'t sold on the website.', { fieldErrors: { bookableOnline: ['private'] } });
+  }
   return {
     code: input.code,
     name: input.name,
     mealPlan: input.mealPlan,
     taxInclusive: input.taxInclusive,
     bookableOnline: input.bookableOnline,
+    isPrivate: input.isPrivate,
     sort: input.sort,
     cancellationPolicy,
     parentId: derivation.parentId,
@@ -135,6 +139,7 @@ export async function updateRatePlan(ctx: TenantContext, tx: DbExecutor, input: 
       mealPlan: ratePlan.mealPlan,
       taxInclusive: ratePlan.taxInclusive,
       bookableOnline: ratePlan.bookableOnline,
+      isPrivate: ratePlan.isPrivate,
       sort: ratePlan.sort,
       cancellationPolicy: ratePlan.cancellationPolicy,
       parentId: ratePlan.parentId,

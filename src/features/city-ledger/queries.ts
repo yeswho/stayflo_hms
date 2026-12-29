@@ -23,7 +23,7 @@ const asStrings = (aging: ReturnType<typeof agingOf>): Aging => ({
 
 export type CompanyAccountRow = {
   id: string;
-  kind: 'company' | 'ota';
+  kind: 'company' | 'ota' | 'agency';
   name: string;
   taxId: string | null;
   email: string | null;
@@ -32,6 +32,8 @@ export type CompanyAccountRow = {
   creditLimitMinor: string | null;
   paymentTermsDays: number;
   isActive: boolean;
+  /** An agency's commission on room revenue before tax (Unit 12.2); 0 for anyone else. */
+  commissionBps: number;
   balanceMinor: string;
   /** What is past its due date today. */
   overdueMinor: string;
@@ -67,6 +69,7 @@ export function getCompanyAccounts(ctx: TenantContext): Promise<{ accounts: Comp
         creditLimitMinor: row.creditLimitMinor?.toString() ?? null,
         paymentTermsDays: row.paymentTermsDays,
         isActive: row.isActive,
+        commissionBps: row.commissionBps,
         balanceMinor: balance.toString(),
         overdueMinor: overdue.toString(),
       });
@@ -75,7 +78,7 @@ export function getCompanyAccounts(ctx: TenantContext): Promise<{ accounts: Comp
   });
 }
 
-export type OpenItemView = { id: string; businessDate: string; dueDate: string; description: string; amountMinor: string; openMinor: string; ageDays: number; overdue: boolean; folio: { id: string; reservationId: string | null; confirmationNo: string | null } };
+export type OpenItemView = { id: string; businessDate: string; dueDate: string; description: string; amountMinor: string; openMinor: string; creditMinor: string; ageDays: number; overdue: boolean; folio: { id: string; reservationId: string | null; confirmationNo: string | null } };
 type ArPaymentView = { id: string; businessDate: string; method: 'cash' | 'card_terminal' | 'bank' | 'khalti' | 'fonepay' | 'other'; reference: string | null; amountMinor: string; items: number };
 type WriteOffView = { id: string; businessDate: string; account: string; amountMinor: string; reason: string };
 export type CompanyAccountDetail = {
@@ -147,6 +150,7 @@ export function getCompanyAccount(ctx: TenantContext, id: string): Promise<Compa
         creditLimitMinor: row.creditLimitMinor?.toString() ?? null,
         paymentTermsDays: row.paymentTermsDays,
         isActive: row.isActive,
+        commissionBps: row.commissionBps,
         balanceMinor: balance.toString(),
         overdueMinor: overdue.toString(),
       },
@@ -160,6 +164,7 @@ export function getCompanyAccount(ctx: TenantContext, id: string): Promise<Compa
           description: item.description,
           amountMinor: item.amountMinor.toString(),
           openMinor: item.openMinor.toString(),
+          creditMinor: item.creditMinor.toString(),
           ageDays: daysBetween(item.businessDate, ctx.businessDate),
           overdue: item.dueDate < ctx.businessDate,
           folio: { id: item.folioId, reservationId: f?.reservationId ?? null, confirmationNo: f?.confirmationNo ?? null },
@@ -173,7 +178,7 @@ export function getCompanyAccount(ctx: TenantContext, id: string): Promise<Compa
 }
 
 export type WindowBilling = { folioId: string; windowNo: number; payeeName: string; balanceMinor: string; companyAccountId: string | null; companyName: string | null };
-export type BillingOptions = { windows: WindowBilling[]; accounts: Array<{ id: string; name: string; kind: 'company' | 'ota' }> };
+export type BillingOptions = { windows: WindowBilling[]; accounts: Array<{ id: string; name: string; kind: 'company' | 'ota' | 'agency' }> };
 
 /** Which account each window is billed to, and the active accounts a window can be billed to. */
 export function getBillingOptions(ctx: TenantContext, windows: ReadonlyArray<{ id: string; windowNo: number; payeeName: string; balanceMinor: string }>): Promise<BillingOptions> {

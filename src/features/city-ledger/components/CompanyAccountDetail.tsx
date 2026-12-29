@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { useTaxIdKind } from '@/hooks/useTaxIdKind';
 import { Link, useRouter } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
-import { formatMoney, toDecimalString } from '@/utils/money';
+import { bpsToPercent, formatMoney, toDecimalString } from '@/utils/money';
 import { formatAd, formatCount } from '@/utils/nepali-date';
 import { AR_METHODS, RecordArPaymentInput, WriteOffInput } from '../model';
 import { AccountForm } from './AccountForm';
@@ -37,6 +37,8 @@ export function CompanyAccountDetail(props: {
   property: PropertyRef;
   /** Each null without its permission. */
   actions: { save: PropertyAction | null; pay: PropertyAction | null; writeOff: PropertyAction | null; sendStatement: PropertyAction | null };
+  /** The partner portal's section (Unit 12.2), from the partners feature; none for an OTA. */
+  portal?: React.ReactNode;
 }) {
   const t = useTranslations('CityLedger');
   const taxIdKind = useTaxIdKind();
@@ -49,7 +51,8 @@ export function CompanyAccountDetail(props: {
   const [sendError, setSendError] = useState<string | null>(null);
   const [sending, startSending] = useTransition();
   const money = (minor: string) => formatMoney(BigInt(minor), props.currency, locale);
-  const owed = BigInt(account.balanceMinor);
+  // What a payment can clear: an agency pays its items net of the commission it keeps (Unit 12.2)
+  const payable = BigInt(account.balanceMinor) - items.reduce((sum, item) => sum + BigInt(item.creditMinor), 0n);
   const open = (next: NonNullable<Sheetful>) => {
     setKey(crypto.randomUUID());
     setNotice(null);
@@ -88,6 +91,12 @@ export function CompanyAccountDetail(props: {
           <dd>{t('terms_days', { count: account.paymentTermsDays, days: formatCount(account.paymentTermsDays, locale) })}</dd>
           <dt className="text-muted-foreground">{t('credit_limit_short')}</dt>
           <dd className="num">{account.creditLimitMinor === null ? t('no_limit') : money(account.creditLimitMinor)}</dd>
+          {account.kind === 'agency' && (
+            <>
+              <dt className="text-muted-foreground">{t('commission')}</dt>
+              <dd className="num">{t('commission_value', { percent: bpsToPercent(account.commissionBps) })}</dd>
+            </>
+          )}
           <dt className="text-muted-foreground">{t('email')}</dt>
           <dd className="break-all">{account.email ?? '—'}</dd>
           {account.contactName && (
@@ -98,7 +107,7 @@ export function CompanyAccountDetail(props: {
           )}
         </dl>
         <div className="flex flex-wrap gap-2">
-          {props.actions.pay && owed > 0n && <Button type="button" size="sm" onClick={() => open({ mode: 'pay' })}>{t('record_payment')}</Button>}
+          {props.actions.pay && payable > 0n && <Button type="button" size="sm" onClick={() => open({ mode: 'pay' })}>{t('record_payment')}</Button>}
           {props.actions.sendStatement && (
             <Button type="button" size="sm" variant="outline" pending={sending} disabled={!account.email} title={account.email ? undefined : t('error_no_email')} onClick={send}>
               {sending ? t('sending') : t('email_statement')}
@@ -269,6 +278,15 @@ export function CompanyAccountDetail(props: {
                           </td>
                           <td className="px-4 py-2 text-right">
                             <span className="block num whitespace-nowrap">{money(item.openMinor)}</span>
+                            {BigInt(item.creditMinor) > 0n && (
+                              <span className="
+                                block text-xs whitespace-nowrap
+                                text-muted-foreground
+                              "
+                              >
+                                {t('less_commission', { amount: money(item.creditMinor) })}
+                              </span>
+                            )}
                             {props.actions.writeOff && (
                               <Button
                                 type="button"
@@ -416,6 +434,8 @@ export function CompanyAccountDetail(props: {
         </section>
       )}
 
+      {props.portal}
+
       <Sheet open={sheet !== null} onOpenChange={next => !next && setSheet(null)}>
         <SheetContent className="
           w-full gap-0 overflow-y-auto
@@ -426,7 +446,7 @@ export function CompanyAccountDetail(props: {
             <AccountForm account={account} currency={props.currency} property={props.property} save={props.actions.save} submissionKey={key} onDone={() => done(t('saved'))} />
           )}
           {sheet?.mode === 'pay' && props.actions.pay && (
-            <PaymentForm accountId={account.id} owedMinor={account.balanceMinor} currency={props.currency} property={props.property} pay={props.actions.pay} submissionKey={key} onDone={amount => done(t('payment_recorded', { amount }))} />
+            <PaymentForm accountId={account.id} owedMinor={payable.toString()} currency={props.currency} property={props.property} pay={props.actions.pay} submissionKey={key} onDone={amount => done(t('payment_recorded', { amount }))} />
           )}
           {sheet?.mode === 'write_off' && props.actions.writeOff && (
             <WriteOffForm item={sheet.item} accounts={props.detail.expenseAccounts} currency={props.currency} property={props.property} writeOff={props.actions.writeOff} submissionKey={key} onDone={amount => done(t('written_off', { amount }))} />
@@ -457,6 +477,9 @@ function PaymentForm(props: { accountId: string; owedMinor: string; currency: st
       explain: (field, reason) => (field === 'amount'
         ? (reason === 'over_balance' ? t('error_over_balance', { owed }) : t('error_amount'))
         : field === 'reference' ? t('error_reference') : undefined),
+      // An agency's commission is written off to Commissions: the chart of accounts must still have it
+      detailKeys: ['accounts'],
+      summary: fieldErrors => (fieldErrors.accounts?.[0] === 'no_commissions' ? t('error_no_commissions', { code: fieldErrors.accounts[1] ?? '' }) : undefined),
     },
   );
   const err = form.fieldErrors;

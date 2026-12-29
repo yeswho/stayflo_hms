@@ -7,6 +7,9 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { recordArPayment, saveCompanyAccount, sendStatement, writeOffItem } from '@/features/city-ledger/actions';
 import { CompanyAccountDetail } from '@/features/city-ledger/components/CompanyAccountDetail';
 import { getCompanyAccount } from '@/features/city-ledger/queries';
+import { invitePartner, revokePartner, setAccountPlans } from '@/features/partners/actions';
+import { PartnerAccess } from '@/features/partners/components/PartnerAccess';
+import { getPartnerAccess } from '@/features/partners/queries';
 import { Link } from '@/libs/I18nNavigation';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
@@ -20,7 +23,10 @@ export async function generateMetadata(props: CompanyAccountPageProps): Promise<
   return { title: t('title_bar') };
 }
 
-/** One company account of the city ledger (Unit 11.3). Needs city_ledger.read; each action its own permission. */
+/**
+ * One company account of the city ledger (Unit 11.3), with its partner portal (Unit 12.2) unless it is an
+ * OTA's. Needs city_ledger.read; each action its own permission.
+ */
 export default async function CompanyAccountPage(props: CompanyAccountPageProps) {
   const { locale, propertySlug, accountId } = await props.params;
   setRequestLocale(locale);
@@ -33,6 +39,8 @@ export default async function CompanyAccountPage(props: CompanyAccountPageProps)
   if (!detail) {
     notFound();
   }
+  const manage = can(ctx, 'city_ledger.manage');
+  const access = detail.account.kind === 'ota' ? null : await getPartnerAccess(ctx, detail.account.id);
 
   return (
     <>
@@ -56,11 +64,25 @@ export default async function CompanyAccountPage(props: CompanyAccountPageProps)
           currency={ctx.currency}
           property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
           actions={{
-            save: can(ctx, 'city_ledger.manage') ? saveCompanyAccount : null,
+            save: manage ? saveCompanyAccount : null,
             pay: can(ctx, 'city_ledger.payment') ? recordArPayment : null,
             writeOff: can(ctx, 'city_ledger.write_off') ? writeOffItem : null,
-            sendStatement: can(ctx, 'city_ledger.manage') ? sendStatement : null,
+            sendStatement: manage ? sendStatement : null,
           }}
+          portal={access && (
+            <PartnerAccess
+              accountId={detail.account.id}
+              accountName={detail.account.name}
+              access={access}
+              property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
+              timezone={ctx.timezone}
+              actions={{
+                invite: manage && detail.account.isActive ? invitePartner : null,
+                revoke: manage ? revokePartner : null,
+                setPlans: manage && detail.account.isActive ? setAccountPlans : null,
+              }}
+            />
+          )}
         />
       </div>
     </>

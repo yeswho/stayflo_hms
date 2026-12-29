@@ -79,3 +79,28 @@ export async function recordGuestAudit(tx: DbExecutor, actor: GuestActor, entry:
     requestId: actor.requestId,
   });
 }
+
+/**
+ * Who a partner portal call acts as (ADR-038): the signed-in Clerk user, for one company account at one
+ * property. `memberId` is the partner_member row that let them in.
+ */
+export type PartnerActor = { orgId: string; propertyId: string; partnerAccountId: string; memberId: string; userId: string; requestId: string };
+
+/** Appends an audit row for a partner acting through the portal (actor `partner`, the Clerk user). */
+export async function recordPartnerAudit(tx: DbExecutor, actor: PartnerActor, entry: AuditEntry): Promise<void> {
+  await tx.insert(auditLog).values({
+    orgId: actor.orgId,
+    propertyId: actor.propertyId,
+    actorUserId: actor.userId,
+    actorType: 'partner',
+    impersonatorUserId: null,
+    action: entry.action,
+    outcome: entry.outcome ?? 'succeeded',
+    entityType: entry.entityType ?? null,
+    entityId: entry.entityId ?? null,
+    before: entry.before ?? null,
+    after: entry.after ?? null,
+    reason: entry.reason ?? null,
+    requestId: actor.requestId,
+  });
+}

@@ -12,8 +12,12 @@ import { account, journalEntry } from '../accounting/schema';
 import { folio, folioPosting, paymentMethodEnum } from '../folio/schema';
 import { property } from '../tenancy/schema';
 
-/** `ota`: an online travel agent whose prepaid stays settle here (Unit 9.4), found or made by its name. */
-export const companyAccountKindEnum = pgEnum('company_account_kind', ['company', 'ota']);
+/**
+ * `ota`: an online travel agent whose prepaid stays settle here (Unit 9.4), found or made by its name.
+ * `agency`: a travel agent that books through the partner portal (Unit 12.2) and earns `commission_bps` of
+ * the room revenue it books.
+ */
+export const companyAccountKindEnum = pgEnum('company_account_kind', ['company', 'ota', 'agency']);
 
 /**
  * A company or OTA billed on account. `credit_limit_minor` null is no limit; `payment_terms_days` sets
@@ -35,6 +39,8 @@ export const companyAccount = pgTable(
     contactName: text('contact_name'),
     creditLimitMinor: bigint('credit_limit_minor', { mode: 'bigint' }),
     paymentTermsDays: smallint('payment_terms_days').default(30).notNull(),
+    /** An agency's commission on room revenue before tax, in basis points (Unit 12.2); 0 for anyone else. */
+    commissionBps: smallint('commission_bps').default(0).notNull(),
     isActive: boolean('is_active').default(true).notNull(),
     createdBy: text('created_by').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -49,6 +55,7 @@ export const companyAccount = pgTable(
     check('company_account_email', sql`${t.email} is null or ${t.email} ~ '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$'`),
     check('company_account_credit_limit', sql`${t.creditLimitMinor} is null or ${t.creditLimitMinor} >= 0`),
     check('company_account_terms', sql`${t.paymentTermsDays} between 0 and 365`),
+    check('company_account_commission', sql`${t.commissionBps} between 0 and 5000 and (${t.kind}::text = 'agency' or ${t.commissionBps} = 0)`),
   ],
 );
 
@@ -69,6 +76,11 @@ export const arItem = pgTable(
     currency: text('currency').notNull(),
     businessDate: date('business_date').notNull(),
     dueDate: date('due_date').notNull(),
+    /**
+     * What an agency keeps of this item (Unit 12.2): its commission on the window's room revenue before tax,
+     * credited on the statement and written off to Commissions once the rest is paid. 0 for anyone else.
+     */
+    commissionMinor: bigint('commission_minor', { mode: 'bigint' }).default(sql`0`).notNull(),
     /** The window's payee and invoice numbers, as the statement prints them. */
     description: text('description').notNull(),
     createdBy: text('created_by').notNull(),
@@ -82,6 +94,7 @@ export const arItem = pgTable(
     unique('ar_item_posting_unique').on(t.postingId),
     index('ar_item_account_idx').on(t.companyAccountId, t.businessDate),
     check('ar_item_amount', sql`${t.amountMinor} > 0`),
+    check('ar_item_commission', sql`${t.commissionMinor} >= 0 and ${t.commissionMinor} <= ${t.amountMinor}`),
     check('ar_item_due', sql`${t.dueDate} >= ${t.businessDate}`),
     check('ar_item_description', sql`length(trim(${t.description})) between 1 and 300`),
   ],
@@ -150,6 +163,8 @@ export const arWriteOff = pgTable(
     accountId: uuid('account_id').notNull(),
     amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
     reason: text('reason').notNull(),
+    /** An agency's commission, written off by itself once the rest of the item was paid (Unit 12.2). */
+    commission: boolean('commission').default(false).notNull(),
     businessDate: date('business_date').notNull(),
     journalEntryId: uuid('journal_entry_id').notNull(),
     createdBy: text('created_by').notNull(),

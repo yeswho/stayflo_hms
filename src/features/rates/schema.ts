@@ -50,6 +50,11 @@ export const ratePlan = pgTable(
     taxInclusive: boolean('tax_inclusive').default(false).notNull(),
     /** Offered on the hotel's own website (Unit 10.2). Off by default: a hotel chooses what it sells publicly. */
     bookableOnline: boolean('bookable_online').default(false).notNull(),
+    /**
+     * A negotiated rate (Unit 12.2): sold only to the company accounts linked to it (`rate_plan_account`),
+     * through the partner portal or by staff; never on the website.
+     */
+    isPrivate: boolean('is_private').default(false).notNull(),
     sort: integer('sort').default(0).notNull(),
     isActive: boolean('is_active').default(true).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -71,6 +76,7 @@ export const ratePlan = pgTable(
     }),
     index('rate_plan_parent_id_idx').on(t.parentId),
     check('rate_plan_code_format', sql`${t.code} ~ '^[A-Z0-9][A-Z0-9-]{0,9}$'`),
+    check('rate_plan_private_offline', sql`not (${t.isPrivate} and ${t.bookableOnline})`),
     check('rate_plan_not_own_parent', sql`${t.parentId} is distinct from ${t.id}`),
     check('rate_plan_derivation', sql`
       (${t.parentId} is null) = (${t.derivation} = 'none')

@@ -5,7 +5,7 @@ import type { TenantContext } from '@/server/tenant';
 import { and, asc, eq, gte, inArray, lt, lte } from 'drizzle-orm';
 import { chargeTaxesIn } from '@/features/accounting';
 import { horizonEnd } from '@/features/inventory';
-import { roomType, roomTypeInventory } from '@/models/Schema';
+import { ratePlanAccount, roomType, roomTypeInventory } from '@/models/Schema';
 import { addDays } from '@/utils/BusinessDate';
 import { storedDerivation } from './model';
 import { quote, stayNights } from './quote';
@@ -61,13 +61,14 @@ export function rangeRefusal(ctx: QuoteScope, search: AvailabilitySearch): Avail
  * The availability search inside the caller's transaction, optionally for one room type and plan. The
  * booking service quotes through this, so a booking is priced exactly as the search showed it. `onlineOnly`
  * keeps the plans marked bookable online: the website's search (Unit 10.2) and, from 10.3, its bookings.
+ * `accountId` keeps the plans negotiated for that company account (Unit 12.2): the partner portal's search.
  */
 export async function availabilityIn(
   tx: DbExecutor,
   ctx: QuoteScope,
   search: AvailabilitySearch,
   only?: { roomTypeId: string; ratePlanId: string },
-  options: { onlineOnly?: boolean } = {},
+  options: { onlineOnly?: boolean; accountId?: string } = {},
 ): Promise<AvailabilityResult> {
   const refused = rangeRefusal(ctx, search);
   if (refused) {
@@ -122,6 +123,13 @@ export async function availabilityIn(
     // After the parent check: a derived plan sold online needs its parent active, not online
     .filter(plan => !options.onlineOnly || plan.bookableOnline)
     .filter(plan => !only || plan.id === only.ratePlanId);
+  if (options.accountId) {
+    const linked = new Set((await tx
+      .select({ id: ratePlanAccount.ratePlanId })
+      .from(ratePlanAccount)
+      .where(and(eq(ratePlanAccount.orgId, ctx.orgId), eq(ratePlanAccount.companyAccountId, options.accountId)))).map(row => row.id));
+    plans.splice(0, plans.length, ...plans.filter(plan => linked.has(plan.id)));
+  }
 
   const inventory = await tx
     .select({

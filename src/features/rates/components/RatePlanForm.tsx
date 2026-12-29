@@ -34,6 +34,7 @@ function initialValues(plan: RatePlanRow | undefined, firstParent: string) {
     mealPlan: plan?.mealPlan ?? 'EP',
     taxInclusive: plan?.taxInclusive ?? false,
     bookableOnline: plan?.bookableOnline ?? false,
+    isPrivate: plan?.isPrivate ?? false,
     sort: String(plan?.sort ?? 0),
     kind: pricing.kind as Kind,
     parentId: pricing.kind === 'base' ? firstParent : pricing.parentId,
@@ -116,6 +117,7 @@ export function RatePlanForm(props: {
       mealPlan: values.mealPlan,
       taxInclusive: values.taxInclusive,
       bookableOnline: values.bookableOnline,
+      isPrivate: values.isPrivate,
       sort: /^\d+$/.test(values.sort) ? Number.parseInt(values.sort, 10) : Number.NaN,
       pricing,
       cancellationPolicy: values.refundable
@@ -267,11 +269,28 @@ export function RatePlanForm(props: {
               ${radio}
             `}
             checked={values.bookableOnline}
+            disabled={values.isPrivate}
             onChange={event => setValues(v => ({ ...v, bookableOnline: event.target.checked }))}
           />
-          <span>
+          <span className={cn(values.isPrivate && 'text-muted-foreground')}>
             {t('field_bookable_online')}
             <span className="block text-xs text-muted-foreground">{t('bookable_online_hint')}</span>
+          </span>
+        </label>
+
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className={`
+              mt-0.5
+              ${radio}
+            `}
+            checked={values.isPrivate}
+            onChange={event => setValues(v => ({ ...v, isPrivate: event.target.checked, bookableOnline: event.target.checked ? false : v.bookableOnline }))}
+          />
+          <span>
+            {t('field_private')}
+            <span className="block text-xs text-muted-foreground">{t('private_hint')}</span>
           </span>
         </label>
 

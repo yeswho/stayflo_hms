@@ -1,4 +1,4 @@
 // Public API of the city ledger feature (Unit 11.3). Other features, app routes and the worker import only from here.
 export { cityLedgerStatement } from './jobs';
-export { otaAccount } from './service/accounts';
-export { agingByAccount, billLinkedWindows } from './service/ledger';
+export { linkWindow, lockCompanyAccount, otaAccount } from './service/accounts';
+export { agingByAccount, billLinkedWindows, itemsOf } from './service/ledger';

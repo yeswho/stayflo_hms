@@ -9,7 +9,7 @@ import { addDays, daysBetween } from '@/utils/BusinessDate';
 export const TAPE_WINDOWS = [7, 14, 31] as const;
 
 /** The sources the tape chart filters by (Unit 9.5). */
-export const TAPE_SOURCES = ['ota', 'direct', 'phone', 'email', 'walk_in', 'import'] as const;
+export const TAPE_SOURCES = ['ota', 'direct', 'portal', 'phone', 'email', 'walk_in', 'import'] as const;
 export type TapeSource = (typeof TAPE_SOURCES)[number];
 
 /** Whether a bar is in the source filter: out-of-order bars and an unset filter match everything. */
@@ -36,7 +36,7 @@ export type TapeStay = {
   guarantee: 'none' | 'card' | 'deposit' | 'company';
   specialRequests: string | null;
   /** Where the booking came from, and for a channel booking its OTA and the OTA's code (Unit 9.5). */
-  source: 'walk_in' | 'phone' | 'email' | 'ota' | 'direct' | 'import';
+  source: 'walk_in' | 'phone' | 'email' | 'ota' | 'direct' | 'import' | 'portal';
   channel: string | null;
   channelRef: string | null;
 };

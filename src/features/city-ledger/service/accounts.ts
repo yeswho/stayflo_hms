@@ -7,7 +7,7 @@ import { lockFolio } from '@/features/folio';
 import { folio } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { checkTaxId } from '@/server/taxId';
-import { minorDigits, toDecimalString, toMinor } from '@/utils/money';
+import { minorDigits, percentToBps, toDecimalString, toMinor } from '@/utils/money';
 import { companyAccount } from '../schema';
 import 'server-only';
 
@@ -15,6 +15,9 @@ import 'server-only';
 // Configuration, not ledger: changed in place, switched off rather than deleted.
 
 type Audit = (entry: AuditEntry) => Promise<void>;
+
+/** The highest commission an agency account can have: 50 %. */
+const MAX_COMMISSION_BPS = 5000;
 type Scope = { orgId: string; propertyId: string };
 
 const field = (name: string, reason: string, message: string, code: 'VALIDATION_ERROR' | 'CONFLICT' | 'NOT_FOUND' = 'VALIDATION_ERROR') =>
@@ -57,6 +60,10 @@ export async function saveCompanyAccount(ctx: TenantContext, tx: DbExecutor, inp
       throw field('creditLimit', 'decimals', `${ctx.currency} has ${minorDigits(ctx.currency)} decimal places.`);
     }
   }
+  const commissionBps = input.kind === 'agency' && input.commission ? percentToBps(input.commission) : 0;
+  if (commissionBps > MAX_COMMISSION_BPS) {
+    throw field('commission', 'too_high', 'A commission is at most 50 %.');
+  }
   if (await nameTaken(tx, ctx, input.name, input.id)) {
     throw field('name', 'taken', 'Another company account already has this name.', 'CONFLICT');
   }
@@ -69,18 +76,21 @@ export async function saveCompanyAccount(ctx: TenantContext, tx: DbExecutor, inp
     creditLimitMinor,
     paymentTermsDays: input.paymentTermsDays,
     isActive: input.isActive,
+    commissionBps,
   };
   const after = { ...values, creditLimitMinor: creditLimitMinor?.toString() ?? null };
   if (input.id === null) {
     const [created] = await tx
       .insert(companyAccount)
-      .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, kind: 'company', createdBy: ctx.userId, ...values })
+      .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, kind: input.kind, createdBy: ctx.userId, ...values })
       .returning({ id: companyAccount.id });
-    await audit({ action: 'city_ledger.account.save', entityType: 'company_account', entityId: created!.id, after });
+    await audit({ action: 'city_ledger.account.save', entityType: 'company_account', entityId: created!.id, after: { ...after, kind: input.kind } });
     return { id: created!.id };
   }
   const before = await lockCompanyAccount(tx, ctx, input.id);
-  await tx.update(companyAccount).set(values).where(eq(companyAccount.id, before.id));
+  // An OTA's account stays an OTA's (its bookings find it by name), with no commission of its own
+  const kind = before.kind === 'ota' ? 'ota' : input.kind;
+  await tx.update(companyAccount).set({ ...values, kind, commissionBps: kind === 'agency' ? commissionBps : 0 }).where(eq(companyAccount.id, before.id));
   // Windows billed to it print the company as it is now
   await tx
     .update(folio)
@@ -90,8 +100,8 @@ export async function saveCompanyAccount(ctx: TenantContext, tx: DbExecutor, inp
     action: 'city_ledger.account.save',
     entityType: 'company_account',
     entityId: before.id,
-    before: { name: before.name, taxId: before.taxId, creditLimitMinor: before.creditLimitMinor?.toString() ?? null, paymentTermsDays: before.paymentTermsDays, isActive: before.isActive },
-    after,
+    before: { name: before.name, taxId: before.taxId, creditLimitMinor: before.creditLimitMinor?.toString() ?? null, paymentTermsDays: before.paymentTermsDays, isActive: before.isActive, kind: before.kind, commissionBps: before.commissionBps },
+    after: { ...after, kind },
   });
   return { id: before.id };
 }

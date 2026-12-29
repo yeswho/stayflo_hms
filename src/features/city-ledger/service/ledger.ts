@@ -7,13 +7,14 @@ import { alias } from 'drizzle-orm/pg-core';
 import { METHOD_ACCOUNT_ROLE, postJournalEntry, roleAccounts } from '@/features/accounting';
 import { balanceOf, lockFolio, postCityLedgerTransfer } from '@/features/folio';
 import { invoiceNumber, invoiceWindow } from '@/features/invoicing';
-import { account, folio, guest, invoice, reservation } from '@/models/Schema';
+import { account, chargeCode, folio, folioPosting, guest, invoice, reservation } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { emit } from '@/server/outbox';
 import { can } from '@/server/rbac';
 import { addDays } from '@/utils/BusinessDate';
 import { minorDigits, toDecimalString, toMinor } from '@/utils/money';
 import { agingOf, allocateOldestFirst } from '../aging';
+import { commissionOf, netOwed } from '../commission';
 import { arAllocation, arItem, arPayment, arWriteOff, companyAccount } from '../schema';
 import { availableUnder, lockCompanyAccount } from './accounts';
 import 'server-only';
@@ -27,6 +28,9 @@ import 'server-only';
 type Audit = (entry: AuditEntry) => Promise<void>;
 type Scope = { orgId: string; propertyId: string };
 
+/** The chart-of-accounts code agency commissions are written off to (the template's 5300 Commissions). */
+const COMMISSIONS_CODE = '5300';
+
 const field = (name: string, reason: string, message: string, code: 'VALIDATION_ERROR' | 'CONFLICT' | 'NOT_FOUND' | 'FORBIDDEN' = 'VALIDATION_ERROR', ...detail: string[]) =>
   new DomainError(code, message, { fieldErrors: { [name]: [reason, ...detail] } });
 
@@ -38,17 +42,25 @@ function settledSql(asOf: string | null) {
   const written = asOf
     ? sql`(select coalesce(sum(w.amount_minor), 0) from ar_write_off w where w.item_id = ${arItem.id} and w.business_date <= ${asOf})`
     : sql`(select coalesce(sum(w.amount_minor), 0) from ar_write_off w where w.item_id = ${arItem.id})`;
-  return { allocated, written };
+  const commissionWritten = asOf
+    ? sql`(select coalesce(sum(w.amount_minor), 0) from ar_write_off w where w.item_id = ${arItem.id} and w.commission and w.business_date <= ${asOf})`
+    : sql`(select coalesce(sum(w.amount_minor), 0) from ar_write_off w where w.item_id = ${arItem.id} and w.commission)`;
+  return { allocated, written, commissionWritten };
 }
 
-export type OpenItem = { id: string; businessDate: string; dueDate: string; description: string; folioId: string; amountMinor: bigint; openMinor: bigint };
+/**
+ * An item with what is still open on it. For an agency (Unit 12.2), `creditMinor` is the commission it
+ * keeps and hasn't been written off yet, and `netMinor` what is left to pay: open − credit. For anyone
+ * else the credit is 0 and net = open.
+ */
+export type OpenItem = { id: string; businessDate: string; dueDate: string; description: string; folioId: string; amountMinor: bigint; openMinor: bigint; commissionMinor: bigint; creditMinor: bigint; netMinor: bigint };
 
 /**
  * An account's items with what is still open on each, oldest first; as of a business date (items billed
  * by then, less what was paid or written off by then) or now. `openOnly` drops the settled ones.
  */
 export async function itemsOf(tx: DbExecutor, scope: Scope, companyAccountId: string, options: { asOf?: string; openOnly?: boolean } = {}): Promise<OpenItem[]> {
-  const { allocated, written } = settledSql(options.asOf ?? null);
+  const { allocated, written, commissionWritten } = settledSql(options.asOf ?? null);
   const rows = await tx
     .select({
       id: arItem.id,
@@ -58,6 +70,8 @@ export async function itemsOf(tx: DbExecutor, scope: Scope, companyAccountId: st
       folioId: arItem.folioId,
       amountMinor: arItem.amountMinor,
       openMinor: sql<string>`(${arItem.amountMinor} - ${allocated} - ${written})::text`,
+      commissionMinor: arItem.commissionMinor,
+      commissionWrittenMinor: sql<string>`${commissionWritten}::text`,
     })
     .from(arItem)
     .where(and(
@@ -67,7 +81,10 @@ export async function itemsOf(tx: DbExecutor, scope: Scope, companyAccountId: st
       options.asOf ? lte(arItem.businessDate, options.asOf) : undefined,
     ))
     .orderBy(asc(arItem.businessDate), asc(arItem.createdAt), asc(arItem.id));
-  const items = rows.map(row => ({ ...row, openMinor: BigInt(row.openMinor) }));
+  const items = rows.map(({ commissionWrittenMinor, ...row }) => {
+    const openMinor = BigInt(row.openMinor);
+    return { ...row, openMinor, ...netOwed({ openMinor, commissionMinor: row.commissionMinor, commissionWrittenMinor: BigInt(commissionWrittenMinor) }) };
+  });
   return options.openOnly ? items.filter(item => item.openMinor > 0n) : items;
 }
 
@@ -100,6 +117,29 @@ async function stayGuestOf(tx: DbExecutor, scope: Scope, folioId: string) {
   return row?.name || null;
 }
 
+/** The company account whose partner booked the window's stay through the portal (Unit 12.2), if any. */
+async function bookedBy(tx: DbExecutor, scope: Scope, folioId: string) {
+  const [row] = await tx
+    .select({ companyAccountId: reservation.companyAccountId })
+    .from(folio)
+    .innerJoin(reservation, and(eq(reservation.orgId, folio.orgId), eq(reservation.id, folio.reservationId)))
+    .where(and(eq(folio.orgId, scope.orgId), eq(folio.propertyId, scope.propertyId), eq(folio.id, folioId)));
+  return row?.companyAccountId ?? null;
+}
+
+/**
+ * A window's room revenue before tax: its room-night charges (the `room` charge code), net of their
+ * reversals and of lines moved in or out. Taxes are their own postings, so they are left out.
+ */
+async function roomRevenueOf(tx: DbExecutor, scope: Scope, folioId: string): Promise<bigint> {
+  const [row] = await tx
+    .select({ total: sql<string>`coalesce(sum(${folioPosting.amountMinor}), 0)::text` })
+    .from(folioPosting)
+    .innerJoin(chargeCode, and(eq(chargeCode.orgId, folioPosting.orgId), eq(chargeCode.id, folioPosting.chargeCodeId)))
+    .where(and(eq(folioPosting.orgId, scope.orgId), eq(folioPosting.propertyId, scope.propertyId), eq(folioPosting.folioId, folioId), eq(folioPosting.kind, 'charge'), eq(chargeCode.systemKey, 'room')));
+  return BigInt(row?.total ?? '0');
+}
+
 /**
  * Bills a window's balance to a company account (FR-23.3): what isn't invoiced yet is invoiced to the
  * company first, then one `transfer` posting of −balance moves it to the city ledger and one item records
@@ -126,6 +166,9 @@ export async function transferToCityLedger(ctx: TenantContext, tx: DbExecutor, i
   if (account.creditLimitMinor !== null && open + balance > account.creditLimitMinor) {
     throw field('companyAccountId', 'over_credit_limit', `That is over ${account.name}'s credit limit.`, 'CONFLICT', availableUnder(account.creditLimitMinor, open, ctx.currency));
   }
+  const commissionMinor = account.kind === 'agency' && account.commissionBps > 0 && (await bookedBy(tx, ctx, window.id)) === account.id
+    ? commissionOf(await roomRevenueOf(tx, ctx, window.id), account.commissionBps, balance)
+    : 0n;
   const itemId = crypto.randomUUID();
   const postingId = await postCityLedgerTransfer(tx, ctx, { folioId: window.id, amountMinor: balance, accountName: account.name, itemId });
   const numbers = await invoiceNumbersOf(tx, ctx, window.id);
@@ -139,14 +182,20 @@ export async function transferToCityLedger(ctx: TenantContext, tx: DbExecutor, i
     folioId: window.id,
     postingId,
     amountMinor: balance,
+    commissionMinor,
     currency: ctx.currency,
     businessDate: ctx.businessDate,
     dueDate: addDays(ctx.businessDate, account.paymentTermsDays),
     description: description.slice(0, 300),
     createdBy: ctx.userId,
   });
-  await audit({ action: 'city_ledger.transfer', entityType: 'company_account', entityId: account.id, after: { itemId, folioId: window.id, amount: toDecimalString(balance, ctx.currency), invoices: numbers } });
-  return { itemId, amountMinor: balance.toString(), invoices: numbers, invoiced: made?.number ?? null };
+  await audit({
+    action: 'city_ledger.transfer',
+    entityType: 'company_account',
+    entityId: account.id,
+    after: { itemId, folioId: window.id, amount: toDecimalString(balance, ctx.currency), invoices: numbers, ...(commissionMinor > 0n && { commission: toDecimalString(commissionMinor, ctx.currency), commissionBps: account.commissionBps }) },
+  });
+  return { itemId, amountMinor: balance.toString(), commissionMinor: commissionMinor.toString(), invoices: numbers, invoiced: made?.number ?? null };
 }
 
 /**
@@ -192,7 +241,9 @@ async function cityLedgerAccount(tx: DbExecutor, scope: Scope) {
 
 /**
  * Records money a company paid (FR-23.3): allocated to the items given, or else oldest first, never more
- * than the account owes. One journal entry at once: Dr the method's account, Cr City ledger.
+ * than the account owes. One journal entry at once: Dr the method's account, Cr City ledger. An agency
+ * (Unit 12.2) owes each item net of its commission; an item this payment clears has its commission
+ * written off to Commissions in the same transaction.
  */
 export async function recordArPayment(ctx: TenantContext, tx: DbExecutor, input: RecordArPaymentData, audit: Audit) {
   const company = await lockCompanyAccount(tx, ctx, input.companyAccountId);
@@ -200,8 +251,8 @@ export async function recordArPayment(ctx: TenantContext, tx: DbExecutor, input:
     throw field('reference', 'required', 'Enter the bank transfer reference.');
   }
   const amountMinor = minorOf(input.amount, ctx.currency, 'amount');
-  const open = await itemsOf(tx, ctx, company.id, { openOnly: true });
-  const owed = open.reduce((sum, item) => sum + item.openMinor, 0n);
+  const open = (await itemsOf(tx, ctx, company.id, { openOnly: true })).filter(item => item.netMinor > 0n);
+  const owed = open.reduce((sum, item) => sum + item.netMinor, 0n);
   if (amountMinor > owed) {
     throw field('amount', 'over_balance', 'That is more than the account owes.', 'VALIDATION_ERROR', toDecimalString(owed, ctx.currency));
   }
@@ -215,7 +266,7 @@ export async function recordArPayment(ctx: TenantContext, tx: DbExecutor, input:
       if (!item || ids.has(a.itemId)) {
         throw field('allocations', 'not_open', 'Allocate to this account\'s open items, each once.');
       }
-      if (a.amountMinor > item.openMinor) {
+      if (a.amountMinor > item.netMinor) {
         throw field('allocations', 'over_item', 'That is more than the item still owes.');
       }
       ids.add(a.itemId);
@@ -224,7 +275,7 @@ export async function recordArPayment(ctx: TenantContext, tx: DbExecutor, input:
       throw field('allocations', 'sum', 'The allocations must add up to the payment.');
     }
   } else {
-    allocations = allocateOldestFirst(open, amountMinor);
+    allocations = allocateOldestFirst(open.map(item => ({ id: item.id, openMinor: item.netMinor })), amountMinor);
   }
   const { roles, city } = await cityLedgerAccount(tx, ctx);
   const cash = roles.get(METHOD_ACCOUNT_ROLE[input.method]);
@@ -243,13 +294,69 @@ export async function recordArPayment(ctx: TenantContext, tx: DbExecutor, input:
     .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, companyAccountId: company.id, method: input.method, amountMinor, currency: ctx.currency, reference: input.reference, businessDate: ctx.businessDate, journalEntryId: entryId, createdBy: ctx.userId })
     .returning({ id: arPayment.id });
   await tx.insert(arAllocation).values(allocations.map(a => ({ orgId: ctx.orgId, propertyId: ctx.propertyId, paymentId: paid!.id, itemId: a.itemId, amountMinor: a.amountMinor })));
+  const cleared = allocations.flatMap((a) => {
+    const item = open.find(i => i.id === a.itemId)!;
+    return a.amountMinor === item.netMinor && item.creditMinor > 0n ? [{ itemId: item.id, amountMinor: item.creditMinor }] : [];
+  });
+  const commission = await writeOffCommissions(ctx, tx, company.name, cleared, city);
   await audit({
     action: 'city_ledger.payment',
     entityType: 'company_account',
     entityId: company.id,
-    after: { paymentId: paid!.id, method: input.method, amount: toDecimalString(amountMinor, ctx.currency), reference: input.reference, allocations: allocations.map(a => ({ itemId: a.itemId, amount: toDecimalString(a.amountMinor, ctx.currency) })) },
+    after: {
+      paymentId: paid!.id,
+      method: input.method,
+      amount: toDecimalString(amountMinor, ctx.currency),
+      reference: input.reference,
+      allocations: allocations.map(a => ({ itemId: a.itemId, amount: toDecimalString(a.amountMinor, ctx.currency) })),
+      ...(cleared.length > 0 && { commissionWrittenOff: cleared.map(c => ({ itemId: c.itemId, amount: toDecimalString(c.amountMinor, ctx.currency) })) }),
+    },
   });
-  return { id: paid!.id, amountMinor: amountMinor.toString(), allocated: allocations.length };
+  return { id: paid!.id, amountMinor: amountMinor.toString(), allocated: allocations.length, commissionMinor: commission.toString() };
+}
+
+/**
+ * The expense account an agency's commission goes to: the template's 5300 Commissions (Unit 11.3), while
+ * it is an active expense account.
+ */
+async function commissionsAccount(tx: DbExecutor, scope: Scope) {
+  const [row] = await tx
+    .select({ id: account.id })
+    .from(account)
+    .where(and(eq(account.orgId, scope.orgId), eq(account.propertyId, scope.propertyId), eq(account.code, COMMISSIONS_CODE), eq(account.type, 'expense'), eq(account.isActive, true)));
+  if (!row) {
+    throw new DomainError('CONFLICT', `The chart of accounts has no active expense account ${COMMISSIONS_CODE} for commissions.`, { fieldErrors: { accounts: ['no_commissions', COMMISSIONS_CODE] } });
+  }
+  return row.id;
+}
+
+/** Writes off the commission of items just paid in full, in one journal entry: Dr Commissions, Cr City ledger. */
+async function writeOffCommissions(ctx: TenantContext, tx: DbExecutor, companyName: string, items: Array<{ itemId: string; amountMinor: bigint }>, city: string) {
+  const total = items.reduce((sum, item) => sum + item.amountMinor, 0n);
+  if (total === 0n) {
+    return 0n;
+  }
+  const expense = await commissionsAccount(tx, ctx);
+  const entryId = await postJournalEntry(tx, ctx, {
+    businessDate: ctx.businessDate,
+    source: 'city_ledger',
+    memo: `Agency commission · ${companyName}`,
+    createdBy: ctx.userId,
+    lines: [{ accountId: expense, debitMinor: total, creditMinor: 0n }, { accountId: city, debitMinor: 0n, creditMinor: total }],
+  });
+  await tx.insert(arWriteOff).values(items.map(item => ({
+    orgId: ctx.orgId,
+    propertyId: ctx.propertyId,
+    itemId: item.itemId,
+    accountId: expense,
+    amountMinor: item.amountMinor,
+    reason: 'Agency commission',
+    commission: true,
+    businessDate: ctx.businessDate,
+    journalEntryId: entryId,
+    createdBy: ctx.userId,
+  })));
+  return total;
 }
 
 /**
@@ -338,7 +445,7 @@ export async function agingByAccount(tx: DbExecutor, scope: Scope, asOf: string)
     .innerJoin(companyAccount, eq(companyAccount.id, arItem.companyAccountId))
     .where(and(eq(arItem.orgId, scope.orgId), eq(arItem.propertyId, scope.propertyId), lte(arItem.businessDate, asOf)))
     .orderBy(asc(companyAccount.name), asc(arItem.businessDate));
-  const accounts = new Map<string, { name: string; kind: 'company' | 'ota'; creditLimitMinor: bigint | null; items: Array<{ businessDate: string; openMinor: bigint }> }>();
+  const accounts = new Map<string, { name: string; kind: 'company' | 'ota' | 'agency'; creditLimitMinor: bigint | null; items: Array<{ businessDate: string; openMinor: bigint }> }>();
   for (const row of rows) {
     const entry = accounts.get(row.accountId) ?? { name: row.name, kind: row.kind, creditLimitMinor: row.creditLimitMinor, items: [] };
     entry.items.push({ businessDate: row.businessDate, openMinor: BigInt(row.openMinor) });

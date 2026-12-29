@@ -23,6 +23,10 @@ export const SaveCompanyAccountInput = z.object({
   creditLimit: z.preprocess(blankToNull, z.string().trim().regex(AMOUNT).nullable()),
   paymentTermsDays: z.number().int().min(0).max(365),
   isActive: z.boolean(),
+  /** A company, or a travel agency that books through the partner portal and earns commission (Unit 12.2). An OTA account stays one. */
+  kind: z.enum(['company', 'agency']).default('company'),
+  /** An agency's commission on room revenue before tax, as a percentage with up to two decimals; blank is none. */
+  commission: z.preprocess(blankToNull, z.string().trim().regex(/^\d{1,2}(?:\.\d{1,2})?$/).nullable()).default(null),
 });
 export type SaveCompanyAccountData = z.output<typeof SaveCompanyAccountInput>;
 

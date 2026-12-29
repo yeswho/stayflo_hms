@@ -24,7 +24,7 @@ import { ratePlan } from '../rates/schema';
 import { property } from '../tenancy/schema';
 
 export const reservationStatusEnum = pgEnum('reservation_status', ['confirmed', 'checked_in', 'checked_out', 'cancelled', 'no_show']);
-export const reservationSourceEnum = pgEnum('reservation_source', ['walk_in', 'phone', 'email', 'ota', 'direct', 'import']);
+export const reservationSourceEnum = pgEnum('reservation_source', ['walk_in', 'phone', 'email', 'ota', 'direct', 'import', 'portal']);
 /** How the booking is secured. Card details are never stored here (payments arrive in P4). */
 export const guaranteeEnum = pgEnum('reservation_guarantee', ['none', 'card', 'deposit', 'company']);
 
@@ -174,6 +174,11 @@ export const reservation = pgTable(
     groupCode: text('group_code'),
     /** The group block this reservation was picked up from (Unit 12.1): its nights come from the block's rooms. */
     groupBlockId: uuid('group_block_id'),
+    /**
+     * The company account that booked it through the partner portal (Unit 12.2): its users see it, and an
+     * agency earns commission on it. The FK is in the custom migration (this schema can't import that one).
+     */
+    companyAccountId: uuid('company_account_id'),
     guarantee: guaranteeEnum('guarantee').default('none').notNull(),
     specialRequests: text('special_requests'),
     /**
@@ -206,6 +211,7 @@ export const reservation = pgTable(
     foreignKey({ name: 'reservation_rate_plan_fk', columns: [t.orgId, t.propertyId, t.ratePlanId], foreignColumns: [ratePlan.orgId, ratePlan.propertyId, ratePlan.id] }),
     foreignKey({ name: 'reservation_group_block_fk', columns: [t.orgId, t.propertyId, t.groupBlockId], foreignColumns: [groupBlock.orgId, groupBlock.propertyId, groupBlock.id] }),
     index('reservation_group_block_idx').on(t.groupBlockId).where(sql`${t.groupBlockId} is not null`),
+    index('reservation_company_account_idx').on(t.companyAccountId, t.arrival).where(sql`${t.companyAccountId} is not null`),
     unique('reservation_property_confirmation_unique').on(t.propertyId, t.confirmationNo),
     unique('reservation_org_id_id_unique').on(t.orgId, t.id),
     unique('reservation_org_property_id_unique').on(t.orgId, t.propertyId, t.id),

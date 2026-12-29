@@ -5,7 +5,7 @@ import { boolean, check, foreignKey, index, integer, jsonb, pgEnum, pgTable, pri
 import { organization, property } from '../features/tenancy/schema';
 
 // `guest`: a hotel guest acting through a room QR code, with `actor_user_id = guest:<reservation id>` (ADR-026)
-export const auditActorTypeEnum = pgEnum('audit_actor_type', ['user', 'system', 'support', 'guest']);
+export const auditActorTypeEnum = pgEnum('audit_actor_type', ['user', 'system', 'support', 'guest', 'partner']);
 
 /**
  * Append-only record of every mutation and every denied attempt. A trigger rejects UPDATE and DELETE,

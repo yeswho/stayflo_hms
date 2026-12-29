@@ -20,7 +20,7 @@ const ID = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStar
 const property = { propertySlug: 'pokhara', propertyId: ID(99) };
 const ok = (data: object = {}) => vi.fn().mockResolvedValue({ ok: true, data });
 const aging = { days_0_30: '452000', days_31_60: '226000', days_61_90: '0', days_90_plus: '13000', total: '691000' };
-const everest: CompanyAccountRow = { id: ID(1), kind: 'company', name: 'Everest Treks', taxId: '600000001', email: 'accounts@everest.example', address: null, contactName: 'Pemba', creditLimitMinor: '10000000', paymentTermsDays: 30, isActive: true, balanceMinor: '691000', overdueMinor: '239000' };
+const everest: CompanyAccountRow = { id: ID(1), kind: 'company', name: 'Everest Treks', taxId: '600000001', email: 'accounts@everest.example', address: null, contactName: 'Pemba', creditLimitMinor: '10000000', paymentTermsDays: 30, isActive: true, commissionBps: 0, balanceMinor: '691000', overdueMinor: '239000' };
 const booking: CompanyAccountRow = { ...everest, id: ID(2), kind: 'ota', name: 'Booking.com', taxId: null, email: null, creditLimitMinor: null, balanceMinor: '0', overdueMinor: '0' };
 
 describe('company accounts list (Unit 11.3)', () => {
@@ -43,6 +43,25 @@ describe('company accounts list (Unit 11.3)', () => {
     expect(save.mock.calls[0]![0]).toMatchObject({ propertySlug: 'pokhara', input: { id: null, name: 'Annapurna Tours', creditLimit: '50000', paymentTermsDays: 30, taxId: null, email: null } });
 
     await vi.waitFor(() => expect(router.push).toHaveBeenCalledWith(`/dashboard/pokhara/city-ledger/${ID(3)}`));
+  });
+
+  it('opens a travel agency with its commission on room revenue (Unit 12.2)', async () => {
+    const save = ok({ id: ID(3) });
+    await render(wrap(<CompanyAccounts accounts={[everest]} aging={aging} currency="NPR" property={property} save={save} />));
+
+    await page.getByRole('button', { name: 'New account' }).click();
+
+    // A company earns no commission: the field shows only for an agency
+    expect(page.getByLabelText(/^Commission/).elements()).toHaveLength(0);
+
+    await page.getByLabelText('Name').fill('Trek Nepal');
+    await page.getByRole('radio', { name: /Travel agency/ }).click();
+    await page.getByLabelText(/^Commission/).fill('12.5');
+    await page.getByRole('button', { name: 'Create account' }).click();
+
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+
+    expect(save.mock.calls[0]![0]).toMatchObject({ input: { name: 'Trek Nepal', kind: 'agency', commission: '12.5' } });
   });
 
   it('teaches the first step when there are no accounts, and offers nothing to change without permission', async () => {
@@ -68,8 +87,8 @@ const detail: Detail = {
   account: everest,
   aging,
   items: [
-    { id: ID(10), businessDate: '2026-09-21', dueDate: '2026-10-21', description: 'Asha Gurung · 2083/84-000001', amountMinor: '113000', openMinor: '13000', ageDays: 100, overdue: true, folio: { id: ID(20), reservationId: ID(30), confirmationNo: 'POK-100001' } },
-    { id: ID(11), businessDate: '2026-12-25', dueDate: '2027-01-24', description: '2083/84-000004', amountMinor: '452000', openMinor: '452000', ageDays: 5, overdue: false, folio: { id: ID(21), reservationId: null, confirmationNo: null } },
+    { id: ID(10), businessDate: '2026-09-21', dueDate: '2026-10-21', description: 'Asha Gurung · 2083/84-000001', amountMinor: '113000', openMinor: '13000', creditMinor: '0', ageDays: 100, overdue: true, folio: { id: ID(20), reservationId: ID(30), confirmationNo: 'POK-100001' } },
+    { id: ID(11), businessDate: '2026-12-25', dueDate: '2027-01-24', description: '2083/84-000004', amountMinor: '452000', openMinor: '452000', creditMinor: '0', ageDays: 5, overdue: false, folio: { id: ID(21), reservationId: null, confirmationNo: null } },
   ],
   payments: [{ id: ID(40), businessDate: '2026-12-27', method: 'bank', reference: 'NIC-1', amountMinor: '100000', items: 1 }],
   writeOffs: [],

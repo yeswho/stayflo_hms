@@ -28,7 +28,7 @@ export const emailLog = pgTable(
     foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
     unique('email_log_dedupe_unique').on(t.orgId, t.dedupeKey),
     index('email_log_reservation_idx').on(t.reservationId),
-    check('email_log_kind', sql`${t.kind} in ('booking_confirmed', 'booking_modified', 'booking_cancelled', 'staff_alert', 'statement', 'deposit_reminder')`),
+    check('email_log_kind', sql`${t.kind} in ('booking_confirmed', 'booking_modified', 'booking_cancelled', 'staff_alert', 'statement', 'deposit_reminder', 'partner_invite')`),
     check('email_log_language', sql`${t.language} in ('en', 'ne')`),
   ],
 );

@@ -97,9 +97,9 @@ export function renderBookingEmail(kind: 'booking_confirmed' | 'booking_modified
   return { subject, ...layout(subject, paragraphs, rows, action, fill(t.footer, values)) };
 }
 
-/** A staff alert to a general manager (Unit 9.5 kinds, and the website payments of Unit 10.3), in English. */
+/** A staff alert to a general manager (Unit 9.5 kinds, the website payments of Unit 10.3, partner bookings of 12.2), in English. */
 export function renderStaffAlert(
-  kind: 'channel_failing' | 'channel_booking_waiting' | 'booking_payment_unmatched' | 'booking_refund_due',
+  kind: 'channel_failing' | 'channel_booking_waiting' | 'booking_payment_unmatched' | 'booking_refund_due' | 'partner_booking' | 'partner_cancellation',
   input: { hotel: string; since: string; detail?: Record<string, string | null> },
   t: AlertMessages,
 ): Rendered {
@@ -107,8 +107,15 @@ export function renderStaffAlert(
     hotel: input.hotel,
     since: instant(input.since, 'en'),
     code: input.detail?.confirmationNo ?? '',
+    account: input.detail?.account ?? '',
     amount: input.detail?.amount && input.detail.currency ? formatMoney(toMinor(input.detail.amount, input.detail.currency), input.detail.currency) : '',
   };
   const subject = fill(t[`subject_${kind}`], values);
   return { subject, ...layout(subject, [fill(t[`body_${kind}`], values), t.open], [], null, fill(t.footer, values)) };
+}
+
+/** A partner's invitation to a hotel's partner portal (Unit 12.2), in English. */
+export function renderPartnerInvite(input: { hotel: string; account: string; name: string; email: string; portalUrl: string }, t: (typeof messagesEn)['PartnerInviteEmail']): Rendered {
+  const subject = fill(t.subject, input);
+  return { subject, ...layout(subject, [fill(t.greeting, input), fill(t.body, input)], [], { href: input.portalUrl, label: t.open }, fill(t.footer, input)) };
 }

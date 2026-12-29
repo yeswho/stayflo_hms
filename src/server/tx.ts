@@ -9,8 +9,12 @@ import { openTransaction as open } from './openTransaction';
 /** A database handle or transaction, whatever the driver (node-postgres in the app, PGlite in tests). */
 export type DbExecutor = PgDatabase<PgQueryResultHKT, typeof schema>;
 
-/** The tenant a transaction runs as. `orgId` must come from the verified Clerk session, never from input. */
-export type TenantScope = { orgId: string };
+/**
+ * The tenant a transaction runs as. `orgId` must come from the verified Clerk session, never from input.
+ * `partnerAccountId`: a partner portal call (ADR-038), whose account comes from the signed-in user's
+ * membership; the `partner_scope` policies then show only that account's rows.
+ */
+export type TenantScope = { orgId: string; partnerAccountId?: string };
 
 export function tenantTransaction<T>(database: DbExecutor, scope: TenantScope, fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
   if (!scope.orgId) {
@@ -20,6 +24,9 @@ export function tenantTransaction<T>(database: DbExecutor, scope: TenantScope, f
   return database.transaction(tx => open.run(tx, async () => {
     // Both are transaction-scoped (`is_local = true`, SET LOCAL), so they are safe with PgBouncer transaction pooling.
     await tx.execute(sql`select set_config('app.org_id', ${scope.orgId}, true)`);
+    if (scope.partnerAccountId) {
+      await tx.execute(sql`select set_config('app.partner_account_id', ${scope.partnerAccountId}, true)`);
+    }
     await tx.execute(sql`set local role stayflo_app`);
     return fn(tx);
   }));

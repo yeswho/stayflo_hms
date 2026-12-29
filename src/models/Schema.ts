@@ -16,6 +16,7 @@ export * from '../features/invoicing/schema';
 export * from '../features/maintenance/schema';
 export * from '../features/night-audit/schema';
 export * from '../features/notifications/schema';
+export * from '../features/partners/schema';
 export * from '../features/payments/schema';
 export * from '../features/platform/schema';
 export * from '../features/rates/schema';

@@ -61,6 +61,7 @@ export function ReservationView(props: {
     ota: t('source_ota'),
     direct: t('source_direct'),
     import: t('source_import'),
+    portal: t('source_portal'),
   };
   const guarantees: Record<string, string> = { none: t('guarantee_none'), card: t('guarantee_card'), deposit: t('guarantee_deposit'), company: t('guarantee_company') };
   const stayDate = (ad: string) => (

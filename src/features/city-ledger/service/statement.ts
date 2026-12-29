@@ -43,7 +43,8 @@ export async function loadStatement(tx: DbExecutor, scope: Scope, companyAccount
     currency: hotel?.currency ?? 'NPR',
     seller: { name: hotel?.name ?? '', address: address || null, taxId: hotel?.taxId ?? null, taxIdKind: MARKETS[marketOf(hotel?.country ?? 'NP')].taxId },
     account: { name: company.name, taxId: company.taxId, address: company.address, contactName: company.contactName, paymentTermsDays: company.paymentTermsDays },
-    items: items.map(item => ({ date: item.businessDate, dueDate: item.dueDate, description: item.description, amountMinor: item.amountMinor.toString(), openMinor: item.openMinor.toString() })),
+    items: items.map(item => ({ date: item.businessDate, dueDate: item.dueDate, description: item.description, amountMinor: item.amountMinor.toString(), openMinor: item.openMinor.toString(), creditMinor: item.creditMinor.toString() })),
+    commissionMinor: items.reduce((sum, item) => sum + item.creditMinor, 0n).toString(),
     payments: payments.map(p => ({ date: p.date, method: p.method, reference: p.reference, amountMinor: p.amountMinor.toString() })),
     aging: { days_0_30: aging.days_0_30.toString(), days_31_60: aging.days_31_60.toString(), days_61_90: aging.days_61_90.toString(), days_90_plus: aging.days_90_plus.toString(), total: aging.total.toString() },
   };

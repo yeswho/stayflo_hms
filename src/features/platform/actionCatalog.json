@@ -741,6 +741,16 @@
         "name": "isActive",
         "type": "boolean",
         "optional": false
+      },
+      {
+        "name": "kind",
+        "type": "'company' | 'agency'",
+        "optional": false
+      },
+      {
+        "name": "commission",
+        "type": "string | null",
+        "optional": false
       }
     ]
   },
@@ -3006,6 +3016,176 @@
     ]
   },
   {
+    "id": "partner.book",
+    "name": "partner.book",
+    "kind": "partner",
+    "feature": "partners",
+    "scope": "partner",
+    "permission": null,
+    "idempotent": true,
+    "exportName": "bookAsPartner",
+    "file": "src/features/partners/portal-actions.ts",
+    "line": 12,
+    "input": [
+      {
+        "name": "roomTypeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "ratePlanId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "firstName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "lastName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "email",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "phone",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "reference",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "requests",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "arrival",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "departure",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "adults",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "children",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "partner.cancel",
+    "name": "partner.cancel",
+    "kind": "partner",
+    "feature": "partners",
+    "scope": "partner",
+    "permission": null,
+    "idempotent": false,
+    "exportName": "cancelAsPartner",
+    "file": "src/features/partners/portal-actions.ts",
+    "line": 18,
+    "input": [
+      {
+        "name": "reservationId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "partner.invite",
+    "name": "partner.invite",
+    "kind": "staff",
+    "feature": "partners",
+    "scope": "property",
+    "permission": "city_ledger.manage",
+    "idempotent": false,
+    "exportName": "invitePartner",
+    "file": "src/features/partners/actions.ts",
+    "line": 12,
+    "input": [
+      {
+        "name": "companyAccountId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "email",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "partner.rate_plans",
+    "name": "partner.rate_plans",
+    "kind": "staff",
+    "feature": "partners",
+    "scope": "property",
+    "permission": "city_ledger.manage",
+    "idempotent": false,
+    "exportName": "setAccountPlans",
+    "file": "src/features/partners/actions.ts",
+    "line": 24,
+    "input": [
+      {
+        "name": "companyAccountId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "ratePlanIds",
+        "type": "string[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "partner.revoke",
+    "name": "partner.revoke",
+    "kind": "staff",
+    "feature": "partners",
+    "scope": "property",
+    "permission": "city_ledger.manage",
+    "idempotent": false,
+    "exportName": "revokePartner",
+    "file": "src/features/partners/actions.ts",
+    "line": 18,
+    "input": [
+      {
+        "name": "memberId",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "payment_provider.save",
     "name": "payment_provider.save",
     "kind": "staff",
@@ -3534,6 +3714,11 @@
         "optional": false
       },
       {
+        "name": "isPrivate",
+        "type": "boolean",
+        "optional": false
+      },
+      {
         "name": "pricing",
         "type": "{ kind: 'base'; } | { kind: 'percent'; parentId: string; percent: string; } | { kind: 'am…",
         "optional": false
@@ -3608,6 +3793,11 @@
       },
       {
         "name": "bookableOnline",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "isPrivate",
         "type": "boolean",
         "optional": false
       },

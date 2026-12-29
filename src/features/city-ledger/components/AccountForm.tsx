@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useTaxIdKind } from '@/hooks/useTaxIdKind';
 import { TAX_ID_INPUT } from '@/utils/markets';
-import { toDecimalString } from '@/utils/money';
+import { bpsToPercent, toDecimalString } from '@/utils/money';
 import { withTaxIdCheck } from '@/utils/taxIdField';
 import { SaveCompanyAccountInput } from '../model';
 
@@ -44,7 +44,11 @@ export function AccountForm(props: {
     creditLimit: a?.creditLimitMinor ? toDecimalString(BigInt(a.creditLimitMinor), props.currency) : '',
     paymentTermsDays: String(a?.paymentTermsDays ?? 30),
     isActive: a?.isActive ?? true,
+    kind: a?.kind === 'agency' ? 'agency' as const : 'company' as const,
+    commission: a?.commissionBps ? bpsToPercent(a.commissionBps) : '',
   }));
+  // An OTA's account stays one: its bookings find it by name
+  const ota = a?.kind === 'ota';
   const set = (key: keyof typeof values) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setValues(v => ({ ...v, [key]: event.target.value }));
   const form = useActionForm(
     withTaxIdCheck(SaveCompanyAccountInput, 'taxId', taxIdKind),
@@ -57,6 +61,7 @@ export function AccountForm(props: {
         email: t('error_email'),
         creditLimit: t('error_amount'),
         paymentTermsDays: t('error_terms'),
+        commission: t('error_commission'),
       } as Record<string, string>)[field],
     },
   );
@@ -69,7 +74,7 @@ export function AccountForm(props: {
       className="flex min-h-full flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        form.submit({ ...values, id: a?.id ?? null, paymentTermsDays: Number.isNaN(terms) ? -1 : terms });
+        form.submit({ ...values, id: a?.id ?? null, paymentTermsDays: Number.isNaN(terms) ? -1 : terms, commission: values.kind === 'agency' ? values.commission : '' });
       }}
     >
       <SheetHeader className="px-5 pt-5">
@@ -80,6 +85,37 @@ export function AccountForm(props: {
         <Field id="ca-name" label={t('name')} error={err.name} required>
           <Input id="ca-name" value={values.name} onChange={set('name')} aria-required="true" autoComplete="organization" {...describedBy('ca-name', err.name)} />
         </Field>
+        {!ota && (
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-medium">{t('kind')}</legend>
+            {(['company', 'agency'] as const).map(kind => (
+              <label key={kind} className="flex items-start gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="ca-kind"
+                  className={`
+                    mt-0.5
+                    ${check}
+                  `}
+                  checked={values.kind === kind}
+                  onChange={() => setValues(v => ({ ...v, kind }))}
+                />
+                <span>
+                  {t(`kind_${kind}`)}
+                  <span className="block text-xs text-muted-foreground">{t(`kind_${kind}_hint`)}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {values.kind === 'agency' && !ota && (
+          <Field id="ca-commission" label={t('commission')} hint={t('commission_hint')} error={err.commission}>
+            <div className="flex items-center gap-2">
+              <Input id="ca-commission" inputMode="decimal" className="w-24 num" value={values.commission} onChange={set('commission')} {...describedBy('ca-commission', err.commission, true)} />
+              <span aria-hidden="true" className="text-sm text-muted-foreground">%</span>
+            </div>
+          </Field>
+        )}
         <Field id="ca-tax" label={t('tax_id', { kind: taxIdKind })} hint={t('tax_id_hint', { kind: taxIdKind })} error={err.taxId}>
           <Input
             id="ca-tax"

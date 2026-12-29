@@ -130,7 +130,7 @@ export const TOPICS = {
     queue: 'default',
     payload: z.object({
       propertyId: z.uuid(),
-      kind: z.enum(['channel_failing', 'channel_booking_waiting', 'booking_payment_unmatched', 'booking_refund_due']),
+      kind: z.enum(['channel_failing', 'channel_booking_waiting', 'booking_payment_unmatched', 'booking_refund_due', 'partner_booking', 'partner_cancellation']),
       audience: z.enum(['general_manager']),
       refId: z.uuid(),
       since: z.iso.datetime(),
@@ -267,6 +267,15 @@ export const TOPICS = {
   'city_ledger.statement': {
     queue: 'exports',
     payload: z.object({ propertyId: z.uuid(), companyAccountId: z.uuid(), asOf: z.iso.date(), requestId: z.uuid() }),
+    attempts: 5,
+  },
+  /**
+   * Emails a partner their invitation to the portal (Unit 12.2, tenant job). `portalUrl` is the app's address
+   * as the inviting staff member saw it: the worker doesn't know it.
+   */
+  'partner.invited': {
+    queue: 'default',
+    payload: z.object({ propertyId: z.uuid(), memberId: z.uuid(), portalUrl: z.url() }),
     attempts: 5,
   },
   /** Renders an invoice or credit note to PDF with headless Chromium and stores it (Unit 4.8, tenant job). */

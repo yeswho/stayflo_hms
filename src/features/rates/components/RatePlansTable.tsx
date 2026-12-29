@@ -99,6 +99,9 @@ export function RatePlansTable(props: {
                     {plan.bookableOnline && plan.isActive && (
                       <Badge variant="outline" className="font-normal">{t('online')}</Badge>
                     )}
+                    {plan.isPrivate && (
+                      <Badge variant="outline" className="font-normal">{t('private')}</Badge>
+                    )}
                     {!plan.isActive && (
                       <Badge
                         variant="outline"

@@ -43,6 +43,7 @@ export function getRatePlans(ctx: TenantContext) {
         cancellationPolicy: ratePlan.cancellationPolicy,
         taxInclusive: ratePlan.taxInclusive,
         bookableOnline: ratePlan.bookableOnline,
+        isPrivate: ratePlan.isPrivate,
         sort: ratePlan.sort,
         isActive: ratePlan.isActive,
       })

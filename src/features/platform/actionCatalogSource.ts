@@ -7,7 +7,7 @@ import ts from 'typescript';
 // which check their own permission). The input fields come from the type checker, so they are what the
 // handler receives after Zod. Run by `npm run gen:actions`; actionCatalog.test.ts fails when the JSON is stale.
 
-const KINDS = { action: 'staff', platformAction: 'platform', guestAction: 'guest' } as const;
+const KINDS = { action: 'staff', platformAction: 'platform', guestAction: 'guest', partnerAction: 'partner' } as const;
 const MAX_TYPE = 90;
 
 /** A definition property's literal value, through spreads of shared settings (`{ name, ...manage }`). */

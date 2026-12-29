@@ -78,16 +78,25 @@ export async function insertReservation(tx: DbExecutor, ctx: TenantContext, valu
 /**
  * `imported`: the reservation comes from an import batch (Unit 6.4): its source is `import`, and it is tagged
  * with the batch so a rollback can find it. `channel`: an OTA sale (Unit 9.4), source `ota`, at the OTA's
- * nightly prices.
+ * nightly prices. `partner`: booked through the partner portal (Unit 12.2), source `portal`, on one of the
+ * plans negotiated for that company account, and the account's to see.
  */
-export async function createReservation(ctx: TenantContext, tx: DbExecutor, input: CreateReservationData, audit: Audit, imported?: { batchId: string }, channel?: ChannelSale) {
+export async function createReservation(
+  ctx: TenantContext,
+  tx: DbExecutor,
+  input: CreateReservationData,
+  audit: Audit,
+  imported?: { batchId: string },
+  channel?: ChannelSale,
+  partner?: { companyAccountId: string },
+) {
   if (input.override && !can(ctx, 'reservation.override_rate')) {
     throw new DomainError('FORBIDDEN', 'You can\'t override the rate.', { fieldErrors: { override: ['forbidden'] } });
   }
   const payee = await bookerName(tx, ctx, input.guestId);
 
   // 1. Quote, exactly as the availability search does
-  const found = await availabilityIn(tx, ctx, input, { roomTypeId: input.roomTypeId, ratePlanId: input.ratePlanId });
+  const found = await availabilityIn(tx, ctx, input, { roomTypeId: input.roomTypeId, ratePlanId: input.ratePlanId }, { accountId: partner?.companyAccountId });
   if (!found.ok) {
     throw new DomainError('VALIDATION_ERROR', found.reason === 'past' ? 'Arrival is before the business date.' : 'The stay ends beyond the sellable horizon.', {
       fieldErrors: found.reason === 'past' ? { arrival: ['past'], date: [found.date] } : { departure: ['beyond_horizon'], date: [found.date] },
@@ -145,6 +154,7 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
   }
 
   // 3. Number, reservation, night snapshot, folio
+  const source = channel ? 'ota' : imported ? 'import' : partner ? 'portal' : input.source;
   const snapshot = sold.map(({ night }) => {
     const quotedMinor = quoted.get(night) ?? 0n;
     return { night, quotedMinor, amountMinor: channel?.nights.get(night) ?? overrideMinor ?? quotedMinor };
@@ -157,7 +167,8 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
     departure: input.departure,
     adults: input.adults,
     children: input.children,
-    source: channel ? 'ota' : imported ? 'import' : input.source,
+    source,
+    companyAccountId: partner?.companyAccountId ?? null,
     channelRef: channel?.channelRef ?? null,
     channel: channel?.channel.slice(0, 100) ?? null,
     importBatchId: imported?.batchId ?? null,
@@ -181,7 +192,8 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
       departure: input.departure,
       adults: input.adults,
       children: input.children,
-      source: channel ? 'ota' : imported ? 'import' : input.source,
+      source,
+      ...(partner && { companyAccountId: partner.companyAccountId }),
       ...(channel && { channelRef: channel.channelRef, restrictionsIgnored: quote.ok ? [] : [...new Set(quote.problems.map(p => p.reason))] }),
       total: toDecimalString(total, ctx.currency),
       overbooked: type.overbooking,

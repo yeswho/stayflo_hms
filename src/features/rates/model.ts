@@ -60,6 +60,8 @@ const planFields = {
   taxInclusive: z.boolean(),
   /** Offered on the hotel's website (Unit 10.2). */
   bookableOnline: z.boolean().default(false),
+  /** A negotiated rate, sold only to the company accounts linked to it (Unit 12.2). Never on the website. */
+  isPrivate: z.boolean().default(false),
   pricing,
   cancellationPolicy: policyInput,
   sort: z.number().int().min(0).max(9999).default(0),

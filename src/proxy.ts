@@ -22,7 +22,12 @@ const isProtectedRoute = createRouteMatcher([
   // The hotel website's preview (Unit 10.1): editors only, through the page's own permission check
   '/site-preview(.*)',
   '/:locale/site-preview(.*)',
+  // The partner portal (Unit 12.2, ADR-038): signed in, but outside any organization
+  '/portal(.*)',
+  '/:locale/portal(.*)',
 ]);
+
+const isPortal = createRouteMatcher(['/portal(.*)', '/:locale/portal(.*)']);
 
 const isAuthPage = createRouteMatcher([
   '/sign-in(.*)',
@@ -58,6 +63,10 @@ export default async function proxy(
       // If user is not authenticated, redirect them to the sign-in page with proper locale
       if (isProtectedRoute(req)) {
         const signInUrl = new URL(`${getLocalePrefix(req.nextUrl.pathname)}/sign-in`, req.url);
+        // A partner signs in and comes back to the portal, not to the staff dashboard
+        if (isPortal(req)) {
+          signInUrl.searchParams.set('redirect_url', `${req.nextUrl.pathname}${req.nextUrl.search}`);
+        }
 
         await auth.protect({
           unauthenticatedUrl: signInUrl.toString(),

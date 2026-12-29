@@ -9,6 +9,7 @@ import { materializeAll, materializeProperty } from '@/features/inventory';
 import { cbmsCreditNoteIssued, cbmsInvoiceIssued, cbmsSyncJob, renderInvoicePdf } from '@/features/invoicing';
 import { runAuditStep, runScheduledAudit, tickAudits } from '@/features/night-audit';
 import { notify, sendBookingEmail, sendGroupDepositReminder } from '@/features/notifications';
+import { partnerInvited } from '@/features/partners';
 import { pollIntents, verifyIntent } from '@/features/payments';
 import { renderReportExport } from '@/features/reports';
 import { groupBlockRelease, groupBlockSweep, reservationCancelled, reservationCreated } from '@/features/reservations';
@@ -30,6 +31,7 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'payments.poll': pollIntents,
   'payments.verify': verifyIntent,
   'city_ledger.statement': cityLedgerStatement,
+  'partner.invited': partnerInvited,
   'fx.nrb_fetch': fxNrbFetch,
   'fx.nrb_all': fxNrbAll,
   'invoice.render_pdf': renderInvoicePdf,

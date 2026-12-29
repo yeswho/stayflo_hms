@@ -13,9 +13,9 @@ const RACK = '00000000-0000-4000-8000-0000000000b3';
 const FREE_1_DAY = { type: 'free_until' as const, before: { value: 1, unit: 'days' as const }, fee: { type: 'first_night' as const } };
 
 const plans: RatePlanRow[] = [
-  { id: BAR, code: 'BAR', name: 'Best available', parentId: null, derivation: 'none', mealPlan: 'CP', taxInclusive: false, bookableOnline: false, sort: 0, isActive: true, pricing: { kind: 'base' }, cancellationPolicy: FREE_1_DAY },
-  { id: NREF, code: 'NREF', name: 'Non-refundable', parentId: BAR, derivation: 'percent', mealPlan: 'CP', taxInclusive: false, bookableOnline: false, sort: 0, isActive: true, pricing: { kind: 'percent', parentId: BAR, percent: '-10' }, cancellationPolicy: { type: 'non_refundable' } },
-  { id: RACK, code: 'RACK', name: 'Rack rate', parentId: null, derivation: 'none', mealPlan: 'EP', taxInclusive: true, bookableOnline: false, sort: 1, isActive: false, pricing: { kind: 'base' }, cancellationPolicy: { type: 'free_until', before: { value: 48, unit: 'hours' }, fee: { type: 'amount', amount: '1500.00' } } },
+  { id: BAR, code: 'BAR', name: 'Best available', parentId: null, derivation: 'none', mealPlan: 'CP', taxInclusive: false, bookableOnline: false, isPrivate: false, sort: 0, isActive: true, pricing: { kind: 'base' }, cancellationPolicy: FREE_1_DAY },
+  { id: NREF, code: 'NREF', name: 'Non-refundable', parentId: BAR, derivation: 'percent', mealPlan: 'CP', taxInclusive: false, bookableOnline: false, isPrivate: false, sort: 0, isActive: true, pricing: { kind: 'percent', parentId: BAR, percent: '-10' }, cancellationPolicy: { type: 'non_refundable' } },
+  { id: RACK, code: 'RACK', name: 'Rack rate', parentId: null, derivation: 'none', mealPlan: 'EP', taxInclusive: true, bookableOnline: false, isPrivate: false, sort: 1, isActive: false, pricing: { kind: 'base' }, cancellationPolicy: { type: 'free_until', before: { value: 48, unit: 'hours' }, fee: { type: 'amount', amount: '1500.00' } } },
 ];
 
 function renderWorkspace(props: Partial<Parameters<typeof RatePlansWorkspace>[0]> = {}) {
@@ -75,6 +75,7 @@ describe('RatePlansWorkspace', () => {
         mealPlan: 'EP',
         taxInclusive: false,
         bookableOnline: true,
+        isPrivate: false,
         sort: 0,
         pricing: { kind: 'percent', parentId: BAR, percent: '-10' },
         cancellationPolicy: { type: 'non_refundable' },
@@ -84,6 +85,24 @@ describe('RatePlansWorkspace', () => {
     await expect.element(page.getByRole('status')).toHaveTextContent('Rate plan created.');
 
     expect(onChanged).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a negotiated rate off the website (Unit 12.2)', async () => {
+    const a = actions();
+    renderWorkspace({ actions: a });
+
+    await page.getByRole('button', { name: 'Add rate plan' }).click();
+    await userEvent.fill(page.getByLabelText('Code'), 'agt');
+    await userEvent.fill(page.getByLabelText('Name'), 'Agency net');
+    await page.getByLabelText('Sell on the hotel website').click();
+    await page.getByLabelText(/^Negotiated rate/).click();
+
+    await expect.element(page.getByLabelText('Sell on the hotel website')).toBeDisabled();
+    await expect.element(page.getByLabelText('Sell on the hotel website')).not.toBeChecked();
+
+    await page.getByRole('button', { name: 'Create rate plan' }).click();
+
+    expect(a.createRatePlan).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ code: 'AGT', isPrivate: true, bookableOnline: false }) }));
   });
 
   it('checks the adjustment and the deadline before calling the server', async () => {

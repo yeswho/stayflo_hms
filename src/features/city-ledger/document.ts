@@ -14,8 +14,13 @@ export type StatementData = {
   currency: string;
   seller: { name: string; address: string | null; taxId: string | null; taxIdKind: TaxIdKind };
   account: { name: string; taxId: string | null; address: string | null; contactName: string | null; paymentTermsDays: number };
-  /** Open items as of the date, oldest first; money as minor-unit strings. */
-  items: Array<{ date: string; dueDate: string; description: string; amountMinor: string; openMinor: string }>;
+  /**
+   * Open items as of the date, oldest first; money as minor-unit strings. `creditMinor`: an agency's
+   * commission on the item, credited until it is written off (Unit 12.2); "0" for anyone else.
+   */
+  items: Array<{ date: string; dueDate: string; description: string; amountMinor: string; openMinor: string; creditMinor: string }>;
+  /** Σ item credits: what the agency deducts from the total due. "0" when none. */
+  commissionMinor: string;
   /** Payments of the 90 days up to the date, newest first. */
   payments: Array<{ date: string; method: 'cash' | 'card_terminal' | 'bank' | 'khalti' | 'fonepay' | 'other'; reference: string | null; amountMinor: string }>;
   aging: Record<AgingBucket | 'total', string>;
@@ -25,7 +30,7 @@ export type StatementDocumentLabels = Record<
   | 'statement' | 'as_of' | 'account' | 'contact' | 'terms' | 'terms_days' | 'pan' | 'gstin' | 'tax_id'
   | 'open_items' | 'col_date' | 'col_reference' | 'col_due' | 'col_days' | 'col_amount' | 'col_open'
   | 'no_items' | 'aging' | 'days_0_30' | 'days_31_60' | 'days_61_90' | 'days_90_plus' | 'total_due'
-  | 'payments' | 'no_payments' | 'col_method' | 'overdue'
+  | 'payments' | 'no_payments' | 'col_method' | 'overdue' | 'col_commission' | 'less_commission' | 'net_due'
   | 'method_cash' | 'method_card_terminal' | 'method_bank' | 'method_khalti' | 'method_fonepay' | 'method_other',
   string
 >;
@@ -42,6 +47,8 @@ export function statementDocumentHtml(data: StatementData, labels: StatementDocu
   const money = (minor: string) => escape(formatMoney(BigInt(minor), data.currency, locale, { symbol: false }));
   const date = (iso: string) => escape(formatAd(iso, locale));
   const idLabel = { pan: labels.pan, gstin: labels.gstin, tax_id: labels.tax_id }[data.seller.taxIdKind];
+  const commission = BigInt(data.commissionMinor) > 0n;
+  const credit = (minor: string) => (BigInt(minor) > 0n ? `−${money(minor)}` : '');
   const rows = data.items.map((item) => {
     const overdue = item.dueDate < data.asOf;
     return `<tr>
@@ -50,6 +57,7 @@ export function statementDocumentHtml(data: StatementData, labels: StatementDocu
   <td class="num">${date(item.dueDate)}${overdue ? ` <span class="flag">${escape(labels.overdue)}</span>` : ''}</td>
   <td class="num r">${daysBetween(item.date, data.asOf)}</td>
   <td class="num r">${money(item.amountMinor)}</td>
+  ${commission ? `<td class="num r">${credit(item.creditMinor)}</td>` : ''}
   <td class="num r">${money(item.openMinor)}</td>
 </tr>`;
   }).join('\n');
@@ -96,6 +104,10 @@ export function statementDocumentHtml(data: StatementData, labels: StatementDocu
   .aging dt { color: #71717a; font-size: 9pt; }
   .aging dd { margin: 0.5mm 0 0; }
   .aging .due dt, .aging .due dd { font-weight: 600; color: #18181b; }
+  .net { display: grid; grid-template-columns: 1fr max-content; gap: 1mm 6mm; width: 70mm; margin: 3mm 0 0 auto; }
+  .net dt { color: #71717a; }
+  .net dd { margin: 0; text-align: right; }
+  .net .due { font-weight: 600; color: #18181b; }
   .empty { padding: 3mm 2mm; color: #71717a; border-bottom: 1px solid #e4e4e7; }
   .brand-footer { margin: 8mm 0 0; padding-top: 3mm; border-top: 1px solid #e4e4e7; color: #52525b; font-size: 9pt; white-space: pre-line; text-align: center; }
   @media screen { body { background: #fafafa; } .page { background: #fff; margin: 24px auto; padding: 16mm 14mm; border: 1px solid #e4e4e7; } }
@@ -128,11 +140,17 @@ export function statementDocumentHtml(data: StatementData, labels: StatementDocu
 ${buckets}
 <div class="due"><dt>${escape(labels.total_due)} (${escape(data.currency)})</dt><dd class="num">${money(data.aging.total)}</dd></div>
 </dl>
+${commission
+  ? `<dl class="net">
+<dt>${escape(labels.less_commission)}</dt><dd class="num">${credit(data.commissionMinor)}</dd>
+<dt class="due">${escape(labels.net_due)} (${escape(data.currency)})</dt><dd class="num due">${money((BigInt(data.aging.total) - BigInt(data.commissionMinor)).toString())}</dd>
+</dl>`
+  : ''}
 <h3>${escape(labels.open_items)}</h3>
 ${data.items.length === 0
   ? `<p class="empty">${escape(labels.no_items)}</p>`
   : `<table>
-  <thead><tr><th>${escape(labels.col_date)}</th><th>${escape(labels.col_reference)}</th><th>${escape(labels.col_due)}</th><th class="r">${escape(labels.col_days)}</th><th class="r">${escape(labels.col_amount)}</th><th class="r">${escape(labels.col_open)}</th></tr></thead>
+  <thead><tr><th>${escape(labels.col_date)}</th><th>${escape(labels.col_reference)}</th><th>${escape(labels.col_due)}</th><th class="r">${escape(labels.col_days)}</th><th class="r">${escape(labels.col_amount)}</th>${commission ? `<th class="r">${escape(labels.col_commission)}</th>` : ''}<th class="r">${escape(labels.col_open)}</th></tr></thead>
   <tbody>
 ${rows}
   </tbody>

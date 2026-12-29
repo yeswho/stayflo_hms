@@ -7,7 +7,7 @@ export const ORG_STATUSES = ['active', 'suspended', 'deleted'] as const;
 export type OrgStatus = (typeof ORG_STATUSES)[number];
 
 export const AUDIT_OUTCOMES = ['succeeded', 'denied'] as const;
-export const AUDIT_ACTOR_TYPES = ['user', 'system', 'support', 'guest'] as const;
+export const AUDIT_ACTOR_TYPES = ['user', 'system', 'support', 'guest', 'partner'] as const;
 
 /** Rows per page on the admin lists. */
 export const ADMIN_PAGE_SIZE = 50;

@@ -13,7 +13,7 @@ import { Link } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
 import { adminLink } from './adminWords';
 
-const KINDS = ['staff', 'platform', 'guest', 'function'] as const;
+const KINDS = ['staff', 'platform', 'guest', 'partner', 'function'] as const;
 type Kind = (typeof KINDS)[number];
 
 const select = `
@@ -163,7 +163,7 @@ function ActionDetails(props: { entry: CatalogEntry; description: string }) {
     ? entry.roles.map(role => platformRole(`role_${role as PlatformRole}`)).join(', ')
     : entry.kind === 'staff'
       ? [t('org_admins'), ...entry.roles.map(role => staffRole(`role_${role as PropertyRole}`))].join(', ')
-      : entry.kind === 'guest' ? t('who_guest') : t('who_function');
+      : entry.kind === 'guest' ? t('who_guest') : entry.kind === 'partner' ? t('who_partner') : t('who_function');
 
   return (
     <>
