@@ -2,10 +2,13 @@ import type { JobHandler } from '@/server/jobs';
 import type { TopicPayload } from '@/server/topics';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { bookingEmailIn } from '@/features/booking';
+import { depositReminderIn, markDepositsReminded } from '@/features/reservations';
 import { loadWorkerEnv } from '@/libs/WorkerEnv';
 import en from '@/locales/en.json';
 import ne from '@/locales/ne.json';
 import { orgMember, property, propertyMember } from '@/models/Schema';
+import { formatMoney } from '@/utils/money';
+import { formatAd } from '@/utils/nepali-date';
 import { renderBookingEmail, renderStaffAlert } from './emails/render';
 import { emailProvider, emailSender } from './providers';
 import { EmailError } from './providers/types';
@@ -127,3 +130,37 @@ export async function sendEmailOnce(tx: Parameters<JobHandler>[0]['tx'], scope: 
   }
   return deliver(tx, scope, email);
 }
+
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[c]!);
+
+/**
+ * `group_block.remind` (Unit 12.1): emails a group's contact the deposits falling due and not yet paid, in
+ * English (the block has no language of its own), once per set of deposits. Deposits paid meanwhile are only
+ * marked, so the hourly sweep stops picking them.
+ */
+export const sendGroupDepositReminder: JobHandler<TopicPayload<'group_block.remind'>> = async ({ tx, orgId, payload }) => {
+  const scope = { orgId: orgId!, propertyId: payload.propertyId };
+  const data = await depositReminderIn(tx, scope, payload.blockId);
+  if (!data) {
+    return { skipped: 'no_email' };
+  }
+  let result: unknown = { skipped: 'paid' };
+  if (data.due.length > 0) {
+    const t = en.GroupDepositEmail;
+    const fill = (text: string, values: Record<string, string>) => Object.entries(values).reduce((out, [key, value]) => out.replaceAll(`{${key}}`, value), text);
+    const lines = data.due.map(d => fill(d.label ? t.line_labelled : t.line, { amount: formatMoney(d.owedMinor, data.currency, 'en'), date: formatAd(d.dueDate, 'en'), label: d.label ?? '' }));
+    const intro = fill(t.intro, { group: data.group, hotel: data.hotel });
+    const greeting = data.contactName ? fill(t.greeting, { name: data.contactName }) : t.greeting_plain;
+    result = await sendEmailOnce(tx, scope, {
+      dedupeKey: `deposit_reminder:${payload.blockId}:${data.due.map(d => d.id).sort().join(',')}`,
+      kind: 'deposit_reminder',
+      to: data.to,
+      language: 'en',
+      subject: fill(t.subject, { group: data.group, hotel: data.hotel }),
+      html: [`<p>${escapeHtml(greeting)}</p>`, `<p>${escapeHtml(intro)}</p>`, `<ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`, `<p>${escapeHtml(t.outro)}</p>`].join(''),
+      text: [greeting, intro, ...lines.map(l => `- ${l}`), t.outro].join('\n\n'),
+    });
+  }
+  await markDepositsReminded(tx, scope, data.handled);
+  return result;
+};

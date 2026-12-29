@@ -127,7 +127,7 @@ export default async function ReservationPage(props: ReservationPageProps) {
           ? { choices: await getRoomChoices(ctx, reservation, roomFromInStay), from: roomFromInStay, assign: assignRoom, unassign: unassignRoom }
           : undefined}
       />
-      <ReservationView reservation={reservation} calendar={ctx.fiscalCalendar} />
+      <ReservationView reservation={reservation} calendar={ctx.fiscalCalendar} groupHref={reservation.group && can(ctx, 'group_block.read') ? `/dashboard/${ctx.propertySlug}/groups/${reservation.group.id}` : null} />
       {channel && <ChannelOrigin channel={channel} propertySlug={ctx.propertySlug} timezone={ctx.timezone} canQueue />}
       {can(ctx, 'folio.read') && (
         <FolioPanel

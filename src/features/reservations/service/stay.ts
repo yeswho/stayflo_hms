@@ -3,6 +3,7 @@ import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, eq, gte, sql } from 'drizzle-orm';
+import { horizonEnd } from '@/features/inventory';
 import { availabilityIn } from '@/features/rates';
 import { DomainError } from '@/server/errors';
 import { can } from '@/server/rbac';
@@ -10,7 +11,9 @@ import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { toDecimalString } from '@/utils/money';
 import { MAX_STAY_NIGHTS } from '../model';
 import { reservation, reservationNight } from '../schema';
-import { adjustInventory, fullNights, lockReservation } from './change';
+import { lockReservation, soldOut } from './change';
+import { groupRoomRate } from './groups';
+import { adjustInventory, fullNights } from './inventory';
 import { assignRoom, followStay, holdsOn, lockRoom, reservationHolds, roomConflict } from './rooms';
 import 'server-only';
 
@@ -40,7 +43,7 @@ function requireStatus(row: Locked['row'], status: 'confirmed' | 'checked_in') {
 async function shorten(ctx: TenantContext, tx: DbExecutor, current: Locked, departure: string) {
   const { row, nights } = current;
   const dropped = nights.map(n => n.night).filter(night => night >= departure);
-  await adjustInventory(tx, ctx, [{ roomTypeId: row.roomTypeId, sell: [], release: dropped }]);
+  await adjustInventory(tx, ctx, [{ roomTypeId: row.roomTypeId, sell: [], release: dropped }], row.groupBlockId);
   await tx.delete(reservationNight).where(and(eq(reservationNight.orgId, ctx.orgId), eq(reservationNight.reservationId, row.id), gte(reservationNight.stayDate, departure)));
   await followStay(tx, ctx, row.id, { start: row.arrival, end: row.departure }, { start: row.arrival, end: departure });
   return nights.filter(n => n.night < departure);
@@ -170,6 +173,19 @@ async function planExtension(ctx: TenantContext, tx: DbExecutor, current: Locked
       throw roomConflict(holders);
     }
   }
+  const added = Array.from({ length: daysBetween(extra.start, extra.end) }, (_, i) => addDays(extra.start, i));
+  // A group's guest stays at the group's price (Unit 12.1): no plan price, no stop-sell, nights from the block
+  if (row.groupBlockId !== null) {
+    if (addDays(extra.end, -1) > horizonEnd(ctx.businessDate)) {
+      throw new DomainError('VALIDATION_ERROR', 'The stay ends beyond the sellable horizon.', { fieldErrors: { departure: ['beyond_horizon'], date: [horizonEnd(ctx.businessDate)] } });
+    }
+    const rateMinor = await groupRoomRate(tx, ctx, row.groupBlockId, row.roomTypeId);
+    const full = await fullNights(tx, ctx, [{ roomTypeId: row.roomTypeId, sell: added }], row.groupBlockId);
+    if (full.length > 0) {
+      throw new DomainError('NO_AVAILABILITY', 'Some of the extra nights are sold out.', { fieldErrors: { ...soldOut(row.groupBlockId), nights: full } });
+    }
+    return { added: added.map(night => ({ night, planMinor: rateMinor as bigint | null })), unpriced: [] as string[], currentMinor: nights.at(-1)!.amountMinor };
+  }
   const found = await availabilityIn(tx, ctx, { arrival: extra.start, departure: extra.end, adults: row.adults, children: row.children }, { roomTypeId: row.roomTypeId, ratePlanId: row.ratePlanId });
   if (!found.ok) {
     throw new DomainError('VALIDATION_ERROR', 'The stay ends beyond the sellable horizon.', { fieldErrors: { departure: ['beyond_horizon'], date: [found.date] } });
@@ -184,7 +200,6 @@ async function planExtension(ctx: TenantContext, tx: DbExecutor, current: Locked
   if (closed.length > 0) {
     throw new DomainError('CONFLICT', 'This rate plan can\'t be sold for the extra nights.', { fieldErrors: { ratePlanId: ['restricted'], reasons: ['stop_sell'], nights: closed } });
   }
-  const added = Array.from({ length: daysBetween(extra.start, extra.end) }, (_, i) => addDays(extra.start, i));
   const full = await fullNights(tx, ctx, [{ roomTypeId: row.roomTypeId, sell: added }]);
   if (full.length > 0) {
     throw new DomainError('NO_AVAILABILITY', 'Some of the extra nights are sold out.', { fieldErrors: { roomTypeId: ['sold_out'], nights: full } });
@@ -228,7 +243,7 @@ export async function changeDeparture(ctx: TenantContext, tx: DbExecutor, input:
       throw new DomainError('CONFLICT', 'This rate plan has no price for some of the extra nights.', { fieldErrors: { ratePlanId: ['restricted'], reasons: ['no_price'], nights: plan.unpriced } });
     }
     kept = input.keepRate ? plan.currentMinor : null;
-    await adjustInventory(tx, ctx, [{ roomTypeId: row.roomTypeId, sell: plan.added.map(n => n.night), release: [] }]);
+    await adjustInventory(tx, ctx, [{ roomTypeId: row.roomTypeId, sell: plan.added.map(n => n.night), release: [] }], row.groupBlockId);
     const priced = plan.added.map((n) => {
       const amountMinor = kept ?? n.planMinor!;
       // Where the plan has no price the quote is the price charged, so nothing reads as a discount

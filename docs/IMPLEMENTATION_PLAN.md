@@ -873,6 +873,10 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
 - **Build:** a group block holding rooms per type and night (taking inventory like reservations), a pick-up list of named reservations, a release date that returns unpicked rooms (job), and deposit schedules with due dates and reminders. ARI from 9.3 reflects blocks.
 - **Tests:** inventory taken and released; pick-up never exceeds the block; the release job is idempotent.
 - **Done when:** sales can hold rooms for a wedding or tour group and fill them over time. The gate passes.
+- **Built (Unit 12.1):**
+  - Reservations feature: `group_block`, `group_block_room`, `group_block_night (held, picked)`, `group_block_deposit`, `reservation.group_block_id` (migrations `0112`, `0113` RLS and the folio FK); `email_log.kind` gains `deposit_reminder`. Services `service/groups.ts` (create, update, release, deposits, pick-up), `service/inventory.ts` (hotel and block inventory moves shared by every booking path), `deposits.ts` (pure waterfall), `service/reminders.ts`. Actions `group_block.create`, `group_block.update`, `group_block.release`, `group_block.save_deposits`, `reservation.pick_up`. Jobs `group_block.sweep` (hourly, platform), `group_block.release`, `group_block.remind` (notifications sends the email). Pages Groups and a group's page; a group reservation links to its group. Permissions `group_block.read`, `group_block.manage`.
+  - **Deviations (ADR-037):** held rooms count as sold (no new availability rule); blocks never use the overbooking allowance; a group stay keeps the block's plan and price; deposits are a schedule against payments on the group's house account, not a ledger of their own.
+  - Not built: per-guest billing splits for the group (use folio windows), a rooming-list import, cut-off by room type, a rooming list for the contact to fill in.
 
 ### Unit 12.2 — Corporate and travel agent portal (B2B)
 - **Depends on:** 11.3, 12.1 · **Covers:** PRD §6 "B2B portal"; new FR-24.2

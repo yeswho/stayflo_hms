@@ -4,8 +4,9 @@ import type { TenantContext } from '@/server/tenant';
 import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
 import { DomainError } from '@/server/errors';
 import { reservation, reservationNight } from '../schema';
-import { adjustInventory, cancelReservation } from './change';
+import { cancelReservation } from './change';
 import { queueBookingEmail } from './emails';
+import { adjustInventory } from './inventory';
 import 'server-only';
 
 // Bookings made on the hotel's website (Unit 10.3, ARCHITECTURE §7.6). Checkout books a real reservation

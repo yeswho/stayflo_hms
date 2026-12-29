@@ -16,8 +16,8 @@ import { guest, property, reservation, reservationNight } from '@/models/Schema'
 import { recordSystemAudit } from '@/server/audit';
 import { DomainError, translatePgError } from '@/server/errors';
 import { emit } from '@/server/outbox';
-import { ORG_ROLE } from '@/server/rbac';
 import { decryptSecret, encryptSecret } from '@/server/secrets';
+import { systemContext } from '@/server/systemContext';
 import { COUNTRY_CODES } from '@/utils/countries';
 import { channelProviderFor } from '../providers';
 import { parseRevision } from '../providers/revision';
@@ -209,32 +209,6 @@ export async function ackBookings(tx: DbExecutor, scope: Scope, connectionId: st
 /** Queues `channel.apply` for a connection (deduplicated while one is waiting). */
 function requestApply(tx: DbExecutor, scope: Scope, connectionId: string) {
   return emit(tx, 'channel.apply', { propertyId: scope.propertyId, connectionId }, { dedupeKey: `${connectionId}:${crypto.randomUUID()}` });
-}
-
-/** The property as a context for the system acting on it: every permission, audited as `system`. */
-export async function systemContext(tx: DbExecutor, scope: Scope, userId = 'system'): Promise<TenantContext> {
-  const [row] = await tx
-    .select({ slug: property.slug, name: property.name, timezone: property.timezone, currency: property.currency, fiscalCalendar: property.fiscalCalendar, country: property.country, businessDate: property.currentBusinessDate })
-    .from(property)
-    .where(and(eq(property.orgId, scope.orgId), eq(property.id, scope.propertyId)));
-  return {
-    scope: 'property',
-    orgId: scope.orgId,
-    propertyId: scope.propertyId,
-    userId,
-    orgRole: ORG_ROLE.ADMIN,
-    role: null,
-    impersonatorUserId: null,
-    grants: [],
-    requestId: crypto.randomUUID(),
-    propertySlug: row!.slug,
-    propertyName: row!.name,
-    timezone: row!.timezone,
-    currency: row!.currency,
-    businessDate: row!.businessDate,
-    fiscalCalendar: row!.fiscalCalendar,
-    country: row!.country,
-  };
 }
 
 /** A refusal while applying: the revision waits for a person with this reason. */

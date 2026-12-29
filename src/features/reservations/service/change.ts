@@ -2,18 +2,20 @@ import type { CancelReservationData, ChannelSale, ModifyReservationData, NoShowD
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
-import { and, asc, eq, gte, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { availabilityIn } from '@/features/rates';
-import { ratePlan, roomTypeInventory } from '@/models/Schema';
+import { ratePlan } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { emit } from '@/server/outbox';
 import { can } from '@/server/rbac';
-import { addDays } from '@/utils/BusinessDate';
+import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { toDecimalString, toMinor } from '@/utils/money';
 import { cancellationFee } from '../fees';
 import { channelBlocks } from '../model';
 import { reservation, reservationNight } from '../schema';
 import { emailsGuest, queueBookingEmail } from './emails';
+import { checkOccupancy, groupRoomRate } from './groups';
+import { adjustInventory, fullNights } from './inventory';
 import { followStay } from './rooms';
 import 'server-only';
 
@@ -54,58 +56,8 @@ function requireConfirmed(status: string) {
   }
 }
 
-/** Nights a change would sell that have no room left or are closed to sale, to name them in the refusal. */
-export async function fullNights(tx: DbExecutor, ctx: TenantContext, changes: { roomTypeId: string; sell: string[] }[]) {
-  const full: string[] = [];
-  for (const change of changes.filter(c => c.sell.length > 0)) {
-    const rows = await tx
-      .select({ night: roomTypeInventory.stayDate })
-      .from(roomTypeInventory)
-      .where(and(
-        eq(roomTypeInventory.orgId, ctx.orgId),
-        eq(roomTypeInventory.roomTypeId, change.roomTypeId),
-        inArray(roomTypeInventory.stayDate, change.sell),
-        gte(sql`${roomTypeInventory.physical} - ${roomTypeInventory.outOfOrder} + ${roomTypeInventory.overbookAllowance} - ${roomTypeInventory.sold}`, 1),
-        eq(roomTypeInventory.stopSell, false),
-      ));
-    full.push(...change.sell.filter(night => !rows.some(r => r.night === night)));
-  }
-  return full;
-}
-
-/**
- * Sells (+1) and releases (−1) nights, one UPDATE per room type in ascending type order, so concurrent
- * changes lock rows in the same order. A night to sell must not be stop-sell; the capacity CHECK refuses
- * overselling (→ NO_AVAILABILITY). Fewer rows than asked means a night can't be sold.
- */
-export async function adjustInventory(tx: DbExecutor, ctx: TenantContext, changes: { roomTypeId: string; sell: string[]; release: string[] }[]) {
-  for (const change of [...changes].sort((a, b) => a.roomTypeId.localeCompare(b.roomTypeId))) {
-    if (change.sell.length + change.release.length === 0) {
-      continue;
-    }
-    const selling = change.sell.length > 0 ? inArray(roomTypeInventory.stayDate, change.sell) : sql`false`;
-    const releasing = change.release.length > 0 ? inArray(roomTypeInventory.stayDate, change.release) : sql`false`;
-    const rows = await tx
-      .update(roomTypeInventory)
-      .set({ sold: sql`${roomTypeInventory.sold} + case when ${selling} then 1 else -1 end` })
-      .where(and(
-        eq(roomTypeInventory.orgId, ctx.orgId),
-        eq(roomTypeInventory.roomTypeId, change.roomTypeId),
-        or(releasing, and(selling, eq(roomTypeInventory.stopSell, false))),
-      ))
-      .returning({ night: roomTypeInventory.stayDate });
-    if (rows.length !== change.sell.length + change.release.length) {
-      const missing = change.sell.filter(night => !rows.some(r => r.night === night));
-      if (missing.length > 0) {
-        throw new DomainError('NO_AVAILABILITY', 'Some nights of this stay can\'t be sold.', { fieldErrors: { roomTypeId: ['sold_out'], nights: missing } });
-      }
-      throw new Error(`Inventory rows missing for reservation release on room type ${change.roomTypeId}`);
-    }
-    // The channel push follows what is sellable (Unit 9.3): modifications, cancellations, no-shows, stay changes
-    const nights = [...change.sell, ...change.release].sort();
-    await emit(tx, 'ari.changed', { propertyId: ctx.propertyId, roomTypeId: change.roomTypeId, from: nights[0]!, to: nights.at(-1)!, availabilityOnly: true });
-  }
-}
+/** The field a sold-out night is reported on: the group block when the stay takes its rooms, else the room type. */
+export const soldOut = (groupBlockId: string | null): Record<string, string[]> => (groupBlockId === null ? { roomTypeId: ['sold_out'] } : { groupBlockId: ['full'] });
 
 const total = (nights: { amountMinor: bigint }[]) => nights.reduce((sum, n) => sum + n.amountMinor, 0n);
 
@@ -134,6 +86,10 @@ async function planModification(tx: DbExecutor, ctx: TenantContext, input: Modif
   }
   if (row.arrival < ctx.businessDate) {
     throw new DomainError('CONFLICT', 'The arrival day has passed: check the guest in or mark a no-show.', { fieldErrors: { arrival: ['passed'] } });
+  }
+
+  if (row.groupBlockId !== null) {
+    return { stayChanged, ...(await planGroupModification(tx, ctx, input, current, row.groupBlockId)) };
   }
 
   const found = await availabilityIn(tx, ctx, input, { roomTypeId: input.roomTypeId, ratePlanId: input.ratePlanId });
@@ -193,6 +149,44 @@ async function planModification(tx: DbExecutor, ctx: TenantContext, input: Modif
   return { stayChanged, before, after, changes, rateOverrideReason, ratePlanId: plan.id };
 }
 
+/**
+ * A modification of a group block's reservation (Unit 12.1): on the block's rate plan, on a room type the
+ * block holds, at the group's price for it (or an override); nights kept on the same type and occupancy keep
+ * their price. Its nights come from the block (`adjustInventory` with the block).
+ */
+async function planGroupModification(tx: DbExecutor, ctx: TenantContext, input: ModifyReservationData, current: Awaited<ReturnType<typeof lockReservation>>, groupBlockId: string) {
+  const { row, nights: before } = current;
+  if (input.ratePlanId !== row.ratePlanId) {
+    throw new DomainError('CONFLICT', 'A group reservation stays on the group\'s rate plan.', { fieldErrors: { ratePlanId: ['group_plan'] } });
+  }
+  if (input.arrival < ctx.businessDate) {
+    throw new DomainError('VALIDATION_ERROR', 'Arrival is before the business date.', { fieldErrors: { arrival: ['past'], date: [ctx.businessDate] } });
+  }
+  const rateMinor = await groupRoomRate(tx, ctx, groupBlockId, input.roomTypeId);
+  await checkOccupancy(tx, ctx, input.roomTypeId, input.adults, input.children);
+  let overrideMinor: bigint | null = null;
+  if (input.override) {
+    overrideMinor = toMinor(input.override.amount, ctx.currency);
+    if (overrideMinor <= 0n) {
+      throw new DomainError('VALIDATION_ERROR', 'The price must be above zero.', { fieldErrors: { 'override.amount': ['not_positive'] } });
+    }
+  }
+  const sameType = input.roomTypeId === row.roomTypeId;
+  const keepPrices = sameType && input.adults === row.adults && input.children === row.children;
+  const held = new Map(before.map(n => [n.night, n]));
+  const dates = Array.from({ length: daysBetween(input.arrival, input.departure) }, (_, i) => addDays(input.arrival, i));
+  const after: Night[] = dates.map((night) => {
+    const kept = keepPrices ? held.get(night) : undefined;
+    return { night, quotedMinor: kept?.quotedMinor ?? rateMinor, amountMinor: overrideMinor ?? kept?.amountMinor ?? rateMinor };
+  });
+  const newDates = new Set(dates);
+  const changes = sameType
+    ? [{ roomTypeId: row.roomTypeId, sell: dates.filter(d => !held.has(d)), release: before.map(n => n.night).filter(d => !newDates.has(d)) }]
+    : [{ roomTypeId: row.roomTypeId, sell: [], release: before.map(n => n.night) }, { roomTypeId: input.roomTypeId, sell: dates, release: [] }];
+  const rateOverrideReason = input.override?.reason ?? (keepPrices ? row.rateOverrideReason : null);
+  return { before, after, changes, rateOverrideReason, ratePlanId: row.ratePlanId };
+}
+
 /** `channel`: an OTA modification (Unit 9.4), at the OTA's nightly prices and without rate restrictions. */
 export async function modifyReservation(ctx: TenantContext, tx: DbExecutor, input: ModifyReservationData, audit: Audit, channel?: ChannelSale) {
   const current = await lockReservation(tx, ctx, input.id, input.version);
@@ -206,11 +200,11 @@ export async function modifyReservation(ctx: TenantContext, tx: DbExecutor, inpu
 
   if (plan.stayChanged) {
     // Name the full nights up front; the capacity CHECK still decides a race (→ NO_AVAILABILITY)
-    const full = await fullNights(tx, ctx, plan.changes);
+    const full = await fullNights(tx, ctx, plan.changes, row.groupBlockId);
     if (full.length > 0) {
-      throw new DomainError('NO_AVAILABILITY', 'Some nights of this stay are sold out.', { fieldErrors: { roomTypeId: ['sold_out'], nights: full } });
+      throw new DomainError('NO_AVAILABILITY', 'Some nights of this stay are sold out.', { fieldErrors: { ...soldOut(row.groupBlockId), nights: full } });
     }
-    await adjustInventory(tx, ctx, plan.changes);
+    await adjustInventory(tx, ctx, plan.changes, row.groupBlockId);
     // Rooms follow the stay: another type gives up its rooms, the same type keeps what still fits (Unit 2.4)
     await followStay(tx, ctx, row.id, { start: row.arrival, end: row.departure }, input.roomTypeId === row.roomTypeId ? { start: input.arrival, end: input.departure } : null);
     // Nothing of a confirmed stay is posted yet (the trigger refuses it otherwise), so the snapshot is redone
@@ -288,7 +282,7 @@ async function endReservation(
   const quote = cancellationFee({ policy: policyRow!.policy, nights, arrival: row.arrival, timeZone: ctx.timezone, now, kind: kind === 'no_show' ? 'no_show' : 'cancel' });
   const feeMinor = input.waiveFee ? 0n : quote.feeMinor;
 
-  await adjustInventory(tx, ctx, [{ roomTypeId: row.roomTypeId, sell: [], release: nights.map(n => n.night).filter(d => d >= ctx.businessDate) }]);
+  await adjustInventory(tx, ctx, [{ roomTypeId: row.roomTypeId, sell: [], release: nights.map(n => n.night).filter(d => d >= ctx.businessDate) }], row.groupBlockId);
   // Rooms are freed from the business date on; nights before it keep their room as history
   await followStay(tx, ctx, row.id, { start: row.arrival, end: row.departure }, ctx.businessDate > row.arrival ? { start: row.arrival, end: ctx.businessDate } : null);
   await tx
@@ -337,9 +331,9 @@ export async function previewIn(tx: DbExecutor, ctx: TenantContext, input: Modif
   try {
     const current = await lockReservation(tx, ctx, input.id, input.version, false);
     const plan = await planModification(tx, ctx, input, current);
-    const full = await fullNights(tx, ctx, plan.changes);
+    const full = await fullNights(tx, ctx, plan.changes, current.row.groupBlockId);
     if (full.length > 0) {
-      return { ok: false, code: 'NO_AVAILABILITY', fieldErrors: { roomTypeId: ['sold_out'], nights: full } };
+      return { ok: false, code: 'NO_AVAILABILITY', fieldErrors: { ...soldOut(current.row.groupBlockId), nights: full } };
     }
     const byNight = new Map<string, { before: string | null; after: string | null }>();
     for (const n of plan.before) {

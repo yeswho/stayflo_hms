@@ -54,6 +54,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
             ...item(can(ctx, 'reservation.read'), `${base}/tape-chart`, t('tape_chart'), 'tape-chart'),
             ...item(can(ctx, 'reservation.create'), `${base}/reservations/new`, t('new_booking'), 'new-booking'),
             ...item(can(ctx, 'reservation.read'), `${base}/channel-bookings`, t('channel_bookings'), 'channel-bookings'),
+            ...item(can(ctx, 'group_block.read'), `${base}/groups`, t('groups'), 'groups'),
             ...item(can(ctx, 'frontdesk.checkin') && can(ctx, 'reservation.create') && can(ctx, 'room.assign'), `${base}/walk-in`, t('walk_in'), 'walk-in'),
             ...guests,
           ],

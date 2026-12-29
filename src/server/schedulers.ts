@@ -24,6 +24,8 @@ export const SCHEDULERS = [
   { id: 'channel.alerts', queue: 'channels', topic: 'channel.alerts', pattern: '*/5 * * * *', tz: 'UTC' },
   // NRB's rates for groups with the feed on (Unit 11.4); 06:00 UTC is 11:45 in Kathmandu, after NRB publishes
   { id: 'fx.nrb_all:daily', queue: 'default', topic: 'fx.nrb_all', pattern: '0 6 * * *', tz: 'UTC' },
+  // Group blocks past their release date give their unpicked rooms back; deposit reminders (Unit 12.1)
+  { id: 'group_block.sweep:hourly', queue: 'default', topic: 'group_block.sweep', pattern: '15 * * * *', tz: 'UTC' },
   { id: 'channel.resync_all:daily', queue: 'channels', topic: 'channel.resync_all', pattern: '30 20 * * *', tz: 'UTC' },
 ] as const satisfies readonly SchedulerDefinition[];
 

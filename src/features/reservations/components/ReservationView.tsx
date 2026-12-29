@@ -35,7 +35,12 @@ function Section(props: { id: string; title: string; children: React.ReactNode }
 }
 
 /** A reservation (FR-6.1): stay, guest, booking details, and the nightly price snapshot. The folio is its own panel (FolioPanel). */
-export function ReservationView(props: { reservation: NonNullable<ReservationDetail>; calendar: FiscalCalendar }) {
+export function ReservationView(props: {
+  reservation: NonNullable<ReservationDetail>;
+  calendar: FiscalCalendar;
+  /** The group block's page, for a reservation picked up from one and a viewer with group_block.read (Unit 12.1). */
+  groupHref?: string | null;
+}) {
   const t = useTranslations('Reservation');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const r = props.reservation;
@@ -108,6 +113,23 @@ export function ReservationView(props: { reservation: NonNullable<ReservationDet
                 {r.ratePlan.mealPlan}
               </abbr>
             </Row>
+            {r.group && (
+              <Row label={t('group')}>
+                {props.groupHref
+                  ? (
+                      <Link
+                        href={props.groupHref}
+                        className="
+                          font-medium underline-offset-4
+                          hover:underline
+                        "
+                      >
+                        {r.group.name}
+                      </Link>
+                    )
+                  : r.group.name}
+              </Row>
+            )}
             <Row label={t('guests')}>{t('guests_value', { adults: r.adults, children: r.children })}</Row>
             <Row label={t('room')}>
               {r.rooms.length === 0 && <span className="text-muted-foreground">{t('room_unassigned')}</span>}

@@ -240,6 +240,27 @@ export const TOPICS = {
     attempts: 3,
   },
   /**
+   * Hourly (platform, Unit 12.1): queues `group_block.release` for open group blocks whose release date has
+   * passed at their property, and `group_block.remind` for blocks with a deposit due soon not yet reminded.
+   */
+  'group_block.sweep': {
+    queue: 'default',
+    payload: z.object({}),
+    attempts: 3,
+  },
+  /** Gives a group block's unpicked rooms back to sale (tenant job; a block already released is a no-op). */
+  'group_block.release': {
+    queue: 'default',
+    payload: z.object({ propertyId: z.uuid(), blockId: z.uuid() }),
+    attempts: 5,
+  },
+  /** Emails a group's contact the deposits falling due and not paid, once per deposit (tenant job). */
+  'group_block.remind': {
+    queue: 'default',
+    payload: z.object({ propertyId: z.uuid(), blockId: z.uuid() }),
+    attempts: 5,
+  },
+  /**
    * Emails a company account's statement as of a business date, with its PDF (Unit 11.3, tenant job).
    * `requestId` is the staff request: the send is deduplicated on it.
    */

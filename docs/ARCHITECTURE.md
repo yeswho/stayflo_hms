@@ -1659,6 +1659,19 @@ sequenceDiagram
 - **Permissions.** `group.reports.read`, `group.fx.manage`: the org admin only (GM excluded with `org.billing.manage` and `org.branding.manage`, `GROUP_ONLY` in `rbac.ts`).
 - **Not built:** FX revaluation entries (ADR-036); historical rates for equity; exporting the group reports; rate feeds other than NRB.
 
+### 7.10 Group blocks and deposit schedules (Unit 12.1 built; ADR-037)
+
+- **Tables** (reservations feature, so pick-up shares the inventory code without a feature cycle): `group_block` (terms, `release_date < arrival`, ≤ 60 nights, `status open|released`, its house-account `folio_id`, `version`), `group_block_room` (per type: `rate_minor`), `group_block_night` (`held`, `picked`, CHECK `0 ≤ picked ≤ held`), `group_block_deposit` (due date, amount, label, `reminded_at`), `reservation.group_block_id`. RLS in `0113`; the deposit, room and night tables allow DELETE (a schedule or a removed type is replaced).
+- **Inventory** (ADR-037). Held rooms are counted in `room_type_inventory.sold`, so availability, ARI, the CHECK and every booking path see them with no new rule. Holding adds to `sold` only where `physical − out_of_order − sold` covers it (never the overbooking allowance), else NO_AVAILABILITY naming the type and nights, and emits `ari.changed`. Night audit counts rooms from posted `reservation_night`, so stats are unaffected.
+- **Pick-up and changes** (`service/inventory.ts`): `fullNights` and `adjustInventory` take the reservation's `groupBlockId`.
+  - Open block: selling a night is `picked + 1 WHERE picked < held` (`sold` unchanged); releasing one is `picked − 1`.
+  - Released block: the hotel's inventory moves (`sold ± 1`) and `held`/`picked` follow it (upserted for an extension night), so `held` stays the block's share of `sold`.
+  - A group stay is priced at the block's rate for its type (`groupRoomRate`), keeps the block's plan (CONFLICT `ratePlanId: ['group_plan']`) and a type the block holds (CONFLICT `roomTypeId: ['not_in_block']`). Lock order: block row, inventory rows, block nights.
+- **Release.** `group_block.sweep` (hourly at :15 UTC, platform) queues `group_block.release` for open blocks whose `release_date` is before the business date (dedupe `release:<id>`). Release sets `held = picked` from the business date on, gives the difference back to `sold`, marks the block released and audits `roomNightsReturned`; it is idempotent for the system and a CONFLICT for a person. Staff can release early.
+- **Deposits.** Paid is −Σ `folio_posting.amount_minor` of kinds payment and refund on the block's house account, applied to the schedule earliest due first (`deposits.ts`). The sweep queues `group_block.remind` (dedupe `remind:<id>:<business date>`) for a block with a contact email and an unreminded deposit due within 3 days; notifications' `sendGroupDepositReminder` emails what is still owed (English, `GroupDepositEmail`, dedupe by the deposit ids) and marks the deposits reminded, paid ones included. Saving the schedule keeps `reminded_at` for an unchanged date and amount.
+- **Staff.** Operations → Groups (`/dashboard/[slug]/groups`, `group_block.read`): upcoming and past groups with room nights used and deposits owed; a side sheet holds a new group (rooms × nights grid). A group's page: rooms used of held per night, the rooming list, deposits against the account (link to the house account), and side sheets to add a guest (guest search composed at the route), edit the group, set deposits and release.
+- **Permissions.** `group_block.read` (OA, GM, FOM, FD, ACC, NA, RM, RO), `group_block.manage` (OA, GM, FOM, RM); adding a guest is `reservation.create`.
+
 ## 8. Async processing: outbox, BullMQ, worker
 
 ```mermaid
@@ -2519,3 +2532,17 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
   - Storing consolidated snapshots (a second truth that goes stale when a rate is corrected).
   - One rate for everything (P&L at a closing rate overstates or understates a month's revenue when the rupee moves).
   - Guessing a missing rate from a neighbouring day outside the period, beyond the closing-rate fallback.
+
+
+### ADR-037 Group blocks: held rooms count as sold, never the allowance; picked-up stays draw on the block
+- **Status:** Accepted (Unit 12.1).
+- **Context:** Sales holds rooms for a group months ahead and fills them with names over time (FR-24.1). Held rooms must be off sale everywhere (front desk, website, OTAs) without each path learning about blocks, and the block must never be oversold, under concurrency too.
+- **Decision:**
+  - A block's held rooms are part of `room_type_inventory.sold`; `group_block_night` keeps `held` and `picked`. Every availability reader, the ARI push and the inventory CHECK stay as they are.
+  - Holding never uses the overbooking allowance: that risk belongs to the front desk's own bookings, not a contract with a group.
+  - A reservation picked up from an open block moves `picked`, not `sold`; the CHECK `picked ≤ held` and the block row lock make the block's limit as strong as the hotel's.
+  - After release, `held` follows the group's reservations (held = picked), and their changes move the hotel's inventory, so the same nights are never counted twice.
+  - A group stay keeps the block's plan and is priced at the block's rate for its type; a modification can still override the rate (with `reservation.override_rate`), as for any stay.
+  - Deposits are a schedule (due dates, amounts) against payments on the block's own house account, earliest due first; no ledger rows of their own, so the append-only ledger is untouched.
+- **Consequences:** reports of rooms sold from inventory include held rooms (night audit counts posted nights, so occupancy stats are correct); a block's price change applies to later pick-ups only. Moving a group stay to a type the block doesn't hold needs taking it out of the group (not built).
+- **Rejected:** a separate `blocked` column on inventory (every reader and the ARI push would need it); blocks as placeholder reservations (they would show on the tape chart, the arrivals list and in stats); deposits as folio charges (charging what isn't owed yet would distort the folio and tax).

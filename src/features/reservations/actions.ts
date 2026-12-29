@@ -8,10 +8,11 @@ import { action } from '@/server/action';
 import { withTenant } from '@/server/db';
 import { can } from '@/server/rbac';
 import { requireTenant } from '@/server/tenant';
-import { AssignRoomInput, AutoAssignInput, CancelReservationInput, ChangeDepartureInput, CreateBlockInput, CreateReservationInput, ModifyReservationInput, NoShowInput, RemoveBlockInput, UnassignRoomInput } from './model';
+import { AssignRoomInput, AutoAssignInput, CancelReservationInput, ChangeDepartureInput, CreateBlockInput, CreateGroupBlockInput, CreateReservationInput, ModifyReservationInput, NoShowInput, PickUpInput, ReleaseGroupBlockInput, RemoveBlockInput, SaveGroupDepositsInput, UnassignRoomInput, UpdateGroupBlockInput } from './model';
 import { getRoomChoices } from './queries';
 import { cancelReservation as cancel, modifyReservation as modify, markNoShow as noShow, previewIn } from './service/change';
 import { createReservation as create } from './service/create';
+import * as groups from './service/groups';
 import * as rooms from './service/rooms';
 import { changeDeparture as moveDeparture, previewDepartureIn } from './service/stay';
 
@@ -165,3 +166,31 @@ export async function lookupStayRooms(propertySlug: string, input: unknown): Pro
   const { reservationId, ...stay } = parsed.data;
   return getRoomChoices(ctx, { id: reservationId, ...stay }, ctx.businessDate);
 }
+
+// Group blocks (Unit 12.1, FR-24.1): holding, changing and releasing a group's rooms and its deposit schedule
+// need group_block.manage; adding a named reservation to a block is booking (reservation.create).
+
+export const createGroupBlock = action(
+  { name: 'group_block.create', scope: 'property', permission: 'group_block.manage', input: CreateGroupBlockInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => groups.createGroupBlock(ctx, tx, input, audit),
+);
+
+export const updateGroupBlock = action(
+  { name: 'group_block.update', scope: 'property', permission: 'group_block.manage', input: UpdateGroupBlockInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => groups.updateGroupBlock(ctx, tx, input, audit),
+);
+
+export const releaseGroupBlock = action(
+  { name: 'group_block.release', scope: 'property', permission: 'group_block.manage', input: ReleaseGroupBlockInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => groups.releaseGroupBlock(ctx, tx, input, audit),
+);
+
+export const saveGroupDeposits = action(
+  { name: 'group_block.save_deposits', scope: 'property', permission: 'group_block.manage', input: SaveGroupDepositsInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => groups.saveGroupDeposits(ctx, tx, input, audit),
+);
+
+export const pickUpReservation = action(
+  { name: 'reservation.pick_up', scope: 'property', permission: 'reservation.create', input: PickUpInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => groups.pickUpReservation(ctx, tx, input, audit),
+);

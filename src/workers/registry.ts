@@ -8,10 +8,10 @@ import { commitImport, parseImport, rollbackImport, validateImport } from '@/fea
 import { materializeAll, materializeProperty } from '@/features/inventory';
 import { cbmsCreditNoteIssued, cbmsInvoiceIssued, cbmsSyncJob, renderInvoicePdf } from '@/features/invoicing';
 import { runAuditStep, runScheduledAudit, tickAudits } from '@/features/night-audit';
-import { notify, sendBookingEmail } from '@/features/notifications';
+import { notify, sendBookingEmail, sendGroupDepositReminder } from '@/features/notifications';
 import { pollIntents, verifyIntent } from '@/features/payments';
 import { renderReportExport } from '@/features/reports';
-import { reservationCancelled, reservationCreated } from '@/features/reservations';
+import { groupBlockRelease, groupBlockSweep, reservationCancelled, reservationCreated } from '@/features/reservations';
 import { pruneGuestAttempts } from '@/features/restaurant';
 import { websiteDomainCheck, websiteDomainRelease } from '@/features/website';
 import { systemPing } from './systemPing';
@@ -24,6 +24,9 @@ export const HANDLERS: { [T in Topic]: JobHandler<TopicPayload<T>> } = {
   'inventory.materialize_all': materializeAll,
   'reservation.created': reservationCreated,
   'reservation.cancelled': reservationCancelled,
+  'group_block.sweep': groupBlockSweep,
+  'group_block.release': groupBlockRelease,
+  'group_block.remind': sendGroupDepositReminder,
   'payments.poll': pollIntents,
   'payments.verify': verifyIntent,
   'city_ledger.statement': cityLedgerStatement,

@@ -3809,7 +3809,7 @@
     "idempotent": false,
     "exportName": "lookupStayRooms",
     "file": "src/features/reservations/actions.ts",
-    "line": 151,
+    "line": 152,
     "input": [
       {
         "name": "propertySlug",
@@ -3833,7 +3833,7 @@
     "idempotent": false,
     "exportName": "lookupWalkInRooms",
     "file": "src/features/reservations/actions.ts",
-    "line": 127,
+    "line": 128,
     "input": [
       {
         "name": "propertySlug",
@@ -3857,7 +3857,7 @@
     "idempotent": false,
     "exportName": "previewDeparture",
     "file": "src/features/reservations/actions.ts",
-    "line": 103,
+    "line": 104,
     "input": [
       {
         "name": "propertySlug",
@@ -3881,7 +3881,7 @@
     "idempotent": false,
     "exportName": "previewModification",
     "file": "src/features/reservations/actions.ts",
-    "line": 81,
+    "line": 82,
     "input": [
       {
         "name": "propertySlug",
@@ -3896,6 +3896,197 @@
     ]
   },
   {
+    "id": "group_block.create",
+    "name": "group_block.create",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "group_block.manage",
+    "idempotent": true,
+    "exportName": "createGroupBlock",
+    "file": "src/features/reservations/actions.ts",
+    "line": 173,
+    "input": [
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "ratePlanId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "arrival",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "departure",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "releaseDate",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "contactName",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "contactEmail",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "contactPhone",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "notes",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "rooms",
+        "type": "{ roomTypeId: string; rate: string; counts: number[]; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "group_block.release",
+    "name": "group_block.release",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "group_block.manage",
+    "idempotent": true,
+    "exportName": "releaseGroupBlock",
+    "file": "src/features/reservations/actions.ts",
+    "line": 183,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "group_block.save_deposits",
+    "name": "group_block.save_deposits",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "group_block.manage",
+    "idempotent": true,
+    "exportName": "saveGroupDeposits",
+    "file": "src/features/reservations/actions.ts",
+    "line": 188,
+    "input": [
+      {
+        "name": "blockId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "deposits",
+        "type": "{ dueDate: string; amount: string; label: string | null; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "group_block.update",
+    "name": "group_block.update",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "group_block.manage",
+    "idempotent": true,
+    "exportName": "updateGroupBlock",
+    "file": "src/features/reservations/actions.ts",
+    "line": 178,
+    "input": [
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "ratePlanId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "arrival",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "departure",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "releaseDate",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "contactName",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "contactEmail",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "contactPhone",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "notes",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "rooms",
+        "type": "{ roomTypeId: string; rate: string; counts: number[]; }[]",
+        "optional": false
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "reservation.assign_room",
     "name": "reservation.assign_room",
     "kind": "staff",
@@ -3905,7 +4096,7 @@
     "idempotent": true,
     "exportName": "assignRoom",
     "file": "src/features/reservations/actions.ts",
-    "line": 52,
+    "line": 53,
     "input": [
       {
         "name": "reservationId",
@@ -3934,7 +4125,7 @@
     "idempotent": true,
     "exportName": "autoAssignRooms",
     "file": "src/features/reservations/actions.ts",
-    "line": 62,
+    "line": 63,
     "input": [
       {
         "name": "date",
@@ -3953,7 +4144,7 @@
     "idempotent": true,
     "exportName": "cancelReservation",
     "file": "src/features/reservations/actions.ts",
-    "line": 31,
+    "line": 32,
     "input": [
       {
         "name": "id",
@@ -3987,7 +4178,7 @@
     "idempotent": true,
     "exportName": "changeDeparture",
     "file": "src/features/reservations/actions.ts",
-    "line": 45,
+    "line": 46,
     "input": [
       {
         "name": "id",
@@ -4021,7 +4212,7 @@
     "idempotent": true,
     "exportName": "createReservation",
     "file": "src/features/reservations/actions.ts",
-    "line": 21,
+    "line": 22,
     "input": [
       {
         "name": "guestId",
@@ -4090,7 +4281,7 @@
     "idempotent": true,
     "exportName": "modifyReservation",
     "file": "src/features/reservations/actions.ts",
-    "line": 26,
+    "line": 27,
     "input": [
       {
         "name": "id",
@@ -4159,7 +4350,7 @@
     "idempotent": true,
     "exportName": "markNoShow",
     "file": "src/features/reservations/actions.ts",
-    "line": 36,
+    "line": 37,
     "input": [
       {
         "name": "id",
@@ -4179,6 +4370,70 @@
     ]
   },
   {
+    "id": "reservation.pick_up",
+    "name": "reservation.pick_up",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "reservation.create",
+    "idempotent": true,
+    "exportName": "pickUpReservation",
+    "file": "src/features/reservations/actions.ts",
+    "line": 193,
+    "input": [
+      {
+        "name": "blockId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "guestId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "roomTypeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "arrival",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "departure",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "adults",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "children",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "source",
+        "type": "'email' | 'phone' | 'walk_in' | 'direct'",
+        "optional": false
+      },
+      {
+        "name": "guarantee",
+        "type": "'company' | 'none' | 'card' | 'deposit'",
+        "optional": false
+      },
+      {
+        "name": "specialRequests",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "reservation.unassign_room",
     "name": "reservation.unassign_room",
     "kind": "staff",
@@ -4188,7 +4443,7 @@
     "idempotent": true,
     "exportName": "unassignRoom",
     "file": "src/features/reservations/actions.ts",
-    "line": 57,
+    "line": 58,
     "input": [
       {
         "name": "reservationId",
@@ -4212,7 +4467,7 @@
     "idempotent": true,
     "exportName": "createRoomBlock",
     "file": "src/features/reservations/actions.ts",
-    "line": 67,
+    "line": 68,
     "input": [
       {
         "name": "roomId",
@@ -4251,7 +4506,7 @@
     "idempotent": true,
     "exportName": "removeRoomBlock",
     "file": "src/features/reservations/actions.ts",
-    "line": 72,
+    "line": 73,
     "input": [
       {
         "name": "id",

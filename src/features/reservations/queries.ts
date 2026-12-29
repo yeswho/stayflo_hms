@@ -7,7 +7,7 @@ import { canOnProperty } from '@/server/rbac';
 import { addDays, dateInTimeZone } from '@/utils/BusinessDate';
 import { toDecimalString } from '@/utils/money';
 import { cancellationFee } from './fees';
-import { reservation, reservationNight, roomAssignment } from './schema';
+import { groupBlock, reservation, reservationNight, roomAssignment } from './schema';
 import { clip, packLanes, uncovered, windowDays } from './tape';
 import 'server-only';
 
@@ -43,11 +43,14 @@ export function getReservation(ctx: TenantContext, id: string) {
         guest: { id: guest.id, firstName: guest.firstName, lastName: guest.lastName, phone: guest.phone, email: guest.email, vip: guest.vip, nationality: guest.nationality },
         roomType: { code: roomType.code, name: roomType.name },
         ratePlan: { code: ratePlan.code, name: ratePlan.name, mealPlan: ratePlan.mealPlan, taxInclusive: ratePlan.taxInclusive },
+        groupBlockId: reservation.groupBlockId,
+        groupBlockName: groupBlock.name,
       })
       .from(reservation)
       .innerJoin(guest, and(eq(guest.orgId, reservation.orgId), eq(guest.id, reservation.guestId)))
       .innerJoin(roomType, eq(roomType.id, reservation.roomTypeId))
       .innerJoin(ratePlan, eq(ratePlan.id, reservation.ratePlanId))
+      .leftJoin(groupBlock, eq(groupBlock.id, reservation.groupBlockId))
       .where(and(eq(reservation.orgId, ctx.orgId), eq(reservation.propertyId, ctx.propertyId), eq(reservation.id, id)));
     if (!row) {
       return null;
@@ -64,7 +67,7 @@ export function getReservation(ctx: TenantContext, id: string) {
       .where(and(eq(roomAssignment.orgId, ctx.orgId), eq(roomAssignment.reservationId, id), isNull(roomAssignment.releasedAt)))
       .orderBy(asc(roomAssignment.startDate));
     const total = nights.reduce((sum, n) => sum + n.amountMinor, 0n);
-    const { createdAt, cancelledAt, noShowAt, cancellationFeeMinor, policy, ...fields } = row;
+    const { createdAt, cancelledAt, noShowAt, cancellationFeeMinor, policy, groupBlockId, groupBlockName, ...fields } = row;
     const money = (minor: bigint) => toDecimalString(minor, ctx.currency);
     // What cancelling now, or a no-show, would charge (the sheets show it; the service recomputes it)
     const now = new Date();
@@ -93,6 +96,8 @@ export function getReservation(ctx: TenantContext, id: string) {
       total: toDecimalString(total, ctx.currency),
       /** The rooms held, in stay order (two or more after a mid-stay move). */
       rooms,
+      /** The group block the reservation was picked up from (Unit 12.1). */
+      group: groupBlockId && groupBlockName ? { id: groupBlockId, name: groupBlockName } : null,
     };
   });
 }

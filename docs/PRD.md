@@ -52,6 +52,8 @@ Clerk **org admin (OA)** has every permission on every property in the group. Ev
 | `reservation.override_rate` | ✓ | ✓ | ✓ | | | | | | | | | |
 | `reservation.overbook` (book an OTA booking past capacity) | ✓ | ✓ | ✓ | | | | | | | | | |
 | `reservation.no_show` | ✓ | ✓ | ✓ | | | | | ✓ | | | | |
+| `group_block.read` (group blocks, their pick-up and deposits) | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ | | |
+| `group_block.manage` (hold and release a group's rooms, its deposit schedule) | ✓ | ✓ | ✓ | | | | | | ✓ | | | |
 | `room.assign` (tape chart moves) | ✓ | ✓ | ✓ | ✓ | | | | | | | | |
 | `frontdesk.checkin` / `.checkout` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | |
 | `hk.read` | ✓ | ✓ | ✓ | ✓ | ✓ | own | | ✓ | | ✓ | | |
@@ -315,6 +317,7 @@ In-room dining for the MVP: a menu per property, ordering by the guest from a QR
 - **Corporate & travel agent portal (B2B):** negotiated rates, allotments, commissions.
 - **Dynamic pricing rules:** occupancy and lead-time based adjustments, with a forecast-driven version later.
 - **Group blocks / allotments**, deposits schedules.
+  - **FR-24.1** Sales holds rooms for a group (a wedding, a tour, a conference): a name, a rate plan (its meals, taxes and cancellation policy), dates of up to 60 nights, a release date before the arrival, a contact, and per room type a nightly group price and the rooms held on each night. Held rooms are off sale at once (ARI pushes the lower availability), never using the overbooking allowance. Named reservations are added to the group (the rooming list) at its price, never more than it holds on a night; cancelling or shortening one gives its nights back to the group. The block can change later, never below what its reservations use. The day after the release date, or when sales releases it, rooms nobody used go back on sale and no more guests can be added; changes to the group's stays then use the hotel's rooms. A group has its own account; a deposit schedule (amounts by due date) is counted against payments on it, earliest first, showing each deposit as paid, part paid, due or overdue, and the contact gets one email reminder 3 days before a deposit is due. Groups need `group_block.read`, holding, changing, releasing and deposits `group_block.manage`, adding a guest `reservation.create`; every change is audited. *(Unit 12.1)*
 - **Read replica** for reports. Advanced MIS dashboards and forecasting.
 - **Stripe Billing adapter** for StayFlo subscriptions (non-Nepal entity), and Stripe guest payments for non-Nepal tenants.
 

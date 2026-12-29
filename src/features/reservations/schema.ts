@@ -31,6 +31,121 @@ export const guaranteeEnum = pgEnum('reservation_guarantee', ['none', 'card', 'd
 /** A Postgres `daterange`, read and written as its text form (`[2026-12-08,2026-12-10)`). */
 const daterange = customType<{ data: string }>({ dataType: () => 'daterange' });
 
+export const groupBlockStatusEnum = pgEnum('group_block_status', ['open', 'released']);
+
+/**
+ * A group block (Unit 12.1, PRD FR-24.1, ADR-037): rooms held per room type and night for a wedding or tour,
+ * filled over time with named reservations (pick-up). Its held rooms count in `room_type_inventory.sold`, so
+ * availability and the channel push follow without new rules; on the release date the rooms nobody picked
+ * up go back (`status` released). Deposits are payments on its own house account, `folio_id` (FK in the
+ * custom migration: the folio schema is another feature's).
+ */
+export const groupBlock = pgTable(
+  'group_block',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    name: text('name').notNull(),
+    /** The plan the group's reservations are on: meal plan, tax and cancellation policy. Prices are the block's. */
+    ratePlanId: uuid('rate_plan_id').notNull(),
+    arrival: date('arrival').notNull(),
+    departure: date('departure').notNull(),
+    /** The last business day the block holds its rooms: the next day the rooms nobody picked up go back to sale. */
+    releaseDate: date('release_date').notNull(),
+    status: groupBlockStatusEnum('status').default('open').notNull(),
+    releasedAt: timestamp('released_at', { withTimezone: true }),
+    folioId: uuid('folio_id').notNull(),
+    contactName: text('contact_name'),
+    contactEmail: text('contact_email'),
+    contactPhone: text('contact_phone'),
+    notes: text('notes'),
+    version: integer('version').default(1).notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    foreignKey({ name: 'group_block_rate_plan_fk', columns: [t.orgId, t.propertyId, t.ratePlanId], foreignColumns: [ratePlan.orgId, ratePlan.propertyId, ratePlan.id] }),
+    unique('group_block_org_id_unique').on(t.orgId, t.id),
+    unique('group_block_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
+    unique('group_block_folio_unique').on(t.folioId),
+    index('group_block_property_arrival_idx').on(t.propertyId, t.arrival),
+    index('group_block_open_release_idx').on(t.releaseDate).where(sql`${t.status} = 'open'`),
+    check('group_block_dates', sql`${t.departure} > ${t.arrival} and ${t.departure} - ${t.arrival} <= 60 and ${t.releaseDate} < ${t.arrival}`),
+    check('group_block_name', sql`length(trim(${t.name})) between 2 and 120`),
+    check('group_block_released', sql`(${t.status} = 'released') = (${t.releasedAt} is not null)`),
+    check('group_block_contact', sql`(${t.contactName} is null or length(${t.contactName}) <= 120) and (${t.contactEmail} is null or length(${t.contactEmail}) <= 254) and (${t.contactPhone} is null or length(${t.contactPhone}) <= 40) and (${t.notes} is null or length(${t.notes}) <= 2000)`),
+  ],
+);
+
+/** A room type in a group block and the group's nightly price for it (minor units, the property currency). */
+export const groupBlockRoom = pgTable(
+  'group_block_room',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    blockId: uuid('block_id').notNull(),
+    roomTypeId: uuid('room_type_id').notNull(),
+    rateMinor: bigint('rate_minor', { mode: 'bigint' }).notNull(),
+  },
+  t => [
+    primaryKey({ columns: [t.blockId, t.roomTypeId] }),
+    unique('group_block_room_scope_unique').on(t.orgId, t.propertyId, t.blockId, t.roomTypeId),
+    foreignKey({ name: 'group_block_room_block_fk', columns: [t.orgId, t.propertyId, t.blockId], foreignColumns: [groupBlock.orgId, groupBlock.propertyId, groupBlock.id] }).onDelete('cascade'),
+    foreignKey({ name: 'group_block_room_type_fk', columns: [t.orgId, t.propertyId, t.roomTypeId], foreignColumns: [roomType.orgId, roomType.propertyId, roomType.id] }),
+    check('group_block_room_rate', sql`${t.rateMinor} > 0`),
+  ],
+);
+
+/**
+ * Rooms of one type a group block holds on one night (`held`, counted in `room_type_inventory.sold`) and how
+ * many its reservations use (`picked`). `picked <= held` is what keeps a pick-up inside the block.
+ */
+export const groupBlockNight = pgTable(
+  'group_block_night',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    blockId: uuid('block_id').notNull(),
+    roomTypeId: uuid('room_type_id').notNull(),
+    stayDate: date('stay_date').notNull(),
+    held: integer('held').notNull(),
+    picked: integer('picked').default(0).notNull(),
+  },
+  t => [
+    primaryKey({ columns: [t.blockId, t.roomTypeId, t.stayDate] }),
+    foreignKey({ name: 'group_block_night_room_fk', columns: [t.orgId, t.propertyId, t.blockId, t.roomTypeId], foreignColumns: [groupBlockRoom.orgId, groupBlockRoom.propertyId, groupBlockRoom.blockId, groupBlockRoom.roomTypeId] }).onDelete('cascade'),
+    check('group_block_night_counts', sql`${t.held} between 0 and 999 and ${t.picked} >= 0 and ${t.picked} <= ${t.held}`),
+  ],
+);
+
+/**
+ * A group block's deposit schedule: what the group owes by when (Unit 12.1). Paid is worked out from the
+ * payments on the block's house account, earliest due first. `reminded_at`: the reminder to the contact went.
+ */
+export const groupBlockDeposit = pgTable(
+  'group_block_deposit',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    blockId: uuid('block_id').notNull(),
+    dueDate: date('due_date').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    label: text('label'),
+    remindedAt: timestamp('reminded_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ name: 'group_block_deposit_block_fk', columns: [t.orgId, t.propertyId, t.blockId], foreignColumns: [groupBlock.orgId, groupBlock.propertyId, groupBlock.id] }).onDelete('cascade'),
+    index('group_block_deposit_block_idx').on(t.blockId, t.dueDate),
+    check('group_block_deposit_amount', sql`${t.amountMinor} > 0`),
+    check('group_block_deposit_label', sql`${t.label} is null or length(${t.label}) between 1 and 80`),
+  ],
+);
+
 /**
  * One booking of one room type at one property (PRD FR-6.1). `stay` is generated from arrival and departure
  * (`[arrival, departure)`) for range queries (tape chart, Unit 2.5; gist index in the custom migration).
@@ -57,6 +172,8 @@ export const reservation = pgTable(
     /** The OTA a channel booking came from (Booking.com, Agoda…), for the badge and reports (Unit 9.5); null otherwise. */
     channel: text('channel'),
     groupCode: text('group_code'),
+    /** The group block this reservation was picked up from (Unit 12.1): its nights come from the block's rooms. */
+    groupBlockId: uuid('group_block_id'),
     guarantee: guaranteeEnum('guarantee').default('none').notNull(),
     specialRequests: text('special_requests'),
     /**
@@ -87,6 +204,8 @@ export const reservation = pgTable(
     foreignKey({ name: 'reservation_guest_fk', columns: [t.orgId, t.guestId], foreignColumns: [guest.orgId, guest.id] }),
     foreignKey({ name: 'reservation_room_type_fk', columns: [t.orgId, t.propertyId, t.roomTypeId], foreignColumns: [roomType.orgId, roomType.propertyId, roomType.id] }),
     foreignKey({ name: 'reservation_rate_plan_fk', columns: [t.orgId, t.propertyId, t.ratePlanId], foreignColumns: [ratePlan.orgId, ratePlan.propertyId, ratePlan.id] }),
+    foreignKey({ name: 'reservation_group_block_fk', columns: [t.orgId, t.propertyId, t.groupBlockId], foreignColumns: [groupBlock.orgId, groupBlock.propertyId, groupBlock.id] }),
+    index('reservation_group_block_idx').on(t.groupBlockId).where(sql`${t.groupBlockId} is not null`),
     unique('reservation_property_confirmation_unique').on(t.propertyId, t.confirmationNo),
     unique('reservation_org_id_id_unique').on(t.orgId, t.id),
     unique('reservation_org_property_id_unique').on(t.orgId, t.propertyId, t.id),

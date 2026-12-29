@@ -34,6 +34,47 @@ async function nextConfirmationNo(tx: DbExecutor, ctx: TenantContext) {
   return `${row!.prefix}-${row!.value}`;
 }
 
+/** The booker's name, for the folio's payee; NOT_FOUND when the guest isn't the organization's. */
+export async function bookerName(tx: DbExecutor, ctx: TenantContext, guestId: string) {
+  const [booker] = await tx
+    .select({ firstName: guest.firstName, lastName: guest.lastName })
+    .from(guest)
+    .where(and(eq(guest.orgId, ctx.orgId), eq(guest.id, guestId)));
+  if (!booker) {
+    throw new DomainError('NOT_FOUND', 'This guest does not exist in your organization.', { fieldErrors: { guestId: ['not_found'] } });
+  }
+  return `${booker.firstName} ${booker.lastName}`.trim();
+}
+
+type NewReservation = Omit<typeof reservation.$inferInsert, 'orgId' | 'propertyId' | 'id' | 'confirmationNo' | 'createdBy'>;
+
+/**
+ * Numbers and stores a reservation whose nights are already taken from inventory: the reservation, its
+ * night snapshot (in date order), folio window 1 and `reservation.created`. Shared by booking and the
+ * group pick-up (Unit 12.1).
+ */
+export async function insertReservation(tx: DbExecutor, ctx: TenantContext, values: NewReservation, nights: { night: string; amountMinor: bigint; quotedMinor: bigint }[], payee: string) {
+  const confirmationNo = await nextConfirmationNo(tx, ctx);
+  const [created] = await tx
+    .insert(reservation)
+    .values({ ...values, orgId: ctx.orgId, propertyId: ctx.propertyId, confirmationNo, createdBy: ctx.userId })
+    .returning({ id: reservation.id });
+  const reservationId = created!.id;
+  await tx.insert(reservationNight).values([...nights].sort((a, b) => a.night.localeCompare(b.night)).map(n => ({
+    orgId: ctx.orgId,
+    propertyId: ctx.propertyId,
+    reservationId,
+    stayDate: n.night,
+    ratePlanId: values.ratePlanId,
+    amountMinor: n.amountMinor,
+    quotedMinor: n.quotedMinor,
+    currency: ctx.currency,
+  })));
+  await openReservationFolio(tx, ctx, reservationId, payee);
+  await emit(tx, 'reservation.created', { propertyId: ctx.propertyId, reservationId });
+  return { id: reservationId, confirmationNo };
+}
+
 /**
  * `imported`: the reservation comes from an import batch (Unit 6.4): its source is `import`, and it is tagged
  * with the batch so a rollback can find it. `channel`: an OTA sale (Unit 9.4), source `ota`, at the OTA's
@@ -43,13 +84,7 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
   if (input.override && !can(ctx, 'reservation.override_rate')) {
     throw new DomainError('FORBIDDEN', 'You can\'t override the rate.', { fieldErrors: { override: ['forbidden'] } });
   }
-  const [booker] = await tx
-    .select({ firstName: guest.firstName, lastName: guest.lastName })
-    .from(guest)
-    .where(and(eq(guest.orgId, ctx.orgId), eq(guest.id, input.guestId)));
-  if (!booker) {
-    throw new DomainError('NOT_FOUND', 'This guest does not exist in your organization.', { fieldErrors: { guestId: ['not_found'] } });
-  }
+  const payee = await bookerName(tx, ctx, input.guestId);
 
   // 1. Quote, exactly as the availability search does
   const found = await availabilityIn(tx, ctx, input, { roomTypeId: input.roomTypeId, ratePlanId: input.ratePlanId });
@@ -110,11 +145,11 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
   }
 
   // 3. Number, reservation, night snapshot, folio
-  const confirmationNo = await nextConfirmationNo(tx, ctx);
-  const [created] = await tx.insert(reservation).values({
-    orgId: ctx.orgId,
-    propertyId: ctx.propertyId,
-    confirmationNo,
+  const snapshot = sold.map(({ night }) => {
+    const quotedMinor = quoted.get(night) ?? 0n;
+    return { night, quotedMinor, amountMinor: channel?.nights.get(night) ?? overrideMinor ?? quotedMinor };
+  });
+  const { id: reservationId, confirmationNo } = await insertReservation(tx, ctx, {
     guestId: input.guestId,
     roomTypeId: type.id,
     ratePlanId: plan.id,
@@ -129,28 +164,9 @@ export async function createReservation(ctx: TenantContext, tx: DbExecutor, inpu
     guarantee: input.guarantee,
     specialRequests: input.specialRequests,
     rateOverrideReason: channel?.reason ?? input.override?.reason ?? null,
-    createdBy: ctx.userId,
-  }).returning({ id: reservation.id });
-  const reservationId = created!.id;
+  }, snapshot, payee);
 
-  const snapshot = sold.map(({ night }) => {
-    const quotedMinor = quoted.get(night) ?? 0n;
-    return { night, quotedMinor, amountMinor: channel?.nights.get(night) ?? overrideMinor ?? quotedMinor };
-  }).sort((a, b) => a.night.localeCompare(b.night));
-  await tx.insert(reservationNight).values(snapshot.map(n => ({
-    orgId: ctx.orgId,
-    propertyId: ctx.propertyId,
-    reservationId,
-    stayDate: n.night,
-    ratePlanId: plan.id,
-    amountMinor: n.amountMinor,
-    quotedMinor: n.quotedMinor,
-    currency: ctx.currency,
-  })));
-  await openReservationFolio(tx, ctx, reservationId, `${booker.firstName} ${booker.lastName}`.trim());
-
-  // 4. Tell the rest of the system, and record who did it
-  await emit(tx, 'reservation.created', { propertyId: ctx.propertyId, reservationId });
+  // 4. Record who did it
   const total = snapshot.reduce((sum, n) => sum + n.amountMinor, 0n);
   await audit({
     action: 'reservation.create',

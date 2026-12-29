@@ -3,7 +3,7 @@ import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { sql } from 'drizzle-orm';
 import { removeReservationFolios, reservationsWithFolioActivity } from '@/features/folio';
-import { adjustInventory } from './change';
+import { adjustInventory } from './inventory';
 import 'server-only';
 
 // Rolling back a reservations import (Unit 6.4, ARCHITECTURE §7.2, FR-15.5). A reservation goes only while

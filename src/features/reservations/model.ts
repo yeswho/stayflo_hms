@@ -138,3 +138,110 @@ export type ChannelSale = { channelRef: string; channel: string; nights: Readonl
 
 /** Quote problems an OTA sale is still refused for: the room can't hold the guests. */
 export const channelBlocks = (problem: { reason: string }) => problem.reason === 'occupancy';
+
+// Group blocks (Unit 12.1, PRD FR-24.1, ADR-037)
+
+/** The longest a group block runs, and the most room types and deposits it has. */
+export const MAX_GROUP_NIGHTS = 60;
+const MAX_GROUP_ROOM_TYPES = 20;
+export const MAX_GROUP_DEPOSITS = 12;
+
+const money = z.string().trim().regex(/^\d{1,9}(?:\.\d{1,3})?$/);
+const optionalText = (max: number) => z.string().trim().max(max).transform(value => (value === '' ? null : value)).nullable();
+const optionalEmail = z.union([z.literal(''), z.email().max(254)]).transform(value => (value === '' ? null : value.toLowerCase())).nullable();
+
+/**
+ * One room type of a block: the group's nightly price and the rooms held on each night of the block, in
+ * order from the arrival (`counts.length` is the block's nights).
+ */
+const GroupRoomsInput = z.object({
+  roomTypeId: z.uuid(),
+  rate: money,
+  counts: z.array(z.number().int().min(0).max(999)).min(1).max(MAX_GROUP_NIGHTS),
+});
+
+const groupFields = {
+  name: z.string().trim().min(2).max(120),
+  ratePlanId: z.uuid(),
+  arrival: z.iso.date(),
+  departure: z.iso.date(),
+  releaseDate: z.iso.date(),
+  contactName: optionalText(120),
+  contactEmail: optionalEmail,
+  contactPhone: optionalText(40),
+  notes: optionalText(2000),
+  rooms: z.array(GroupRoomsInput).min(1).max(MAX_GROUP_ROOM_TYPES),
+};
+
+const groupRules = (value: { arrival: string; departure: string; releaseDate: string; rooms: z.output<typeof GroupRoomsInput>[] }, ctx: z.RefinementCtx) => {
+  if (value.departure <= value.arrival) {
+    ctx.addIssue({ code: 'custom', path: ['departure'], message: 'After the arrival' });
+    return;
+  }
+  const nights = daysBetween(value.arrival, value.departure);
+  if (nights > MAX_GROUP_NIGHTS) {
+    ctx.addIssue({ code: 'custom', path: ['departure'], message: `At most ${MAX_GROUP_NIGHTS} nights` });
+    return;
+  }
+  if (value.releaseDate >= value.arrival) {
+    ctx.addIssue({ code: 'custom', path: ['releaseDate'], message: 'Before the arrival' });
+  }
+  value.rooms.forEach((room, i) => {
+    if (room.counts.length !== nights) {
+      ctx.addIssue({ code: 'custom', path: ['rooms', i, 'counts'], message: 'One count per night' });
+    }
+    if (value.rooms.findIndex(r => r.roomTypeId === room.roomTypeId) !== i) {
+      ctx.addIssue({ code: 'custom', path: ['rooms', i, 'roomTypeId'], message: 'Once per room type' });
+    }
+  });
+  if (value.rooms.every(room => room.counts.every(count => count === 0))) {
+    ctx.addIssue({ code: 'custom', path: ['rooms'], message: 'At least one room' });
+  }
+};
+
+export const CreateGroupBlockInput = z.object(groupFields).superRefine(groupRules);
+export type CreateGroupBlockData = z.output<typeof CreateGroupBlockInput>;
+
+/**
+ * The whole block as it should be: changed counts hold or give back rooms, a count never below what the
+ * group's reservations use. Once released, only the name, contact and notes change.
+ */
+export const UpdateGroupBlockInput = z.object({ id: z.uuid(), version: z.number().int().min(1), ...groupFields }).superRefine(groupRules);
+export type UpdateGroupBlockData = z.output<typeof UpdateGroupBlockInput>;
+
+/** Give back the rooms nobody picked up now, before the release date. */
+export const ReleaseGroupBlockInput = z.object({ id: z.uuid(), version: z.number().int().min(1) });
+export type ReleaseGroupBlockData = z.output<typeof ReleaseGroupBlockInput>;
+
+/** The deposit schedule, replaced as a whole: what the group owes by each date. */
+export const SaveGroupDepositsInput = z.object({
+  blockId: z.uuid(),
+  version: z.number().int().min(1),
+  deposits: z.array(z.object({ dueDate: z.iso.date(), amount: money, label: optionalText(80) })).max(MAX_GROUP_DEPOSITS),
+}).superRefine((value, ctx) => {
+  value.deposits.forEach((deposit, i) => {
+    if (value.deposits.findIndex(d => d.dueDate === deposit.dueDate) !== i) {
+      ctx.addIssue({ code: 'custom', path: ['deposits', i, 'dueDate'], message: 'One deposit per date' });
+    }
+  });
+});
+export type SaveGroupDepositsData = z.output<typeof SaveGroupDepositsInput>;
+
+/** A named reservation picked up from a block (the rooming list): its nights come from the block's rooms. */
+export const PickUpInput = z.object({
+  blockId: z.uuid(),
+  guestId: z.uuid(),
+  roomTypeId: z.uuid(),
+  arrival: z.iso.date(),
+  departure: z.iso.date(),
+  adults: z.number().int().min(1).max(20),
+  children: z.number().int().min(0).max(20),
+  source: z.enum(MANUAL_SOURCES),
+  guarantee: z.enum(GUARANTEES),
+  specialRequests,
+}).superRefine((value, ctx) => {
+  if (value.departure <= value.arrival) {
+    ctx.addIssue({ code: 'custom', path: ['departure'], message: 'After the arrival' });
+  }
+});
+export type PickUpData = z.output<typeof PickUpInput>;
