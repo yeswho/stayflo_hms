@@ -1629,19 +1629,6 @@ sequenceDiagram
 - **Permissions.** `city_ledger.read` (OA, GM, FOM, ACC, NA, RO), `city_ledger.transfer` (OA, GM, FOM, FD, NA), `city_ledger.manage`, `city_ledger.payment`, `city_ledger.write_off` (OA, GM, ACC; write-off is blocked while impersonating).
 - **Not built:** accounts shared by a group's properties; a payment on account (credit) beyond what is owed; reversing a transfer, payment or write-off (they are append-only and have no reversal yet); a credit note on an invoice already moved to the city ledger (the item stays as billed); 5200/5300 on properties set up before Unit 11.3 (any expense account can be picked); statements in Nepali by email; interest on overdue items.
 
-## 8. Async processing: outbox, BullMQ, worker
-
-```mermaid
-sequenceDiagram
-  autonumber
-  participant SV as Domain service
-  participant DB as Postgres
-  participant RL as Outbox relay
-  participant RQ as Redis BullMQ
-  participant WK as Worker handler
-
-  SV->>DB: business writes + INSERT outbox in same tx
-  DB-->>SV: COMMIT, event durable
 
 ### 7.9 Multi-currency group consolidation (Unit 11.4 built; ADR-036)
 
@@ -1659,6 +1646,19 @@ sequenceDiagram
 - **Permissions.** `group.reports.read`, `group.fx.manage`: the org admin only (GM excluded with `org.billing.manage` and `org.branding.manage`, `GROUP_ONLY` in `rbac.ts`).
 - **Not built:** FX revaluation entries (ADR-036); historical rates for equity; exporting the group reports; rate feeds other than NRB.
 
+## 8. Async processing: outbox, BullMQ, worker
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SV as Domain service
+  participant DB as Postgres
+  participant RL as Outbox relay
+  participant RQ as Redis BullMQ
+  participant WK as Worker handler
+
+  SV->>DB: business writes + INSERT outbox in same tx
+  DB-->>SV: COMMIT, event durable
   loop every 1s or on wake
     RL->>DB: SELECT pending outbox FOR UPDATE SKIP LOCKED LIMIT 100
     RL->>RQ: queue.add(topic, payload, jobId = outbox.id)
@@ -1679,6 +1679,7 @@ sequenceDiagram
   - `tick:1m`: finds properties due for a scheduled night audit, and expires stale payment intents.
   - `inventory.materialize:daily`: extends `room_type_inventory` to +730 days. *As built (Unit 1.2):* registered by the worker at 00:30 UTC and once at startup (`immediately`). It runs the platform job `inventory.materialize_all`, which only reads active property ids in a system transaction and emits one `inventory.materialize` per property (under the property's org, deduplicated per business date). Each of those runs under `withTenant` and calls `ensureHorizon()`. This fan-out is the one scheduler use of a system transaction; it never writes tenant data.
   - `purge:daily`: idempotency keys and old job records.
+  - `fx.nrb_all:daily` (Unit 11.4): 06:00 UTC, queues Nepal Rastra Bank's rates for groups with the feed on.
 - **Dead-letter handling:** `job_run.status='dead'` appears in the super-admin DLQ UI with payload, error and a **Retry** button that re-enqueues with the same idempotency key.
 - **Retention:** BullMQ `removeOnComplete: { age: 86400 }`, `removeOnFail: { age: 7 * 86400 }`. Postgres (`job_run`, `outbox`) is the long-term record.
 - **Deployment:** the worker reads `DATABASE_URL_DIRECT`, the provider's unpooled endpoint (ADR-028), for long transactions. `SIGTERM` closes workers gracefully (`worker.close()`), so in-flight jobs finish or are retried.
@@ -1692,7 +1693,6 @@ sequenceDiagram
   - `src/workers/registry.ts`: topic → handler. A mapped type makes a missing handler a compile error.
   - `src/workers/index.ts`: boots the relay loop (1s poll; immediately again after a full batch), the BullMQ workers for the queues in use, `/healthz` (checks DB and Redis) and graceful shutdown.
 - **`runJob` steps:**
-  - `fx.nrb_all:daily` (Unit 11.4): 06:00 UTC, queues Nepal Rastra Bank's rates for groups with the feed on.
   1. A system transaction claims the `job_run` row and increments `attempts`. A row that already succeeded is skipped.
   2. The handler runs in `withTenant(orgId)`, or in a system transaction for platform jobs. In the same transaction it marks the row succeeded, conditionally on it not already being succeeded, so a concurrent duplicate rolls its effects back.
   3. On error the row becomes `failed`, or `dead` once `attempts >= TOPICS[topic].attempts`, and the error is rethrown so BullMQ retries with exponential backoff (5s).
@@ -1887,6 +1887,8 @@ flowchart TB
 | default | `credit_note.issued` | `issueCreditNote` (Nepal) | `cbmsCreditNoteIssued` → `runCbmsSync` | 5 |
 | default | `cbms.sync` | `runCbmsSync` (retry, delayed), `cbms.retry`, `cbms.login.save` | `cbmsSyncJob` → `runCbmsSync` | 5 |
 | exports | `city_ledger.statement` | `city_ledger.statement.send` | `cityLedgerStatement` → `sendStatementEmail` | 5 |
+| default | `fx.nrb_fetch` | `fx.nrb.fetch`, `group.settings.save` (backfill), `fx.nrb_all` | `fxNrbFetch` → `storeNrbRates` | 5 |
+| default | `fx.nrb_all` (platform) | scheduler `fx.nrb_all:daily` | `fxNrbAll` → `nrbGroups` | 3 |
 
 #### Reservations
 
@@ -1900,8 +1902,6 @@ sequenceDiagram
 
   U->>A: book (reservation.create)
   A->>DB: createReservation: stay, nights, inventory, folio + emit reservation.created
-| default | `fx.nrb_fetch` | `fx.nrb.fetch`, `group.settings.save` (backfill), `fx.nrb_all` | `fxNrbFetch` → `storeNrbRates` | 5 |
-| default | `fx.nrb_all` (platform) | scheduler `fx.nrb_all:daily` | `fxNrbAll` → `nrbGroups` | 3 |
   W->>DB: reservationCreated: nothing yet (hook for confirmation emails, Unit 10.3)
   U->>A: cancel or mark no-show
   A->>DB: endReservation: status, inventory back + emit reservation.cancelled {kind, feeMinor}
