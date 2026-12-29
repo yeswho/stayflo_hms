@@ -2364,7 +2364,7 @@
     "status_check_first": "फेरि सुरु गर्नुअघि जडान जाँच्नुहोस्।",
     "status_failed": "सिंक परिवर्तन गर्न सकिएन। फेरि प्रयास गर्नुहोस्।",
     "rooms_and_rates": "कोठा र दर",
-    "mapped_count": "<n>{total}</n> मध्ये <n>{mapped}</n> च्यानल दर म्याप भएका",
+    "mapped_count": "<n>{mapped}</n> च्यानल दर म्याप भएका (जम्मा <n>{total}</n>)",
     "catalog_unread": "अझै पढिएको छैन",
     "broken_count": "{count, plural, one {# म्यापिङ} other {# म्यापिङ}} च्यानलमा अब छैन",
     "map_title": "{provider} का कोठा र दर म्याप गर्नुहोस्",
