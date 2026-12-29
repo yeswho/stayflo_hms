@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReportColumn, ReportName, ReportValue } from '../model';
+import type { ExportName, ReportColumn, ReportName, ReportValue } from '../model';
 import type { ReportsView } from '../queries';
 import type { ActionCall, ActionResult } from '@/server/action';
 import { useLocale, useTranslations } from 'next-intl';
@@ -33,6 +33,8 @@ const cell = 'px-3 py-2 sm:px-4';
 /** Secondary columns: phones drop them rather than reflowing the table. The first column never is. */
 const wide = 'hidden sm:table-cell';
 const NUMERIC = new Set<ReportColumn['kind']>(['money', 'count', 'bps']);
+/** Short names that read better on one line (a guest, an agency, "BAR · CP"); long text such as reasons wraps. */
+const ONE_LINE = new Set(['guest', 'booked_by', 'plan', 'source']);
 
 /**
  * Reports by business date (FR-14.5, FR-12.3, Unit 4.11): one report at a time over a range (or as of a
@@ -108,7 +110,7 @@ export function Reports(props: Props) {
     });
   };
 
-  const name = (report: ReportName) => t(`report_${report}`);
+  const name = (report: ExportName) => t(`report_${report}`);
   // Switching report keeps the range
   const href = (report: ReportName) => `${base}?report=${report}&from=${table.from}&to=${table.to}`;
 
@@ -231,6 +233,7 @@ export function Reports(props: Props) {
                             ? 'num whitespace-nowrap'
                             : ''}
                               ${NUMERIC.has(column.kind) ? 'text-right' : ''}
+                              ${ONE_LINE.has(column.key) ? 'whitespace-nowrap' : ''}
                             `}
                           >
                             {show(column, row[column.key])}

@@ -1,4 +1,4 @@
-import type { ReportQueryData, ReportTable } from './model';
+import type { ExportName, ReportQueryData, ReportTable } from './model';
 import type { TenantContext } from '@/server/tenant';
 import { and, desc, eq } from 'drizzle-orm';
 import { orgMember } from '@/models/Schema';
@@ -12,7 +12,7 @@ import 'server-only';
 
 type ExportView = {
   id: string;
-  report: ReportTable['report'];
+  report: ExportName;
   from: string;
   to: string;
   format: 'csv' | 'xlsx';

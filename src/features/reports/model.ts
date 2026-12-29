@@ -7,8 +7,15 @@ import { marketOf } from '@/utils/markets';
 // A report is a table of typed columns; values cross as JSON: money as minor-unit digit strings, counts and
 // basis points as numbers, dates as `YYYY-MM-DD`, and `enum` values as keys translated as `Reports.value_<key>`.
 
-export const REPORTS = ['revenue', 'occupancy', 'movements', 'in_house', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging'] as const;
+export const REPORTS = ['in_house', 'occupancy', 'movements', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging'] as const;
 export type ReportName = (typeof REPORTS)[number];
+
+/**
+ * Every name an export can carry: the reports, night audit's workbook (one file per closed day: the summary,
+ * revenue by charge code and the guests in house, then payments and tax), and `revenue`, the daily revenue
+ * report retired in its favour, whose old exports stay downloadable.
+ */
+export type ExportName = ReportName | 'night_audit' | 'revenue';
 
 type ColumnKind = 'text' | 'date' | 'money' | 'count' | 'bps' | 'enum';
 /** `secondary`: hidden on phones (the page drops columns rather than reflowing the table); files keep them. */
@@ -35,13 +42,30 @@ const extra = (key: string, kind: ColumnKind): ReportColumn => ({ key, kind, sec
 
 /** Each report's columns, and whether it is as of one date (`to`) rather than over a range. */
 export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: boolean; market?: Market }> = {
-  revenue: { asOf: false, columns: [col('date', 'date'), col('code', 'text'), extra('name', 'text'), extra('net', 'money'), extra('tax', 'money'), col('total', 'money')] },
   occupancy: {
     asOf: false,
     columns: [col('date', 'date'), extra('rooms_available', 'count'), extra('rooms_sold', 'count'), col('occupancy', 'bps'), extra('room_revenue', 'money'), extra('adr', 'money'), col('revpar', 'money'), extra('arrivals', 'count'), extra('departures', 'count'), extra('no_shows', 'count')],
   },
   movements: { asOf: false, columns: [col('date', 'date'), col('movement', 'enum'), col('confirmation', 'text'), extra('guest', 'text'), extra('room_type', 'text'), col('room', 'text'), extra('status', 'enum')] },
-  in_house: { asOf: true, columns: [col('room', 'text'), col('confirmation', 'text'), col('guest', 'text'), extra('arrival', 'date'), col('departure', 'date'), extra('guests', 'count')] },
+  // Who slept where on the night of the date, booked by whom, on which plan, at what rate (the night's own
+  // price), how long they stay on and what they owe at the end of that day
+  in_house: {
+    asOf: true,
+    columns: [
+      col('room', 'text'),
+      col('guest', 'text'),
+      extra('booked_by', 'text'),
+      extra('source', 'enum'),
+      extra('plan', 'text'),
+      col('rate', 'money'),
+      extra('arrival', 'date'),
+      extra('departure', 'date'),
+      col('days_left', 'count'),
+      col('balance', 'money'),
+      extra('confirmation', 'text'),
+      extra('guests', 'count'),
+    ],
+  },
   payments: { asOf: false, columns: [col('method', 'enum'), extra('payments', 'count'), col('received', 'money'), extra('refunds', 'count'), extra('refunded', 'money'), col('net', 'money')] },
   tax: { asOf: false, columns: [col('code', 'text'), extra('name', 'text'), col('taxable', 'money'), col('tax', 'money')] },
   trial_balance: { asOf: true, columns: [col('code', 'text'), col('account', 'text'), extra('type', 'enum'), col('debit', 'money'), col('credit', 'money')] },
@@ -101,6 +125,9 @@ export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: bo
   },
 };
 
+/** Night audit's revenue by charge code for the closed day (once the daily revenue report). */
+export const REVENUE_BY_CODE: ReportColumn[] = [col('code', 'text'), col('name', 'text'), col('net', 'money'), col('tax', 'money'), col('total', 'money')];
+
 /** The reports a property in this country can see: every market's, and its own market's. */
 export function reportsFor(country: string): ReportName[] {
   const market = marketOf(country);
@@ -128,6 +155,10 @@ export const ExportReportInput = z
   .refine(ordered, { path: ['to'], message: 'before_from' })
   .refine(short, { path: ['from'], message: 'too_long' });
 export type ExportReportData = z.output<typeof ExportReportInput>;
+
+/** Make night audit's report of a closed day again (when storage was off, or the file failed). */
+export const ExportNightAuditInput = z.object({ date: isoDate, locale: z.enum(['en', 'ne']) });
+export type ExportNightAuditData = z.output<typeof ExportNightAuditInput>;
 
 export const DownloadExportInput = z.object({ exportId: z.uuid() });
 export type DownloadExportData = z.output<typeof DownloadExportInput>;

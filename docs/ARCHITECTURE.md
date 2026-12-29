@@ -662,7 +662,7 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 | `night_audit_step` | `run_id`, `step`, `status`, `attempts`, `output jsonb`, `finished_at` | PK `(run_id, step)` |
 | `night_audit_ack` | `org`, `prop`, `business_date`, `check`, `item_id`, `note`, `acknowledged_by`, `acknowledged_at` | PK `(prop, business_date, check, item_id)`: a pre-check item someone chose to leave for the audit (FR-14.1). FK to `business_day`. **Append-only.** |
 | `daily_stat` | `org`, `prop`, `business_date`, `rooms_available`, `rooms_sold`, `room_revenue_minor`, `occupancy_bps`, `adr_minor`, `revpar_minor`, `arrivals`, `departures`, `no_shows` | PK `(prop, business_date)`. Written by night audit. |
-| `report_export` | `org`, `prop`, `id`, `report`, `from_date`, `to_date` (≤ 366 days), `format`, `locale en/ne`, `status`, `file_key`, `row_count`, `bytes`, `error`, `requested_by` (a user, or `system`), `night_audit_run_id null`, `finished_at` | One export made by the `report.export` job and stored in S3; the reports page lists them. CHECK: succeeded exactly when `file_key` is set. |
+| `report_export` | `org`, `prop`, `id`, `report` (a report, `night_audit` for night audit's workbook, or the retired `revenue`), `from_date`, `to_date` (≤ 366 days), `format`, `locale en/ne`, `status`, `file_key`, `row_count`, `bytes`, `error`, `requested_by` (a user, or `system`), `night_audit_run_id null`, `finished_at` | One export made by the `report.export` job and stored in S3; the reports page lists them. CHECK: succeeded exactly when `file_key` is set. |
 
 #### Partners (`features/partners`; §7.11, ADR-038)
 
@@ -1206,10 +1206,10 @@ sequenceDiagram
   - Otherwise it acknowledges every open pre-check item as `system` with a note, writes a system audit entry, and starts the run with `trigger = 'scheduled'`, as user `system`.
   - The run records how many items it acknowledged itself (`night_audit_run.auto_acknowledged`, migration `0055`). The run panel and the pre-checks show that, so the morning team can review what the night didn't look at.
 - **Reports** (`features/reports`, permission `reports.read`, page `/dashboard/[propertySlug]/reports`): `runReport(tx, scope, {report, from, to})` returns a `ReportTable` (typed columns, rows, totals). Money is minor-unit strings and percentages are bps. Ranges are at most 366 days.
-  - **Daily revenue:** charge postings by business date and charge code; net, tax (its tax lines) and total.
+  - **Daily revenue** (retired by ADR-041): charge postings by business date and charge code. Its one-day form lives on as the workbook's revenue section; old exports stay downloadable.
   - **Occupancy/ADR/RevPAR:** from `daily_stat`, so only audited days. Range totals recompute the ratios from the summed figures, not as an average of the daily ratios.
   - **Arrivals and departures:** by arrival and departure date. Cancelled and no-show bookings give an arrival row with their status, but no departure.
-  - **In house** (as of a date): `checked_in`/`checked_out` stays that cover the date, with the room assigned that night.
+  - **In house** (as of a date): `checked_in`/`checked_out` stays that cover the date, with the room assigned that night. Since ADR-041 also: who booked it (company or agency account, else group block, else OTA), the source, that night's plan and price (`reservation_night`), days to check-out, and the balance of the stay's folios at the end of the date (postings up to that business date). It is the page's default report.
   - **Payments by method:** received and refunded from `payment`, and the net.
   - **Tax summary:** by tax code. The taxable amount is the charge plus the taxes before it in the compound order, so VAT's base includes the service charge.
   - **Trial balance** (as of a date): `trialBalanceRows`, now shared with the accounting page.
@@ -1222,7 +1222,11 @@ sequenceDiagram
 - **Files without a dependency** (`server/spreadsheet.ts`):
   - **CSV:** UTF-8 with BOM, so Excel reads Devanagari; CRLF; RFC 4180 quoting. Text that starts with `= + - @` gets a leading `'` against formula injection.
   - **XLSX:** a minimal single-sheet package zipped with `node:zlib`. It has inline strings, a bold frozen header, and number formats for integers, money (`#,##0.00`) and percent. Numbers stay exact decimal strings. The package was checked with openpyxl. Unit 6.1's importer still brings `exceljs` for *reading*.
-- **Night audit step 6** queues daily revenue, occupancy, payments and tax for the closed day as XLSX, linked to the run (`{ exports: 4 }`). Without storage it records `{ exports: 0, reason: 'storage_not_configured' }` and the audit still succeeds.
+- **Night audit step 6** queues the closed day's **night audit report** (ADR-041): one XLSX workbook (`report = 'night_audit'`, migration `0120`), linked to the run (`{ exports: 1, exportId }`). Without storage it records `{ exports: 0, reason: 'storage_not_configured' }` and the audit still succeeds.
+  - **Sheet 1, Night audit:** the property and date; the day's figures (rooms available and sold, occupancy, ADR, RevPAR, room revenue, arrivals, departures, no-shows from `daily_stat`, guests in house, net payments, what guests in house owe); every room in house (the In house report); revenue by charge code. Several tables on one sheet, so titles and headings are bold cells and no row is frozen.
+  - **Sheets 2 and 3:** payments by method and the tax summary for the day.
+  - `server/spreadsheet.ts` gained `toWorkbook(sheets)` (several sheets, unique names, bold cells, column widths from the content).
+  - The night audit page shows the closed day's report under the "last audit" note: download when ready, "Preparing" (polling) while the job runs, and **Make the report** when it failed or storage was off. That button is the action `report.export_night_audit` (`reports.read`), for a closed date only (`date < business date`). A queued export of the retired `revenue` report fails with `report_retired`.
 - **Not built:** the audit log extract in FR-14.5. It needs an audit-read permission that the PRD matrix doesn't have yet; it is deferred to the audit log viewer.
 - **Tests:**
   - unit: due times for Kathmandu (+05:45), Kolkata, UTC, New York (EST/EDT), Chatham (+13:45) and DST gap/overlap; CSV quoting and injection; XLSX package round-trip with CRCs;
@@ -2157,7 +2161,7 @@ sequenceDiagram
     U->>A: export a report (storage required, else CONFLICT)
     A->>DB: report_export queued + emit report.export
   else night audit step exports
-    W->>DB: queueAuditExports: one report_export per report + emit (skipped without storage)
+    W->>DB: queueAuditExports: one night_audit workbook + emit (skipped without storage)
   end
   W->>DB: renderReportExport: rows for the report and range
   W->>S3: putObject org/…/report_export/{exportId}.csv or .xlsx
@@ -2713,3 +2717,14 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
   - Stripe's subscription is the source of truth for Stripe-billed groups: the webhook copies it whole and audits changes as the system. A superadmin's change in `/admin` is overwritten by the next Stripe event for that group.
 - **Consequences:** each hotel signs up with Stripe or Razorpay itself and adds the webhook URL we show. The INR and USD prices are placeholders until StayFlo sets them. Plan changes for a Stripe-billed group go through support (the portal can't switch between ad hoc prices); cancelling and resubscribing works self-serve.
 - **Rejected:** a StayFlo platform account with Stripe Connect (StayFlo would be the merchant of record, with KYC and payout duties in every country); Razorpay Standard Checkout (its script would run in our pages); a currency picked by the owner (prices and tax would follow the choice, not where the group operates); Stripe Products and Prices kept in sync with `plan` (two catalogues to keep equal; `price_data` per checkout uses ours).
+
+### ADR-041 One night audit report per closed day, for owners; daily revenue retired
+- **Status:** Accepted (after Unit 12.4).
+- **Context:** Night audit exported four separate files (daily revenue, occupancy, payments, tax). They suit the accountant and the night auditor, but none answers an owner's question at the end of the day: who is in which room, booked by whom, on what plan and rate, for how much longer, and what they owe. The In house report had only room, guest and dates, and wasn't exported by the audit. Daily revenue overlapped the occupancy figures.
+- **Decision:**
+  - The audit makes **one workbook** per closed day: the day's figures, the rooms in house with booked-by, plan, that night's rate, days to check-out and balance, and revenue by charge code on the first sheet; payments and tax on their own sheets.
+  - The **In house report** carries the same columns on the reports page, and is its default.
+  - **Daily revenue is retired** as a report. Its one-day form is the workbook's revenue section; the `revenue` enum value stays so old exports remain listed and downloadable.
+  - The rate is the night's own price in `reservation_night` (what the audit posted), not the rate plan's list price; the balance counts postings up to the closed date, so the file reads the same whenever it is made.
+- **Consequences:** FR-14.5 lists the night audit report instead of daily revenue. One file per night instead of four in the exports list. A file can be made again for any closed date from the night audit page.
+- **Rejected:** keeping four files and adding a fifth (still nothing to forward as one); a PDF (owners and accountants want to filter and sum); putting the room list on its own sheet (the owner asked for one report, read top to bottom).

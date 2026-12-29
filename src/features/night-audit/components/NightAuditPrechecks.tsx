@@ -12,6 +12,7 @@ import { Link, useRouter } from '@/libs/I18nNavigation';
 import { daysBetween } from '@/utils/BusinessDate';
 import { formatMoney } from '@/utils/money';
 import { formatAd, formatInstant, toDevanagariDigits } from '@/utils/nepali-date';
+import { NightAuditReport } from './NightAuditReport';
 import { NightAuditRun } from './NightAuditRun';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
@@ -25,6 +26,8 @@ type Props = {
   acknowledge: PropertyAction | null;
   start: PropertyAction | null;
   retry: PropertyAction | null;
+  /** The night audit report's download and remake; null without reports.read. */
+  report: { download: PropertyAction; remake: PropertyAction } | null;
 };
 /** One row of a check, as shown: where to resolve it, what it is, and the figures. */
 type Row = { id: string; href: string; title: string; detail: string; figure: string | null; acknowledged: NightAuditView['checks']['arrival'][number]['acknowledged'] };
@@ -187,6 +190,9 @@ export function NightAuditPrechecks(props: Props) {
         <p className="text-sm text-muted-foreground">
           {t('last_run', { date: formatAd(lastRun.businessDate, locale), time: time(lastRun.finishedAt) })}
         </p>
+      )}
+      {lastRun && props.report && (
+        <NightAuditReport businessDate={lastRun.businessDate} report={lastRun.report} property={props.property} actions={props.report} />
       )}
       {confirming && props.start && dayStatus === 'open' && !ahead && (
         // Closing the day can't be undone: one deliberate second step, inline rather than a modal

@@ -36,7 +36,7 @@ export default async function ReportsPage(props: ReportsPageProps) {
   // Default: the last seven closed days (the business date itself is still open)
   const lastClosed = addDays(ctx.businessDate, -1);
   const reports = reportsFor(ctx.country);
-  const report = reports.find(name => name === params.report) ?? 'revenue';
+  const report = reports.find(name => name === params.report) ?? 'in_house';
   const fallback: ReportQueryData = { report, from: addDays(lastClosed, -6), to: lastClosed };
   const parsed = ReportQuery.safeParse({ report, from: params.from ?? fallback.from, to: params.to ?? fallback.to });
   // A range the page can explain; anything else (a malformed date) falls back to the default quietly

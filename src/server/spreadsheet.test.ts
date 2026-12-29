@@ -1,37 +1,10 @@
 import type { SheetCell } from './spreadsheet';
-import { Buffer } from 'node:buffer';
-import { crc32, inflateRawSync } from 'node:zlib';
+import { sheetCells, unzip } from '@tests/support/xlsx';
 import { describe, expect, it } from 'vitest';
-import { toCsv, toXlsx } from './spreadsheet';
+import { toCsv, toWorkbook, toXlsx } from './spreadsheet';
 
 const text = (value: string): SheetCell => ({ kind: 'text', value });
 const money = (value: string): SheetCell => ({ kind: 'number', value, format: 'money' });
-
-/** Reads a zip's entries through its central directory, checking each CRC. */
-function unzip(bytes: Uint8Array): Map<string, string> {
-  const buf = Buffer.from(bytes);
-  const end = buf.lastIndexOf(Buffer.from([0x50, 0x4B, 0x05, 0x06]));
-  const count = buf.readUInt16LE(end + 10);
-  let at = buf.readUInt32LE(end + 16);
-  const files = new Map<string, string>();
-  for (let i = 0; i < count; i++) {
-    expect(buf.readUInt32LE(at)).toBe(0x02014B50);
-
-    const crc = buf.readUInt32LE(at + 16);
-    const size = buf.readUInt32LE(at + 20);
-    const nameLength = buf.readUInt16LE(at + 28);
-    const offset = buf.readUInt32LE(at + 42);
-    const name = buf.toString('utf8', at + 46, at + 46 + nameLength);
-    const start = offset + 30 + buf.readUInt16LE(offset + 26) + buf.readUInt16LE(offset + 28);
-    const data = inflateRawSync(buf.subarray(start, start + size));
-
-    expect(crc32(data)).toBe(crc);
-
-    files.set(name, data.toString('utf8'));
-    at += 46 + nameLength;
-  }
-  return files;
-}
 
 describe('report files (Unit 4.11)', () => {
   it('writes CSV Excel reads: BOM, CRLF, quoted fields, no formulas from text', () => {
@@ -62,5 +35,28 @@ describe('report files (Unit 4.11)', () => {
     expect(sheet).toContain('<t xml:space="preserve">&lt;b&gt; &amp; &quot;q&quot;</t>');
     expect(sheet).toContain('state="frozen"');
     expect(sheet).not.toContain('r="B3"');
+  });
+
+  it('writes a workbook of several sheets: names unique, bold cells, widths from the content, no freeze without a header', () => {
+    const files = unzip(toWorkbook([
+      { name: 'Night audit', header: false, rows: [[{ kind: 'text', value: 'Pokhara Lakeside', bold: true }], [], [text('Guest'), text('Rate')], [text('Asha Gurung'), money('5000.00')]] },
+      { name: 'Payments', rows: [[text('Method')], [text('Cash')]] },
+      { name: 'Payments', rows: [[text('Code')]] },
+    ]));
+
+    expect([...files.keys()]).toEqual(['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/styles.xml', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml']);
+    expect(files.get('xl/workbook.xml')).toContain('<sheet name="Night audit" sheetId="1" r:id="rId1"/><sheet name="Payments" sheetId="2" r:id="rId2"/><sheet name="Payments 2" sheetId="3" r:id="rId3"/>');
+    expect(files.get('xl/_rels/workbook.xml.rels')).toContain('Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"');
+    expect(files.get('[Content_Types].xml')).toContain('/xl/worksheets/sheet3.xml');
+
+    const first = files.get('xl/worksheets/sheet1.xml')!;
+
+    expect(first).not.toContain('state="frozen"');
+    expect(first).toContain('<c r="A1" t="inlineStr" s="1">');
+    // Row 3 is a plain row on a sheet without a header row
+    expect(first).toContain('<c r="A3" t="inlineStr" s="0">');
+    expect(first).toContain('<col min="1" max="1" width="18" customWidth="1"/>');
+    expect(sheetCells(first)).toEqual([['Pokhara Lakeside'], [], ['Guest', 'Rate'], ['Asha Gurung', '5000.00']]);
+    expect(files.get('xl/worksheets/sheet2.xml')).toContain('state="frozen"');
   });
 });

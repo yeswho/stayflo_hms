@@ -2,6 +2,7 @@ import type { AuditStep } from './model';
 import type { Prechecks } from './service/prechecks';
 import type { TenantContext } from '@/server/tenant';
 import { and, desc, eq } from 'drizzle-orm';
+import { nightAuditExportOf } from '@/features/reports';
 import { businessDayStatus } from '@/features/tenancy';
 import { orgMember } from '@/models/Schema';
 import { withTenant } from '@/server/db';
@@ -39,6 +40,8 @@ export type AuditRunView = {
   /** Pre-check items a scheduled run acknowledged itself (FR-14.3). */
   autoAcknowledged: number;
   steps: { step: AuditStep; status: 'pending' | 'running' | 'succeeded' | 'failed'; attempts: number; output: Record<string, unknown> | null; error: string | null }[];
+  /** The day's night audit report (the workbook to download); null until one is queued. */
+  report: { id: string; status: 'pending' | 'succeeded' | 'failed' } | null;
 };
 
 export function getNightAudit(ctx: TenantContext): Promise<NightAuditView> {
@@ -68,6 +71,7 @@ export function getNightAudit(ctx: TenantContext): Promise<NightAuditView> {
           .from(nightAuditStep)
           .where(eq(nightAuditStep.runId, run.id))
       : [];
+    const report = run ? await nightAuditExportOf(tx, ctx, run.businessDate) : null;
     return {
       businessDate: ctx.businessDate,
       calendarDate: dateInTimeZone(new Date(), ctx.timezone),
@@ -86,6 +90,7 @@ export function getNightAudit(ctx: TenantContext): Promise<NightAuditView> {
             error: run.error,
             autoAcknowledged: run.autoAcknowledged,
             steps: steps.sort((a, b) => AUDIT_STEPS.indexOf(a.step) - AUDIT_STEPS.indexOf(b.step)).map(st => ({ ...st, output: st.output ?? null })),
+            report,
           }
         : null,
     };

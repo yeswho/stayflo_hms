@@ -5,9 +5,9 @@ import 'server-only';
 // CSV and XLSX for report exports (FR-14.5, Unit 4.11), without a dependency: an XLSX file is a zip of a
 // few XML parts. Numbers are written as exact decimal strings (money from minor units), never floats.
 
-/** One cell. A number's `value` is a decimal string (`12430.00`, `-5`, `0.6667`). */
+/** One cell. A number's `value` is a decimal string (`12430.00`, `-5`, `0.6667`). `bold` marks a title or heading. */
 export type SheetCell
-  = | { kind: 'text'; value: string }
+  = | { kind: 'text'; value: string; bold?: boolean }
     | { kind: 'number'; value: string; format: 'integer' | 'money' | 'percent' }
     | null;
 
@@ -75,7 +75,24 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
-function sheetXml(rows: SheetCell[][]) {
+/** One worksheet. `header` (the default): the first row is a bold heading, frozen while scrolling. */
+export type Sheet = { name: string; rows: SheetCell[][]; header?: boolean };
+
+/** Each column's width in characters, from its longest value, so names aren't cut off when the file opens. */
+function widths(rows: SheetCell[][]) {
+  const out: number[] = [];
+  for (const row of rows) {
+    row.forEach((cell, c) => {
+      // Numbers show with grouping and decimals, a little longer than their digits
+      const length = !cell ? 0 : cell.kind === 'text' ? [...cell.value].length : cell.value.length + 4;
+      out[c] = Math.max(out[c] ?? 0, length);
+    });
+  }
+  return out.map(length => Math.min(Math.max(length + 2, 8), 60));
+}
+
+function sheetXml({ rows, header = true }: Sheet) {
+  const cols = widths(rows).map((width, c) => `<col min="${c + 1}" max="${c + 1}" width="${width}" customWidth="1"/>`).join('');
   const body = rows.map((row, r) => {
     const cells = row.map((cell, c) => {
       if (!cell) {
@@ -83,8 +100,7 @@ function sheetXml(rows: SheetCell[][]) {
       }
       const ref = `${column(c)}${r + 1}`;
       if (cell.kind === 'text') {
-        // The header row is bold
-        const style = r === 0 ? STYLE.header : 0;
+        const style = (header && r === 0) || cell.bold ? STYLE.header : 0;
         return `<c r="${ref}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xml(cell.value)}</t></is></c>`;
       }
       return `<c r="${ref}" s="${STYLE[cell.format]}"><v>${cell.value}</v></c>`;
@@ -92,7 +108,7 @@ function sheetXml(rows: SheetCell[][]) {
     return `<row r="${r + 1}">${cells}</row>`;
   }).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>${body}</sheetData></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${header ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ''}</sheetView></sheetViews>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${body}</sheetData></worksheet>`;
 }
 
 /** Stores `files` in a zip, deflated, with UTF-8 names and a fixed 1980-01-01 timestamp (reproducible). */
@@ -143,21 +159,35 @@ function zip(files: { name: string; data: Uint8Array }[]): Uint8Array {
   return new Uint8Array(Buffer.concat([...locals, directory, end]));
 }
 
-/** An XLSX workbook of one sheet: the first row is a bold, frozen header. */
+/** An XLSX workbook of one sheet whose first row is a bold, frozen header. */
 export function toXlsx(sheetName: string, rows: SheetCell[][]): Uint8Array {
+  return toWorkbook([{ name: sheetName, rows }]);
+}
+
+/** An XLSX workbook of several sheets, in order (the first opens). */
+export function toWorkbook(sheets: Sheet[]): Uint8Array {
   const encode = (text: string) => new TextEncoder().encode(text);
-  // Sheet names: at most 31 characters, none of []:*?/\
-  const name = sheetName.replace(/[[\]:*?/\\]/g, ' ').slice(0, 31) || 'Report';
+  // Sheet names: at most 31 characters, none of []:*?/\, and no two alike
+  const names: string[] = [];
+  for (const sheet of sheets) {
+    const base = sheet.name.replace(/[[\]:*?/\\]/g, ' ').slice(0, 31) || 'Report';
+    let name = base;
+    for (let n = 2; names.includes(name); n++) {
+      name = `${base.slice(0, 28)} ${n}`;
+    }
+    names.push(name);
+  }
+  const n = sheets.map((_, i) => i + 1);
   return zip([
     { name: '[Content_Types].xml', data: encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`) },
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${n.map(i => `<Override PartName="/xl/worksheets/sheet${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`) },
     { name: '_rels/.rels', data: encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`) },
     { name: 'xl/workbook.xml', data: encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xml(name)}" sheetId="1" r:id="rId1"/></sheets></workbook>`) },
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${n.map(i => `<sheet name="${xml(names[i - 1]!)}" sheetId="${i}" r:id="rId${i}"/>`).join('')}</sheets></workbook>`) },
     { name: 'xl/_rels/workbook.xml.rels', data: encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`) },
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${n.map(i => `<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`) },
     { name: 'xl/styles.xml', data: encode(STYLES) },
-    { name: 'xl/worksheets/sheet1.xml', data: encode(sheetXml(rows)) },
+    ...sheets.map((sheet, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: encode(sheetXml(sheet)) })),
   ]);
 }

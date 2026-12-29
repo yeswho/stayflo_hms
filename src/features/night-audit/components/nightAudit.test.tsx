@@ -56,13 +56,14 @@ const run = (extra: Partial<AuditRunView> = {}): AuditRunView => ({
     { step: 'close_day', status: 'pending', attempts: 0, output: null, error: null },
     { step: 'exports', status: 'pending', attempts: 0, output: null, error: null },
   ],
+  report: null,
   ...extra,
 });
 const wrap = (node: React.ReactNode) => <NextIntlClientProvider locale="en" messages={messages}>{node}</NextIntlClientProvider>;
 
 describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
   it('lists each check with links to resolve, and who acknowledged what', async () => {
-    await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={null} retry={null} />));
+    await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={null} retry={null} report={null} />));
 
     await expect.element(page.getByRole('status')).toHaveTextContent('4 items need resolving or acknowledging before the audit.');
     await expect.element(page.getByRole('heading', { name: /^Arrivals not checked in\s*2$/ })).toBeVisible();
@@ -84,7 +85,7 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
     const acknowledge = vi.fn()
       .mockResolvedValueOnce({ ok: true, data: { acknowledged: 2 } })
       .mockResolvedValueOnce({ ok: false, error: { code: 'CONFLICT', message: 'x', fieldErrors: { itemIds: ['stale'] } } });
-    await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={acknowledge} start={null} retry={null} />));
+    await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={acknowledge} start={null} retry={null} report={null} />));
 
     await page.getByRole('button', { name: 'Acknowledge all 2' }).click();
 
@@ -99,14 +100,14 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
   });
 
   it('is read-only once the audit has started, or without the permission', async () => {
-    await render(wrap(<NightAuditPrechecks data={data({ dayStatus: 'auditing' })} currency="NPR" calendar="gregorian" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={null} retry={null} />));
+    await render(wrap(<NightAuditPrechecks data={data({ dayStatus: 'auditing' })} currency="NPR" calendar="gregorian" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={null} retry={null} report={null} />));
 
     await expect.element(page.getByText('Audit in progress')).toBeVisible();
     await expect.element(page.getByRole('button', { name: /Acknowledge/ })).not.toBeInTheDocument();
   });
 
   it('says when everything is clear', async () => {
-    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: { arrival: [], departure: [], house_folio: [], payment_intent: [], kitchen_order: [] } })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={null} start={null} retry={null} />));
+    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: { arrival: [], departure: [], house_folio: [], payment_intent: [], kitchen_order: [] } })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={null} start={null} retry={null} report={null} />));
 
     await expect.element(page.getByRole('status')).toHaveTextContent('All pre-checks are resolved or acknowledged.');
     await expect.element(page.getByText('No gateway payment is waiting.')).toBeVisible();
@@ -114,7 +115,7 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
 
   it('starts the audit once every pre-check is clear', async () => {
     const start = vi.fn().mockResolvedValue({ ok: true, data: { runId: RUN } });
-    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: clear })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={start} retry={null} />));
+    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: clear })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={start} retry={null} report={null} />));
 
     await page.getByRole('button', { name: 'Start night audit' }).click();
 
@@ -133,7 +134,7 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
 
   it('won\'t close a business date that hasn\'t begun, and says how to carry on', async () => {
     const start = vi.fn();
-    await render(wrap(<NightAuditPrechecks data={data({ businessDate: '2026-12-15', calendarDate: '2026-12-13', outstanding: 0, checks: clear })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={start} retry={null} />));
+    await render(wrap(<NightAuditPrechecks data={data({ businessDate: '2026-12-15', calendarDate: '2026-12-13', outstanding: 0, checks: clear })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={start} retry={null} report={null} />));
 
     await expect.element(page.getByText('15 Dec 2026 hasn\'t started yet here: today is 13 Dec 2026.')).toBeVisible();
     await expect.element(page.getByText(/a day was closed early/)).toBeVisible();
@@ -141,7 +142,7 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
   });
 
   it('counts the days to catch up when the business date is behind', async () => {
-    await render(wrap(<NightAuditPrechecks data={data({ calendarDate: '2026-12-12', outstanding: 0, checks: clear })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={null} />));
+    await render(wrap(<NightAuditPrechecks data={data({ calendarDate: '2026-12-12', outstanding: 0, checks: clear })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={null} report={null} />));
 
     await expect.element(page.getByText('The business date is 5 days behind the calendar. Run the audit once for each day to catch up.')).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Start night audit' })).toBeEnabled();
@@ -149,7 +150,7 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
 
   it('explains a refusal for a date that hasn\'t begun', async () => {
     const start = vi.fn().mockResolvedValue({ ok: false, error: { code: 'CONFLICT', message: 'x', fieldErrors: { businessDate: ['future', '2026-12-06'] } } });
-    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: clear })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={start} retry={null} />));
+    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: clear })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={start} retry={null} report={null} />));
 
     await page.getByRole('button', { name: 'Start night audit' }).click();
     await page.getByRole('button', { name: 'Start the audit' }).click();
@@ -158,14 +159,14 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
   });
 
   it('keeps start disabled while items are open', async () => {
-    await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={null} />));
+    await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={null} report={null} />));
 
     await expect.element(page.getByRole('button', { name: 'Start night audit' })).toBeDisabled();
   });
 
   it('shows a failed run step by step, and retries from the failed step', async () => {
     const retry = vi.fn().mockResolvedValue({ ok: true, data: { runId: RUN, step: 'room_charges' } });
-    await render(wrap(<NightAuditPrechecks data={data({ dayStatus: 'auditing', outstanding: 0, checks: clear, run: run() })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={retry} />));
+    await render(wrap(<NightAuditPrechecks data={data({ dayStatus: 'auditing', outstanding: 0, checks: clear, run: run() })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={retry} report={null} />));
 
     await expect.element(page.getByRole('heading', { name: 'Audit of 7 Dec 2026' })).toBeVisible();
     await expect.element(page.getByText('Started by Sita Rai at 23:00')).toBeVisible();
@@ -203,17 +204,63 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
   });
 
   it('notes the last audit once the next day is open', async () => {
-    await render(wrap(<NightAuditPrechecks data={data({ businessDate: '2026-12-08', run: run({ status: 'succeeded', error: null, finishedAt: '2026-12-07T17:40:00Z' }) })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={null} />));
+    await render(wrap(<NightAuditPrechecks data={data({ businessDate: '2026-12-08', run: run({ status: 'succeeded', error: null, finishedAt: '2026-12-07T17:40:00Z' }) })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={null} report={null} />));
 
     await expect.element(page.getByText('The audit of 7 Dec 2026 finished at 23:25.')).toBeVisible();
     await expect.element(page.getByRole('heading', { name: /^Audit of/ })).not.toBeInTheDocument();
+  });
+
+  it('offers the closed day\'s night audit report to download, waits while it is made, and makes it again', async () => {
+    const EXPORT = '00000000-0000-4000-8000-0000000000e1';
+    // A refused link, so the test browser stays on the page; the error says so
+    const download = vi.fn().mockResolvedValue({ ok: false, error: { code: 'CONFLICT', message: 'x' } });
+    const remake = vi.fn().mockResolvedValue({ ok: true, data: { exportId: EXPORT } });
+    const view = (report: AuditRunView['report']) => (
+      <NightAuditPrechecks
+        data={data({ businessDate: '2026-12-08', checks: clear, outstanding: 0, run: run({ status: 'succeeded', error: null, finishedAt: '2026-12-07T17:40:00Z', report }) })}
+        currency="NPR"
+        calendar="nepal"
+        timezone="Asia/Kathmandu"
+        property={property}
+        acknowledge={vi.fn()}
+        start={vi.fn()}
+        retry={null}
+        report={{ download, remake }}
+      />
+    );
+    const screen = await render(wrap(view({ id: EXPORT, status: 'succeeded' })));
+
+    await expect.element(page.getByRole('heading', { name: 'Night audit report · 7 Dec 2026' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Download report' }).click();
+
+    expect(download).toHaveBeenCalledWith(expect.objectContaining({ ...property, input: { exportId: EXPORT } }));
+    await expect.element(page.getByRole('alert')).toHaveTextContent('Couldn\'t get the report. Try again.');
+
+    await screen.rerender(wrap(view({ id: EXPORT, status: 'pending' })));
+
+    await expect.element(page.getByText('Preparing the file…')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Download report' })).not.toBeInTheDocument();
+
+    // Never made (storage was off at the audit): make it now, for that day, in the page's language
+    await screen.rerender(wrap(view(null)));
+    await page.getByRole('button', { name: 'Make the report' }).click();
+
+    expect(remake).toHaveBeenCalledWith(expect.objectContaining({ input: { date: '2026-12-07', locale: 'en' } }));
+  });
+
+  it('shows no report to staff who can\'t read reports', async () => {
+    await render(wrap(<NightAuditPrechecks data={data({ businessDate: '2026-12-08', run: run({ status: 'succeeded', error: null, finishedAt: '2026-12-07T17:40:00Z', report: { id: 'x', status: 'succeeded' } }) })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={null} report={null} />));
+
+    await expect.element(page.getByText('The audit of 7 Dec 2026 finished at 23:25.')).toBeVisible();
+    await expect.element(page.getByRole('heading', { name: /Night audit report/ })).not.toBeInTheDocument();
   });
 
   it('flags what a scheduled run acknowledged itself', async () => {
     const scheduled = run({ status: 'running', error: null, trigger: 'scheduled', startedBy: null, autoAcknowledged: 2 });
     const acked = data({ dayStatus: 'auditing', run: scheduled });
     acked.checks.arrival[0]!.acknowledged = { by: 'system', at: '2026-12-07T20:15:00Z', note: 'Auto-acknowledged by the scheduled audit' };
-    await render(wrap(<NightAuditPrechecks data={acked} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={null} retry={null} />));
+    await render(wrap(<NightAuditPrechecks data={acked} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={null} retry={null} report={null} />));
 
     await expect.element(page.getByText('Started on schedule at 23:00')).toBeVisible();
     await expect.element(page.getByText('2 pre-check items were acknowledged automatically by the schedule.')).toBeVisible();

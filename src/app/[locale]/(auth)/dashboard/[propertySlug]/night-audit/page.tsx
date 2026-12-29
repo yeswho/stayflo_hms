@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { acknowledgePrechecks, retryAudit, startAudit } from '@/features/night-audit/actions';
 import { NightAuditPrechecks } from '@/features/night-audit/components/NightAuditPrechecks';
 import { getNightAudit } from '@/features/night-audit/queries';
+import { downloadExport, exportNightAudit } from '@/features/reports/actions';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
 
@@ -17,7 +18,10 @@ export async function generateMetadata(props: NightAuditPageProps): Promise<Meta
   return { title: t('title_bar') };
 }
 
-/** Night audit: pre-checks (FR-14.1, Unit 4.9), then start and follow the run (FR-14.2, FR-14.4, Unit 4.10). Needs night_audit.run (PRD §3). */
+/**
+ * Night audit: pre-checks (FR-14.1, Unit 4.9), then start and follow the run (FR-14.2, FR-14.4, Unit 4.10), then
+ * download the closed day's night audit report (with reports.read). Needs night_audit.run (PRD §3).
+ */
 export default async function NightAuditPage(props: NightAuditPageProps) {
   const { locale, propertySlug } = await props.params;
   setRequestLocale(locale);
@@ -39,6 +43,7 @@ export default async function NightAuditPage(props: NightAuditPageProps) {
         acknowledge={acknowledgePrechecks}
         start={startAudit}
         retry={retryAudit}
+        report={can(ctx, 'reports.read') ? { download: downloadExport, remake: exportNightAudit } : null}
       />
     </>
   );

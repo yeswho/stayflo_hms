@@ -75,7 +75,7 @@ export function NightAuditRun(props: Props) {
       case 'close_day':
         return t('out_close_day', { date: formatAd(String(output.businessDate), locale), tasks: int(output.hkTasks) });
       case 'exports':
-        return int(output.exports) > 0 ? t('out_exports', { count: int(output.exports) }) : t('out_exports_none');
+        return int(output.exports) > 0 ? t('out_exports') : t('out_exports_none');
     }
   };
 

@@ -5,9 +5,10 @@ import { alias } from 'drizzle-orm/pg-core';
 import { trialBalanceRows } from '@/features/accounting';
 import { agingByAccount } from '@/features/city-ledger';
 import { cbmsDate, invoiceNumber, salesSplit } from '@/features/invoicing';
-import { auditLog, cbmsSync, channelBooking, channelBookingRoom, chargeCode, dailyStat, folioPosting, guest, invoice, orgMember, payment, property, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
+import { auditLog, cbmsSync, channelBooking, channelBookingRoom, chargeCode, companyAccount, dailyStat, folio, folioPosting, groupBlock, guest, invoice, orgMember, payment, property, ratePlan, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
+import { daysBetween } from '@/utils/BusinessDate';
 import { divRoundHalfUp } from '@/utils/money';
-import { PAGE_ROWS, REPORT_SPEC } from '../model';
+import { PAGE_ROWS, REPORT_SPEC, REVENUE_BY_CODE } from '../model';
 import 'server-only';
 
 // The reports (FR-14.5, FR-12.3, Unit 4.11). Each returns rows keyed by its REPORT_SPEC columns, over the
@@ -18,11 +19,10 @@ type Totals = ReportRow | null;
 
 const big = (value: string | null | undefined) => BigInt(value ?? '0');
 
-/** Daily revenue by charge code: net charges, their taxes and the total, reversals included. */
-async function revenue(tx: DbExecutor, scope: Scope, from: string, to: string): Promise<[ReportRow[], Totals]> {
+/** Revenue by charge code on one business date: net charges, their taxes and the total, reversals included. */
+async function revenueByCode(tx: DbExecutor, scope: Scope, date: string): Promise<[ReportRow[], Totals]> {
   const rows = await tx
     .select({
-      date: folioPosting.businessDate,
       code: chargeCode.code,
       name: chargeCode.name,
       net: sql<string>`coalesce(sum(${folioPosting.amountMinor}) filter (where ${folioPosting.kind} = 'charge'), 0)::text`,
@@ -33,11 +33,11 @@ async function revenue(tx: DbExecutor, scope: Scope, from: string, to: string): 
     .where(and(
       eq(folioPosting.orgId, scope.orgId),
       eq(folioPosting.propertyId, scope.propertyId),
-      between(folioPosting.businessDate, from, to),
+      eq(folioPosting.businessDate, date),
       inArray(folioPosting.kind, ['charge', 'tax']),
     ))
-    .groupBy(folioPosting.businessDate, chargeCode.code, chargeCode.name)
-    .orderBy(asc(folioPosting.businessDate), asc(chargeCode.code));
+    .groupBy(chargeCode.code, chargeCode.name)
+    .orderBy(asc(chargeCode.code));
   let net = 0n;
   let tax = 0n;
   const out = rows.map((row) => {
@@ -45,7 +45,7 @@ async function revenue(tx: DbExecutor, scope: Scope, from: string, to: string): 
     tax += big(row.tax);
     return { ...row, total: (big(row.net) + big(row.tax)).toString() };
   });
-  return [out, { net: net.toString(), tax: tax.toString(), total: (net + tax).toString() }];
+  return [out, out.length === 0 ? null : { net: net.toString(), tax: tax.toString(), total: (net + tax).toString() }];
 }
 
 /** Occupancy, ADR and RevPAR from the closed days' statistics (night audit step 4). */
@@ -135,19 +135,38 @@ async function movements(tx: DbExecutor, scope: Scope, from: string, to: string)
   return [rows, null];
 }
 
-/** Who was in house on the night of `date`: checked in (or since out) with the night in their stay. */
+/**
+ * Who was in house on the night of `date`: checked in (or since out) with the night in their stay. With the
+ * account, group or OTA it was booked through, the night's own plan and price, the days to check-out, and what
+ * the stay's folios owed at the end of that business date.
+ */
 async function inHouse(tx: DbExecutor, scope: Scope, date: string): Promise<[ReportRow[], Totals]> {
-  const rows = await tx
+  const found = await tx
     .select({
       room: roomOn(date),
-      confirmation: reservation.confirmationNo,
       guest: sql<string>`${guest.firstName} || ' ' || ${guest.lastName}`,
+      // The account it is billed to, else the group it came from, else the OTA
+      bookedBy: sql<string | null>`coalesce(${companyAccount.name}, ${groupBlock.name}, ${reservation.channel})`,
+      source: reservation.source,
+      planCode: ratePlan.code,
+      mealPlan: ratePlan.mealPlan,
+      rate: sql<string | null>`${reservationNight.amountMinor}::text`,
       arrival: reservation.arrival,
       departure: reservation.departure,
+      confirmation: reservation.confirmationNo,
       guests: sql<number>`${reservation.adults} + ${reservation.children}`.mapWith(Number),
+      balance: sql<string>`(
+        select coalesce(sum(${folioPosting.amountMinor}), 0) from ${folioPosting}
+        join ${folio} on ${folio.id} = ${folioPosting.folioId}
+        where ${folio.orgId} = ${reservation.orgId} and ${folio.reservationId} = ${reservation.id}
+          and ${folioPosting.businessDate} <= ${date})::text`,
     })
     .from(reservation)
     .innerJoin(guest, eq(guest.id, reservation.guestId))
+    .leftJoin(reservationNight, and(eq(reservationNight.reservationId, reservation.id), eq(reservationNight.stayDate, date)))
+    .leftJoin(ratePlan, eq(ratePlan.id, sql`coalesce(${reservationNight.ratePlanId}, ${reservation.ratePlanId})`))
+    .leftJoin(companyAccount, eq(companyAccount.id, reservation.companyAccountId))
+    .leftJoin(groupBlock, eq(groupBlock.id, reservation.groupBlockId))
     .where(and(
       eq(reservation.orgId, scope.orgId),
       eq(reservation.propertyId, scope.propertyId),
@@ -155,8 +174,26 @@ async function inHouse(tx: DbExecutor, scope: Scope, date: string): Promise<[Rep
       lte(reservation.arrival, date),
       gt(reservation.departure, date),
     ));
+  const rows = found.map(r => ({
+    room: r.room,
+    guest: r.guest,
+    booked_by: r.bookedBy,
+    source: r.source,
+    plan: r.planCode ? `${r.planCode} · ${r.mealPlan}` : null,
+    rate: r.rate,
+    arrival: r.arrival,
+    departure: r.departure,
+    days_left: daysBetween(date, r.departure),
+    balance: r.balance,
+    confirmation: r.confirmation,
+    guests: r.guests,
+  }));
   rows.sort((a, b) => (a.room ?? '').localeCompare(b.room ?? '', undefined, { numeric: true }) || a.confirmation.localeCompare(b.confirmation));
-  return [rows, { guests: rows.reduce((sum, r) => sum + r.guests, 0) }];
+  if (rows.length === 0) {
+    return [rows, null];
+  }
+  const sum = (key: 'rate' | 'balance') => rows.reduce((total, r) => total + big(r[key]), 0n).toString();
+  return [rows, { rate: sum('rate'), balance: sum('balance'), guests: rows.reduce((total, r) => total + r.guests, 0) }];
 }
 
 /** Payments and refunds by method, by the business date they were taken. */
@@ -589,7 +626,6 @@ export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQuery
   // The long lists ask for one row more than the page shows, to know there are more
   const limit = options.page ? PAGE_ROWS + 1 : null;
   const [rows, totals] = await {
-    revenue: () => revenue(tx, scope, from, to),
     occupancy: () => occupancy(tx, scope, from, to),
     movements: () => movements(tx, scope, from, to),
     in_house: () => inHouse(tx, scope, to),
@@ -607,4 +643,36 @@ export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQuery
   const truncated = options.page === true && rows.length > PAGE_ROWS;
   // A cut list's totals would add up only what is shown, so they go with the cut
   return { report, from, to, columns: REPORT_SPEC[report].columns, rows: truncated ? rows.slice(0, PAGE_ROWS) : rows, totals: truncated ? null : totals, truncated };
+}
+
+/** The closed day's statistics (night audit step 4), or null for a day the audit hasn't closed. */
+type DayStatistics = { roomsAvailable: number; roomsSold: number; occupancyBps: number; adrMinor: string; revparMinor: string; roomRevenueMinor: string; arrivals: number; departures: number; noShows: number };
+
+/**
+ * Everything night audit's workbook shows for a closed business date: the day's statistics, the guests in
+ * house with their rates and balances, revenue by charge code, and the payments and taxes of the day.
+ */
+export async function nightAuditData(tx: DbExecutor, scope: Scope, date: string) {
+  const [stat] = await tx.select().from(dailyStat).where(and(eq(dailyStat.orgId, scope.orgId), eq(dailyStat.propertyId, scope.propertyId), eq(dailyStat.businessDate, date)));
+  const day = { from: date, to: date };
+  const [byCode, byCodeTotals] = await revenueByCode(tx, scope, date);
+  return {
+    statistics: stat
+      ? {
+        roomsAvailable: stat.roomsAvailable,
+        roomsSold: stat.roomsSold,
+        occupancyBps: stat.occupancyBps,
+        adrMinor: stat.adrMinor.toString(),
+        revparMinor: stat.revparMinor.toString(),
+        roomRevenueMinor: stat.roomRevenueMinor.toString(),
+        arrivals: stat.arrivals,
+        departures: stat.departures,
+        noShows: stat.noShows,
+      } satisfies DayStatistics
+      : null,
+    inHouse: await runReport(tx, scope, { report: 'in_house', ...day }),
+    revenue: { columns: REVENUE_BY_CODE, rows: byCode, totals: byCodeTotals },
+    payments: await runReport(tx, scope, { report: 'payments', ...day }),
+    tax: await runReport(tx, scope, { report: 'tax', ...day }),
+  };
 }

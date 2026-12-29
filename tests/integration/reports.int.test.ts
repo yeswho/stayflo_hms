@@ -2,15 +2,16 @@ import type { TestDb } from '@tests/support/db';
 import type { JobHandler } from '@/server/jobs';
 import type { DbExecutor, TenantScope } from '@/server/tx';
 import { createTestDb } from '@tests/support/db';
+import { sheetCells, unzip } from '@tests/support/xlsx';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedAccounting } from '@/features/accounting';
 import { runAuditStep } from '@/features/night-audit';
 import { startAudit } from '@/features/night-audit/actions';
 import { renderReportExport } from '@/features/reports';
-import { downloadExport, exportReport } from '@/features/reports/actions';
+import { downloadExport, exportNightAudit, exportReport } from '@/features/reports/actions';
 import { getReports } from '@/features/reports/queries';
-import { businessDay, folio, folioPosting, guest, nightAuditAck, organization, orgMember, outbox, payment, property, propertyMember, ratePlan, reportExport, reservation, reservationNight, room, roomAssignment, roomType, roomTypeInventory } from '@/models/Schema';
+import { businessDay, companyAccount, folio, folioPosting, guest, nightAuditAck, organization, orgMember, outbox, payment, property, propertyMember, ratePlan, reportExport, reservation, reservationNight, room, roomAssignment, roomType, roomTypeInventory } from '@/models/Schema';
 import { requireTenant } from '@/server/tenant';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
@@ -55,9 +56,10 @@ describe('reports and exports (Unit 4.11)', () => {
   };
   const call = (fn: unknown, input: object) =>
     (fn as (c: object) => Promise<Result>)({ propertySlug: 'pokhara', propertyId: ids.pokhara, idempotencyKey: crypto.randomUUID(), input });
-  const report = async (name: string, from = TODAY, to = TODAY) => (await getReports(await requireTenant('pokhara'), { report: name as 'revenue', from, to })).table;
+  const report = async (name: string, from = TODAY, to = TODAY) => (await getReports(await requireTenant('pokhara'), { report: name as 'tax', from, to })).table;
 
   /** Delivers queued jobs of these topics as the worker would. */
+  const files = (key: string) => unzip(h.stored.get(key)!.body).get('xl/workbook.xml');
   const drain = async (topics: string[]) => {
     const handlers: Record<string, JobHandler> = { 'night_audit.step': runAuditStep as JobHandler, 'report.export': renderReportExport as JobHandler };
     for (let round = 0; round < 20; round++) {
@@ -117,7 +119,10 @@ describe('reports and exports (Unit 4.11)', () => {
       };
       const inHouse = await book('R-1', 'checked_in', day(-1), day(1), 5000_00n, '101');
       ids.noShow = (await book('R-2', 'confirmed', TODAY, day(2), 4000_00n, null)).id;
-      await book('R-3', 'checked_in', TODAY, day(1), 3000_00n, '102');
+      const agency = await book('R-3', 'checked_in', TODAY, day(1), 3000_00n, '102');
+      // R-3 came through a travel agency, billed to its account
+      const [account] = await tx.insert(companyAccount).values({ ...s, name: 'Himalaya Treks', kind: 'agency', createdBy: 'seed' }).returning({ id: companyAccount.id });
+      await tx.update(reservation).set({ companyAccountId: account!.id }).where(eq(reservation.id, agency.id));
       // Payments today: cash 2,000 (500 refunded) and Khalti 1,000
       const pay = async (kind: 'payment' | 'refund', method: 'cash' | 'khalti', amount: bigint) => {
         const [posting] = await tx.insert(folioPosting).values({ ...s, folioId: inHouse.folioId, businessDate: TODAY, kind, unitAmountMinor: amount, amountMinor: kind === 'payment' ? -amount : amount, currency: 'NPR', description: `${kind} · ${method}`, source: 'payment', sourceRef: crypto.randomUUID(), createdBy: 'seed' }).returning({ id: folioPosting.id });
@@ -138,14 +143,7 @@ describe('reports and exports (Unit 4.11)', () => {
     await h.testDb?.close();
   });
 
-  it('reports revenue and tax by code, with a compound tax on what came before it', async () => {
-    expect(await report('revenue')).toMatchObject({
-      rows: [
-        { date: TODAY, code: 'CXL', name: 'Cancellation fee', net: '800000', tax: '104000', total: '904000' },
-        { date: TODAY, code: 'ROOM', name: 'Room', net: '800000', tax: '194400', total: '994400' },
-      ],
-      totals: { net: '1600000', tax: '298400', total: '1898400' },
-    });
+  it('reports tax by code, with a compound tax on what came before it', async () => {
     // VAT is charged on room plus service charge (8,000 + 800) and on the fee (8,000)
     expect(await report('tax')).toMatchObject({
       rows: [
@@ -168,7 +166,16 @@ describe('reports and exports (Unit 4.11)', () => {
       ],
       totals: { payments: 2, received: '300000', refunded: '50000', net: '250000' },
     });
-    expect((await report('in_house', day(-5), TODAY)).rows.map(r => [r.room, r.confirmation, r.guests])).toEqual([['101', 'R-1', 2], ['102', 'R-3', 2]]);
+    // Each room with who booked it, the night's plan and price, days to check-out, and what its folios owed
+    // at the end of the day: room, service charge and VAT, less what was paid (R-1: 6,215 - 2,500)
+    expect(await report('in_house', day(-5), TODAY)).toMatchObject({
+      from: TODAY,
+      rows: [
+        { room: '101', guest: 'Asha Gurung', booked_by: null, source: 'phone', plan: 'BAR · EP', rate: '500000', arrival: day(-1), departure: day(1), days_left: 1, balance: '371500', confirmation: 'R-1', guests: 2 },
+        { room: '102', guest: 'Asha Gurung', booked_by: 'Himalaya Treks', source: 'phone', plan: 'BAR · EP', rate: '300000', arrival: TODAY, departure: day(1), days_left: 1, balance: '372900', confirmation: 'R-3', guests: 2 },
+      ],
+      totals: { rate: '800000', balance: '744400', guests: 4 },
+    });
     expect((await report('movements', TODAY, day(1))).rows.map(r => [r.date, r.movement, r.confirmation, r.room, r.status])).toEqual([
       [TODAY, 'arrival', 'R-2', null, 'no_show'],
       [TODAY, 'arrival', 'R-3', '102', 'checked_in'],
@@ -183,7 +190,7 @@ describe('reports and exports (Unit 4.11)', () => {
   });
 
   it('exports a report to a file in the background, and links to it', async () => {
-    const queued = await call(exportReport, { report: 'revenue', from: TODAY, to: TODAY, format: 'csv', locale: 'en' });
+    const queued = await call(exportReport, { report: 'tax', from: TODAY, to: TODAY, format: 'csv', locale: 'en' });
 
     expect(queued).toMatchObject({ ok: true });
 
@@ -196,8 +203,8 @@ describe('reports and exports (Unit 4.11)', () => {
     const file = h.stored.get(made!.fileKey!)!;
 
     expect(file.type).toBe('text/csv');
-    expect(new TextDecoder().decode(file.body)).toBe(`Date,Code,Name,Net,Tax,Total\r\n${TODAY},CXL,Cancellation fee,8000.00,1040.00,9040.00\r\n${TODAY},ROOM,Room,8000.00,1944.00,9944.00\r\nTotal,,,16000.00,2984.00,18984.00\r\n`);
-    expect(await call(downloadExport, { exportId: made!.id })).toMatchObject({ ok: true, data: { url: `https://files.test/${made!.fileKey}?as=pokhara_revenue_${TODAY}.csv` } });
+    expect(new TextDecoder().decode(file.body).split('\r\n')[0]).toBe('Code,Name,Taxable amount,Tax');
+    expect(await call(downloadExport, { exportId: made!.id })).toMatchObject({ ok: true, data: { url: `https://files.test/${made!.fileKey}?as=pokhara_tax_${TODAY}.csv` } });
   });
 
   it('names columns and values in the language asked for', async () => {
@@ -211,21 +218,77 @@ describe('reports and exports (Unit 4.11)', () => {
     ]);
   });
 
-  it('has night audit export the closed day\'s standard reports', async () => {
-    const audit = await db().select().from(reportExport).orderBy(asc(reportExport.report));
+  it('has night audit make one workbook of the closed day: figures, rooms in house, revenue, payments and tax', async () => {
+    const audit = await db().select().from(reportExport);
 
-    expect(audit.map(e => [e.report, e.fromDate, e.toDate, e.format, e.requestedBy, e.nightAuditRunId !== null])).toEqual([
-      ['revenue', TODAY, TODAY, 'xlsx', 'user_na', true],
-      ['occupancy', TODAY, TODAY, 'xlsx', 'user_na', true],
-      ['payments', TODAY, TODAY, 'xlsx', 'user_na', true],
-      ['tax', TODAY, TODAY, 'xlsx', 'user_na', true],
-    ]);
+    expect(audit.map(e => [e.report, e.fromDate, e.toDate, e.format, e.requestedBy, e.nightAuditRunId !== null])).toEqual([['night_audit', TODAY, TODAY, 'xlsx', 'user_na', true]]);
 
     await drain(['report.export']);
-    const reports = await getReports(await requireTenant('pokhara'), { report: 'revenue', from: TODAY, to: TODAY });
+    const [made] = await db().select().from(reportExport);
 
-    expect(reports.exports.map(e => [e.report, e.status, e.requestedBy])).toEqual(expect.arrayContaining([['tax', 'succeeded', 'Sita Rai']]));
-    expect([...h.stored.values()].every(f => f.body[0] === 0x50 && f.body[1] === 0x4B)).toBe(true);
+    expect(made).toMatchObject({ status: 'succeeded', rowCount: 2 });
+
+    const files = unzip(h.stored.get(made!.fileKey!)!.body);
+
+    expect(files.get('xl/workbook.xml')).toContain('<sheet name="Night audit" sheetId="1" r:id="rId1"/><sheet name="Payments by method" sheetId="2" r:id="rId2"/><sheet name="Tax summary" sheetId="3" r:id="rId3"/>');
+    expect(sheetCells(files.get('xl/worksheets/sheet1.xml')!)).toEqual([
+      ['Pokhara'],
+      ['Night audit report', TODAY],
+      [],
+      ['Summary'],
+      ['Rooms available', '3'],
+      ['Rooms sold', '2'],
+      ['Occupancy', '0.6667'],
+      ['ADR', '4000.00'],
+      ['RevPAR', '2666.67'],
+      ['Room revenue', '8000.00'],
+      ['Arrivals', '1'],
+      ['Departures', '0'],
+      ['No-shows', '1'],
+      ['Guests in house', '4'],
+      ['Payments received (net)', '2500.00'],
+      ['Owed by guests in house', '7444.00'],
+      [],
+      ['In house that night'],
+      ['Room', 'Guest', 'Booked by', 'Source', 'Plan', 'Rate', 'Arrival', 'Departure', 'Days to check-out', 'Balance due', 'Confirmation', 'Guests'],
+      ['101', 'Asha Gurung', 'Phone', 'BAR · EP', '5000.00', day(-1), day(1), '1', '3715.00', 'R-1', '2'],
+      ['102', 'Asha Gurung', 'Himalaya Treks', 'Phone', 'BAR · EP', '3000.00', TODAY, day(1), '1', '3729.00', 'R-3', '2'],
+      ['Total', '8000.00', '7444.00', '4'],
+      [],
+      ['Revenue by charge code'],
+      ['Code', 'Name', 'Net', 'Tax', 'Total'],
+      ['CXL', 'Cancellation fee', '8000.00', '1040.00', '9040.00'],
+      ['ROOM', 'Room', '8000.00', '1944.00', '9944.00'],
+      ['Total', '16000.00', '2984.00', '18984.00'],
+      [],
+    ]);
+    expect(sheetCells(files.get('xl/worksheets/sheet2.xml')!)[1]).toEqual(['Cash', '1', '2000.00', '1', '500.00', '1500.00']);
+    expect(sheetCells(files.get('xl/worksheets/sheet3.xml')!).map(row => row[0])).toEqual(['Code', 'SC', 'VAT', 'Total']);
+    expect(await call(downloadExport, { exportId: made!.id })).toMatchObject({ ok: true, data: { url: `https://files.test/${made!.fileKey}?as=pokhara_night_audit_${TODAY}.xlsx` } });
+  });
+
+  it('makes a closed day\'s night audit report again on request, never an open day\'s', async () => {
+    const again = await call(exportNightAudit, { date: TODAY, locale: 'ne' });
+
+    expect(again).toMatchObject({ ok: true });
+
+    await drain(['report.export']);
+    const [made] = await db().select().from(reportExport).where(eq(reportExport.id, again.data.exportId));
+
+    expect(made).toMatchObject({ report: 'night_audit', status: 'succeeded', requestedBy: 'user_na', nightAuditRunId: null });
+    expect(files(made!.fileKey!)).toContain('<sheet name="रात्रि लेखापरीक्षण" sheetId="1" r:id="rId1"/>');
+    expect(await call(exportNightAudit, { date: day(1), locale: 'en' })).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR', fieldErrors: { date: ['not_closed'] } } });
+
+    as('user_hk');
+
+    expect(await call(exportNightAudit, { date: TODAY, locale: 'en' })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+  });
+
+  it('fails an export of the retired daily revenue report instead of crashing the job', async () => {
+    const [old] = await systemTransaction(db(), tx => tx.insert(reportExport).values({ orgId: ORG, propertyId: ids.pokhara!, report: 'revenue', fromDate: TODAY, toDate: TODAY, format: 'csv', requestedBy: 'user_na' }).returning({ id: reportExport.id }));
+    await runJob(db(), { id: crypto.randomUUID(), topic: 'report.export', orgId: ORG, payload: { propertyId: ids.pokhara, exportId: old!.id }, maxAttempts: 1 }, renderReportExport as JobHandler);
+
+    expect((await db().select().from(reportExport).where(eq(reportExport.id, old!.id)))[0]).toMatchObject({ status: 'failed', error: 'report_retired' });
   });
 
   it('refuses exports without storage, downloads of unfinished files, and staff without reports', async () => {

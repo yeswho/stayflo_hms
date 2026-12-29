@@ -1,21 +1,21 @@
-import type { DownloadExportData, ExportReportData, ReportName, ReportTable, ReportValue } from '../model';
+import type { DownloadExportData, ExportNightAuditData, ExportReportData, ReportTable, ReportValue } from '../model';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
-import type { SheetCell } from '@/server/spreadsheet';
+import type { Sheet, SheetCell } from '@/server/spreadsheet';
 import type { TenantContext } from '@/server/tenant';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import en from '@/locales/en.json';
 import ne from '@/locales/ne.json';
 import { property } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { emit } from '@/server/outbox';
-import { toCsv, toXlsx } from '@/server/spreadsheet';
+import { toCsv, toWorkbook, toXlsx } from '@/server/spreadsheet';
 import { keyPrefix, objectRef, presignDownload, putObject, storageConfigured } from '@/server/storage';
 import { marketOf } from '@/utils/markets';
 import { toDecimalString } from '@/utils/money';
 import { REPORT_SPEC } from '../model';
 import { reportExport } from '../schema';
-import { runReport } from './reports';
+import { nightAuditData, runReport } from './reports';
 import 'server-only';
 
 // Report exports (FR-14.5, Unit 4.11): requested here, made by the `report.export` job (the report run in the
@@ -25,9 +25,6 @@ type Audit = (entry: AuditEntry) => Promise<void>;
 type Scope = { orgId: string; propertyId: string };
 
 const CONTENT_TYPE = { csv: 'text/csv', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } as const;
-
-/** Night audit's exports of the day it closed (step 6). */
-const AUDIT_REPORTS: readonly ReportName[] = ['revenue', 'occupancy', 'payments', 'tax'];
 
 async function requireStorage() {
   if (!(await storageConfigured())) {
@@ -51,19 +48,43 @@ export async function requestExport(ctx: TenantContext, tx: DbExecutor, input: E
   return { exportId: row!.id };
 }
 
-/** Night audit step 6: the closed day's standard reports, as XLSX. Nothing without storage. */
+/** Night audit step 6: the closed day's night audit report, one XLSX workbook. Nothing without storage. */
 export async function queueAuditExports(tx: DbExecutor, scope: Scope, date: string, runId: string, requestedBy: string) {
   if (!(await storageConfigured())) {
     return { exports: 0, reason: 'storage_not_configured' };
   }
-  const rows = await tx
+  const [row] = await tx
     .insert(reportExport)
-    .values(AUDIT_REPORTS.map(report => ({ ...scope, report, fromDate: date, toDate: date, format: 'xlsx' as const, requestedBy, nightAuditRunId: runId })))
+    .values({ ...scope, report: 'night_audit', fromDate: date, toDate: date, format: 'xlsx', requestedBy, nightAuditRunId: runId })
     .returning({ id: reportExport.id });
-  for (const row of rows) {
-    await emit(tx, 'report.export', { propertyId: scope.propertyId, exportId: row.id });
+  await emit(tx, 'report.export', { propertyId: scope.propertyId, exportId: row!.id });
+  return { exports: 1, exportId: row!.id };
+}
+
+/** A closed day's latest night audit report, made by the audit or again on request; null when none was queued. */
+export async function nightAuditExportOf(tx: DbExecutor, scope: Scope, date: string) {
+  const [row] = await tx
+    .select({ id: reportExport.id, status: reportExport.status })
+    .from(reportExport)
+    .where(and(eq(reportExport.orgId, scope.orgId), eq(reportExport.propertyId, scope.propertyId), eq(reportExport.report, 'night_audit'), eq(reportExport.toDate, date)))
+    .orderBy(desc(reportExport.createdAt))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Makes a closed day's night audit report again: when storage was off at the audit, or the file failed. */
+export async function requestNightAuditExport(ctx: TenantContext, tx: DbExecutor, input: ExportNightAuditData, audit: Audit) {
+  if (input.date >= ctx.businessDate) {
+    throw new DomainError('VALIDATION_ERROR', 'Only a day the night audit has closed has a night audit report.', { fieldErrors: { date: ['not_closed'] } });
   }
-  return { exports: rows.length };
+  await requireStorage();
+  const [row] = await tx
+    .insert(reportExport)
+    .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, report: 'night_audit', fromDate: input.date, toDate: input.date, format: 'xlsx', locale: input.locale, requestedBy: ctx.userId })
+    .returning({ id: reportExport.id });
+  await emit(tx, 'report.export', { propertyId: ctx.propertyId, exportId: row!.id });
+  await audit({ action: 'report.export', entityType: 'report_export', entityId: row!.id, after: { report: 'night_audit', from: input.date, to: input.date, format: 'xlsx' } });
+  return { exportId: row!.id };
 }
 
 type Messages = typeof en.Reports;
@@ -72,34 +93,91 @@ const MESSAGES: Record<'en' | 'ne', Messages> = { en: en.Reports, ne: ne.Reports
 /** `6667` basis points → `0.6667`, exactly. */
 const bpsFraction = (bps: number) => `${bps < 0 ? '-' : ''}${Math.trunc(Math.abs(bps) / 10000)}.${String(Math.abs(bps) % 10000).padStart(4, '0')}`;
 
-/** The report as sheet rows: translated headings, then the rows, then a totals row when there is one. */
-function sheetRows(table: ReportTable, currency: string, locale: 'en' | 'ne'): SheetCell[][] {
+type Kind = ReportTable['columns'][number]['kind'];
+
+/** A report value as a cell: money from minor units, basis points as a fraction, enums translated. */
+function cellOf(kind: Kind, value: ReportValue, currency: string, locale: 'en' | 'ne'): SheetCell {
+  const m = MESSAGES[locale] as Record<string, string>;
+  if (value === null || value === undefined) {
+    return null;
+  }
+  switch (kind) {
+    case 'money':
+      return { kind: 'number', value: toDecimalString(BigInt(value), currency), format: 'money' };
+    case 'count':
+      return { kind: 'number', value: String(value), format: 'integer' };
+    case 'bps':
+      return { kind: 'number', value: bpsFraction(typeof value === 'number' ? value : 0), format: 'percent' };
+    case 'enum':
+      return { kind: 'text', value: m[`value_${value}`] ?? String(value) };
+    default:
+      return { kind: 'text', value: String(value) };
+  }
+}
+
+/** A table as sheet rows (`boldHeader` where the sheet's first row isn't its heading): translated headings, then the rows, then a totals row when there is one. */
+function sheetRows(table: Pick<ReportTable, 'columns' | 'rows' | 'totals'>, currency: string, locale: 'en' | 'ne', boldHeader = false): SheetCell[][] {
   const m = MESSAGES[locale] as Record<string, string>;
   const label = (key: string) => m[key] ?? key;
-  const cell = (kind: ReportTable['columns'][number]['kind'], value: ReportValue): SheetCell => {
-    if (value === null || value === undefined) {
-      return null;
-    }
-    switch (kind) {
-      case 'money':
-        return { kind: 'number', value: toDecimalString(BigInt(value), currency), format: 'money' };
-      case 'count':
-        return { kind: 'number', value: String(value), format: 'integer' };
-      case 'bps':
-        return { kind: 'number', value: bpsFraction(typeof value === 'number' ? value : 0), format: 'percent' };
-      case 'enum':
-        return { kind: 'text', value: label(`value_${value}`) };
-      default:
-        return { kind: 'text', value: String(value) };
-    }
-  };
-  const header = table.columns.map(c => ({ kind: 'text' as const, value: label(`col_${c.key}`) }));
+  const cell = (kind: Kind, value: ReportValue) => cellOf(kind, value, currency, locale);
+  const header = table.columns.map(c => ({ kind: 'text' as const, value: label(`col_${c.key}`), ...(boldHeader && { bold: true }) }));
   const body = table.rows.map(row => table.columns.map(c => cell(c.kind, row[c.key] ?? null)));
   if (!table.totals) {
     return [header, ...body];
   }
   const totals = table.columns.map((c, i) => (i === 0 ? { kind: 'text' as const, value: label('total') } : cell(c.kind, table.totals![c.key] ?? null)));
   return [header, ...body, totals];
+}
+
+/**
+ * Night audit's report of a closed day, as workbook sheets. The first sheet is the one to read: the day's
+ * figures, then every room in house (guest, who booked it, plan, the night's rate, days to check-out and what
+ * they owe), then revenue by charge code. The day's payments by method and taxes follow on their own sheets.
+ */
+async function nightAuditSheets(tx: DbExecutor, scope: Scope, date: string, currency: string, locale: 'en' | 'ne'): Promise<{ sheets: Sheet[]; rows: number }> {
+  const m = MESSAGES[locale];
+  const data = await nightAuditData(tx, scope, date);
+  const [prop] = await tx.select({ name: property.name }).from(property).where(eq(property.id, scope.propertyId));
+  const text = (value: string, bold = false): SheetCell => ({ kind: 'text', value, ...(bold && { bold }) });
+  const figure = (label: string, kind: Kind, value: ReportValue): SheetCell[] => [text(label), cellOf(kind, value, currency, locale)];
+  const stat = data.statistics;
+  const summary: SheetCell[][] = stat
+    ? [
+        figure(m.col_rooms_available, 'count', stat.roomsAvailable),
+        figure(m.col_rooms_sold, 'count', stat.roomsSold),
+        figure(m.col_occupancy, 'bps', stat.occupancyBps),
+        figure(m.col_adr, 'money', stat.adrMinor),
+        figure(m.col_revpar, 'money', stat.revparMinor),
+        figure(m.col_room_revenue, 'money', stat.roomRevenueMinor),
+        figure(m.col_arrivals, 'count', stat.arrivals),
+        figure(m.col_departures, 'count', stat.departures),
+        figure(m.col_no_shows, 'count', stat.noShows),
+      ]
+    : [[text(m.na_not_closed)]];
+  const totals = data.inHouse.totals;
+  const sections = (title: string, rows: SheetCell[][]) => [[text(title, true)], ...rows, []];
+  const first: SheetCell[][] = [
+    [text(prop!.name, true)],
+    [text(m.report_night_audit, true), text(date)],
+    [],
+    ...sections(m.na_summary, [
+      ...summary,
+      figure(m.na_guests_in_house, 'count', totals?.guests ?? 0),
+      figure(m.na_payments_net, 'money', data.payments.totals?.net ?? '0'),
+      figure(m.na_balance_in_house, 'money', totals?.balance ?? '0'),
+    ]),
+    ...sections(m.na_in_house, data.inHouse.rows.length === 0 ? [[text(m.na_in_house_none)]] : sheetRows(data.inHouse, currency, locale, true)),
+    ...sections(m.na_revenue, data.revenue.rows.length === 0 ? [[text(m.na_revenue_none)]] : sheetRows(data.revenue, currency, locale, true)),
+  ];
+  return {
+    sheets: [
+      // Several tables on one sheet: titles and headings are bold cells, and no row is frozen
+      { name: m.na_sheet, rows: first, header: false },
+      { name: m.report_payments, rows: sheetRows(data.payments, currency, locale) },
+      { name: m.report_tax, rows: sheetRows(data.tax, currency, locale) },
+    ],
+    rows: data.inHouse.rows.length,
+  };
 }
 
 /** `report.export` job: runs the report and stores the file. A failure is recorded on the row, not retried. */
@@ -122,10 +200,22 @@ export async function renderExport(tx: DbExecutor, scope: Scope, exportId: strin
     return fail('storage_not_configured');
   }
   const [prop] = await tx.select({ currency: property.currency }).from(property).where(eq(property.id, scope.propertyId));
-  const table = await runReport(tx, scope, { report: row.report, from: row.fromDate, to: row.toDate });
   const locale = row.locale === 'ne' ? 'ne' : 'en';
-  const rows = sheetRows(table, prop!.currency, locale);
-  const file = row.format === 'csv' ? toCsv(rows) : toXlsx(MESSAGES[locale][`report_${row.report}`], rows);
+  let file: Uint8Array;
+  let rowCount: number;
+  if (row.report === 'night_audit') {
+    const book = await nightAuditSheets(tx, scope, row.toDate, prop!.currency, locale);
+    file = toWorkbook(book.sheets);
+    rowCount = book.rows;
+  } else if (row.report === 'revenue') {
+    // Retired: an export queued before it was can't be made any more
+    return fail('report_retired');
+  } else {
+    const table = await runReport(tx, scope, { report: row.report, from: row.fromDate, to: row.toDate });
+    const rows = sheetRows(table, prop!.currency, locale);
+    file = row.format === 'csv' ? toCsv(rows) : toXlsx(MESSAGES[locale][`report_${row.report}`], rows);
+    rowCount = table.rows.length;
+  }
   try {
     await putObject(scope, 'report_export', ref, file, CONTENT_TYPE[row.format]);
   } catch (error) {
@@ -133,9 +223,9 @@ export async function renderExport(tx: DbExecutor, scope: Scope, exportId: strin
   }
   await tx
     .update(reportExport)
-    .set({ status: 'succeeded', fileKey: ref, rowCount: table.rows.length, bytes: file.byteLength, finishedAt: new Date() })
+    .set({ status: 'succeeded', fileKey: ref, rowCount, bytes: file.byteLength, finishedAt: new Date() })
     .where(eq(reportExport.id, exportId));
-  return { exportId, rows: table.rows.length, bytes: file.byteLength };
+  return { exportId, rows: rowCount, bytes: file.byteLength };
 }
 
 /** A one-minute link to a finished export, saved as e.g. `revenue_2026-12-01_2026-12-07.xlsx`. */

@@ -4172,7 +4172,7 @@
     "idempotent": false,
     "exportName": "downloadExport",
     "file": "src/features/reports/actions.ts",
-    "line": 14,
+    "line": 20,
     "input": [
       {
         "name": "exportId",
@@ -4205,7 +4205,7 @@
       },
       {
         "name": "report",
-        "type": "'revenue' | 'tax' | 'occupancy' | 'payments' | 'movements' | 'in_house' | 'trial_balance'…",
+        "type": "'tax' | 'occupancy' | 'payments' | 'in_house' | 'movements' | 'trial_balance' | 'channel_…",
         "optional": false
       },
       {
@@ -4216,6 +4216,30 @@
       {
         "name": "to",
         "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "report.export_night_audit",
+    "name": "report.export_night_audit",
+    "kind": "staff",
+    "feature": "reports",
+    "scope": "property",
+    "permission": "reports.read",
+    "idempotent": true,
+    "exportName": "exportNightAudit",
+    "file": "src/features/reports/actions.ts",
+    "line": 15,
+    "input": [
+      {
+        "name": "date",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "locale",
+        "type": "'en' | 'ne'",
         "optional": false
       }
     ]

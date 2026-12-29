@@ -92,11 +92,12 @@ describe('Reports (Unit 4.11)', () => {
   });
 
   it('asks for one date on an as-of report', async () => {
-    const table = { report: 'in_house' as const, from: '2026-12-07', to: '2026-12-07', columns: REPORT_SPEC.in_house.columns, rows: [{ room: '101', confirmation: 'R-1', guest: 'Asha Gurung', arrival: '2026-12-06', departure: '2026-12-08', guests: 2 }], totals: { guests: 2 }, truncated: false };
+    const table = { report: 'in_house' as const, from: '2026-12-07', to: '2026-12-07', columns: REPORT_SPEC.in_house.columns, rows: [{ room: '101', guest: 'Asha Gurung', booked_by: 'Himalaya Treks', source: 'phone', plan: 'BAR · CP', rate: '500000', arrival: '2026-12-06', departure: '2026-12-08', days_left: 1, balance: '371500', confirmation: 'R-1', guests: 2 }], totals: { rate: '500000', balance: '371500', guests: 2 }, truncated: false };
     await render(wrap(<Reports {...props} data={view({ table })} exportReport={vi.fn()} downloadExport={vi.fn()} />));
 
     await expect.element(page.getByLabelText('As of')).toHaveValue('2026-12-07');
     await expect.element(page.getByLabelText('From')).not.toBeInTheDocument();
-    await expect.element(page.getByRole('row').nth(1)).toHaveTextContent('101R-1Asha Gurung6 Dec 20268 Dec 20262');
+    // Room, guest, who booked it, source, plan, the night's rate, stay, days to check-out, balance due
+    await expect.element(page.getByRole('row').nth(1)).toHaveTextContent('101Asha GurungHimalaya TreksPhoneBAR · CP5,000.006 Dec 20268 Dec 202613,715.00R-12');
   });
 });

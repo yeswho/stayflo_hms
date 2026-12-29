@@ -4,8 +4,11 @@ import { sql } from 'drizzle-orm';
 import { check, date, foreignKey, index, integer, pgEnum, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { property } from '../tenancy/schema';
 
-/** The reports a property can see and export (FR-14.5, FR-12.3). */
-export const reportNameEnum = pgEnum('report_name', ['revenue', 'occupancy', 'movements', 'in_house', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging']);
+/**
+ * What an export holds (FR-14.5, FR-12.3): a report, `night_audit` (night audit's workbook of a closed day), or
+ * `revenue`, the retired daily revenue report whose old exports stay downloadable (reports/model ExportName).
+ */
+export const reportNameEnum = pgEnum('report_name', ['revenue', 'occupancy', 'movements', 'in_house', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging', 'night_audit']);
 export const exportFormatEnum = pgEnum('report_export_format', ['csv', 'xlsx']);
 export const exportStatusEnum = pgEnum('report_export_status', ['pending', 'succeeded', 'failed']);
 

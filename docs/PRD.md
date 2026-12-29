@@ -215,7 +215,7 @@ Acceptance criteria (AC) use Given / When / Then.
 - **FR-14.2** Running the audit: no-shows, room and tax postings for in-house nights, journal, statistics, close the day, advance the business date, generate HK tasks. Progress is shown per step.
 - **FR-14.3** Optional scheduled auto-run at the property-local time, with the same pre-checks auto-acknowledged and flagged.
 - **FR-14.4** Failure handling: the day stays in `auditing`, the failed step is shown, and the user can retry. Steps are idempotent.
-- **FR-14.5** Reports (per business date or range, with CSV/XLSX export through a background job): daily revenue, occupancy/ADR/RevPAR, arrivals and departures, in-house list, payments by method, tax summary, trial balance, audit log extract.
+- **FR-14.5** Reports (per business date or range, with CSV/XLSX export through a background job): in-house list (room, guest, booked by, plan, the night's rate, days to check-out, balance due), occupancy/ADR/RevPAR, arrivals and departures, payments by method, tax summary, trial balance, audit log extract. The night audit makes one **night audit report** per closed day: a workbook with the day's figures, the in-house list and revenue by charge code, then payments and tax (ARCHITECTURE ADR-041; replaces the daily revenue report).
 - AC:
   - *Given* the worker crashes during step 2, *when* the audit is retried, *then* no night is double-posted.
   - *Given* a closed day, *when* someone tries to post on it, *then* the DB rejects it.
