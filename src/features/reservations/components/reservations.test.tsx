@@ -180,6 +180,16 @@ describe('ReservationActions', () => {
         totalBefore: '18000.00',
         totalAfter: '28000.00',
       }),
+      previewDeparture: vi.fn().mockResolvedValue({
+        ok: true,
+        direction: 'later',
+        current: '9000.00',
+        nights: [{ night: '2026-12-09', amount: '9000.00' }, { night: '2026-12-10', amount: '9000.00' }],
+        totalBefore: '18000.00',
+        totalAfter: '36000.00',
+        totalKept: '36000.00',
+        unpriced: [],
+      }),
       ...extra.actions,
     };
     await render(wrap(
@@ -275,13 +285,78 @@ describe('ReservationActions', () => {
     await page.getByLabelText('New departure', { exact: true }).fill('2026-12-11');
 
     await expect.element(page.getByText('4 nights')).toBeVisible();
-    await expect.element(page.getByText(/Extra nights are sold at the plan/)).toBeVisible();
+    await expect.element(page.getByText(/Extra nights are sold in the same room/)).toBeVisible();
+    // Nothing is saved before the review
+    await expect.element(page.getByRole('button', { name: 'Save departure' })).toBeDisabled();
+
+    await page.getByRole('button', { name: 'Review' }).click();
+
+    expect(actions.previewDeparture).toHaveBeenCalledWith('pokhara', { id: ID(4), version: 1, departure: '2026-12-11', keepRate: null });
+
+    await expect.element(page.getByRole('table', { name: /Extra nights at the plan's price/ })).toBeVisible();
+    // The plan's price is the current rate: nothing to choose
+    await expect.element(page.getByRole('radio')).not.toBeInTheDocument();
 
     await page.getByRole('button', { name: 'Save departure' }).click();
 
-    await vi.waitFor(() => expect(actions.changeDeparture).toHaveBeenCalledWith(expect.objectContaining({ input: { id: ID(4), version: 1, departure: '2026-12-11' } })));
+    await vi.waitFor(() => expect(actions.changeDeparture).toHaveBeenCalledWith(expect.objectContaining({ input: { id: ID(4), version: 1, departure: '2026-12-11', keepRate: null } })));
 
     await expect.element(page.getByRole('status')).toHaveTextContent('Departure moved to 11 Dec 2026.');
+  });
+
+  it('flags a plan price above the current rate, and lets an override keep the current rate with a reason', async () => {
+    const previewDeparture = vi.fn().mockResolvedValue({
+      ok: true,
+      direction: 'later',
+      current: '9000.00',
+      nights: [{ night: '2026-12-09', amount: '10000.00' }, { night: '2026-12-10', amount: '11000.00' }],
+      totalBefore: '18000.00',
+      totalAfter: '39000.00',
+      totalKept: '36000.00',
+      unpriced: [],
+    });
+    const actions = await renderActions({ reservation: { status: 'checked_in' }, businessDate: '2026-12-07', can: { override: true }, actions: { previewDeparture } });
+    await page.getByRole('button', { name: 'Change departure' }).click();
+    await page.getByLabelText('New departure', { exact: true }).fill('2026-12-11');
+    await page.getByRole('button', { name: 'Review' }).click();
+
+    await expect.element(page.getByText(/the extra nights cost NPR 3,000\.00 more than the current rate/)).toBeVisible();
+    await expect.element(page.getByRole('cell', { name: '+NPR 2,000.00' })).toBeVisible();
+    await expect.element(page.getByRole('radio', { name: /Plan's price/ })).toBeChecked();
+
+    await page.getByRole('radio', { name: /Keep the current rate of NPR 9,000\.00 a night/ }).click();
+    await page.getByRole('button', { name: 'Save departure' }).click();
+
+    // The reason is required
+    await expect.element(page.getByText('Give a reason of at least 3 characters.')).toBeVisible();
+    expect(actions.changeDeparture).not.toHaveBeenCalled();
+
+    await page.getByLabelText('Reason (kept in the audit log)').fill('Same rate as booked');
+    await page.getByRole('button', { name: 'Save departure' }).click();
+
+    await vi.waitFor(() => expect(actions.changeDeparture).toHaveBeenCalledWith(expect.objectContaining({ input: { id: ID(4), version: 1, departure: '2026-12-11', keepRate: { reason: 'Same rate as booked' } } })));
+  });
+
+  it('can\'t save nights the plan has no price for without the override, and says what to do', async () => {
+    const previewDeparture = vi.fn().mockResolvedValue({
+      ok: true,
+      direction: 'later',
+      current: '9000.00',
+      nights: [{ night: '2026-12-09', amount: '9000.00' }, { night: '2026-12-10', amount: null }],
+      totalBefore: '18000.00',
+      totalAfter: null,
+      totalKept: '36000.00',
+      unpriced: ['2026-12-10'],
+    });
+    await renderActions({ reservation: { status: 'checked_in' }, businessDate: '2026-12-07', actions: { previewDeparture } });
+    await page.getByRole('button', { name: 'Change departure' }).click();
+    await page.getByLabelText('New departure', { exact: true }).fill('2026-12-11');
+    await page.getByRole('button', { name: 'Review' }).click();
+
+    await expect.element(page.getByText('The plan has no price for 10 Dec 2026.')).toBeVisible();
+    await expect.element(page.getByText(/ask a front office manager to keep the current rate/)).toBeVisible();
+    await expect.element(page.getByRole('radio')).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Save departure' })).toBeDisabled();
   });
 
   it('offers nothing for a reservation that is no longer confirmed', async () => {

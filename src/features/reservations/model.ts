@@ -63,12 +63,14 @@ export type ModifyReservationData = z.output<typeof ModifyReservationInput>;
 
 /**
  * Move the departure of a guest in the house (FR-8.5): earlier or later than booked, from tomorrow on
- * (leaving today is a check-out).
+ * (leaving today is a check-out). `keepRate` sells the extra nights at the stay's last night's price
+ * instead of the plan's, with the reason (`reservation.override_rate`); null for the plan's price.
  */
 export const ChangeDepartureInput = z.object({
   id: z.uuid(),
   version: z.number().int().min(1),
   departure: z.iso.date(),
+  keepRate: z.object({ reason: z.string().trim().min(3).max(500) }).nullable().default(null),
 });
 export type ChangeDepartureData = z.output<typeof ChangeDepartureInput>;
 

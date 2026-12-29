@@ -1,12 +1,12 @@
 import type { TestDb } from '@tests/support/db';
 import type { DbExecutor, TenantScope } from '@/server/tx';
 import { createTestDb } from '@tests/support/db';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkIn, checkOut, updateRegistration, walkIn } from '@/features/frontdesk/actions';
 import { getFrontDeskBoard } from '@/features/frontdesk/queries';
-import { assignRoom, changeDeparture, createReservation } from '@/features/reservations/actions';
-import { auditLog, guest, organization, orgMember, property, propertyMember, ratePlan, ratePrice, registration, reservation, reservationNight, room, roomAssignment, roomType, roomTypeInventory } from '@/models/Schema';
+import { assignRoom, changeDeparture, createReservation, previewDeparture } from '@/features/reservations/actions';
+import { auditLog, guest, organization, orgMember, property, propertyMember, ratePlan, ratePrice, rateRestriction, registration, reservation, reservationNight, room, roomAssignment, roomType, roomTypeInventory } from '@/models/Schema';
 import { requireTenant } from '@/server/tenant';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
@@ -320,6 +320,57 @@ describe('front desk: check-in, walk-in, check-out (Unit 2.7)', () => {
 
     expect(await move(day(5))).toMatchObject({ ok: false, error: { code: 'ROOM_CONFLICT', fieldErrors: { holders: ['POK-100002'] } } });
     expect((await stay(id)).departure).toBe(day(3));
+  });
+
+  it('reviews an extension\'s prices and keeps the current rate on request, with the override and a reason', async () => {
+    const id = await book(0, 2);
+    await assign(id, '102');
+    await arrive(id);
+    // The plan costs more on day 2 and has no price on day 3; day 4 is on stop-sell
+    await db().update(ratePrice).set({ amountMinor: 6_500_00n }).where(and(eq(ratePrice.ratePlanId, ids.bar), eq(ratePrice.stayDate, day(2))));
+    await db().delete(ratePrice).where(and(eq(ratePrice.ratePlanId, ids.bar), eq(ratePrice.stayDate, day(3))));
+    await db().insert(rateRestriction).values({ orgId: ORG, propertyId: ids.pokhara, ratePlanId: ids.bar, roomTypeId: ids.dlx, stayDate: day(4), stopSell: true });
+    const version = async () => (await stay(id)).version;
+    const review = async (departure: string) => previewDeparture('pokhara', { id, version: await version(), departure });
+    const move = async (departure: string, keepRate: object | null = null) => call(changeDeparture, { id, version: await version(), departure, keepRate });
+    const priced = async () => (await db().select({ night: reservationNight.stayDate, amount: reservationNight.amountMinor, quoted: reservationNight.quotedMinor }).from(reservationNight).where(eq(reservationNight.reservationId, id)).orderBy(reservationNight.stayDate)).map(n => `${n.night} ${n.amount}/${n.quoted}`);
+
+    // The review: the plan's price beside the current rate (the last night's), and the night it can't price
+    expect(await review(day(4))).toEqual({
+      ok: true,
+      direction: 'later',
+      current: '5000.00',
+      nights: [{ night: day(2), amount: '6500.00' }, { night: day(3), amount: null }],
+      totalBefore: '10000.00',
+      totalAfter: null,
+      totalKept: '20000.00',
+      unpriced: [day(3)],
+    });
+    expect(await review(day(5))).toMatchObject({ ok: false, code: 'CONFLICT', fieldErrors: { reasons: ['stop_sell'], nights: [day(4)] } });
+    expect(await review(day(1))).toMatchObject({ ok: true, direction: 'earlier', nights: [{ night: day(1), amount: '5000.00' }], totalAfter: '5000.00' });
+
+    // Without a price for day 3 the plan can't sell it; keeping the rate needs reservation.override_rate
+    expect(await move(day(4))).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { reasons: ['no_price'], nights: [day(3)] } } });
+    expect(await move(day(4), { reason: 'Same rate as booked' })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN', fieldErrors: { keepRate: ['forbidden'] } } });
+    // At the plan's price, where it has one
+    expect((await move(day(3))).ok).toBe(true);
+    expect(await priced()).toEqual([`${day(0)} 500000/500000`, `${day(1)} 500000/500000`, `${day(2)} 650000/650000`]);
+
+    // A front office manager keeps the current rate for the next night, the plan's price kept as the quote
+    as('user_fom');
+
+    expect((await move(day(2))).ok).toBe(true);
+    expect(await move(day(4), { reason: 'Same rate as booked' })).toMatchObject({ ok: true, data: { changed: true } });
+    expect(await priced()).toEqual([`${day(0)} 500000/500000`, `${day(1)} 500000/500000`, `${day(2)} 500000/650000`, `${day(3)} 500000/500000`]);
+    expect(await sold()).toEqual([1, 1, 1, 1, 0]);
+    expect((await stay(id)).rateOverrideReason).toBe('Same rate as booked');
+
+    const [entry] = await db().select().from(auditLog).where(eq(auditLog.action, 'reservation.change_departure')).orderBy(desc(auditLog.at)).limit(1);
+
+    expect(entry).toMatchObject({ reason: 'Same rate as booked', after: { departure: day(4), total: '20000.00', keptRate: '5000.00' } });
+
+    // Stop-sell still closes the night, whatever the price
+    expect(await move(day(5), { reason: 'Same rate as booked' })).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { reasons: ['stop_sell'] } } });
   });
 
   it('shows the day on the front-desk board: arrivals, departures, guests in the house and rooms (Unit 2.8)', async () => {

@@ -65,7 +65,7 @@ describe('RoomForm', () => {
         businessDate="2026-12-07"
         choices={{ roomTypes: [], ratePlans: [] }}
         can={{ modify: false, cancel: false, noShow: false, override: false }}
-        actions={{ modify: vi.fn(), cancel: vi.fn(), noShow: vi.fn(), changeDeparture: vi.fn(), preview: vi.fn() }}
+        actions={{ modify: vi.fn(), cancel: vi.fn(), noShow: vi.fn(), changeDeparture: vi.fn(), preview: vi.fn(), previewDeparture: vi.fn() }}
         rooms={tools}
       />,
     ));

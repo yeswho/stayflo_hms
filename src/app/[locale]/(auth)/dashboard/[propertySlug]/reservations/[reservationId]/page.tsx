@@ -21,7 +21,7 @@ import { Invoices } from '@/features/invoicing/components/Invoices';
 import { getFolioInvoices } from '@/features/invoicing/queries';
 import { checkPaymentIntent, createPaymentIntent, refundViaGateway } from '@/features/payments/actions';
 import { getCollectableGateways, getIntents } from '@/features/payments/queries';
-import { assignRoom, cancelReservation, changeDeparture, markNoShow, modifyReservation, previewModification, unassignRoom } from '@/features/reservations/actions';
+import { assignRoom, cancelReservation, changeDeparture, markNoShow, modifyReservation, previewDeparture, previewModification, unassignRoom } from '@/features/reservations/actions';
 import { ReservationActions } from '@/features/reservations/components/ReservationActions';
 import { ReservationView } from '@/features/reservations/components/ReservationView';
 import { getBookingChoices, getReservation, getRoomChoices } from '@/features/reservations/queries';
@@ -122,7 +122,7 @@ export default async function ReservationPage(props: ReservationPageProps) {
           noShow: can(ctx, 'reservation.no_show'),
           override: can(ctx, 'reservation.override_rate'),
         }}
-        actions={{ modify: modifyReservation, cancel: cancelReservation, noShow: markNoShow, changeDeparture, preview: previewModification }}
+        actions={{ modify: modifyReservation, cancel: cancelReservation, noShow: markNoShow, changeDeparture, preview: previewModification, previewDeparture }}
         rooms={roomFromInStay && can(ctx, 'room.assign')
           ? { choices: await getRoomChoices(ctx, reservation, roomFromInStay), from: roomFromInStay, assign: assignRoom, unassign: unassignRoom }
           : undefined}

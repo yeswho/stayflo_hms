@@ -164,7 +164,7 @@ Acceptance criteria (AC) use Given / When / Then.
 - **FR-8.2** Check-in: confirm guest details, capture ID (scan upload; scans already saved on the guest's profile are shown, and opening one is audited), record foreign-guest fields (passport, visa, arrived from, next destination), assign or confirm the room (must be clean or inspected unless overridden), collect a deposit (optional), and print the registration card. The registration can be completed after check-in (purpose, arrived from, next destination, the card signed later, more ID scans), audited; a recorded signature stays.
 - **FR-8.3** Walk-in: quick create plus check-in in one flow.
 - **FR-8.4** Check-out: review folios, settle balances, issue invoices, and mark the room dirty, which creates an HK departure task.
-- **FR-8.5** Early check-out and late check-out adjust nights and inventory accordingly.
+- **FR-8.5** Early check-out and late check-out adjust nights and inventory accordingly. Before an extension is saved, a review shows each extra night's price on the plan next to the current rate (the last night's price) and flags any difference. A user with the rate-override permission can keep the current rate for the extra nights, with a reason. This also covers nights the plan has no price for.
 - AC: *Given* a folio with a non-zero balance, *when* a front desk agent checks out, *then* it is blocked unless the user has `folio.settle_with_balance`.
 
 ### M9 — Housekeeping & maintenance

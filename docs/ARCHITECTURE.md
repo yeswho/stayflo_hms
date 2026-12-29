@@ -791,6 +791,8 @@ sequenceDiagram
   - From tomorrow on; leaving today is a check-out.
   - **Earlier** releases nights as above.
   - **Later** sells the extra nights at the plan's quote for them. Only stop-sell and a missing price refuse it, not length-of-stay or arrival/departure restrictions, because the stay has begun. The guest keeps their room, so a room held by someone else on those nights is a `ROOM_CONFLICT`.
+  - **Review first.** `previewDeparture` (a read, not an `action()`, like `previewModification`) runs the same checks without writing. It returns each extra night at the plan's price, or `null` where the plan has none, beside the **current rate**: the price of the stay's last night. It also returns the total both ways. The sheet saves only after a review and flags a plan price that differs from the current rate.
+  - **Keeping the current rate.** `keepRate: { reason }` sells every extra night at the current rate. It needs `reservation.override_rate`, as other rate overrides do. It also covers nights the plan has no price for, but not stop-sell. The plan's price stays as `quoted_minor` (where there is none, the price charged does), and the reason goes on `reservation.rate_override_reason` and in the audit entry with `keptRate`.
 - **ID scans and storage** (`server/storage.ts`):
   - **Bucket.** One private S3-compatible bucket (`S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`; all optional, and uploads are switched off without them). It needs CORS allowing PUT from the app's origin.
   - **Keys** are `org/{orgId}/property/{propertyId}/id_scan/{uuid}.{ext}`. `isOwnKey` checks client-supplied keys against the tenant's prefix.

@@ -3731,7 +3731,7 @@
     "idempotent": false,
     "exportName": "lookupStayRooms",
     "file": "src/features/reservations/actions.ts",
-    "line": 125,
+    "line": 151,
     "input": [
       {
         "name": "propertySlug",
@@ -3755,7 +3755,31 @@
     "idempotent": false,
     "exportName": "lookupWalkInRooms",
     "file": "src/features/reservations/actions.ts",
-    "line": 101,
+    "line": 127,
+    "input": [
+      {
+        "name": "propertySlug",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "input",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "reservations.fn.previewDeparture",
+    "name": "previewDeparture",
+    "kind": "function",
+    "feature": "reservations",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "previewDeparture",
+    "file": "src/features/reservations/actions.ts",
+    "line": 103,
     "input": [
       {
         "name": "propertySlug",
@@ -3779,7 +3803,7 @@
     "idempotent": false,
     "exportName": "previewModification",
     "file": "src/features/reservations/actions.ts",
-    "line": 77,
+    "line": 81,
     "input": [
       {
         "name": "propertySlug",
@@ -3803,7 +3827,7 @@
     "idempotent": true,
     "exportName": "assignRoom",
     "file": "src/features/reservations/actions.ts",
-    "line": 48,
+    "line": 52,
     "input": [
       {
         "name": "reservationId",
@@ -3832,7 +3856,7 @@
     "idempotent": true,
     "exportName": "autoAssignRooms",
     "file": "src/features/reservations/actions.ts",
-    "line": 58,
+    "line": 62,
     "input": [
       {
         "name": "date",
@@ -3851,7 +3875,7 @@
     "idempotent": true,
     "exportName": "cancelReservation",
     "file": "src/features/reservations/actions.ts",
-    "line": 30,
+    "line": 31,
     "input": [
       {
         "name": "id",
@@ -3885,7 +3909,7 @@
     "idempotent": true,
     "exportName": "changeDeparture",
     "file": "src/features/reservations/actions.ts",
-    "line": 41,
+    "line": 45,
     "input": [
       {
         "name": "id",
@@ -3901,6 +3925,11 @@
         "name": "departure",
         "type": "string",
         "optional": false
+      },
+      {
+        "name": "keepRate",
+        "type": "{ reason: string; } | null",
+        "optional": false
       }
     ]
   },
@@ -3914,7 +3943,7 @@
     "idempotent": true,
     "exportName": "createReservation",
     "file": "src/features/reservations/actions.ts",
-    "line": 20,
+    "line": 21,
     "input": [
       {
         "name": "guestId",
@@ -3983,7 +4012,7 @@
     "idempotent": true,
     "exportName": "modifyReservation",
     "file": "src/features/reservations/actions.ts",
-    "line": 25,
+    "line": 26,
     "input": [
       {
         "name": "id",
@@ -4052,7 +4081,7 @@
     "idempotent": true,
     "exportName": "markNoShow",
     "file": "src/features/reservations/actions.ts",
-    "line": 35,
+    "line": 36,
     "input": [
       {
         "name": "id",
@@ -4081,7 +4110,7 @@
     "idempotent": true,
     "exportName": "unassignRoom",
     "file": "src/features/reservations/actions.ts",
-    "line": 53,
+    "line": 57,
     "input": [
       {
         "name": "reservationId",
@@ -4105,7 +4134,7 @@
     "idempotent": true,
     "exportName": "createRoomBlock",
     "file": "src/features/reservations/actions.ts",
-    "line": 63,
+    "line": 67,
     "input": [
       {
         "name": "roomId",
@@ -4144,7 +4173,7 @@
     "idempotent": true,
     "exportName": "removeRoomBlock",
     "file": "src/features/reservations/actions.ts",
-    "line": 68,
+    "line": 72,
     "input": [
       {
         "name": "id",

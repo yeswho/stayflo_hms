@@ -2,6 +2,7 @@
 
 import type { RoomChoice } from './queries';
 import type { ModificationPreview } from './service/change';
+import type { DeparturePreview } from './service/stay';
 import { z } from 'zod';
 import { action } from '@/server/action';
 import { withTenant } from '@/server/db';
@@ -12,7 +13,7 @@ import { getRoomChoices } from './queries';
 import { cancelReservation as cancel, modifyReservation as modify, markNoShow as noShow, previewIn } from './service/change';
 import { createReservation as create } from './service/create';
 import * as rooms from './service/rooms';
-import { changeDeparture as moveDeparture } from './service/stay';
+import { changeDeparture as moveDeparture, previewDepartureIn } from './service/stay';
 
 // Reservations (/dashboard/[propertySlug]/reservations). Overriding the rate or waiving a fee needs
 // reservation.override_rate as well, checked in the services (PRD §3).
@@ -37,7 +38,10 @@ export const markNoShow = action(
   ({ ctx, tx, input, audit }) => noShow(ctx, tx, input, audit),
 );
 
-/** Earlier or later departure of a guest in the house (Unit 2.7, FR-8.5). */
+/**
+ * Earlier or later departure of a guest in the house (Unit 2.7, FR-8.5). Keeping the current rate for the
+ * extra nights needs reservation.override_rate as well.
+ */
 export const changeDeparture = action(
   { name: 'reservation.change_departure', scope: 'property', permission: 'reservation.modify', input: ChangeDepartureInput, idempotent: true },
   ({ ctx, tx, input, audit }) => moveDeparture(ctx, tx, input, audit),
@@ -89,6 +93,28 @@ export async function previewModification(propertySlug: string, input: unknown):
     return null;
   }
   return withTenant(ctx, tx => previewIn(tx, ctx, parsed.data));
+}
+
+/**
+ * The departure sheet's review step: the nights a new departure adds or gives up, at the plan's price and
+ * at the current rate, without saving. A read, so not an `action()`; null without `reservation.modify` or
+ * for input that doesn't parse.
+ */
+export async function previewDeparture(propertySlug: string, input: unknown): Promise<DeparturePreview | null> {
+  const parsed = ChangeDepartureInput.safeParse(input);
+  if (typeof propertySlug !== 'string' || !parsed.success) {
+    return null;
+  }
+  let ctx;
+  try {
+    ctx = await requireTenant(propertySlug);
+  } catch {
+    return null;
+  }
+  if (!can(ctx, 'reservation.modify')) {
+    return null;
+  }
+  return withTenant(ctx, tx => previewDepartureIn(tx, ctx, parsed.data));
 }
 
 const WalkInRoomsInput = z.object({ roomTypeId: z.uuid(), departure: z.iso.date() });

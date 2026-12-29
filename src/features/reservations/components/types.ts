@@ -1,8 +1,9 @@
 import type { BookingChoices, ReservationDetail, RoomBlockRow, RoomChoice } from '../queries';
 import type { ModificationPreview } from '../service/change';
+import type { DeparturePreview } from '../service/stay';
 import type { ActionCall, ActionResult } from '@/server/action';
 
-export type { BookingChoices, ModificationPreview, ReservationDetail, RoomBlockRow, RoomChoice };
+export type { BookingChoices, DeparturePreview, ModificationPreview, ReservationDetail, RoomBlockRow, RoomChoice };
 
 export type PropertyRef = { propertySlug: string; propertyId: string };
 
