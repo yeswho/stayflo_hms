@@ -30,6 +30,9 @@ export type PropertyRole = (typeof PROPERTY_ROLES)[number];
 export const PERMISSIONS = [
   'org.billing.manage',
   'org.branding.manage',
+  // Group consolidation (Unit 11.4): every property's figures in one currency, so the org admin's only
+  'group.reports.read',
+  'group.fx.manage',
   'property.settings.manage',
   'staff.manage',
   'import.manage',
@@ -100,9 +103,12 @@ const FRONT_DESK_RESERVATIONS: Permission[] = [
 ];
 const FOLIO_POSTING: Permission[] = ['folio.post', 'folio.transfer', 'folio.routing'];
 
+/** Group-wide permissions no property role holds: only the org admin (who holds every permission). */
+const GROUP_ONLY: ReadonlySet<Permission> = new Set<Permission>(['org.billing.manage', 'org.branding.manage', 'group.reports.read', 'group.fx.manage']);
+
 export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
   // Group-wide settings stay with the org admin: a GM runs one property
-  general_manager: new Set(PERMISSIONS.filter(p => p !== 'org.billing.manage' && p !== 'org.branding.manage')),
+  general_manager: new Set(PERMISSIONS.filter(p => !GROUP_ONLY.has(p))),
   front_office_manager: new Set<Permission>([
     'rates.read',
     'guest.read',

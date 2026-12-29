@@ -885,6 +885,107 @@
     ]
   },
   {
+    "id": "fx.nrb.fetch",
+    "name": "fx.nrb.fetch",
+    "kind": "staff",
+    "feature": "consolidation",
+    "scope": "org",
+    "permission": "group.fx.manage",
+    "idempotent": true,
+    "exportName": "fetchNrbRates",
+    "file": "src/features/consolidation/actions.ts",
+    "line": 27,
+    "input": [
+      {
+        "name": "from",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "fx.rate.delete",
+    "name": "fx.rate.delete",
+    "kind": "staff",
+    "feature": "consolidation",
+    "scope": "org",
+    "permission": "group.fx.manage",
+    "idempotent": false,
+    "exportName": "deleteFxRate",
+    "file": "src/features/consolidation/actions.ts",
+    "line": 22,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "fx.rate.save",
+    "name": "fx.rate.save",
+    "kind": "staff",
+    "feature": "consolidation",
+    "scope": "org",
+    "permission": "group.fx.manage",
+    "idempotent": false,
+    "exportName": "saveFxRate",
+    "file": "src/features/consolidation/actions.ts",
+    "line": 17,
+    "input": [
+      {
+        "name": "rateDate",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "baseCurrency",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "quoteCurrency",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "rate",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "group.settings.save",
+    "name": "group.settings.save",
+    "kind": "staff",
+    "feature": "consolidation",
+    "scope": "org",
+    "permission": "group.fx.manage",
+    "idempotent": false,
+    "exportName": "saveGroupSettings",
+    "file": "src/features/consolidation/actions.ts",
+    "line": 11,
+    "input": [
+      {
+        "name": "reportingCurrency",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nrbFeed",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "folio.add_window",
     "name": "folio.add_window",
     "kind": "staff",

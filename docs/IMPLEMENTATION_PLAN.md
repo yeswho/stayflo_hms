@@ -861,6 +861,10 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
 - **Build:** a group reporting currency, an FX rate table (manual entry and an optional rates feed), consolidated reports (revenue, occupancy, trial balance) converted at the period's rate, and FX revaluation entries for open foreign-currency balances.
 - **Tests:** conversion rounding in minor units; consolidation of an NPR and an INR property; revaluation entries balance.
 - **Done when:** a group with properties in two currencies sees one set of numbers. The gate passes.
+- **Built (Unit 11.4):**
+  - `consolidation` feature: `group_setting`, `fx_rate` (migrations `0109`, `0110` RLS); exact rational rate maths with direct, inverse and cross rates; `consolidate()` for revenue, occupancy and the trial balance with a translation difference; the NRB feed (`fx.nrb_fetch`, nightly `fx.nrb_all`); actions `group.settings.save`, `fx.rate.save`, `fx.rate.delete`, `fx.nrb.fetch`; pages Group reports and Exchange rates. Permissions `group.reports.read`, `group.fx.manage` (org admin only).
+  - **Deviations (ADR-036):** no revaluation entries (no property holds foreign-currency balances); equity at the closing rate (no historical rates); P&L lines at monthly averages; NRB mid rate; a property without a rate is left out and named; org admin only.
+  - Not built: exports of group reports; eliminations between properties; feeds other than NRB.
 
 ## Phase P12 — Commercial tools
 

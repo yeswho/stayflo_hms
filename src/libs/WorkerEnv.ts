@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { cbmsSchema } from './CbmsEnv';
 import { fakePaymentsSchema } from './FakePaymentsEnv';
+import { fxSchema } from './FxEnv';
 import { hostingSchema } from './HostingEnv';
 import { keyringSchema } from './KeyringEnv';
 import { storageSchema } from './StorageEnv';
@@ -44,6 +45,8 @@ const schema = z.object({
   VERCEL_TEAM_ID: z.string().min(1).optional(),
   /** IRD's CBMS (Unit 11.1, ADR-034): Nepal invoices and credit notes are posted there. */
   ...cbmsSchema,
+  /** Nepal Rastra Bank's daily forex rates for group consolidation (Unit 11.4, ADR-036). */
+  ...fxSchema,
   /** Object storage: the worker stores invoice PDFs (Unit 4.8). */
   ...storageSchema,
   /** Chromium for invoice PDFs; default: the browser Playwright installed (`npx playwright install chromium`). */

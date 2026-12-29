@@ -22,6 +22,8 @@ export const SCHEDULERS = [
   { id: 'channel.sweep', queue: 'channels', topic: 'channel.sweep', pattern: '* * * * *', tz: 'UTC' },
   // Channels failing for 15 minutes and OTA bookings waiting for 30 notify GMs (Unit 9.5)
   { id: 'channel.alerts', queue: 'channels', topic: 'channel.alerts', pattern: '*/5 * * * *', tz: 'UTC' },
+  // NRB's rates for groups with the feed on (Unit 11.4); 06:00 UTC is 11:45 in Kathmandu, after NRB publishes
+  { id: 'fx.nrb_all:daily', queue: 'default', topic: 'fx.nrb_all', pattern: '0 6 * * *', tz: 'UTC' },
   { id: 'channel.resync_all:daily', queue: 'channels', topic: 'channel.resync_all', pattern: '30 20 * * *', tz: 'UTC' },
 ] as const satisfies readonly SchedulerDefinition[];
 

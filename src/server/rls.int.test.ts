@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, arAllocation, arItem, arPayment, arWriteOff, auditLog, businessDay, cbmsSync, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, companyAccount, confirmationSequence, dailyStat, emailLog, folio, folioPosting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, website, websiteDomain, websiteMedia } from '@/models/Schema';
+import { account, arAllocation, arItem, arPayment, arWriteOff, auditLog, businessDay, cbmsSync, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, companyAccount, confirmationSequence, dailyStat, emailLog, folio, folioPosting, fxRate, groupSetting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, payment, paymentGateway, paymentIntent, property, propertyMember, propertySecret, ratePlan, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, website, websiteDomain, websiteMedia } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -92,6 +92,9 @@ describe('tenant isolation with RLS', () => {
         amountMinor: 5_000_00n,
       })));
       await tx.insert(rateRestriction).values(rows.map(r => ({ orgId: r.orgId, propertyId: r.id, stayDate: '2026-12-07', stopSell: true })));
+      // Group consolidation (Unit 11.4): group-level rows, one org each
+      await tx.insert(groupSetting).values([ORG_A, ORG_B].map(orgId => ({ orgId, reportingCurrency: 'NPR', updatedBy: 'seed' })));
+      await tx.insert(fxRate).values([ORG_A, ORG_B].map(orgId => ({ orgId, rateDate: '2026-12-07', baseCurrency: 'INR', quoteCurrency: 'NPR', rate: '1.6', createdBy: 'seed' })));
       const guests = await tx.insert(guest).values([{ orgId: ORG_A, firstName: 'Asha', phone: '+9779800000000' }, { orgId: ORG_B, firstName: 'Bikash', phone: '+9779800000000' }]).returning({ id: guest.id, orgId: guest.orgId });
       // One reservation per org, with its night, folio window and confirmation sequence (Unit 2.2)
       for (const type of types) {
@@ -219,6 +222,8 @@ describe('tenant isolation with RLS', () => {
       invoices: await tx.select({ orgId: invoice.orgId }).from(invoice),
       cbmsSyncs: await tx.select({ orgId: cbmsSync.orgId }).from(cbmsSync),
       companyAccounts: await tx.select({ orgId: companyAccount.orgId }).from(companyAccount),
+      groupSettings: await tx.select({ orgId: groupSetting.orgId }).from(groupSetting),
+      fxRates: await tx.select({ orgId: fxRate.orgId }).from(fxRate),
       arItems: await tx.select({ orgId: arItem.orgId }).from(arItem),
       arPayments: await tx.select({ orgId: arPayment.orgId }).from(arPayment),
       arAllocations: await tx.select({ orgId: arAllocation.orgId }).from(arAllocation),
@@ -291,6 +296,8 @@ describe('tenant isolation with RLS', () => {
       invoices: [{ orgId: ORG_A }],
       cbmsSyncs: [{ orgId: ORG_A }],
       companyAccounts: [{ orgId: ORG_A }],
+      groupSettings: [{ orgId: ORG_A }],
+      fxRates: [{ orgId: ORG_A }],
       arItems: [{ orgId: ORG_A }],
       arPayments: [{ orgId: ORG_A }],
       arAllocations: [{ orgId: ORG_A }],

@@ -126,6 +126,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
         ...(ctx ? [] : guests),
         ...item(can(org, 'staff.manage'), '/dashboard/staff', t('staff'), 'staff'),
         ...item(can(org, 'import.manage'), '/dashboard/imports', t('imports'), 'imports'),
+        ...item(can(org, 'group.reports.read'), '/dashboard/consolidation', t('group_reports'), 'consolidation'),
         ...item(can(org, 'org.billing.manage'), '/dashboard/billing', t('billing'), 'billing'),
         ...item(can(org, 'org.branding.manage'), '/dashboard/branding', t('branding'), 'branding'),
         ...item(true, '/dashboard/organization-profile/organization-members', t('members'), 'members'),

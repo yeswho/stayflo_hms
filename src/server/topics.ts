@@ -225,6 +225,21 @@ export const TOPICS = {
     attempts: 5,
   },
   /**
+   * Fetches Nepal Rastra Bank's rates for `from`–`to` and stores those the group uses (Unit 11.4, tenant job).
+   * Queued nightly by `fx.nrb_all`, when the feed is switched on, and by "Fetch NRB rates".
+   */
+  'fx.nrb_fetch': {
+    queue: 'default',
+    payload: z.object({ from: z.iso.date(), to: z.iso.date() }),
+    attempts: 5,
+  },
+  /** Daily (platform): one `fx.nrb_fetch` of the last few days per group with the NRB feed on (Unit 11.4). */
+  'fx.nrb_all': {
+    queue: 'default',
+    payload: z.object({}),
+    attempts: 3,
+  },
+  /**
    * Emails a company account's statement as of a business date, with its PDF (Unit 11.3, tenant job).
    * `requestId` is the staff request: the send is deduplicated on it.
    */

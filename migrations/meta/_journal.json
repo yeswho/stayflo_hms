@@ -764,6 +764,20 @@
       "when": 1798500133791,
       "tag": "0108_city-ledger-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1798502623038,
+      "tag": "0109_consolidation",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1798502628109,
+      "tag": "0110_consolidation-rls",
+      "breakpoints": true
     }
   ]
 }

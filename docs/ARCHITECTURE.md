@@ -589,6 +589,8 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 | `ar_payment` | `org`, `prop`, `id`, `company_account_id`, `method` (cash, card terminal, bank, other), `amount_minor > 0`, `currency`, `reference null`, `business_date`, `journal_entry_id`, `created_by`, `created_at` | Money an account paid, journaled at once (Dr method's account, Cr city ledger). **Append-only**; business-date trigger. |
 | `ar_allocation` | `org`, `prop`, `payment_id`, `item_id`, `amount_minor > 0` | PK `(payment_id, item_id)`: how a payment was split over items. **Append-only**. |
 | `ar_write_off` | `org`, `prop`, `id`, `item_id`, `account_id` (an expense account), `amount_minor > 0`, `reason`, `business_date`, `journal_entry_id`, `created_by`, `created_at` | Part of an item that won't be collected (Dr expense, Cr city ledger). **Append-only**; business-date trigger. An item's open amount is its amount − allocations − write-offs. |
+| `group_setting` | `org` (PK), `reporting_currency`, `nrb_feed`, `updated_by`, timestamps | A group's reporting currency and whether Nepal Rastra Bank's rates are fetched (Unit 11.4). No row: the first property's currency, no feed. RLS; SELECT, INSERT, UPDATE. |
+| `fx_rate` | `org`, `id`, `rate_date`, `base_currency`, `quote_currency`, `rate numeric(18,8) > 0` (quote per one base), `source manual/nrb`, `created_by`, timestamps | An exchange rate for a day (Unit 11.4). UNIQUE `(org_id, rate_date, base_currency, quote_currency)`; checks: ISO codes, base ≠ quote. Reference data, not ledger: SELECT, INSERT, UPDATE, DELETE. RLS. |
 | `business_day` | `org`, `prop`, `business_date`, `status open/auditing/closed`, `opened_at`, `closed_at`, `closed_by` | PK `(prop, business_date)`. FK `(org, prop)` → `property`. At most one `open`/`auditing` row per property (partial unique index). RLS. Grants: SELECT, INSERT, UPDATE (never deleted). Defined in `features/tenancy/schema.ts`, because property creation opens the first day (today in the property's time zone). Night audit (Unit 4.10) uses it through `@/features/tenancy`. |
 | `night_audit_run` | `org`, `prop`, `id`, `business_date`, `trigger manual/scheduled`, `status pending/running/succeeded/failed`, `started_by`, `started_at`, `finished_at`, `error` | Partial unique `(prop, business_date) where status in ('pending','running','succeeded')` |
 | `night_audit_step` | `run_id`, `step`, `status`, `attempts`, `output jsonb`, `finished_at` | PK `(run_id, step)` |
@@ -1640,6 +1642,23 @@ sequenceDiagram
 
   SV->>DB: business writes + INSERT outbox in same tx
   DB-->>SV: COMMIT, event durable
+
+### 7.9 Multi-currency group consolidation (Unit 11.4 built; ADR-036)
+
+- **Reporting currency** (`group_setting`, `group.settings.save`, `group.fx.manage`). Any ISO code `Intl` knows. Without a row the group reports in its oldest active property's currency.
+- **Rates** (`fx_rate`). One rate per day and pair, quote per one base, 8 decimals; a day's rate for a pair replaces the one there (`fx.rate.save`), and a pair can't be stored both ways on one day (CONFLICT `baseCurrency: ['reverse_exists']`). `fx.rate.delete` removes one. Rates are reference data, so UPDATE and DELETE are allowed; reports read them when run, and nothing is stored converted.
+- **Rate maths** (`rates.ts`, pure). A stored rate is a bigint scaled by 10⁸; one in use is a rational `{num, den}`. A pair is looked up directly, then inverted, then crossed through a pivot currency (NRB quotes X→NPR, so INR→USD goes INR→NPR→USD). `convertMinor` multiplies first and rounds once, half away from zero, across currencies with different minor digits. The **average** rate for a period is the mean of the days in it that have a rate (a pair with none falls back to its closing rate); the **closing** rate on a date is the latest on or before it.
+- **Consolidation** (`consolidate(tx, orgId, from, to)`, read-only, `group.reports.read`):
+  - Revenue (charge and tax postings by business date) and occupancy (`daily_stat`) per property at the period's average rate. Group occupancy is rooms sold ÷ rooms available; ADR and RevPAR come from the converted room revenue.
+  - The trial balance on `to`: asset, liability and equity balances at the closing rate; revenue and expense lines month by month at each month's average rate. Accounts are summed across properties by code and name. The **translation difference** (credit − debit) is a signed line that balances it.
+  - A property without an average or closing rate into the reporting currency is listed in `missing` and left out of every total.
+- **NRB feed.** `nrbFeed(url)` reads `GET /api/forex/v1/rates?from&to&page&per_page` (20 s timeout, up to 10 pages; an HTTP error, timeout or unreadable body is `NrbUnavailable`, so the job retries). The stored rate is the mid ((buy + sell) ÷ 2 ÷ unit) as X→NPR, for the group's currencies only. An NRB rate never overwrites a manual one, and is skipped on a day that has the pair the other way round. Only dates are sent. `NRB_FOREX_URL` and `NRB_FAKE=1` (a fixed fake feed; refused in production) live in `FxEnv.ts`, worker-only.
+  - `fx.nrb_fetch {from, to}` (tenant, ≤ 31 days): from `fx.nrb.fetch` (dedupe with the request id), and a 31-day backfill when `group.settings.save` switches the feed on (dedupe `nrb:backfill:<day>`).
+  - `fx.nrb_all` (platform, scheduler `fx.nrb_all:daily`, 06:00 UTC, 11:45 NPT) queues the last 3 days for every group with the feed on (dedupe `nrb:<day>`).
+- **Staff.** Organization → Group reports (`/dashboard/consolidation`, `group.reports.read`): a period, the missing-rate warning, revenue, occupancy and trial balance tables, each converted figure with its rate. Exchange rates (`/dashboard/consolidation/rates`, `group.fx.manage`): the reporting currency and NRB switch, the last 90 days of rates (source NRB or entered) with add/edit in a side sheet, remove, and "Fetch NRB rates" (the last week).
+- **Permissions.** `group.reports.read`, `group.fx.manage`: the org admin only (GM excluded with `org.billing.manage` and `org.branding.manage`, `GROUP_ONLY` in `rbac.ts`).
+- **Not built:** FX revaluation entries (ADR-036); historical rates for equity; exporting the group reports; rate feeds other than NRB.
+
   loop every 1s or on wake
     RL->>DB: SELECT pending outbox FOR UPDATE SKIP LOCKED LIMIT 100
     RL->>RQ: queue.add(topic, payload, jobId = outbox.id)
@@ -1673,6 +1692,7 @@ sequenceDiagram
   - `src/workers/registry.ts`: topic → handler. A mapped type makes a missing handler a compile error.
   - `src/workers/index.ts`: boots the relay loop (1s poll; immediately again after a full batch), the BullMQ workers for the queues in use, `/healthz` (checks DB and Redis) and graceful shutdown.
 - **`runJob` steps:**
+  - `fx.nrb_all:daily` (Unit 11.4): 06:00 UTC, queues Nepal Rastra Bank's rates for groups with the feed on.
   1. A system transaction claims the `job_run` row and increments `attempts`. A row that already succeeded is skipped.
   2. The handler runs in `withTenant(orgId)`, or in a system transaction for platform jobs. In the same transaction it marks the row succeeded, conditionally on it not already being succeeded, so a concurrent duplicate rolls its effects back.
   3. On error the row becomes `failed`, or `dead` once `attempts >= TOPICS[topic].attempts`, and the error is rethrown so BullMQ retries with exponential backoff (5s).
@@ -1880,6 +1900,8 @@ sequenceDiagram
 
   U->>A: book (reservation.create)
   A->>DB: createReservation: stay, nights, inventory, folio + emit reservation.created
+| default | `fx.nrb_fetch` | `fx.nrb.fetch`, `group.settings.save` (backfill), `fx.nrb_all` | `fxNrbFetch` → `storeNrbRates` | 5 |
+| default | `fx.nrb_all` (platform) | scheduler `fx.nrb_all:daily` | `fxNrbAll` → `nrbGroups` | 3 |
   W->>DB: reservationCreated: nothing yet (hook for confirmation emails, Unit 10.3)
   U->>A: cancel or mark no-show
   A->>DB: endReservation: status, inventory back + emit reservation.cancelled {kind, feeMinor}
@@ -2242,7 +2264,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 - **Rejected:** editable-until-audit (weak audit trail).
 
 ### ADR-009 Money as bigint minor units; one base currency per property
-- **Decision:** All amounts are `bigint` minor units with a currency. Each property has one base currency, chosen at creation from its market's default (NPR in Nepal, INR in India; ADR-029). The app sends it explicitly; the DB column default `NPR` is only for rows written outside the app. Foreign-currency payments store the original amount + FX rate. Group consolidation across currencies is Unit 11.4.
+- **Decision:** All amounts are `bigint` minor units with a currency. Each property has one base currency, chosen at creation from its market's default (NPR in Nepal, INR in India; ADR-029). The app sends it explicitly; the DB column default `NPR` is only for rows written outside the app. Foreign-currency payments store the original amount + FX rate. Group consolidation converts at report time from the `fx_rate` table, without revaluation entries (Unit 11.4, ADR-036).
 - **Rejected:** a full multi-currency ledger in MVP (revaluation complexity), and a single currency per tenant (blocks cross-border groups).
 
 ### ADR-010 Configurable, compound-capable tax engine
@@ -2467,4 +2489,20 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 - **Rejected:**
   - Keeping company balances as open folios (no due dates, aging or partial allocation, and night audit would chase them as unsettled).
   - A stored `open_minor` on the item (an UPDATE on a ledger row, and a second truth).
-  - Group-level accounts (the receivable and its journal are per property; consolidation is Phase 3).
+  - Group-level accounts (the receivable and its journal are per property; group figures come from consolidation, ADR-036).
+
+### ADR-036 Group consolidation: translate at report time, no revaluation entries
+- **Status:** Accepted (Unit 11.4). Deviates from the plan, which asked for FX revaluation entries.
+- **Context:** A group's properties keep their books in their own currencies (NPR, INR); the owner wants one set of numbers (FR-23.4). Each property's journal is in one currency; a foreign-currency payment is converted when it is taken (ADR-009), so no property holds open foreign-currency balances to revalue.
+- **Decision:**
+  - Consolidation is a read-only report computed when run, from the journals, `folio_posting`, `daily_stat` and an `fx_rate` table. Nothing converted is stored, and no journal entry is written.
+  - The standard split: revenue and occupancy at the period's average rate; the trial balance with balance-sheet accounts at the closing rate and revenue and expense at each month's average rate. The difference is shown as a translation line that keeps it balanced.
+  - Equity is translated at the closing rate too (no historical rates are kept), so the translation line carries what a full IAS 21 translation would split between equity and OCI.
+  - Rates are entered by hand or fetched from Nepal Rastra Bank's public API (mid rate) in the worker; a manual rate always wins. A property without a rate is listed and left out rather than guessed.
+  - Group reports and rates are the org admin's only.
+- **Consequences:** changing a past rate changes past group reports (rates are reference data, editable). The trial balance shows the group's accounts summed by code, which assumes a shared chart of accounts across markets (the templates share codes 1000–5300; market-only codes such as 2120 CGST stay separate lines). No eliminations between properties.
+- **Rejected:**
+  - Revaluation journal entries per property (no foreign-currency balances exist to revalue; it would write to append-only ledgers for a report).
+  - Storing consolidated snapshots (a second truth that goes stale when a rate is corrected).
+  - One rate for everything (P&L at a closing rate overstates or understates a month's revenue when the rupee moves).
+  - Guessing a missing rate from a neighbouring day outside the period, beyond the closing-rate fallback.
