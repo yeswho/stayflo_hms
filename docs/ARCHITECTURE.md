@@ -2,7 +2,7 @@
 
 > Audience: senior and principal engineers reviewing the system design.
 > Companion documents: [PRD.md](./PRD.md) (what and why) and [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) (build order).
-> Status: **Proposed (v1)**. Decisions are recorded as ADRs in [§10](#10-architecture-decision-records).
+> Status: **Built through Unit 12.4.** Unit 11.2 (India GST e-invoicing) is paused until the rules are confirmed; Unit 13.1 (read replica and MIS dashboards) is next. Decisions are recorded as ADRs in [§10](#10-architecture-decision-records).
 
 ## Contents
 
@@ -32,7 +32,7 @@ StayFlo HMS is a multi-tenant SaaS for hotel groups. It launches in Nepal and In
 5. **Keep the boilerplate stack.** Next.js App Router, Clerk, Drizzle, Tailwind/shadcn, next-intl, Vitest, Playwright.
 6. **External systems at arm's length.** Payment gateways, the channel manager and tax authorities sit behind provider interfaces (ADR-012, ADR-030). Sync traffic (ARI, bookings, invoice sync) runs only in the worker, through the outbox. A user's own setup step may call a partner directly, as a short read with a timeout (connecting and checking a gateway or the channel manager, reading its catalogue for mapping). Callbacks are accepted only as signed webhooks that are checked again before anything changes. A partner outage delays sync; it never corrupts inventory or money.
 
-**Not in the MVP (P0–P8):** the OTA channel manager, the direct booking website, CBMS real-time sync, the city ledger, multi-currency consolidation, full POS (multiple outlets, bar tabs, table floor plans, walk-in restaurant billing), recipe and inventory costing, HR/payroll, CRM and the public API. **Phase 2 is now planned as units P9–P13** (IMPLEMENTATION_PLAN), with the **OTA channel manager (P9) as the priority**; its design is §7.5. Phase 3 stays at epic level (PRD §6). **In scope** since the restaurant phase (P5): the menu, room QR ordering by guests, staff room-service orders, kitchen order tickets (KOT) and billing of delivered orders to the folio (PRD M20, ADR-026).
+**Scope as built.** The MVP (P0–P8) is the operational PMS core (ADR-001). Phase 2 (P9–P12) is built on top of it: the OTA channel manager (§7.5), hotel websites with online booking and custom domains (§7.6), IRD CBMS real-time sync (§7.7), the city ledger (§7.8), multi-currency group consolidation (§7.9), group blocks (§7.10), the partner portal (§7.11), dynamic pricing (§7.12), and Stripe and Razorpay guest payments with StayFlo's own billing outside Nepal (§7.13). In scope since the restaurant phase (P5): the menu, room QR ordering by guests, staff room-service orders, kitchen order tickets (KOT) and billing of delivered orders to the folio (PRD M20, ADR-026). **Not built:** India GST e-invoicing (Unit 11.2, paused), the read replica and MIS dashboards (Unit 13.1, next), and the Phase 3 epics (PRD §6): full POS (multiple outlets, bar tabs, table floor plans, walk-in restaurant billing), recipe and inventory costing, HR/payroll, CRM and the public API.
 
 ---
 
@@ -44,44 +44,60 @@ flowchart LR
     B["Staff browser<br/>desktop and tablet"]
     M["HK attendant<br/>mobile browser"]
     SA["StayFlo support<br/>super-admin"]
+    G["Guests<br/>room QR menu, hotel websites"]
+    PT["Partners<br/>agency and company portal"]
   end
 
   subgraph Vercel["Vercel"]
-    NX["Next.js 16 app<br/>RSC + Server Actions<br/>proxy.ts: Clerk + next-intl"]
+    NX["Next.js 16 app<br/>RSC + Server Actions<br/>proxy.ts: Clerk + next-intl + site hosts"]
     WH["Route handlers<br/>/api/webhooks/*"]
   end
 
   subgraph Worker["Worker container - Railway or Fly"]
     RL["Outbox relay"]
-    WK["BullMQ workers<br/>night-audit, import,<br/>export, inventory, payments,<br/>channels (planned, P9)"]
-    SC["Job schedulers<br/>tick, materialize"]
+    WK["BullMQ workers<br/>default, night-audit, imports,<br/>exports, payments, channels"]
+    SC["Job schedulers<br/>11 repeatable jobs (§8.1)"]
   end
 
   PG[("Managed Postgres 16<br/>RLS, btree_gist")]
-  RD[("Managed Redis<br/>TCP, BullMQ")]
-  S3[("S3-compatible storage<br/>imports, exports, PDFs")]
+  RD[("Managed Redis<br/>TCP, BullMQ, website rate limits")]
+  S3[("S3-compatible storage<br/>imports, exports, PDFs, photos")]
   CK["Clerk<br/>identity, orgs, impersonation"]
-  PAY["Khalti / Fonepay"]
-  CM["Channel manager partner<br/>OTAs behind it<br/>(planned, P9; ADR-030)"]
+  PAY["Guest payment gateways<br/>Khalti, Fonepay, Stripe, Razorpay<br/>(each hotel's own account)"]
+  CM["Channex<br/>OTAs behind it (ADR-030)"]
+  BILL["StayFlo's Stripe<br/>subscriptions outside Nepal"]
+  EM["Resend<br/>transactional email"]
+  GOV["IRD CBMS (Nepal)<br/>NRB exchange rates"]
+  HOST["Vercel domains API<br/>hotels' own domains"]
   OBS["Sentry + Better Stack"]
 
   B --> NX
   M --> NX
   SA --> NX
+  G --> NX
+  PT --> NX
   NX --> CK
   NX -->|"Drizzle, pooled"| PG
   NX -->|"presigned URLs"| S3
+  NX -->|"website rate limits"| RD
+  NX -->|"payment links, lookup"| PAY
+  NX -->|"Checkout, portal"| BILL
+  NX -.->|"setup: connect, catalogue"| CM
   CK -->|"svix webhooks"| WH
-  PAY -->|"callbacks"| WH
-  CM -.->|"signed booking webhooks"| WH
+  PAY -->|"returns, signed webhooks"| WH
+  CM -->|"signed booking webhooks"| WH
+  BILL -->|"signed webhooks"| WH
   WH --> PG
   RL -->|"poll outbox"| PG
   RL -->|"queue.add jobId=outbox.id"| RD
   WK --> RD
   WK -->|"Drizzle, direct"| PG
   WK --> S3
-  WK --> PAY
-  WK -.->|"ARI push, booking fetch, ack"| CM
+  WK -->|"poll, verify, refund"| PAY
+  WK -->|"ARI push, booking fetch, ack"| CM
+  WK --> EM
+  WK -->|"invoice sync, daily rates"| GOV
+  WK --> HOST
   SC --> RD
   NX -.-> OBS
   WK -.-> OBS
@@ -92,10 +108,13 @@ flowchart LR
 | Next.js on Vercel | UI (RSC), Server Actions (all internal mutations), webhooks | Stateless. Uses the provider's **pooled** endpoint (PgBouncer or equivalent, transaction mode; ADR-028). Only `SET LOCAL` and `set_config(…, true)` are used, which are transaction-scoped and so pooling-safe. |
 | Worker container | Outbox relay, BullMQ consumers, repeatable schedulers | 1–N replicas. The relay uses `FOR UPDATE SKIP LOCKED`, so multiple replicas are safe. Per-queue concurrency is configurable. |
 | Managed Postgres 16 (ADR-028) | System of record. RLS, exclusion constraints, ledger triggers | Single primary. A read replica for reports is planned in Unit 13.1. |
-| Redis | BullMQ queues only. **Never** a source of truth. | Losing Redis loses only in-flight jobs, which the outbox re-dispatches. |
+| Redis | BullMQ queues, and the hotel websites' fixed-window rate limits (`src/server/rateLimit.ts`, `rl:` prefix). **Never** a source of truth. | Losing Redis loses only in-flight jobs, which the outbox re-dispatches. The rate limits fail open (ADR-031). |
 | S3-compatible storage (AWS S3, Backblaze B2 or Cloudflare R2; ADR-027) | Import uploads, export files, invoice PDFs, guest ID scans, group logos, website photos (Unit 10.1) | Private buckets, short-lived presigned URLs, object key prefix `org/{orgId}/…`. Buckets are storage targets set up in /admin, plus the `S3_*` env bucket as fallback; each stored reference names its target. |
 | Clerk | Identity, org membership, coarse org roles, impersonation | The app mirrors orgs and members via webhooks for joins and foreign keys. |
-| Channel manager partner (planned, P9; ADR-030) | Fans StayFlo's availability, rates and restrictions out to the OTAs, and sends their bookings back | Called only by the worker, within the partner's rate limit. Its webhooks are verified, stored raw and acknowledged at once; work happens in jobs (§7.5). Dashed lines in the diagram are planned. |
+| Channex (ADR-030) | Fans StayFlo's availability, rates and restrictions out to the OTAs, and sends their bookings back | Sync runs only in the worker, within Channex's rate limit; the app calls it only for setup (connect, check, catalogue). Its webhooks are verified, stored raw and acknowledged at once; work happens in jobs (§7.5). |
+| Guest payment gateways (ADR-012, ADR-040) | Khalti and Fonepay (NPR), Razorpay (INR) and Stripe (most other currencies), on each hotel's own merchant account | The app creates payment links and looks payments up; the worker polls waiting intents. Returns and webhooks are never trusted alone: the provider's lookup decides (§7.13, §9). |
+| StayFlo's Stripe (ADR-040) | StayFlo's own subscriptions for groups outside Nepal | App only: Checkout, the customer portal, and one signed webhook (`/api/webhooks/stripe-billing`). |
+| Resend, IRD CBMS, NRB, Vercel domains | Email (ADR-032), Nepal invoice sync (ADR-034), daily exchange rates (§7.9), hotels' own domains (ADR-033) | Called only by the worker, each behind its own seam and through the outbox. |
 
 **Code sharing:** the worker is a second entrypoint (`src/workers/index.ts`) in the same repo. It imports the same Drizzle schema and domain services, but never UI or `next/*`. It is built with `tsup`/`tsx` into its own container image.
 
@@ -186,7 +205,7 @@ Pipeline order in `action()` (`src/server/action.ts`, Unit 0.4):
 - **Reads** use `queries.ts` functions called from RSC. They go through the same `requireTenant()` and `withTenant()` path. No `useEffect` fetching for primary data.
 - **Guest actions** (room QR ordering, PRD M20) can't use `action()`, because guests have no Clerk session. They use `guestAction()` (`src/server/guest-action.ts`), which replaces steps 1–2 with the room token, guest verification and a rate limit, and keeps Zod, idempotency, `withTenant`, audit and outbox (§7.4, ADR-026).
 - **Partner actions** (the B2B portal, FR-24.2) can't use `action()` either: partners are Clerk users outside the organization. `partnerAction()` (`src/server/partner-action.ts`) replaces steps 2–3 with `requirePartner(memberId)`: the signed-in user's active membership, found by a SECURITY DEFINER lookup, gives the org, property and company account. It keeps Zod, idempotency, `withTenant` (with `app.partner_account_id` set, so restrictive RLS policies apply), audit and outbox (§7.11, ADR-038).
-- **Webhooks** (`/api/webhooks/{clerk,khalti,fonepay}`) verify signatures, then write an outbox event or call a service under a **system context** for that org.
+- **Webhooks** (`/api/webhooks/…`: `clerk`, `channels/[provider]`, `khalti`, `fonepay`, `stripe`, `razorpay`, `stripe-billing`) verify the caller first (signature or per-connection secret), then write an outbox event or call a service. The gateway and channel webhooks run in `withTenant()` for the org named in their URL, proven by that property's or connection's own secret, and settle nothing without the provider's lookup. Only the Clerk mirror and StayFlo's billing webhook run in `withSystem()` (ADR-040).
 - **Clerk mirror** (`/api/webhooks/clerk`, Unit 0.3): verified with `verifyWebhook` from `@clerk/nextjs/webhooks` and `CLERK_WEBHOOK_SIGNING_SECRET`. `applyClerkEvent` runs in `withSystem()`. Svix delivers at least once and in no guaranteed order, so every write is guarded: Clerk's `updated_at` decides between versions, deletions leave tombstones, and a membership event creates its organization if needed. Responses: 400 bad signature, 500 processing error (Svix retries), 503 secret not set.
 - **Sync from Clerk** (Staff page, org admins; `syncMembersFromClerk` in `features/tenancy/clerkResync.ts`): rebuilds the mirror when webhooks were missed (a new or reset database, an endpoint that was down). It reads the organization and every membership from Clerk's Backend API (paged by 100) before opening any transaction, then in one `withSystem()` transaction feeds each one through `applyClerkEvent` (so a sync and a webhook can never disagree) and replays a deletion for every active member Clerk no longer has, which also drops their property roles, as the webhook does. It records one `staff.sync_clerk` audit row with the counts. It is not an `action()` because `stayflo_app` can only read `org_member`; it keeps action()'s checks by hand (tenant from `auth()`, org admin plus `staff.manage` with an audited denial, errors through `toFailure`). Property roles exist only in our database, so a sync never creates them: after a database reset they are granted again on the Staff page.
 
@@ -304,8 +323,14 @@ src/
 │   │   │   └── [propertySlug]/          # property workspace: front desk, tape chart, HK, folios, audit,
 │   │   │                                #   kitchen, waiter, settings/menu…
 │   │   ├── onboarding/
+│   │   ├── portal/                      # partner portal for agencies and companies (ADR-038)
 │   │   └── admin/                       # platform super-admin (outside tenant guard)
-├── app/api/webhooks/{clerk,khalti,fonepay}/route.ts   # outside [locale]; proxy.ts skips /api
+│   └── payment/[status]/                # plain result page after a gateway return
+├── app/api/webhooks/                    # outside [locale]; proxy.ts skips /api
+│   ├── clerk/  channels/[provider]/  stripe-billing/
+│   ├── khalti/  fonepay/  stripe/  razorpay/    # guest gateways: browser return (GET), signed webhook (POST)
+│   └── gatewayReturn.ts                 # the shared browser return of the link gateways
+├── app/api/payments/fake/[ref]/         # the fake gateway's page (development and e2e only)
 ├── features/<domain>/                   # one folder per bounded context
 │   ├── index.ts                         # PUBLIC API: the only import path for other features
 │   ├── schema.ts                        # Drizzle tables for this domain
@@ -318,8 +343,10 @@ src/
 │   ├── components/                      # domain UI ('use client' where needed)
 │   └── *.test.ts / *.int.test.ts
 ├── server/                              # cross-cutting server kernel (import 'server-only')
-│   ├── action.ts  tenant.ts  rbac.ts  db.ts (withTenant/withSystem)
-│   ├── outbox.ts  audit.ts  errors.ts  idempotency.ts  storage.ts
+│   ├── action.ts  tenant.ts  rbac.ts  db.ts (withTenant/withSystem)  tx.ts  openTransaction.ts
+│   ├── outbox.ts  topics.ts  schedulers.ts  jobs.ts  systemContext.ts   # async (§8)
+│   ├── audit.ts  errors.ts  storage.ts  storageTargets.ts  secrets.ts  origin.ts
+│   ├── planLimits.ts  suspension.ts  platform.ts (withPlatform)  rateLimit.ts  spreadsheet.ts  taxId.ts
 │   ├── guest-action.ts                  # guestAction(): public room-QR mutations (ADR-026)
 │   ├── partner-action.ts  partnerAccess.ts   # partnerAction(), portal memberships (ADR-038)
 ├── workers/
@@ -329,7 +356,7 @@ src/
 ├── libs/  utils/  components/ui/  locales/{en,ne}.json
 ```
 
-**Domains (`src/features/`):** `tenancy` (org, property, members), `inventory` (room types, rooms, inventory, room status), `rates`, `guests`, `reservations` (incl. assignment & tape chart), `frontdesk` (check-in/out, registration), `housekeeping`, `maintenance`, `folio` (folios, postings, routing), `payments`, `accounting` (COA, journal, taxes), `invoicing`, `night-audit`, `reports`, `restaurant` (menu, room QR codes, kitchen orders/KOT, delivery billing), `imports`, `platform` (plans, subscriptions, super-admin).
+**Domains (`src/features/`):** `tenancy` (org, property, members, branding), `onboarding` (setup wizard), `dashboard` (property home), `inventory` (room types, rooms, inventory, room status), `rates` (plans, prices, restrictions, pricing rules), `guests`, `reservations` (incl. assignment, tape chart and group blocks), `frontdesk` (check-in/out, registration), `housekeeping`, `maintenance`, `folio` (folios, postings, routing), `payments` (gateways, intents), `accounting` (COA, journal, taxes), `invoicing` (incl. CBMS sync), `night-audit`, `reports`, `restaurant` (menu, room QR codes, kitchen orders/KOT, delivery billing), `imports`, `channels` (channel manager), `website` (hotel websites, online booking, domains), `booking` (website checkout and holds), `notifications` (email), `city-ledger`, `consolidation` (group currency and FX), `partners` (partner portal), `platform` (plans, subscriptions, StayFlo billing, super-admin).
 
 `restaurant` depends on `@/features/folio` (posting on delivery), `@/features/accounting` (charge codes, tax preview), `@/features/reservations` (the checked-in stay), `@/features/inventory` (rooms) and `@/features/tenancy` (business date), always through their `index.ts`. In the other direction, `frontdesk` (check-out guard) and `night-audit` (pre-check) read open orders through `@/features/restaurant`.
 
@@ -342,7 +369,7 @@ src/
 | `service/`, `repo.ts`, `queries.ts`, `src/server/**` are server-only | `import 'server-only'` at the top. Exceptions in `src/server`: `schema.ts` (loaded by drizzle-kit), `tx.ts` (lint-restricted instead), and the pure `errors.ts` and `rbac.ts`, which the UI also uses for error codes and `<Can>`. Vitest stubs `server-only`. |
 | The worker never imports `app/`, `components/`, `next/*` | ESLint override for `src/workers/**` |
 | Only `src/server/db.ts` touches the raw `db`. Everything else receives `tx`. | ESLint restricted import of `@/libs/DB`. The driver-agnostic `tenantTransaction`/`systemTransaction` in `src/server/tx.ts` may be imported only by `db.ts` and tests (type imports are fine). |
-| `withSystem()` (bypasses RLS) only in the Clerk mirror (webhook and Staff-page sync), the outbox relay (`src/workers/**`) and platform admin | ESLint restricted import name; each allowed file is listed in `eslint.config.mjs` |
+| `withSystem()` (bypasses RLS) only in the Clerk mirror (webhook and Staff-page sync), the outbox relay (`src/workers/**`), platform admin and StayFlo's Stripe billing webhook (ADR-040) | ESLint restricted import name; each allowed file is listed in `eslint.config.mjs` |
 | Cross-domain side effects (e.g. reservation cancelled → release HK task) go through **outbox events**, or explicit service calls inside the same tx when they must be atomic | Review checklist |
 
 Atomic cross-domain calls are allowed when an invariant spans domains. For example, *check-out* must atomically verify `folio` balance = 0 and update `reservations`. In that case the caller passes the same `tx` to the other feature's public service function.
@@ -384,13 +411,14 @@ export function withTenant<T>(ctx: TenantContext, fn: (tx: Tx) => Promise<T>) {
     return fn(tx);
   });
 }
-// withSystem(): no role switch; restricted (lint) to outbox relay, Clerk webhook mirror, platform admin.
+// withSystem(): no role switch; restricted (lint) to outbox relay, Clerk webhook mirror, platform admin,
+// and StayFlo's Stripe billing webhook (ADR-040).
 ```
 
 - `stayflo_app` is a `NOLOGIN`, non-superuser, non-owner role created in migration `0005_tenant-rls`, which also runs `GRANT stayflo_app TO CURRENT_USER` (Postgres 16+ needs it for `SET ROLE` when the migrating role isn't a superuser, as on most managed Postgres; ADR-028). The connection user (the provider's owner role, or the local `postgres` superuser) bypasses RLS, so **switching role is mandatory**. Without it, RLS is silently a no-op. `src/server/rls.int.test.ts` asserts cross-tenant reads return 0 rows, cross-tenant inserts and moves fail, and nothing leaks past the transaction.
 - There are **no default privileges**: each table's grants are listed in its migration, so a forgotten grant fails closed with `permission denied`.
-- `stayflo_reject_mutation()` is the shared append-only trigger function (SQLSTATE `SF001`). It guards `audit_log` now and the ledger tables later.
-- RLS works at **org granularity**. Property-level scoping is enforced in Layer 1, because property grants change often and are user-specific. Putting them in RLS GUCs would add per-request cost for little extra safety: properties within one tenant share an owner.
+- `stayflo_reject_mutation()` is the shared append-only trigger function (SQLSTATE `SF001`). It guards `audit_log` and most ledger tables; a few have their own guard that allows one narrow change (the full list is in §6.4).
+- RLS works at **org granularity**, plus restrictive `partner_scope` policies that narrow a partner's transaction to its own company account (ADR-038). Property-level scoping is enforced in Layer 1, because property grants change often and are user-specific. Putting them in RLS GUCs would add per-request cost for little extra safety: properties within one tenant share an owner.
 - **Composite foreign keys** `(org_id, x_id) → x(org_id, id)` on every cross-table reference make it structurally impossible to link a row to another tenant's row.
 
 ### 5.3 RBAC
@@ -403,7 +431,8 @@ export function withTenant<T>(ctx: TenantContext, fn: (tx: Tx) => Promise<T>) {
 - `rbac.ts` is pure, so the `<Can access permission propertyId?>` client component (`src/components/Can.tsx`) reuses it. Server pages pass an `Access` object (`orgRole`, `impersonatorUserId`, `grants`), never the whole context.
 - `can()` is checked in `action()` (declarative) **and** used by UI to hide controls. UI hiding is UX only; the action check is authoritative. The staff page (`/dashboard/staff`) shows a role picker only where `grantableRoles` and the service rules allow a change.
 - **Restaurant permissions (Unit 5.1, PRD FR-20.1):** `menu.read`, `menu.manage`, `menu.availability`, `room_qr.manage`, `kot.read`, `kot.order`, `kot.prepare`, `kot.cancel`, `kot.deliver`. `kitchen_staff` holds `menu.read`, `menu.availability`, `kot.read`, `kot.prepare`, `kot.cancel`. `waiter` holds `menu.read`, `kot.read`, `kot.order`, `kot.deliver`. Neither gets guest, folio or reservation access: the kitchen order carries a snapshot of the room number and guest name, and `kot.deliver` posts to the folio inside the delivery service (as night audit posts room charges), so a waiter never needs `folio.post`. The PRD §3 matrix has KIT and WTR columns for them, and `rbac.test.ts` checks both against the code.
-- **Channel permission (Unit 9.1):** `channel.manage` (GM and org admin) connects, checks and disconnects the property's channel manager, and later maps and syncs it (9.2–9.5).
+- **Channel permission (Unit 9.1):** `channel.manage` (GM and org admin) connects, checks, maps, syncs and disconnects the property's channel manager (9.1–9.5).
+- **Later permissions (Phase 2):** gateways `payment_provider.manage`; city ledger `city_ledger.read`, `.transfer`, `.payment`, `.write_off`, `.manage` (which also covers partner invitations and negotiated plans, ADR-038); group blocks `group_block.read`, `group_block.manage`; rates and pricing rules `rates.read`, `rates.manage`. Group-only (org admin, never a property role): `org.billing.manage`, `org.branding.manage`, `group.reports.read`, `group.fx.manage`. Hotel websites and IRD CBMS settings use `property.settings.manage`. PRD §3 is the full matrix, checked by `rbac.test.ts`.
 - **Guests** are not users. Room QR ordering runs as a synthetic guest context (`userId = guest:<reservation_id>`, no role) that only `guestAction()` creates, and `can()` is never true for it (ADR-026).
 - **Partners** (travel agencies and companies, FR-24.2) are Clerk users who never join the organization. A `partner_member` row links one to a company account; `partnerAction()` acts as a synthetic context with no role, so `can()` is never true for it, and the database's `partner_scope` policies limit it to its own account's rows (ADR-038).
 - **Platform roles:** Clerk `user.publicMetadata.platformRole ∈ {support, superadmin}`. `/admin` is guarded by `requirePlatform()`. Support access to a tenant uses **Clerk impersonation**: the session carries an `act` claim. `action()` records `impersonator_user_id` in `audit_log` for every write, and certain permissions (`payment.refund`, `night_audit.run`, `invoice.credit_note`, `staff.manage`; `BLOCKED_WHILE_IMPERSONATING` in `rbac.ts`) are **blocked** while impersonating.
@@ -465,6 +494,31 @@ erDiagram
   KITCHEN_ORDER ||--o{ KITCHEN_ORDER_ITEM : lines
   KITCHEN_ORDER_ITEM }o--|| MENU_ITEM : of
   KITCHEN_ORDER_ITEM }o--o| FOLIO_POSTING : billed_by
+  FOLIO ||--o{ PAYMENT_INTENT : collects
+  PAYMENT_INTENT ||--o| PAYMENT : settles_as
+  INVOICE ||--o| CBMS_SYNC : synced_by
+  PROPERTY ||--o{ CHANNEL_CONNECTION : distributes
+  CHANNEL_CONNECTION ||--o{ CHANNEL_MAPPING : maps
+  CHANNEL_CONNECTION ||--o{ CHANNEL_BOOKING : receives
+  CHANNEL_BOOKING ||--o{ CHANNEL_BOOKING_ROOM : rooms
+  CHANNEL_BOOKING_ROOM }o--o| RESERVATION : becomes
+  PROPERTY ||--o| WEBSITE : publishes
+  PROPERTY ||--o| WEBSITE_DOMAIN : served_at
+  PROPERTY ||--o{ COMPANY_ACCOUNT : bills
+  COMPANY_ACCOUNT ||--o{ AR_ITEM : owes
+  AR_ITEM }o--|| FOLIO_POSTING : transferred_by
+  COMPANY_ACCOUNT ||--o{ AR_PAYMENT : pays
+  COMPANY_ACCOUNT ||--o{ PARTNER_MEMBER : portal_users
+  COMPANY_ACCOUNT ||--o{ RATE_PLAN_ACCOUNT : negotiated
+  RATE_PLAN ||--o{ RATE_PLAN_ACCOUNT : sold_to
+  RATE_PLAN ||--o{ PRICING_RULE : adjusted_by
+  PROPERTY ||--o{ GROUP_BLOCK : holds
+  GROUP_BLOCK ||--o{ GROUP_BLOCK_NIGHT : nights
+  GROUP_BLOCK ||--o{ GROUP_BLOCK_DEPOSIT : deposits
+  RESERVATION }o--o| GROUP_BLOCK : picks_up
+  RESERVATION }o--o| COMPANY_ACCOUNT : booked_by
+  ORGANIZATION ||--o{ FX_RATE : translates
+  PLAN ||--o{ PLAN_PRICE : priced_in
 ```
 
 ### 6.3 Tables by domain
@@ -479,12 +533,13 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 | `org_member` | `org`, `user_id`, `clerk_membership_id`, `clerk_role`, `display_name`, `email`, `status active/removed`, `clerk_created_at`, `clerk_updated_at` | PK `(org, user_id)`, index `(user_id)`. Mirrored from Clerk membership webhooks. Removal is terminal for that membership id; a re-invite (new id, later `created_at`) reactivates the row. |
 | `property` | `org`, `id`, `slug`, `name`, `country char(2)` (ISO alpha-2, fixed; picks the market, ADR-029), `timezone`, `currency char(3)`, `current_business_date date`, `fiscal_calendar` (`nepal` \| `april` \| `gregorian`), `night_audit_time time null` (auto-run), `checkin_time`, `checkout_time`, `tax_id` (PAN, GSTIN or other, in the market's format), `address jsonb`, `settings jsonb`, `is_active`, `onboarded_at timestamptz null` (setup wizard finished; §8.6) | `unique(org, id)` (composite FK target), `unique(org, slug)`, RLS |
 | `property_member` | `org`, `prop`, `user_id`, `role property_role`, `granted_by` | PK `(prop, user_id)`, FK `(org, prop)` → `property`, FK `(org, user_id)` → `org_member`, index `(org, user_id)`, RLS |
-| `audit_log` | `id`, `org null`, `prop null`, `actor_user_id`, `actor_type user/system/support`, `impersonator_user_id`, `action`, `outcome succeeded/denied`, `entity_type`, `entity_id`, `before jsonb`, `after jsonb`, `reason`, `request_id`, `at` | **Append-only trigger**. Index `(org, entity_type, entity_id)`, `(org, at desc)`. RLS (platform reads via `withSystem`). |
+| `audit_log` | `id`, `org null`, `prop null`, `actor_user_id`, `actor_type user/system/support/guest/partner` (guest: room QR, ADR-026; partner: portal, ADR-038), `impersonator_user_id`, `action`, `outcome succeeded/denied`, `entity_type`, `entity_id`, `before jsonb`, `after jsonb`, `reason`, `request_id`, `at` | **Append-only trigger**. Index `(org, entity_type, entity_id)`, `(org, at desc)`. RLS (platform reads via `withSystem`). |
 | `idempotency_key` | `org`, `key uuid`, `user_id`, `action`, `response jsonb`, `created_at` | PK `(org, key)`. TTL purge job (7 days). |
 | `outbox` | `id uuid`, `org null` (defaults to the transaction's `app.org_id`; null for platform events), `topic`, `payload jsonb`, `dedupe_key null`, `available_at`, `dispatched_at null`, `attempts`, `last_error` | Partial index `(available_at) where dispatched_at is null`. Partial unique `(coalesce(org, ''), topic, dedupe_key) where dedupe_key is not null`: per org, so one tenant's key can't block another's. RLS: `stayflo_app` has only `INSERT`, with a policy that the row's org is the transaction's org. The relay (owner, `withSystem`) reads and updates it. |
 | `job_run` | `idempotency_key text PK` (the outbox id), `org null`, `topic`, `payload jsonb`, `status running/succeeded/failed/dead`, `attempts`, `last_error`, `result jsonb`, timestamps, `finished_at` | Partial index on `status='dead'` for the admin DLQ UI. RLS `tenant_isolation`; `stayflo_app` has SELECT and UPDATE, so a tenant job marks its own row succeeded in the transaction with its effects. |
 | `plan` | `code PK`, `name`, `max_properties null`, `max_rooms null` (null: no limit), `features jsonb`, `price_minor` (monthly), `currency`, `sort` | Platform catalogue, seeded by migration 0081 (`starter`, `professional`, `group`). No RLS; `stayflo_app` has SELECT only. `features` is `{}` in the MVP: every plan has every module (§8.5). |
-| `subscription` | `org PK`, `plan_code`, `status trialing/active/past_due/cancelled`, `current_period_end`, `provider manual/stripe`, `provider_ref` | Seam for `BillingProvider`. RLS `tenant_isolation`; `stayflo_app` has SELECT only, so a group can't change its own plan. Trigger `organization_start_trial` inserts the trial (§8.5). *Deviation:* no `suspended` status; suspension is `organization.status` (§8.4). |
+| `plan_price` | `plan_code`, `currency char(3)`, `price_minor > 0` | PK `(plan_code, currency)`. The INR and USD prices for groups billed through StayFlo's Stripe (Unit 12.4, ADR-040); `plan.price_minor` stays the NPR price. Seeded by migration 0119 (placeholders). No RLS; `stayflo_app` has SELECT only. |
+| `subscription` | `org PK`, `plan_code`, `status trialing/active/past_due/cancelled`, `current_period_end`, `provider manual/stripe`, `provider_ref` (Stripe `sub_…`), `provider_customer` (Stripe `cus_…`, kept after cancelling), `currency null` (INR/USD while on Stripe) | Seam for `BillingProvider`. RLS `tenant_isolation`; `stayflo_app` has SELECT only, so a group can't change its own plan. Trigger `organization_start_trial` inserts the trial (§8.5). Unique `provider_ref`; CHECK `subscription_stripe` (a Stripe subscription has a ref and a currency). On Stripe, only the billing webhook writes it (§7.13). *Deviation:* no `suspended` status; suspension is `organization.status` (§8.4). |
 
 #### Inventory (`features/inventory`)
 
@@ -509,9 +564,10 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 
 | Table | Key columns | Constraints & indexes |
 |---|---|---|
-| `rate_plan` | `org`, `prop`, `id`, `code`, `name`, `parent_id null`, `derivation none/percent/amount`, `derivation_value int` (bps or minor), `meal_plan EP/CP/MAP/AP`, `cancellation_policy jsonb`, `tax_inclusive bool`, `bookable_online bool` (sold on the hotel website, Unit 10.2), `is_active` | `unique(prop, code)`. `CHECK (parent_id is null) = (derivation = 'none')`. No derivation cycles (service check, depth ≤ 2). |
-| `rate_price` | `org`, `prop`, `rate_plan_id`, `room_type_id`, `stay_date`, `amount_minor`, `extra_adult_minor`, `extra_child_minor` | PK `(rate_plan_id, room_type_id, stay_date)`. Only base (non-derived) plans have rows. |
+| `rate_plan` | `org`, `prop`, `id`, `code`, `name`, `parent_id null`, `derivation none/percent/amount`, `derivation_value int` (bps or minor), `meal_plan EP/CP/MAP/AP`, `cancellation_policy jsonb`, `tax_inclusive bool`, `bookable_online bool` (sold on the hotel website, Unit 10.2), `is_private bool` (a negotiated plan, sold only to its accounts, 12.2), `pricing_floor_bps null` (−9000..0) and `pricing_ceiling_bps null` (0..10000) (limits on pricing rules, 12.3), `sort`, `is_active` | `unique(prop, code)`. `CHECK (parent_id is null) = (derivation = 'none')`. No derivation cycles (service check, depth ≤ 2). |
+| `rate_price` | `org`, `prop`, `rate_plan_id`, `room_type_id`, `stay_date`, `amount_minor`, `extra_adult_minor`, `extra_child_minor`, `base_amount_minor null` (the staff price while rules adjust the night), `rule_bps` (the applied adjustment), `locked bool` (rules skip it) (Unit 12.3) | PK `(rate_plan_id, room_type_id, stay_date)`. Only base (non-derived) plans have rows. CHECK `rate_price_rule`: `(rule_bps = 0) = (base_amount_minor is null)`, and a locked night is never adjusted. `amount_minor` is always the selling price (ADR-039). |
 | `rate_restriction` | `org`, `prop`, `rate_plan_id null`, `room_type_id null`, `stay_date`, `min_los`, `max_los`, `cta`, `ctd`, `stop_sell` | Unique `(prop, coalesce(plan), coalesce(type), stay_date)`. Null means "all". |
+| `pricing_rule` | `org`, `prop`, `id`, `rate_plan_id` (a base plan), `room_type_id null` (null: all), `name`, `kind occupancy/lead_time`, `min_value null`, `max_value null` (occupancy in bps 0–10000, lead time in days 0–730), `adjustment_bps` (−9000..10000, not 0), `is_active` (created off) | Composite FKs to `rate_plan` and `room_type`. CHECKs on bounds and adjustment. RLS, restrictive `partner_scope` refusing partners. Unit 12.3, §7.12, ADR-039. |
 
 *As built (Unit 1.3):*
 - `rate_plan` also has `sort` and timestamps. `derivation_value` is a `bigint`: basis points for `percent` (−9 999 to 10 000, never 0 in the UI) and minor units of the property currency for `amount`. The parent is a composite FK `(org_id, property_id, parent_id)`, so a plan can only follow a plan of the same property.
@@ -538,9 +594,14 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 | Table | Key columns | Constraints & indexes |
 |---|---|---|
 | `guest` | `org`, `id`, `first_name`, `last_name`, `email`, `phone`, `nationality`, `id_doc_type`, `id_doc_number`, `passport_no`, `visa_no`, `dob`, `address jsonb`, `company`, `notes`, `vip`, `marketing_consent`, `id_scan_keys text[] ≤ 4`, `import_batch_id` | Group-shared (no `prop`). Index `(org, lower(email))`, `(org, phone)`, `(org, lower(last_name), lower(first_name))`. PII columns (numbers and ID scans) gated by `guest.pii.read`. Staff must give first name, phone and nationality (`CreateGuestInput`/`UpdateGuestInput`); imported rows need only a first name (`ImportedGuestInput`). ID scans live under `org/{orgId}/id_scan/` (guests belong to every property), are uploaded through `requestGuestIdScanUpload` and opened through the audited `openGuestIdScan` (`guest.id_scan_viewed`). |
-| `reservation` | `org`, `prop`, `id`, `confirmation_no`, `guest_id`, `room_type_id`, `rate_plan_id`, `arrival date`, `departure date`, `stay daterange GENERATED`, `adults`, `children`, `status confirmed/checked_in/checked_out/cancelled/no_show`, `source walk_in/phone/email/ota/direct/import`, `channel_ref`, `channel` (the OTA's name, 9.5), `group_code`, `guarantee`, `special_requests`, `hold_expires_at` (website hold, 10.3), `contact_language en/ne` (website bookings' email language, 10.3), `cancelled_at`, `cancel_reason`, `version int`, `import_batch_id` | `unique(prop, confirmation_no)`. `CHECK (departure > arrival)`. CHECK `reservation_hold` (a hold only on a `direct` booking that is confirmed or cancelled), CHECK `reservation_contact_language`. Index `(prop, arrival)`, `(prop, departure)`, `(prop, status)`, gist `(prop, stay)` for tape-chart range queries. |
+| `reservation` | `org`, `prop`, `id`, `confirmation_no`, `guest_id`, `room_type_id`, `rate_plan_id`, `arrival date`, `departure date`, `stay daterange GENERATED`, `adults`, `children`, `status confirmed/checked_in/checked_out/cancelled/no_show`, `source walk_in/phone/email/ota/direct/import/portal`, `channel_ref`, `channel` (the OTA's name, 9.5), `group_code`, `group_block_id null` (a pick-up of a group block, 12.1), `company_account_id null` (booked by a partner account, billed to it, 12.2), `guarantee`, `special_requests`, `hold_expires_at` (website hold, 10.3), `contact_language en/ne` (website bookings' email language, 10.3), `cancelled_at`, `cancel_reason`, `version int`, `import_batch_id` | `unique(prop, confirmation_no)`. `CHECK (departure > arrival)`. CHECK `reservation_hold` (a hold only on a `direct` booking that is confirmed or cancelled), CHECK `reservation_contact_language`. Index `(prop, arrival)`, `(prop, departure)`, `(prop, status)`, gist `(prop, stay)` for tape-chart range queries. |
+| `confirmation_sequence` | `org`, `prop` (PK), `prefix` (3 capitals, e.g. `POK`), `next_value` (from 100001) | The next confirmation number per property (`POK-100001`), taken under the row lock at the end of the booking transaction, so a rolled-back booking gives its number back. |
 | `reservation_night` | `org`, `prop`, `reservation_id`, `stay_date`, `rate_plan_id`, `amount_minor`, `currency`, `posted_posting_id null` | PK `(reservation_id, stay_date)`. **Rate snapshot.** Night audit posts from here, and `posted_posting_id` makes posting idempotent. |
 | `room_assignment` | `org`, `prop`, `id`, `room_id`, `kind reservation/block`, `reservation_id null`, `block_reason null`, `stay daterange`, `released_at null` | **`EXCLUDE USING gist (room_id WITH =, stay WITH &&) WHERE (released_at IS NULL)`**. `CHECK (kind='reservation') = (reservation_id is not null)`. Out-of-order blocks share the constraint, so a room can't be both OOO and sold. |
+| `group_block` | `org`, `prop`, `id`, `name`, `rate_plan_id` (meal plan, tax, cancellation policy), `arrival`, `departure`, `release_date`, `status open/released`, `released_at`, `folio_id` (its house account, for deposits), `contact_name`, `contact_email`, `contact_phone`, `notes`, `version` | CHECK dates (at most 60 nights, release before arrival). UNIQUE `folio_id`. Partial index on open blocks by release date (the hourly sweep). RLS. Unit 12.1, §7.10, ADR-037. |
+| `group_block_room` | `org`, `prop`, `block_id`, `room_type_id`, `rate_minor > 0` (the group's nightly price) | PK `(block_id, room_type_id)`. Cascades with the block. |
+| `group_block_night` | `org`, `prop`, `block_id`, `room_type_id`, `stay_date`, `held` (0–999, counted in `room_type_inventory.sold`), `picked` | PK `(block_id, room_type_id, stay_date)`. CHECK `picked <= held`: a pick-up never exceeds the block. |
+| `group_block_deposit` | `org`, `prop`, `id`, `block_id`, `due_date`, `amount_minor > 0`, `label null`, `reminded_at null` | Paid is computed from payments on the block's house account, earliest due first. Index `(block_id, due_date)`. |
 | `registration` | `org`, `prop`, `reservation_id`, `guest_ids uuid[]`, `purpose_of_visit`, `arrived_from`, `next_destination`, `signed_at`, `id_scan_keys text[]` | Check-in record. Supports foreign-guest police reporting fields. |
 
 *As built (Unit 2.1):*
@@ -580,26 +641,37 @@ Columns are abbreviated. `org`/`prop` stand for `org_id`/`property_id`, and ever
 | `folio` | `org`, `prop`, `id`, `reservation_id null` (null = house/walk-in account), `window_no`, `payee_type guest/company`, `payee_name`, `payee_pan`, `status open/settled/closed`, `company_account_id null` (the window is billed to the city ledger, Unit 11.3) | `unique(reservation_id, window_no)`. Composite FK `folio_company_account_fk` to `company_account` (custom migration `0108`). |
 | `routing_rule` | `org`, `prop`, `reservation_id`, `match_category null`, `match_charge_code_id null`, `target_folio_id`, `valid daterange` | Evaluated at posting time |
 | `folio_posting` | `org`, `prop`, `id`, `folio_id`, `business_date`, `kind charge/tax/payment/refund/adjustment/transfer`, `charge_code_id`, `tax_code_id null`, `parent_posting_id null` (tax → base), `quantity`, `unit_amount_minor`, `amount_minor bigint` (signed: + debit to guest, − credit), `currency`, `description`, `reverses_posting_id null`, `reason null`, `source manual/night_audit/payment/transfer/import/city_ledger`, `source_ref`, `journal_entry_id null`, `created_by`, `created_at` | **Append-only** (trigger rejects UPDATE/DELETE, except the one-time set of `journal_entry_id` from null). **Trigger: `business_date` must equal `property.current_business_date`.** Unique `(reverses_posting_id)` (reverse once). Unique `(source, source_ref)` where the source is `night_audit` or `payment` (idempotency). Index `(folio_id)`, `(prop, business_date)`. |
-| `payment_intent` | `org`, `prop`, `id`, `folio_id`, `provider khalti/fonepay/fake` (fake: development and e2e, 10.3), `return_url` (a website booking's page, 10.3), `amount_minor`, `currency`, `status created/pending/succeeded/failed/expired/refunded`, `provider_ref` (pidx/PRN), `idempotency_key`, `raw jsonb`, `expires_at` | Mutable state machine (not ledger). `unique(provider, provider_ref)`. |
-| `payment` | `org`, `prop`, `id`, `folio_id`, `method cash/card_terminal/bank/khalti/fonepay/other`, `amount_minor`, `currency`, `original_amount_minor`, `original_currency`, `fx_rate`, `reference`, `payment_intent_id null`, `posting_id` | Append-only. Every payment creates exactly one `folio_posting` (kind `payment`). |
+| `payment_gateway` | `org`, `prop`, `id`, `provider khalti/fonepay/stripe/razorpay/fake`, `enabled`, `test_mode`, `updated_by`, `updated_at` | UNIQUE `(prop, provider)`. The credentials themselves are `property_secret` rows (encrypted, §9). Offered only for the property's currency (Units 8.1, 12.4). |
+| `payment_intent` | `org`, `prop`, `id`, `folio_id`, `provider khalti/fonepay/stripe/razorpay/fake` (fake: development and e2e, 10.3), `test_mode`, `return_url` (a website booking's page, 10.3), `amount_minor`, `currency`, `status created/pending/succeeded/failed/expired/refunded`, `provider_ref` (Khalti pidx, Fonepay PRN, Stripe Checkout session, Razorpay payment link), `payment_url`, `qr_payload`, `transaction_id`, `failure`, `payment_id null`, `idempotency_key`, `raw jsonb`, `expires_at` | Mutable state machine (not ledger). `unique(provider, provider_ref)`. |
+| `payment` | `org`, `prop`, `id`, `folio_id`, `kind` (payment/refund), `method cash/card_terminal/bank/khalti/fonepay/stripe/razorpay/other`, `amount_minor`, `currency`, `original_amount_minor`, `original_currency`, `fx_rate`, `reference`, `refunds_payment_id null`, `reason`, `payment_intent_id null`, `posting_id`, `business_date` | Append-only. Every payment creates exactly one `folio_posting` (kind `payment`). |
 | `journal_entry` | `org`, `prop`, `id`, `business_date`, `source`, `source_id`, `memo`, `reverses_entry_id null` | Append-only |
 | `journal_line` | `org`, `prop`, `entry_id`, `account_id`, `debit_minor`, `credit_minor` | Append-only. `CHECK (debit_minor >= 0 AND credit_minor >= 0 AND (debit_minor = 0) <> (credit_minor = 0))`. **Deferred constraint trigger: Σdebit = Σcredit per entry at COMMIT.** |
 | `invoice_sequence` | `org`, `prop`, `fiscal_year text` (e.g. `2082/83`), `series invoice/credit_note`, `next_no bigint` | PK `(prop, fiscal_year, series)`. Locked `FOR UPDATE` in the issuing tx, so numbers are gap-free. |
 | `invoice` | `org`, `prop`, `id`, `series`, `fiscal_year`, `number`, `folio_id`, `ref_invoice_id null` (credit note), `buyer_name`, `buyer_pan`, `totals jsonb` (taxable, VAT, service charge, grand), `issued_at`, `issued_business_date`, `print_count`, `last_printed_at`, `pdf_key` | `unique(prop, fiscal_year, series, number)`. Immutable except `print_count`/`last_printed_at`/`pdf_key` (trigger). |
+| `invoice_posting` | `org`, `prop`, `invoice_id`, `posting_id` (PK) | Which postings an invoice or credit note covers; a posting is on at most one. **Append-only.** The ledger refuses to reverse or move a posting on an invoice that hasn't been credited. |
 | `cbms_sync` | `org`, `prop`, `invoice_id` (PK; composite FK to `invoice`), `status pending/synced/failed`, `reason null` (`waiting_for_invoice`, `not_configured`, `no_seller_pan`, `credentials`, `invalid`, `no_original`, `unreachable`, `rejected`), `last_code`, `last_error`, `seq`, `attempts`, `realtime`, `last_attempt_at`, `synced_at`, `created_at` | One per Nepal invoice and credit note, created in the issuing transaction. Index `(property_id, status)`. CHECK `synced` ⇔ `synced_at`, `failed` ⇒ `reason`. RLS; SELECT, INSERT, UPDATE (never deleted). Unit 11.1, ADR-034. |
-| `company_account` | `org`, `prop`, `id`, `kind company/ota`, `name`, `tax_id null`, `email null` (statements), `address null`, `contact_name null`, `credit_limit_minor null` (null = no limit), `payment_terms_days` (0–365, default 30), `is_active`, `created_by`, timestamps | A city ledger account (Unit 11.3). UNIQUE `company_account_name_unique (property_id, lower(name))`. RLS; SELECT, INSERT, UPDATE (switched off, never deleted). |
-| `ar_item` | `org`, `prop`, `id`, `company_account_id`, `folio_id`, `posting_id` (the `transfer` posting; UNIQUE), `amount_minor > 0`, `currency`, `business_date`, `due_date`, `description`, `created_by`, `created_at` | What an account owes for one window billed to it. Composite FKs to `company_account`, `folio`, `folio_posting`. Index `(company_account_id, business_date)`. **Append-only** (trigger). |
+| `company_account` | `org`, `prop`, `id`, `kind company/ota/agency`, `name`, `tax_id null`, `email null` (statements), `address null`, `contact_name null`, `credit_limit_minor null` (null = no limit), `payment_terms_days` (0–365, default 30), `commission_bps null` (agencies, 12.2), `is_active`, `created_by`, timestamps | A city ledger account (Unit 11.3). UNIQUE `company_account_name_unique (property_id, lower(name))`. RLS; SELECT, INSERT, UPDATE (switched off, never deleted). |
+| `ar_item` | `org`, `prop`, `id`, `company_account_id`, `folio_id`, `posting_id` (the `transfer` posting; UNIQUE), `amount_minor > 0`, `currency`, `business_date`, `due_date`, `commission_minor` (an agency's commission on room revenue, credited on its statement, 12.2), `description`, `created_by`, `created_at` | What an account owes for one window billed to it. Composite FKs to `company_account`, `folio`, `folio_posting`. Index `(company_account_id, business_date)`. **Append-only** (trigger). |
 | `ar_payment` | `org`, `prop`, `id`, `company_account_id`, `method` (cash, card terminal, bank, other), `amount_minor > 0`, `currency`, `reference null`, `business_date`, `journal_entry_id`, `created_by`, `created_at` | Money an account paid, journaled at once (Dr method's account, Cr city ledger). **Append-only**; business-date trigger. |
 | `ar_allocation` | `org`, `prop`, `payment_id`, `item_id`, `amount_minor > 0` | PK `(payment_id, item_id)`: how a payment was split over items. **Append-only**. |
-| `ar_write_off` | `org`, `prop`, `id`, `item_id`, `account_id` (an expense account), `amount_minor > 0`, `reason`, `business_date`, `journal_entry_id`, `created_by`, `created_at` | Part of an item that won't be collected (Dr expense, Cr city ledger). **Append-only**; business-date trigger. An item's open amount is its amount − allocations − write-offs. |
+| `ar_write_off` | `org`, `prop`, `id`, `item_id`, `account_id` (an expense account), `amount_minor > 0`, `reason`, `commission bool` (the agency commission written off to Commissions when the net is paid, 12.2), `business_date`, `journal_entry_id`, `created_by`, `created_at` | Part of an item that won't be collected (Dr expense, Cr city ledger). **Append-only**; business-date trigger. An item's open amount is its amount − allocations − write-offs. |
 | `group_setting` | `org` (PK), `reporting_currency`, `nrb_feed`, `updated_by`, timestamps | A group's reporting currency and whether Nepal Rastra Bank's rates are fetched (Unit 11.4). No row: the first property's currency, no feed. RLS; SELECT, INSERT, UPDATE. |
 | `fx_rate` | `org`, `id`, `rate_date`, `base_currency`, `quote_currency`, `rate numeric(18,8) > 0` (quote per one base), `source manual/nrb`, `created_by`, timestamps | An exchange rate for a day (Unit 11.4). UNIQUE `(org_id, rate_date, base_currency, quote_currency)`; checks: ISO codes, base ≠ quote. Reference data, not ledger: SELECT, INSERT, UPDATE, DELETE. RLS. |
 | `business_day` | `org`, `prop`, `business_date`, `status open/auditing/closed`, `opened_at`, `closed_at`, `closed_by` | PK `(prop, business_date)`. FK `(org, prop)` → `property`. At most one `open`/`auditing` row per property (partial unique index). RLS. Grants: SELECT, INSERT, UPDATE (never deleted). Defined in `features/tenancy/schema.ts`, because property creation opens the first day (today in the property's time zone). Night audit (Unit 4.10) uses it through `@/features/tenancy`. |
 | `night_audit_run` | `org`, `prop`, `id`, `business_date`, `trigger manual/scheduled`, `status pending/running/succeeded/failed`, `started_by`, `started_at`, `finished_at`, `error` | Partial unique `(prop, business_date) where status in ('pending','running','succeeded')` |
 | `night_audit_step` | `run_id`, `step`, `status`, `attempts`, `output jsonb`, `finished_at` | PK `(run_id, step)` |
+| `night_audit_ack` | `org`, `prop`, `business_date`, `check`, `item_id`, `note`, `acknowledged_by`, `acknowledged_at` | PK `(prop, business_date, check, item_id)`: a pre-check item someone chose to leave for the audit (FR-14.1). FK to `business_day`. **Append-only.** |
 | `daily_stat` | `org`, `prop`, `business_date`, `rooms_available`, `rooms_sold`, `room_revenue_minor`, `occupancy_bps`, `adr_minor`, `revpar_minor`, `arrivals`, `departures`, `no_shows` | PK `(prop, business_date)`. Written by night audit. |
+| `report_export` | `org`, `prop`, `id`, `report`, `from_date`, `to_date` (≤ 366 days), `format`, `locale en/ne`, `status`, `file_key`, `row_count`, `bytes`, `error`, `requested_by` (a user, or `system`), `night_audit_run_id null`, `finished_at` | One export made by the `report.export` job and stored in S3; the reports page lists them. CHECK: succeeded exactly when `file_key` is set. |
 
-#### Distribution (`features/channels`, Phase 2 P9; §7.5)
+#### Partners (`features/partners`; §7.11, ADR-038)
+
+| Table | Key columns | Constraints & indexes |
+|---|---|---|
+| `partner_member` | `org`, `prop`, `id`, `company_account_id`, `email` (lowercase), `name`, `user_id null` (set when claimed), `status invited/active/revoked`, `invited_by`, `claimed_at`, `revoked_at` | One person's access to one account's portal. UNIQUE `(company_account_id, email)`. CHECKs tie `user_id` and `revoked_at` to the status. Revoked, never deleted. RLS and restrictive `partner_scope`. |
+| `rate_plan_account` | `org`, `prop`, `rate_plan_id`, `company_account_id`, `created_by` | PK `(rate_plan_id, company_account_id)`: the negotiated plans an account may book. A private plan is sold only to these accounts. |
+
+#### Distribution (`features/channels`, Units 9.1–9.5; §7.5)
 
 | Table | Key columns | Constraints & indexes |
 |---|---|---|
@@ -617,7 +689,7 @@ Built in Units 10.1–10.4. Every table is property-scoped, with RLS, the `tenan
 | Table | Key columns | Constraints & indexes |
 |---|---|---|
 | `website` | `org`, `prop`, `id`, `slug null` (the site's address, Unit 10.2), `template classic/horizon/courtyard`, `content jsonb` (the draft), `published`, `published_template`, `published_content jsonb`, `published_at`, `published_by`, `pay_at_hotel` (10.3), `updated_by`, `updated_at` | UNIQUE `(property_id)`: one site per property, created empty on first save. CHECK `website_published_copy`: the copy's columns (`published_template`, `published_content`, `published_at`) are set together; CHECK `website_published_needs_copy`: a published site has its copy. The app role has SELECT, INSERT, UPDATE, no DELETE (unpublish clears `published`, keeping the copy). UNIQUE `website_slug_unique (slug)` across tenants; CHECK `website_slug_format`; CHECK `website_published_needs_slug`. Public reads go through `stayflo_resolve_site` (ADR-031). |
-| `email_log` | `org`, `prop`, `id`, `dedupe_key`, `kind booking_confirmed/booking_modified/booking_cancelled/staff_alert/statement`, `recipient`, `language en/ne`, `reservation_id null`, `provider`, `provider_message_id`, `sent_at` | UNIQUE `(org_id, dedupe_key)`: an email is sent once. Index `(reservation_id)`. RLS `tenant_isolation`; SELECT, INSERT only (a sent email is a fact). Unit 10.3, ADR-032. |
+| `email_log` | `org`, `prop`, `id`, `dedupe_key`, `kind booking_confirmed/booking_modified/booking_cancelled/staff_alert/statement/deposit_reminder/partner_invite`, `recipient`, `language en/ne`, `reservation_id null`, `provider`, `provider_message_id`, `sent_at` | UNIQUE `(org_id, dedupe_key)`: an email is sent once. Index `(reservation_id)`. RLS `tenant_isolation`; SELECT, INSERT only (a sent email is a fact). Unit 10.3, ADR-032. |
 | `website_media` | `org`, `prop`, `id`, `large_key`, `small_key` (both `website_image` references), `width`, `height`, `small_width`, `small_height`, `bytes`, `created_by`, `created_at` | Index `(property_id, created_at)`. CHECK sizes positive and ≤ 4000. SELECT, INSERT, DELETE (a library photo is removed, with its two objects, when nothing uses it). At most 60 per property (service). |
 | `website_domain` | `org`, `prop`, `id`, `hostname` (lowercase ASCII, no port), `status pending/active/failed`, `failure_reason null` (`ownership_not_found`, `dns_not_pointing`, `taken`, `rejected`), `token` (the ownership TXT value), `ownership_ok`, `routing_ok` (the last check), `provider_records jsonb null` (what the hosting provider asked for), `provider_added`, `check_seq`, `checks`, `check_deadline`, `last_checked_at`, `verified_at`, `created_by`, timestamps | UNIQUE `(property_id)`: one domain per site. Partial UNIQUE `website_domain_active_unique (hostname) WHERE status = 'active'` across tenants: pending claims may overlap, one goes live. Index `(hostname)`. CHECK format, `failed` ⇔ `failure_reason`, `active` ⇒ `verified_at`. SELECT, INSERT, UPDATE, DELETE (removal deletes the row). Read across tenants only through `stayflo_resolve_site_domain` and `stayflo_domain_claims` (migration `0104`). Unit 10.4, ADR-033. |
 
@@ -651,7 +723,7 @@ Enum changes in this phase: `property_role` gains `kitchen_staff` and `waiter` (
 |---|---|
 | A room is never occupied twice for overlapping nights | `room_assignment` gist exclusion constraint (btree_gist) |
 | A room type is never sold beyond capacity + allowance | `room_type_inventory` CHECK constraint + conditional update in one tx |
-| Ledger is immutable | `BEFORE UPDATE OR DELETE` triggers on `folio_posting`, `payment`, `journal_entry`, `journal_line`, `audit_log` + `stayflo_app` lacks UPDATE/DELETE grants |
+| Ledger is immutable | `BEFORE UPDATE OR DELETE` triggers. `stayflo_reject_mutation` refuses every change on `payment`, `journal_entry`, `journal_line`, `invoice_posting`, the city ledger's `ar_item`, `ar_payment`, `ar_allocation`, `ar_write_off`, `night_audit_ack` and `audit_log`. Guards of their own: `folio_posting` (only its `journal_entry_id` may be set, once), `invoice` (only the print fields), `reservation_night` (frozen once posted), `kitchen_order` and `kitchen_order_item` (once final). Plus `stayflo_app` lacks UPDATE/DELETE grants where nothing may change |
 | Journal balances | Deferred constraint trigger per `journal_entry` |
 | No postings into closed days | Trigger comparing `business_date` with `property.current_business_date` |
 | Gap-free invoice numbers | `invoice_sequence` row lock + same-tx insert (rollback releases the number) |
@@ -659,6 +731,11 @@ Enum changes in this phase: `property_role` gains `kitchen_staff` and `waiter` (
 | One night audit per day | Partial unique index on `night_audit_run` |
 | KOT numbers are consecutive and unique per day | `kot_sequence` row lock + `unique(prop, business_date, kot_no)` |
 | A delivered or cancelled order is final | Trigger on `kitchen_order` |
+| A group block's pick-ups never exceed what it holds | CHECK `group_block_night_counts` (`picked <= held`), updated in the booking transaction |
+| A night adjusted by pricing rules keeps its staff price, and a locked night is never adjusted | CHECK `rate_price_rule` |
+| A partner sees only its own company account | Restrictive `partner_scope` RLS policies, keyed on `app.partner_account_id` (ADR-038) |
+| A gateway payment posts once | `unique(provider, provider_ref)` on `payment_intent` + the intent row lock in `settleIntent` |
+| A Stripe-billed subscription names its Stripe subscription and currency | CHECK `subscription_stripe`, unique `provider_ref` |
 | A delivered order is billed exactly once | `folio_posting_source_unique` on `(source = 'restaurant', source_ref = kot:<order>:<charge_code>)` + `kitchen_order_item.posting_id` set once |
 
 ---
@@ -1734,11 +1811,7 @@ sequenceDiagram
 
 - **Exactly-once effect = at-least-once delivery + idempotent handlers.** Two layers deduplicate: the BullMQ `jobId` (while the job is retained) and `job_run.idempotency_key` (permanent). Handlers that write the DB mark `job_run` succeeded **in the same tx** as their effects.
 - **Queues:** `default`, `night-audit` (concurrency 1 per property via a group key), `imports` (CPU/IO heavy, low concurrency), `exports`, `payments` (verification polling, expiry), `channels` (ARI push, Unit 9.3).
-- **Schedulers (BullMQ job schedulers, `upsertJobScheduler`):**
-  - `tick:1m`: finds properties due for a scheduled night audit, and expires stale payment intents.
-  - `inventory.materialize:daily`: extends `room_type_inventory` to +730 days. *As built (Unit 1.2):* registered by the worker at 00:30 UTC and once at startup (`immediately`). It runs the platform job `inventory.materialize_all`, which only reads active property ids in a system transaction and emits one `inventory.materialize` per property (under the property's org, deduplicated per business date). Each of those runs under `withTenant` and calls `ensureHorizon()`. This fan-out is the one scheduler use of a system transaction; it never writes tenant data.
-  - `purge:daily`: idempotency keys and old job records.
-  - `fx.nrb_all:daily` (Unit 11.4): 06:00 UTC, queues Nepal Rastra Bank's rates for groups with the feed on.
+- **Schedulers (BullMQ job schedulers, `upsertJobScheduler`):** 11, declared in `src/server/schedulers.ts` and listed with their schedules in §8.1. Each is a platform job that only reads and fans out tenant work through `emit()`; `inventory.materialize:daily` also runs once at startup to fill the +730-day horizon.
 - **Dead-letter handling:** `job_run.status='dead'` appears in the super-admin DLQ UI with payload, error and a **Retry** button that re-enqueues with the same idempotency key.
 - **Retention:** BullMQ `removeOnComplete: { age: 86400 }`, `removeOnFail: { age: 7 * 86400 }`. Postgres (`job_run`, `outbox`) is the long-term record.
 - **Deployment:** the worker reads `DATABASE_URL_DIRECT`, the provider's unpooled endpoint (ADR-028), for long transactions. `SIGTERM` closes workers gracefully (`worker.close()`), so in-flight jobs finish or are retried.
@@ -1759,7 +1832,6 @@ sequenceDiagram
 - **Config:** `src/libs/WorkerEnv.ts` (`DATABASE_URL`, `DATABASE_URL_DIRECT`, `REDIS_URL`, `WORKER_PORT`, `WORKER_LOG_LEVEL`, optional `SENTRY_DSN`). It's separate from `Env.ts`, which requires the app's Clerk keys. Logs go to console as JSON lines (logtape).
 - **Deploy:** `Dockerfile.worker`.
 - **Dead jobs** (Unit 7.3): `runJob()` takes an optional `onDead` callback, called once, on the attempt that marks the row `dead`. The worker's `reportDead` logs it at `error` and, when `SENTRY_DSN` is set, sends it to Sentry (`@sentry/node`, tags `service=worker`, `topic`, `orgId`; fingerprint `dead-job` + topic, so one issue per topic). The DLQ UI is §8.2; a group's latest failed and dead jobs also show on its admin page (§8.4).
-- **Not yet:** the remaining schedulers listed above (they arrive with their features).
 - *Unit 1.2:* the `JobHandler`/`JobContext` types moved to `src/server/jobs.ts`, so feature `jobs.ts` files don't import from `src/workers`. Feature handlers are exported through the feature's `index.ts` and registered in `src/workers/registry.ts`. Schedulers are declared in `src/server/schedulers.ts` (`SCHEDULERS`, shared with the queue dashboard since §8.2) and upserted by id, so every replica may register them.
 - **Manual check:**
   1. `docker compose up -d redis` (`REDIS_PORT=6380` if 6379 is taken; then set `REDIS_URL=redis://127.0.0.1:6380`).
@@ -1767,9 +1839,9 @@ sequenceDiagram
   3. `insert into outbox (topic, payload) values ('system.ping', '{}')`.
   4. `job_run` shows `succeeded` with `{ pong: true }` within about a second, and `curl localhost:8081/healthz` returns `{"ok":true}`.
 
-### 8.1 Every queue flow, as built (through Unit 6.4)
+### 8.1 Every queue flow, as built (through Unit 12.4)
 
-The diagrams below trace the code, not the plan: `src/server/outbox.ts` (`emit`), `src/workers/relay.ts` (`relayOnce`), `src/workers/index.ts` (queues, workers, schedulers, health, shutdown), `src/workers/runJob.ts` (idempotent execution), `src/server/topics.ts` (22 topics, 6 queues) and each feature's `jobs.ts`.
+The diagrams below trace the code, not the plan: `src/server/outbox.ts` (`emit`), `src/workers/relay.ts` (`relayOnce`), `src/workers/index.ts` (queues, workers, schedulers, health, shutdown), `src/workers/runJob.ts` (idempotent execution), `src/server/topics.ts` (45 topics, 6 queues) and each feature's `jobs.ts`.
 
 #### The whole pipeline
 
@@ -1904,6 +1976,22 @@ flowchart TB
   J4 -->|"DELETE attempts older than 7 days"| D4[("guest_access_attempt")]
 ```
 
+The diagram shows the first four. All 11, in `src/server/schedulers.ts` (cron in UTC):
+
+| Scheduler | Cron | Fans out |
+|---|---|---|
+| `inventory.materialize:daily` | `30 0 * * *` (and at startup) | `inventory.materialize` per active property |
+| `payments.poll` | `*/2 * * * *` | `payments.verify` per waiting gateway intent |
+| `night_audit.tick` | `* * * * *` | `night_audit.scheduled` per property past its audit time |
+| `restaurant.prune_guest_attempts:daily` | `0 21 * * *` | deletes guest QR attempts older than 7 days |
+| `channel.pull_all` | `*/2 * * * *` | `channel.pull` per receiving connection (OTA bookings whose webhook never came) |
+| `channel.sweep` | `* * * * *` | `channel.push` for changes the debounced push missed |
+| `channel.alerts` | `*/5 * * * *` | `notification` to GMs for failing channels and waiting OTA bookings |
+| `channel.resync_all:daily` | `30 20 * * *` | `channel.resync` per syncing connection (Channex allows one full sync a day) |
+| `fx.nrb_all:daily` | `0 6 * * *` | `fx.nrb_fetch` per group with the NRB feed on |
+| `group_block.sweep:hourly` | `15 * * * *` | `group_block.release` past the release date, `group_block.remind` for deposits due soon |
+| `pricing.sweep:hourly` | `25 * * * *` | `pricing.evaluate` per property with an active pricing rule |
+
 #### Topic map
 
 | Queue | Topic | Emitted by | Handler (feature `jobs.ts`) | Attempts |
@@ -1948,6 +2036,12 @@ flowchart TB
 | exports | `city_ledger.statement` | `city_ledger.statement.send` | `cityLedgerStatement` → `sendStatementEmail` | 5 |
 | default | `fx.nrb_fetch` | `fx.nrb.fetch`, `group.settings.save` (backfill), `fx.nrb_all` | `fxNrbFetch` → `storeNrbRates` | 5 |
 | default | `fx.nrb_all` (platform) | scheduler `fx.nrb_all:daily` | `fxNrbAll` → `nrbGroups` | 3 |
+| default | `group_block.sweep` (platform) | scheduler `group_block.sweep:hourly` | `groupBlockSweep` | 3 |
+| default | `group_block.release` | `groupBlockSweep` (dedupe per block) | `groupBlockRelease` → `releaseGroupBlock` | 5 |
+| default | `group_block.remind` | `groupBlockSweep` (dedupe per block and business date) | `sendGroupDepositReminder` (email `deposit_reminder`) | 5 |
+| default | `partner.invited` | `invitePartner` | `partnerInvited` (email `partner_invite`) | 5 |
+| default | `pricing.sweep` (platform) | scheduler `pricing.sweep:hourly` | `pricingSweep` | 3 |
+| default | `pricing.evaluate` | `pricingSweep` (dedupe per property and hour) | `pricingEvaluate` → `repriceIn` | 5 |
 
 #### Reservations
 
@@ -1978,7 +2072,7 @@ flowchart LR
   RT["create room type / room<br/>(in the action)"] -->|"inline, no job"| EH
 ```
 
-#### Payments (Khalti, Fonepay)
+#### Payments (Khalti, Fonepay; Stripe and Razorpay follow the same path, §7.13)
 
 ```mermaid
 sequenceDiagram
@@ -2264,9 +2358,9 @@ Reads are in `src/features/platform/tenantQueries.ts` (through `withPlatform`); 
 | **Money** | `src/utils/money.ts`: bigint minor units. `toMinor(decimalString, currency)` and `toDecimalString()` are exact. `percentOf(amount, bps)` and `divRoundHalfUp()` round **half away from zero**, so a reversal's tax mirrors the original's. `allocate(total, weights)` splits by largest remainder and always sums to the total. `formatMoney(minor, currency, 'en' \| 'ne')` uses lakh/crore grouping for NPR, INR, BDT and PKR and thousands for every other currency, `₹` for INR, and Devanagari digits in Nepali. It's deliberately **not Intl**: browsers without Nepali locale data (for example Playwright's Chromium) fall back to Western formatting, and server, browser and invoices must agree. `formatAd()` follows the same rule. ESLint bans `parseFloat`, `Number()` and `toFixed()` in `utils/money.ts` and `features/{rates,folio,payments,accounting,invoicing,night-audit}`. |
 | **Concurrency** | DB constraints (§6.4). Optimistic `version` on `reservation` and `folio`. `action()` retries on serialization failures and deadlocks. Concurrency tests run against **real multi-connection Postgres** (CI service container), because in-process PGlite is single-connection. |
 | **Idempotency** | Action-level `idempotency_key`. Webhook-level `unique(provider, provider_ref)`. Job-level `job_run`. Night-audit posting-level `reservation_night.posted_posting_id`. |
-| **Payments** | `PaymentProvider` interface (`features/payments/providers/`): `initiate(intent) → paymentUrl and/or qrPayload`, `lookup(intent) → status`, optional `refund()` (Khalti has one, Fonepay doesn't). Webhook parsing lives in the route handlers. Callbacks and webhooks are **never trusted on their own**: the server always calls the provider's lookup API (Khalti `lookup`, Fonepay verification) before posting a payment. Each adapter has its own secrets per property (stored encrypted, see below). |
+| **Payments** | `PaymentProvider` interface (`features/payments/providers/`): `currencies`, `minimum(currency)`, `initiate(intent) → paymentUrl and/or qrPayload`, `lookup(intent) → status`, optional `refund()` (Khalti, Stripe and Razorpay have one; Fonepay doesn't). `gatewaysFor(currency)` offers only the gateways that take the property's currency: Khalti and Fonepay for NPR, Razorpay for INR, Stripe for most other major currencies (ADR-040). Callbacks and webhooks are **never trusted on their own**: the server always calls the provider's lookup (Khalti `lookup`, Fonepay verification, the Stripe Checkout session, the Razorpay payment link) before posting a payment. Each property uses its own merchant account; the credentials are stored encrypted (see below). |
 | **Secrets per tenant** | Provider credentials live in `property_secret` (`ciphertext`, `key_version`), encrypted with AES-256-GCM using an `ENCRYPTION_KEY` env var (rotatable by `key_version`). They are never returned to the client. |
-| **Security** | CSRF: Server Actions are same-origin by design. Webhooks are verified (Clerk svix, Fonepay HMAC-SHA512, Khalti server-side lookup). Rate limiting: as built, only the public guest pages are limited, by counting `guest_access_attempt` rows in Postgres (§7.4); the app has no Redis rate limiter. Webhooks rely on signature checks and the provider lookup instead. *Not built:* a limiter for webhooks and auth-sensitive staff actions. File uploads: MIME and size limits, private bucket. PII: access to `guest.id_doc_*`, passport and visa fields is gated by `guest.pii.read` and audit-logged. Impersonation blocks destructive financial actions. |
+| **Security** | CSRF: Server Actions are same-origin by design. Webhooks are verified: Clerk (svix), Fonepay (HMAC-SHA512), Stripe (`Stripe-Signature`, HMAC-SHA256 with a five-minute window), Razorpay (HMAC-SHA256), Channex (its webhook secret), each under the property's own secret (StayFlo's for the billing webhook); Khalti's return is checked by lookup only. Rate limiting: the hotel websites' public searches use a fixed window in Redis (`src/server/rateLimit.ts`), which fails open (ADR-031); the guest QR pages count `guest_access_attempt` rows in Postgres (§7.4), because they check a secret. *Not built:* a limiter for webhooks and auth-sensitive staff actions. File uploads: MIME and size limits, private bucket. PII: access to `guest.id_doc_*`, passport and visa fields is gated by `guest.pii.read` and audit-logged. Impersonation blocks destructive financial actions. |
 | **Observability** | LogTape structured logs with `requestId`, `orgId`, `propertyId`, `userId`, `jobId`. Sentry tags on the same keys. The worker reports job duration and failure counts. Health endpoints: the worker's own HTTP `/healthz` (DB + Redis ping). *Not built:* an app `/api/health` route; the admin overview (§8.3) shows system health instead. Checkly runs `tests/e2e/*.check.e2e.ts` on a schedule; today that is a homepage check (`Sanity.check.e2e.ts`). *Not built:* sign-in and smoke-booking checks. |
 | **i18n** | next-intl with `en` (source) and `ne`. All UI copy is in `src/locales`. Clerk UI uses `enUS` for `ne` (no Clerk Nepali pack). Nothing Nepali is formatted with Intl's own `ne` data: Node has it and many browsers don't, so server HTML and the hydrated page would differ. Counts in messages use `{n, number, count}` (`src/libs/I18nFormats.ts`: Devanagari digits, no grouping, in Nepali); components use `formatAd()`, `formatInstant()` (24-hour times) and `formatCount()` from `utils/nepali-date.ts`, and `formatMoney()`. `I18nFormats.test.tsx` and `.node.test.ts` check that browser and Node agree. |
 | **Testing** | Unit: pure functions (tax, money, BS, permissions, quote). Integration (`*.int.test.ts`, Vitest project `integration`): services against in-process PGlite with btree_gist and the migrations applied, one fresh DB per file via `createTestDb()` in `tests/support/db.ts`, with `resetDb()` between tests. Concurrency (`*.pg.test.ts`, project `pg`): real Postgres at `TEST_PG_URL`, from `docker compose up -d postgres` locally and a service container in CI; skipped when unset. UI: Vitest browser mode. E2E: Playwright flows (book → check-in → post → check-out → audit). |
@@ -2338,6 +2432,7 @@ Format: **Context → Decision → Consequences → Alternatives rejected.**
 - **Context:** Stripe doesn't onboard Nepal merchants. Nepali hotels use wallets, QR and card terminals.
 - **Decision:** A `PaymentProvider` interface with Khalti (ePayment) and Fonepay dynamic QR adapters. Terminal, cash and bank payments are recorded manually. Payment state lives in `payment_intent`. Only a verified success creates a ledger `payment`.
 - **Consequences:** A Stripe adapter can be added for non-Nepal tenants without schema change. Credentials are stored encrypted per property.
+- **Extended by ADR-040 (Unit 12.4):** Stripe and Razorpay adapters, on each hotel's own account, offered by currency.
 
 ### ADR-013 Gap-free invoice numbering per property and fiscal year
 - **Decision:** An `invoice_sequence` row is locked `FOR UPDATE` and incremented in the same tx as the invoice insert. Series are per Nepal fiscal year. There are credit notes, never voids. Print count is tracked.
