@@ -4,12 +4,17 @@ import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedAccounting } from '@/features/accounting';
+import { reversePosting, transferPostings } from '@/features/folio/actions';
+import { getFolios } from '@/features/folio/queries';
 import { checkOut } from '@/features/frontdesk/actions';
+import { issueInvoice } from '@/features/invoicing/actions';
+import { loadInvoiceDocument } from '@/features/invoicing/service/document';
 import { acknowledgePrechecks } from '@/features/night-audit/actions';
 import { loadPrechecks } from '@/features/night-audit/service/prechecks';
 import { pruneGuestAttempts } from '@/features/restaurant';
 import { deliverKitchenOrder, markKitchenOrderReady, placeKitchenOrder, startKitchenOrder } from '@/features/restaurant/actions';
 import { auditLog, businessDay, chargeCode, folio, folioPosting, guest, guestAccessAttempt, kitchenOrder, kitchenOrderItem, menuCategory, menuItem, organization, orgMember, property, propertyMember, ratePlan, reservation, room, roomAssignment, roomType, routingRule } from '@/models/Schema';
+import { requireTenant } from '@/server/tenant';
 import { anonymousTransaction, systemTransaction, tenantTransaction } from '@/server/tx';
 
 // Waiter delivery and folio billing (Unit 5.7, FR-20.6, FR-20.7): delivering posts one charge per charge
@@ -258,6 +263,63 @@ describe('waiter delivery and billing (Unit 5.7)', () => {
     await deliver(ready.id);
 
     expect((await sys(tx => loadPrechecks(tx, scope, TODAY))).kitchen_order.map(k => k.kotNo)).toEqual([2]);
+  });
+
+  it('prints the items behind each KOT line on the invoice, leaving out a charge reversed before it was issued', async () => {
+    const first = await readyOrder();
+    await deliver(first.id);
+    const second = await readyOrder([{ menuItemId: ids.thali!, quantity: 1 }]);
+    await deliver(second.id);
+    const thali = (await postings()).find(l => l.kind === 'charge' && l.sourceRef === `kot:${second.id}:${ids.FOOD}`)!;
+    as('user_fom');
+
+    expect(await call(reversePosting, { postingId: thali.id, reason: 'Sent back' })).toMatchObject({ ok: true });
+
+    const issued = await call(issueInvoice, { folioId: thali.folioId, buyerName: '', buyerPan: '' });
+
+    expect(issued).toMatchObject({ ok: true });
+
+    const doc = await sys(tx => loadInvoiceDocument(tx, { orgId: ORG, propertyId: ids.pokhara! }, issued.data.id));
+
+    expect(doc!.data.orderedItems).toEqual([
+      { kotNo: 1, businessDate: TODAY, name: 'Chicken momo', quantity: 2, unitPriceMinor: '45000', amountMinor: '90000' },
+      { kotNo: 1, businessDate: TODAY, name: 'Masala tea', quantity: 1, unitPriceMinor: '12000', amountMinor: '12000' },
+    ]);
+    // The items add up to the KOT's printed lines
+    expect(doc!.data.lines.filter(l => l.description.startsWith('KOT 1')).reduce((sum, l) => sum + BigInt(l.amountMinor), 0n)).toBe(102000n);
+  });
+
+  it('shows the same items on the folio as on each window\'s invoice, after a charge is moved on twice', async () => {
+    const order = await readyOrder();
+    await deliver(order.id);
+    const [w2, w3] = await sys(tx => tx.insert(folio).values([2, 3].map(windowNo => ({ orgId: ORG, propertyId: ids.pokhara!, reservationId: ids.inHouse!, windowNo, payeeName: `Window ${windowNo}` }))).returning({ id: folio.id }));
+    const tea = (await postings()).find(l => l.kind === 'charge' && l.chargeCodeId === ids.BEV)!;
+    as('user_fom');
+
+    expect(await call(transferPostings, { postingIds: [tea.id], to: { folioId: w2!.id } })).toMatchObject({ ok: true });
+
+    const onW2 = (await postings()).find(l => l.kind === 'charge' && l.folioId === w2!.id && l.amountMinor > 0n)!;
+
+    expect(await call(transferPostings, { postingIds: [onW2.id], to: { folioId: w3!.id } })).toMatchObject({ ok: true });
+
+    const folios = await getFolios(await requireTenant('pokhara'), { reservationId: ids.inHouse! });
+    // What a window's invoice bills: its live charges, not one reversed or moved off
+    const live = (no: number) => folios.find(w => w.windowNo === no)!.postings.filter(p => !p.parentPostingId && !p.reversedBy && !p.reversesPostingId && !p.movedBy && !p.movesPostingId);
+    const momo = { kotNo: 1, businessDate: TODAY, name: 'Chicken momo', quantity: 2, unitPriceMinor: '45000', amountMinor: '90000' };
+    const masala = { kotNo: 1, businessDate: TODAY, name: 'Masala tea', quantity: 1, unitPriceMinor: '12000', amountMinor: '12000' };
+
+    const shown = (no: number) => live(no).flatMap(p => p.items ?? []).map(({ id: _id, ...item }) => item);
+
+    expect(shown(1)).toEqual([momo]);
+    expect(shown(2)).toEqual([]);
+    expect(shown(3)).toEqual([masala]);
+
+    for (const [no, items] of [[1, [momo]], [3, [masala]]] as const) {
+      const issued = await call(issueInvoice, { folioId: folios.find(w => w.windowNo === no)!.id, buyerName: '', buyerPan: '' });
+
+      expect(issued).toMatchObject({ ok: true });
+      expect((await sys(tx => loadInvoiceDocument(tx, { orgId: ORG, propertyId: ids.pokhara! }, issued.data.id)))!.data.orderedItems).toEqual(items);
+    }
   });
 
   it('prunes guest attempts older than a week, and keeps the rest', async () => {

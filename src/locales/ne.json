@@ -1753,6 +1753,8 @@
     "reversal_of": "उल्टाइएको: {description}",
     "reversed": "उल्टाइएको",
     "reason": "कारण: {reason}",
+    "items_aria": "{description} का परिकार",
+    "item_line": "{quantity} × {name}",
     "posted_by_cancellation": "आरक्षण रद्द हुँदा पोस्ट भएको",
     "incl_tax": "कर सहित",
     "reverse": "उल्टाउनुहोस्",
@@ -2670,7 +2672,13 @@
     "gstin": "GSTIN",
     "tax_id": "कर दर्ता नम्बर",
     "buyer_gstin": "खरिदकर्ताको GSTIN",
-    "buyer_tax_id": "खरिदकर्ताको कर दर्ता नम्बर"
+    "buyer_tax_id": "खरिदकर्ताको कर दर्ता नम्बर",
+    "orders_title": "रुम सर्भिस अर्डर",
+    "orders_note": "माथिका प्रत्येक KOT लाइनमा अर्डर गरिएका परिकार, सेवा शुल्क र मूल्य अभिवृद्धि कर अघि।",
+    "col_kot": "KOT",
+    "col_item": "परिकार",
+    "kot_no": "KOT {n}",
+    "kot_total": "KOT जम्मा"
   },
   "Invoices": {
     "title": "बीजकहरू",

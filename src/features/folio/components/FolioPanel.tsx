@@ -138,6 +138,8 @@ export function FolioPanel(props: Props) {
           {canCollect && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'pay' })}>{t('take_payment')}</Button>}
           {canGateway('khalti') && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'collect', provider: 'khalti' })}>{t('collect_khalti')}</Button>}
           {canGateway('fonepay') && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'collect', provider: 'fonepay' })}>{t('collect_fonepay')}</Button>}
+          {canGateway('razorpay') && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'collect', provider: 'razorpay' })}>{t('collect_razorpay')}</Button>}
+          {canGateway('stripe') && <Button type="button" size="sm" variant="outline" onClick={() => open({ mode: 'collect', provider: 'stripe' })}>{t('collect_stripe')}</Button>}
           {props.can.post && writable && <Button type="button" size="sm" onClick={() => open({ mode: 'post' })}>{t('post_charge')}</Button>}
         </div>
       </div>
@@ -454,6 +456,24 @@ export function FolioPanel(props: Props) {
                               >
                                 {t('posted_by_cancellation')}
                               </span>
+                            )}
+                            {p.items && (
+                              <ul
+                                className="
+                                  mt-1 space-y-0.5 text-xs text-muted-foreground
+                                "
+                                aria-label={t('items_aria', { description: p.description })}
+                              >
+                                {p.items.map(item => (
+                                  <li
+                                    key={item.id}
+                                    className="flex justify-between gap-4"
+                                  >
+                                    <span>{t('item_line', { quantity: item.quantity, name: item.name })}</span>
+                                    <span className="num whitespace-nowrap">{money(item.amountMinor)}</span>
+                                  </li>
+                                ))}
+                              </ul>
                             )}
                           </td>
                           <td className="

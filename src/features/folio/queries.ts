@@ -1,8 +1,10 @@
+import type { KotItem } from './service/kotItems';
 import type { TenantContext } from '@/server/tenant';
 import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { chargeCode, reservation, taxCode, taxRule } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { folio, folioPosting, payment, routingRule } from './schema';
+import { kotItemsFor } from './service/kotItems';
 import 'server-only';
 
 // Folio reads (Unit 4.2). Money crosses to the page as minor units in strings (bigint isn't JSON).
@@ -32,6 +34,8 @@ export type PostingView = {
   counterpart: { windowNo: number; payeeName: string; confirmationNo: string | null } | null;
   /** For a payment or refund line (Unit 4.4). */
   payment: PaymentView | null;
+  /** For a room-service charge: the menu items behind it, as the invoice prints them. */
+  items: KotItem[] | null;
 };
 export type PaymentView = {
   id: string;
@@ -135,6 +139,10 @@ export function getFolios(ctx: TenantContext, which: { reservationId: string } |
             .leftJoin(reservation, eq(reservation.id, folio.reservationId))
             .where(and(eq(folioPosting.orgId, ctx.orgId), inArray(folioPosting.id, refs)));
     })();
+    // Room-service charges, delivered here or moved in: the items behind them (the invoice uses the same helper)
+    const items = await kotItemsFor(tx, ctx, rows
+      .filter(r => !r.parentPostingId && !r.reversesPostingId && !r.movesPostingId && (r.source === 'restaurant' || r.source === 'transfer'))
+      .map(r => r.id));
     const counterpartOf = (r: (typeof rows)[number]) => {
       if (!r.transferId || r.parentPostingId) {
         return null;
@@ -176,6 +184,7 @@ export function getFolios(ctx: TenantContext, which: { reservationId: string } |
                   refundedMinor: (refunded.get(paymentId) ?? 0n).toString(),
                 }
               : null,
+            items: items.get(r.id) ?? null,
             createdAt: r.createdAt.toISOString(),
           };
         }),

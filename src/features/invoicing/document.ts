@@ -28,12 +28,17 @@ export type InvoiceDocumentData = {
   totals: InvoiceTotals;
   /** 0 or 1: the original; later prints say "Copy of original — print #n" (FR-13.3). */
   printNo: number;
+  /** Room-service items behind the `KOT n · <code>` lines, net of tax, oldest KOT first; read at print time. */
+  orderedItems?: OrderedItem[];
 };
+
+type OrderedItem = { kotNo: number; businessDate: string; name: string; quantity: number; unitPriceMinor: string; amountMinor: string };
 
 export type InvoiceDocumentLabels = Record<
   | 'tax_invoice' | 'credit_note' | 'copy_of_original' | 'pan' | 'gstin' | 'tax_id' | 'buyer_gstin' | 'buyer_tax_id' | 'invoice_no' | 'credit_note_no' | 'against_invoice' | 'reason' | 'fiscal_year'
   | 'date' | 'date_bs' | 'buyer' | 'buyer_pan' | 'col_date' | 'col_description' | 'col_qty' | 'col_rate' | 'col_amount' | 'subtotal'
-  | 'taxable' | 'total' | 'paid' | 'balance' | 'in_words' | 'signature' | 'no_pan',
+  | 'taxable' | 'total' | 'paid' | 'balance' | 'in_words' | 'signature' | 'no_pan'
+  | 'orders_title' | 'orders_note' | 'col_kot' | 'col_item' | 'kot_no' | 'kot_total',
   string
 >;
 
@@ -61,6 +66,37 @@ export function invoiceDocumentHtml(data: InvoiceDocumentData, labels: InvoiceDo
   <td class="num r">${money(line.unitAmountMinor)}</td>
   <td class="num r">${money(line.amountMinor)}</td>
 </tr>`).join('\n');
+  // The room-service detail (no schema change: from the KOT item snapshots), grouped by KOT
+  const kots = new Map<string, OrderedItem[]>();
+  for (const item of data.orderedItems ?? []) {
+    const key = `${item.businessDate}:${item.kotNo}`;
+    kots.set(key, [...(kots.get(key) ?? []), item]);
+  }
+  const orderRows = [...kots.values()].map((items) => {
+    const head = items[0]!;
+    const kot = `${escape(labels.kot_no.replace('{n}', String(head.kotNo)))} <span class="muted">${escape(formatAd(head.businessDate, locale))}</span>`;
+    const lines = items.map((item, i) => `<tr>
+  <td class="num">${i === 0 ? kot : ''}</td>
+  <td>${escape(item.name)}</td>
+  <td class="num r">${item.quantity}</td>
+  <td class="num r">${money(item.unitPriceMinor)}</td>
+  <td class="num r">${money(item.amountMinor)}</td>
+</tr>`);
+    const sum = items.reduce((total, item) => total + BigInt(item.amountMinor), 0n).toString();
+    return [...lines, `<tr class="kot-total"><td></td><td colspan="3">${escape(labels.kot_total)}</td><td class="num r">${money(sum)}</td></tr>`].join('\n');
+  }).join('\n');
+  const orders = orderRows
+    ? `<section class="orders">
+  <h3>${escape(labels.orders_title)}</h3>
+  <p class="muted">${escape(labels.orders_note)}</p>
+  <table class="lines">
+    <thead><tr><th>${escape(labels.col_kot)}</th><th>${escape(labels.col_item)}</th><th class="r">${escape(labels.col_qty)}</th><th class="r">${escape(labels.col_rate)} (${escape(data.currency)})</th><th class="r">${escape(labels.col_amount)} (${escape(data.currency)})</th></tr></thead>
+    <tbody>
+${orderRows}
+    </tbody>
+  </table>
+</section>`
+    : '';
   // Levies in the taxable amount (Nepal's service charge), the taxable amount, then the output taxes (VAT;
   // CGST and SGST). Invoices issued before Unit 8.1 don't flag them: there the output tax is `VAT`.
   const taxRow = (tax: InvoiceTotals['taxes'][number]) => `<tr><th>${escape(tax.name)}</th><td class="num r">${money(tax.amountMinor)}</td></tr>`;
@@ -114,6 +150,12 @@ export function invoiceDocumentHtml(data: InvoiceDocumentData, labels: InvoiceDo
   .sums th { text-align: left; font-weight: 400; color: #52525b; padding: 1mm 2mm; }
   .sums td { padding: 1mm 2mm; }
   .sums .grand th, .sums .grand td { font-weight: 600; color: #18181b; border-top: 1px solid #18181b; padding-top: 2mm; }
+  .orders { margin-top: 8mm; break-inside: auto; }
+  .orders h3 { margin: 0; font-size: 10pt; font-weight: 600; }
+  .orders p { margin: 0.5mm 0 0; font-size: 9pt; }
+  .orders .lines { margin-top: 2mm; }
+  .orders tr { break-inside: avoid; }
+  .orders .kot-total td { color: #52525b; border-bottom-color: #a1a1aa; }
   .words { margin-top: 6mm; padding-top: 3mm; border-top: 1px solid #e4e4e7; }
   .words p { margin: 0.5mm 0; }
   .words [lang="ne"] { line-height: 1.7; }
@@ -166,6 +208,7 @@ ${rows}
   ${settled}
 </table>
 ${words}
+${orders}
 <footer><div>${escape(labels.signature)}</div></footer>
 ${brandFooter}
 </main>

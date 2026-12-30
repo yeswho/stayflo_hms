@@ -39,6 +39,7 @@ const line = (n: number, extra: Partial<PostingView>): PostingView => ({
   movedBy: null,
   counterpart: null,
   payment: null,
+  items: null,
   ...extra,
 });
 const windows: FolioWindow[] = [
@@ -233,6 +234,22 @@ describe('FolioPanel transfers and routing (Unit 4.3)', () => {
     // Only the charge moved in can be reversed or moved on
     await expect.element(page.getByRole('button', { name: /^Reverse/ })).toHaveAccessibleName('Reverse Minibar');
     await expect.element(page.getByRole('checkbox')).toHaveAccessibleName('Select Minibar');
+  });
+
+  it('lists the items behind a room-service charge, delivered here or moved in', async () => {
+    const kot: FolioWindow = {
+      ...windows[0]!,
+      postings: [
+        line(10, { description: 'KOT 1 · Food', source: 'restaurant', amountMinor: '90000', unitAmountMinor: '90000', items: [{ id: ID(60), kotNo: 1, businessDate: '2026-12-07', name: 'Chicken momo', quantity: 2, unitPriceMinor: '45000', amountMinor: '90000' }] }),
+        line(16, { description: 'KOT 2 · Beverage', source: 'transfer', chargeCode: 'BEV', amountMinor: '12000', unitAmountMinor: '12000', counterpart: { windowNo: 2, payeeName: 'Everest Treks', confirmationNo: null }, items: [{ id: ID(61), kotNo: 2, businessDate: '2026-12-07', name: 'Masala tea', quantity: 1, unitPriceMinor: '12000', amountMinor: '12000' }] }),
+      ],
+    };
+    await render(wrap(<FolioPanel gateways={[]} intents={[]} windows={[kot]} charges={charges} currency="NPR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={[]} can={{ post: true, reverse: true, transfer: true, routing: true, collect: true, refund: true }} actions={actions()} />));
+
+    const food = page.getByRole('list', { name: 'Items on KOT 1 · Food' });
+
+    await expect.element(food.getByRole('listitem')).toHaveTextContent(/2 × Chicken momo.*900\.00/);
+    await expect.element(page.getByRole('list', { name: 'Items on KOT 2 · Beverage' }).getByRole('listitem')).toHaveTextContent(/1 × Masala tea.*120\.00/);
   });
 
   it('lists routing rules most specific first, and adds and removes them', async () => {
@@ -430,6 +447,21 @@ describe('FolioPanel Khalti (Unit 4.5)', () => {
 
     await expect.element(page.getByRole('button', { name: 'Take payment' })).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Collect via Khalti' })).not.toBeInTheDocument();
+  });
+
+  it('offers Razorpay and Stripe where they are set up, and links through the chosen one', async () => {
+    const a = actions();
+    await render(wrap(
+      <FolioPanel gateways={['razorpay', 'stripe']} intents={[]} windows={windows} charges={charges} currency="INR" property={property} reservationId={ID(50)} confirmationNo="POK-100001" rules={[]} can={{ post: true, reverse: true, transfer: true, routing: true, collect: true, refund: true }} actions={a} />,
+    ));
+
+    await expect.element(page.getByRole('button', { name: 'Collect via Stripe' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Collect via Khalti' })).not.toBeInTheDocument();
+
+    await page.getByRole('button', { name: 'Collect via Razorpay' }).click();
+    await page.getByRole('button', { name: 'Create payment link' }).click();
+
+    expect(a.createIntent).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ provider: 'razorpay' }) }));
   });
 
   it('creates a link for the balance, then checks whether the guest paid', async () => {

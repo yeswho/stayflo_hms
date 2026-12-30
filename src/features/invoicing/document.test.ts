@@ -106,6 +106,28 @@ describe('invoiceDocumentHtml (Unit 4.8)', () => {
     expect(note).toContain('lang="ne"');
   });
 
+  it('lists the room-service items behind the KOT lines, grouped by KOT, after the totals', () => {
+    const html = invoiceDocumentHtml({
+      ...data,
+      orderedItems: [
+        { kotNo: 1, businessDate: '2026-12-07', name: 'Chicken <momo>', quantity: 2, unitPriceMinor: '45000', amountMinor: '90000' },
+        { kotNo: 1, businessDate: '2026-12-07', name: 'Masala tea', quantity: 1, unitPriceMinor: '12000', amountMinor: '12000' },
+        { kotNo: 3, businessDate: '2026-12-07', name: 'Thakali set', quantity: 1, unitPriceMinor: '100000', amountMinor: '100000' },
+      ],
+    }, en.InvoiceDocument, 'en');
+
+    for (const text of ['Room service orders', 'Chicken &lt;momo&gt;', '450.00', '900.00', 'Masala tea', 'KOT 3', '1,020.00']) {
+      expect(html).toContain(text);
+    }
+
+    // KOT 1 is labelled once and totalled once (900 + 120); the section follows the invoice's own totals
+    expect(html.match(/>KOT 1 </g)).toHaveLength(1);
+    expect(html.match(/KOT total/g)).toHaveLength(2);
+    expect(html.indexOf('Room service orders')).toBeGreaterThan(html.indexOf('12,430.00'));
+    expect(invoiceDocumentHtml(data, en.InvoiceDocument, 'en')).not.toContain('Room service orders');
+    expect(invoiceDocumentHtml({ ...data, orderedItems: [{ kotNo: 1, businessDate: '2026-12-07', name: 'Masala tea', quantity: 1, unitPriceMinor: '12000', amountMinor: '12000' }] }, ne.InvoiceDocument, 'ne')).toContain('रुम सर्भिस अर्डर');
+  });
+
   it('carries the group\'s branding: logo, colour and footer (Unit 7.4)', () => {
     const logo = 'data:image/png;base64,iVBORw0KGgo=';
     const html = invoiceDocumentHtml(data, en.InvoiceDocument, 'en', { logoDataUri: logo, primaryColor: '#1d4ed8', footer: 'Pay to NIC Asia 0123\n<Thank you>' });

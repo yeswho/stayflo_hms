@@ -1753,6 +1753,8 @@
     "reversal_of": "Reversal: {description}",
     "reversed": "Reversed",
     "reason": "Reason: {reason}",
+    "items_aria": "Items on {description}",
+    "item_line": "{quantity} × {name}",
     "posted_by_cancellation": "Posted when the reservation was cancelled",
     "incl_tax": "incl. tax",
     "reverse": "Reverse",
@@ -2670,7 +2672,13 @@
     "gstin": "GSTIN",
     "tax_id": "Tax ID",
     "buyer_gstin": "Buyer's GSTIN",
-    "buyer_tax_id": "Buyer's tax ID"
+    "buyer_tax_id": "Buyer's tax ID",
+    "orders_title": "Room service orders",
+    "orders_note": "What was ordered on each KOT line above, before service charge and VAT.",
+    "col_kot": "KOT",
+    "col_item": "Item",
+    "kot_no": "KOT {n}",
+    "kot_total": "KOT total"
   },
   "Invoices": {
     "title": "Invoices",
