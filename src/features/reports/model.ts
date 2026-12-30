@@ -7,7 +7,7 @@ import { marketOf } from '@/utils/markets';
 // A report is a table of typed columns; values cross as JSON: money as minor-unit digit strings, counts and
 // basis points as numbers, dates as `YYYY-MM-DD`, and `enum` values as keys translated as `Reports.value_<key>`.
 
-export const REPORTS = ['in_house', 'occupancy', 'movements', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging'] as const;
+export const REPORTS = ['in_house', 'occupancy', 'movements', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging', 'events'] as const;
 export type ReportName = (typeof REPORTS)[number];
 
 /**
@@ -122,6 +122,12 @@ export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: bo
   ar_aging: {
     asOf: true,
     columns: [col('account', 'text'), extra('kind', 'enum'), extra('days_0_30', 'money'), extra('days_31_60', 'money'), extra('days_61_90', 'money'), extra('days_90_plus', 'money'), col('total', 'money'), extra('credit_limit', 'money')],
+  },
+  // Unit 14.4: events by type and status whose first day falls in the range, their people (each day at the
+  // higher of guaranteed and actual) and what their accounts were charged before tax
+  events: {
+    asOf: false,
+    columns: [col('type', 'enum'), col('status', 'enum'), col('events', 'count'), extra('event_days', 'count'), extra('guaranteed', 'count'), col('headcount', 'count'), col('revenue', 'money')],
   },
 };
 

@@ -890,6 +890,27 @@
       "when": 1798618420445,
       "tag": "0126_event-charges-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1798620892670,
+      "tag": "0127_event-kitchen",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1798620905379,
+      "tag": "0128_event-kitchen-rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1798621127105,
+      "tag": "0129_events-report",
+      "breakpoints": true
     }
   ]
 }

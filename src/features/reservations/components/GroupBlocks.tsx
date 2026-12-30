@@ -36,12 +36,19 @@ export function GroupBlocks(props: {
   choices: GroupChoices;
   /** Null without group_block.manage. */
   createBlock: PropertyAction | null;
+  /**
+   * A block started from an event (Unit 14.4, FR-27.4): the sheet opens filled in from it, and once the block
+   * is created `linkEvent` links it to the event before its page opens (the event page offers the link again
+   * if that fails).
+   */
+  prefill?: (GroupPrefill & { eventId: string }) | null;
+  linkEvent?: PropertyAction | null;
 }) {
   const t = useTranslations('Groups');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [key, setKey] = useState('');
+  const [open, setOpen] = useState(Boolean(props.prefill && props.createBlock));
+  const [key, setKey] = useState(() => (props.prefill ? crypto.randomUUID() : ''));
   const base = `/dashboard/${props.property.propertySlug}/groups`;
   const money = (decimal: string) => formatMoney(toMinor(decimal, props.currency), props.currency, locale);
 
@@ -172,7 +179,11 @@ export function GroupBlocks(props: {
                 currency={props.currency}
                 submit={props.createBlock}
                 submissionKey={key}
-                onDone={(id) => {
+                prefill={props.prefill ?? undefined}
+                onDone={async (id) => {
+                  if (props.prefill && props.linkEvent) {
+                    await props.linkEvent({ ...props.property, idempotencyKey: crypto.randomUUID(), input: { id: props.prefill.eventId, groupBlockId: id } });
+                  }
                   setOpen(false);
                   router.push(`${base}/${id}`);
                 }}
@@ -184,6 +195,9 @@ export function GroupBlocks(props: {
     </div>
   );
 }
+
+/** What a block started from an event begins with. */
+export type GroupPrefill = { name: string; arrival: string; departure: string; contactName: string; contactEmail: string | null; contactPhone: string | null };
 
 type RoomRow = { key: string; roomTypeId: string; rate: string; counts: Record<string, string> };
 
@@ -198,24 +212,27 @@ export function GroupBlockForm(props: {
   horizonEnd: string;
   currency: string;
   block?: GroupBlockDetail;
+  /** A new block's name, nights and contact, from the event it is started from. */
+  prefill?: GroupPrefill;
   submit: PropertyAction;
   submissionKey: string;
-  onDone: (id: string) => void;
+  onDone: (id: string) => void | Promise<void>;
 }) {
   const t = useTranslations('Groups');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const nightLabel = useNightLabel();
   const block = props.block;
   const released = block?.status === 'released';
+  const prefill = props.prefill;
   const [values, setValues] = useState(() => ({
-    name: block?.name ?? '',
+    name: block?.name ?? prefill?.name ?? '',
     ratePlanId: block?.ratePlanId ?? props.choices.plans[0]?.id ?? '',
-    arrival: block?.arrival ?? addDays(props.businessDate, 14),
-    departure: block?.departure ?? addDays(props.businessDate, 16),
-    releaseDate: block?.releaseDate ?? defaultCutOff(props.businessDate, addDays(props.businessDate, 14)),
-    contactName: block?.contactName ?? '',
-    contactEmail: block?.contactEmail ?? '',
-    contactPhone: block?.contactPhone ?? '',
+    arrival: block?.arrival ?? prefill?.arrival ?? addDays(props.businessDate, 14),
+    departure: block?.departure ?? prefill?.departure ?? addDays(props.businessDate, 16),
+    releaseDate: block?.releaseDate ?? defaultCutOff(props.businessDate, prefill?.arrival ?? addDays(props.businessDate, 14)),
+    contactName: block?.contactName ?? prefill?.contactName ?? '',
+    contactEmail: block?.contactEmail ?? prefill?.contactEmail ?? '',
+    contactPhone: block?.contactPhone ?? prefill?.contactPhone ?? '',
     notes: block?.notes ?? '',
   }));
   // A new group's cut-off follows its arrival until someone sets it by hand

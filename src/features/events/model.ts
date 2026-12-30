@@ -209,3 +209,45 @@ export type EventSettingsData = z.output<typeof EventSettingsInput>;
 export type EventWarning
   = | { kind: 'clash'; date: string; venue: string; eventNo: number; eventName: string; status: EventStatus }
     | { kind: 'capacity'; date: string; venue: string; layout: VenueLayout; seats: number; guaranteed: number };
+
+// Unit 14.4 (FR-27.4): the kitchen's catering side, the guest list and the group block link.
+
+export type MealStatus = 'pending' | 'preparing' | 'ready' | 'served';
+
+/** One step on: pending → preparing → ready → served; serving records the plates served. */
+export const MoveMealInput = z.discriminatedUnion('to', [
+  z.object({ id: z.uuid(), to: z.literal('preparing') }),
+  z.object({ id: z.uuid(), to: z.literal('ready') }),
+  z.object({ id: z.uuid(), to: z.literal('served'), served: headcount }),
+]);
+export type MoveMealData = z.output<typeof MoveMealInput>;
+
+export const MAX_ATTENDEES = 1_000;
+/** The largest guest list file accepted: far more than 1,000 rows of names needs. */
+export const MAX_ATTENDEE_FILE_BYTES = 512 * 1024;
+
+export const AttendeeInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  organisation: optionalText(120),
+  phone: optionalText(40),
+  email: z.union([z.literal(''), z.email().max(254)]).transform(value => (value === '' ? null : value)).nullable(),
+});
+export type AttendeeData = z.output<typeof AttendeeInput>;
+
+/** The whole guest list, as edited: a save replaces it. */
+export const SaveAttendeesInput = z.object({ eventId: z.uuid(), attendees: z.array(AttendeeInput).max(MAX_ATTENDEES) });
+export type SaveAttendeesData = z.output<typeof SaveAttendeesInput>;
+
+/** A CSV or Excel guest list, read in the action and added after the names already there. */
+export const ImportAttendeesInput = z.object({
+  eventId: z.uuid(),
+  fileName: z.string().trim().min(1).max(255),
+  format: z.enum(['csv', 'xlsx']),
+  /** The file, base64. */
+  data: z.base64().max(Math.ceil(MAX_ATTENDEE_FILE_BYTES / 3) * 4),
+});
+export type ImportAttendeesData = z.output<typeof ImportAttendeesInput>;
+
+/** Links the group block of the event's overnight guests, or unlinks it (null). */
+export const LinkGroupInput = z.object({ id: z.uuid(), groupBlockId: z.uuid().nullable() });
+export type LinkGroupData = z.output<typeof LinkGroupInput>;

@@ -1,11 +1,11 @@
-import type { AmountKind, EventSlot, EventStatus, EventType, EventWarning, LineKind, VenueLayout } from './model';
+import type { AmountKind, EventSlot, EventStatus, EventType, EventWarning, LineKind, MealStatus, VenueLayout } from './model';
 import type { TenantContext } from '@/server/tenant';
-import { and, asc, desc, eq, gte, inArray, lt, max, min, notInArray, sql } from 'drizzle-orm';
-import { chargeCode, companyAccount, menuCategory, menuItem } from '@/models/Schema';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, max, min, ne, notInArray, or, sql } from 'drizzle-orm';
+import { chargeCode, companyAccount, groupBlock, menuCategory, menuItem } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { addDays, timeInTimeZone } from '@/utils/BusinessDate';
 import { toDecimalString } from '@/utils/money';
-import { event, eventDay, eventLine, eventMeal, eventSession, venue } from './schema';
+import { event, eventAttendee, eventDay, eventLine, eventMeal, eventSession, venue } from './schema';
 import { accountOf, cancellationDue, estimateOf, eventCodesOf, freeCancelUntilOf } from './service/billing';
 import { warningsFor } from './service/events';
 import { amountText, eventTermsOf } from './service/settings';
@@ -66,8 +66,8 @@ export type EventListRow = {
 };
 
 type EventSessionValues = { venueId: string; slot: EventSlot; start: string; end: string; layout: VenueLayout; price: string };
-/** A meal as the form edits it; `id`, `name`, `price` and `served` are what is stored (for closing). */
-type EventMealValues = { id: string; menuItemId: string; name: string; price: string; time: string; plates: number; served: number | null; note: string | null };
+/** A meal as the form edits it; `id`, `name`, `price`, `served` and the kitchen's `status` are what is stored. */
+type EventMealValues = { id: string; menuItemId: string; name: string; price: string; time: string; plates: number; served: number | null; note: string | null; status: MealStatus };
 type EventDayValues = { date: string; expected: number; guaranteed: number; actual: number | null; sessions: EventSessionValues[]; meals: EventMealValues[] };
 type DiscountValues = { kind: AmountKind; value: string; reason: string };
 type EventLineValues = { kind: LineKind; description: string; chargeCodeId: string; quantity: number; price: string; dates: string[]; discount: DiscountValues | null };
@@ -108,6 +108,10 @@ export type EventDetail = {
   /** The last day; it can be closed on or after it, while confirmed. */
   lastDay: string;
   closedAt: string | null;
+  /** The guest list (Unit 14.4), in its order. */
+  attendees: AttendeeView[];
+  /** The group block of the overnight guests (Unit 14.4). */
+  group: { id: string; name: string; arrival: string; departure: string; status: 'open' | 'released' } | null;
   fields: {
     name: string;
     type: EventType;
@@ -129,6 +133,8 @@ export type EventDetail = {
 
 type CateringItemView = { id: string; name: string; nameNe: string | null; category: string; price: string; isVeg: boolean };
 type EventChargeCodeView = { id: string; code: string; name: string };
+
+export type AttendeeView = { name: string; organisation: string | null; phone: string | null; email: string | null };
 
 export type EventFormOptions = {
   venues: VenueView[];
@@ -293,6 +299,17 @@ export function getEvent(ctx: TenantContext, id: string): Promise<EventDetail | 
     const sessions = await tx.select().from(eventSession).where(and(eq(eventSession.orgId, ctx.orgId), eq(eventSession.eventId, id))).orderBy(asc(eventSession.startsAt), asc(eventSession.sort));
     const meals = await tx.select().from(eventMeal).where(and(eq(eventMeal.orgId, ctx.orgId), eq(eventMeal.eventId, id))).orderBy(asc(eventMeal.serveAt), asc(eventMeal.sort));
     const lines = await tx.select().from(eventLine).where(and(eq(eventLine.orgId, ctx.orgId), eq(eventLine.eventId, id))).orderBy(asc(eventLine.sort));
+    const attendees = await tx
+      .select({ name: eventAttendee.name, organisation: eventAttendee.organisation, phone: eventAttendee.phone, email: eventAttendee.email })
+      .from(eventAttendee)
+      .where(and(eq(eventAttendee.orgId, ctx.orgId), eq(eventAttendee.eventId, id)))
+      .orderBy(asc(eventAttendee.sort));
+    const [group] = row.groupBlockId
+      ? await tx
+          .select({ id: groupBlock.id, name: groupBlock.name, arrival: groupBlock.arrival, departure: groupBlock.departure, status: groupBlock.status })
+          .from(groupBlock)
+          .where(and(eq(groupBlock.orgId, ctx.orgId), eq(groupBlock.id, row.groupBlockId)))
+      : [];
     const codes = await eventCodesOf(tx, ctx);
     const terms = await eventTermsOf(tx, ctx);
     const estimate = await estimateOf(tx, ctx, row, codes);
@@ -336,6 +353,8 @@ export function getEvent(ctx: TenantContext, id: string): Promise<EventDetail | 
       cancellation: { freeUntil: due.freeUntil, isDefault: row.freeCancelUntil === null, feeNow: money(due.feeMinor), waivedReason: row.cancelFeeWaivedReason },
       lastDay: days.at(-1)?.date ?? '',
       closedAt: row.closedAt?.toISOString() ?? null,
+      attendees,
+      group: group ?? null,
       fields: {
         name: row.name,
         type: row.type,
@@ -369,6 +388,7 @@ export function getEvent(ctx: TenantContext, id: string): Promise<EventDetail | 
             plates: m.plannedPlates,
             served: m.servedPlates,
             note: m.note,
+            status: m.status,
           })),
         })),
         lines: lines.map(l => ({
@@ -431,5 +451,121 @@ export async function getEventFormOptions(ctx: TenantContext): Promise<EventForm
       defaultCodes: { package: keyed('event_package'), extra: keyed('event_extra'), other: keyed('event_extra') },
       terms,
     };
+  });
+}
+
+// Unit 14.4 (FR-27.4): the kitchen's catering side, the group block link and the paperwork.
+
+/** A meal on the kitchen's catering side, labelled with its event. */
+export type CateringTicket = {
+  id: string;
+  eventNo: number;
+  eventName: string;
+  venue: string | null;
+  /** Wall clock, `HH:MM`, and the instant, for how late it is. */
+  time: string;
+  serveAt: string;
+  name: string;
+  plates: number;
+  served: number | null;
+  note: string | null;
+  status: MealStatus;
+};
+
+/** The business date's meals of confirmed events, by serving time, with each one's venue at that time. */
+export function getCateringBoard(ctx: TenantContext): Promise<{ date: string; tickets: CateringTicket[] }> {
+  return withTenant(ctx, async (tx) => {
+    const rows = await tx
+      .select({
+        id: eventMeal.id,
+        dayId: eventMeal.eventDayId,
+        eventNo: event.eventNo,
+        eventName: event.name,
+        serveAt: eventMeal.serveAt,
+        name: eventMeal.name,
+        plates: eventMeal.plannedPlates,
+        served: eventMeal.servedPlates,
+        note: eventMeal.note,
+        status: eventMeal.status,
+      })
+      .from(eventMeal)
+      .innerJoin(eventDay, and(eq(eventDay.orgId, eventMeal.orgId), eq(eventDay.id, eventMeal.eventDayId)))
+      .innerJoin(event, and(eq(event.orgId, eventMeal.orgId), eq(event.id, eventMeal.eventId)))
+      .where(and(eq(eventMeal.orgId, ctx.orgId), eq(eventMeal.propertyId, ctx.propertyId), eq(eventDay.date, ctx.businessDate), eq(event.status, 'confirmed')))
+      .orderBy(asc(eventMeal.serveAt), asc(event.eventNo), asc(eventMeal.sort));
+    const dayIds = [...new Set(rows.map(r => r.dayId))];
+    const sessions = dayIds.length === 0
+      ? []
+      : await tx
+          .select({ dayId: eventSession.eventDayId, startsAt: eventSession.startsAt, endsAt: eventSession.endsAt, venue: venue.name })
+          .from(eventSession)
+          .innerJoin(venue, and(eq(venue.orgId, eventSession.orgId), eq(venue.id, eventSession.venueId)))
+          .where(and(eq(eventSession.orgId, ctx.orgId), inArray(eventSession.eventDayId, dayIds)))
+          .orderBy(asc(eventSession.startsAt));
+    // The venue the meal is served in: the session running at the time, else the day's first
+    const venueAt = (dayId: string, at: Date) => {
+      const ofDay = sessions.filter(s => s.dayId === dayId);
+      return (ofDay.find(s => s.startsAt <= at && at < s.endsAt) ?? ofDay[0])?.venue ?? null;
+    };
+    return {
+      date: ctx.businessDate,
+      tickets: rows.map(r => ({
+        id: r.id,
+        eventNo: r.eventNo,
+        eventName: r.eventName,
+        venue: venueAt(r.dayId, r.serveAt),
+        time: timeInTimeZone(r.serveAt, ctx.timezone),
+        serveAt: r.serveAt.toISOString(),
+        name: r.name,
+        plates: r.plates,
+        served: r.served,
+        note: r.note,
+        status: r.status,
+      })),
+    };
+  });
+}
+
+export type GroupChoice = { id: string; name: string; arrival: string; departure: string };
+
+/** Open group blocks no other event is linked to, the nearest to the event's dates first. */
+export function getLinkableGroups(ctx: TenantContext, eventId: string): Promise<GroupChoice[]> {
+  return withTenant(ctx, tx => tx
+    .select({ id: groupBlock.id, name: groupBlock.name, arrival: groupBlock.arrival, departure: groupBlock.departure })
+    .from(groupBlock)
+    .leftJoin(event, and(eq(event.orgId, groupBlock.orgId), eq(event.groupBlockId, groupBlock.id)))
+    .where(and(eq(groupBlock.orgId, ctx.orgId), eq(groupBlock.propertyId, ctx.propertyId), eq(groupBlock.status, 'open'), gte(groupBlock.departure, ctx.businessDate), or(isNull(event.id), eq(event.id, eventId))))
+    .orderBy(asc(groupBlock.arrival), asc(groupBlock.name))
+    .limit(100));
+}
+
+/** The event a group block is linked to, for the block's page. */
+export function getEventOfGroup(ctx: TenantContext, groupBlockId: string): Promise<{ id: string; eventNo: number; name: string; status: EventStatus } | null> {
+  return withTenant(ctx, async (tx) => {
+    const [row] = await tx
+      .select({ id: event.id, eventNo: event.eventNo, name: event.name, status: event.status })
+      .from(event)
+      .where(and(eq(event.orgId, ctx.orgId), eq(event.propertyId, ctx.propertyId), eq(event.groupBlockId, groupBlockId)));
+    return row ?? null;
+  });
+}
+
+/**
+ * What a new group block starts from when it is started from an event: its name, nights from the first
+ * day to the morning after the last, and its contact. Null when the event can't take a block (over, or
+ * linked to one already).
+ */
+export function getGroupPrefill(ctx: TenantContext, eventId: string): Promise<{ eventId: string; eventNo: number; name: string; arrival: string; departure: string; contactName: string; contactEmail: string | null; contactPhone: string | null } | null> {
+  return withTenant(ctx, async (tx) => {
+    const [row] = await tx
+      .select({ id: event.id, eventNo: event.eventNo, name: event.name, status: event.status, groupBlockId: event.groupBlockId, contactName: event.contactName, contactEmail: event.contactEmail, contactPhone: event.contactPhone, first: min(eventDay.date), last: max(eventDay.date) })
+      .from(event)
+      .innerJoin(eventDay, and(eq(eventDay.orgId, event.orgId), eq(eventDay.eventId, event.id)))
+      .where(and(eq(event.orgId, ctx.orgId), eq(event.propertyId, ctx.propertyId), eq(event.id, eventId), ne(event.status, 'cancelled'), ne(event.status, 'lost'), ne(event.status, 'completed')))
+      .groupBy(event.id);
+    if (!row || row.groupBlockId || !row.first || !row.last) {
+      return null;
+    }
+    return { eventId: row.id, eventNo: row.eventNo, name: row.name, arrival: row.first, departure: addDays(row.last, 1), contactName: row.contactName, contactEmail: row.contactEmail, contactPhone: row.contactPhone };
   });
 }

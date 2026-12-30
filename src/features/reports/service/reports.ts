@@ -5,7 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { trialBalanceRows } from '@/features/accounting';
 import { agingByAccount } from '@/features/city-ledger';
 import { cbmsDate, invoiceNumber, salesSplit } from '@/features/invoicing';
-import { auditLog, cbmsSync, channelBooking, channelBookingRoom, chargeCode, companyAccount, dailyStat, folio, folioPosting, groupBlock, guest, invoice, orgMember, payment, property, ratePlan, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
+import { auditLog, cbmsSync, channelBooking, channelBookingRoom, chargeCode, companyAccount, dailyStat, event, eventDay, folio, folioPosting, groupBlock, guest, invoice, orgMember, payment, property, ratePlan, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
 import { daysBetween } from '@/utils/BusinessDate';
 import { divRoundHalfUp } from '@/utils/money';
 import { PAGE_ROWS, REPORT_SPEC, REVENUE_BY_CODE } from '../model';
@@ -620,6 +620,59 @@ async function arAging(tx: DbExecutor, scope: Scope, asOf: string): Promise<[Rep
 }
 
 /** Runs one report. An as-of report (in-house, trial balance) uses `to` and reports it as both ends. */
+/**
+ * Events by type and status (Unit 14.4, FR-27.4) whose first day is in the range: how many, their days, the
+ * guaranteed people and the people billed (each day at the higher of guaranteed and actual), and revenue:
+ * the charges before tax on their accounts from closing or a cancellation fee, less any reversals of them.
+ */
+async function events(tx: DbExecutor, scope: Scope, from: string, to: string): Promise<[ReportRow[], Totals]> {
+  const perEvent = tx
+    .select({
+      id: event.id,
+      type: event.type,
+      status: event.status,
+      folioId: event.folioId,
+      first: sql<string>`min(${eventDay.date})`.as('first'),
+      days: sql<number>`count(*)::int`.as('days'),
+      guaranteed: sql<number>`sum(${eventDay.guaranteed})::int`.as('guaranteed'),
+      headcount: sql<number>`sum(greatest(${eventDay.guaranteed}, coalesce(${eventDay.actual}, ${eventDay.guaranteed})))::int`.as('headcount'),
+    })
+    .from(event)
+    .innerJoin(eventDay, and(eq(eventDay.orgId, event.orgId), eq(eventDay.eventId, event.id)))
+    .where(and(eq(event.orgId, scope.orgId), eq(event.propertyId, scope.propertyId)))
+    .groupBy(event.id)
+    .as('per_event');
+  // Raw SQL with its own aliases: the posting and the one it reverses
+  const revenue = sql<string>`coalesce((
+    select sum(p.amount_minor) from folio_posting p
+    left join folio_posting o on o.id = p.reverses_posting_id
+    where p.folio_id = ${perEvent.folioId} and p.kind = 'charge' and (p.source = 'event' or o.source = 'event')
+  ), 0)`;
+  const rows = await tx
+    .select({
+      type: perEvent.type,
+      status: perEvent.status,
+      events: sql<number>`count(*)::int`.mapWith(Number),
+      event_days: sql<number>`sum(${perEvent.days})::int`.mapWith(Number),
+      guaranteed: sql<number>`sum(${perEvent.guaranteed})::int`.mapWith(Number),
+      headcount: sql<number>`sum(${perEvent.headcount})::int`.mapWith(Number),
+      revenue: sql<string>`sum(${revenue})::text`,
+    })
+    .from(perEvent)
+    .where(between(perEvent.first, from, to))
+    .groupBy(perEvent.type, perEvent.status)
+    .orderBy(asc(perEvent.type), asc(perEvent.status));
+  const sum = { events: 0, event_days: 0, guaranteed: 0, headcount: 0, revenue: 0n };
+  for (const r of rows) {
+    sum.events += r.events;
+    sum.event_days += r.event_days;
+    sum.guaranteed += r.guaranteed;
+    sum.headcount += r.headcount;
+    sum.revenue += big(r.revenue);
+  }
+  return [rows, { ...sum, revenue: sum.revenue.toString() }];
+}
+
 export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQueryData, options: { page?: boolean } = {}): Promise<ReportTable> {
   const { report, to } = query;
   const from = REPORT_SPEC[report].asOf ? to : query.from;
@@ -639,6 +692,7 @@ export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQuery
     audit_trail: () => auditTrail(tx, scope, from, to, limit),
     cbms_unsynced: () => cbmsUnsynced(tx, scope, from, to, limit),
     ar_aging: () => arAging(tx, scope, to),
+    events: () => events(tx, scope, from, to),
   }[report]();
   const truncated = options.page === true && rows.length > PAGE_ROWS;
   // A cut list's totals would add up only what is shown, so they go with the cut

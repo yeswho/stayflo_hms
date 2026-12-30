@@ -996,6 +996,64 @@
     ]
   },
   {
+    "id": "event.attendees.import",
+    "name": "event.attendees.import",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "event.manage",
+    "idempotent": true,
+    "exportName": "importEventAttendees",
+    "file": "src/features/events/actions.ts",
+    "line": 68,
+    "input": [
+      {
+        "name": "eventId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "fileName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "format",
+        "type": "'csv' | 'xlsx'",
+        "optional": false
+      },
+      {
+        "name": "data",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "event.attendees.save",
+    "name": "event.attendees.save",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "event.manage",
+    "idempotent": true,
+    "exportName": "saveEventAttendees",
+    "file": "src/features/events/actions.ts",
+    "line": 63,
+    "input": [
+      {
+        "name": "eventId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "attendees",
+        "type": "{ name: string; organisation: string | null; phone: string | null; email: string | null; …",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "event.close",
     "name": "event.close",
     "kind": "staff",
@@ -1005,7 +1063,7 @@
     "idempotent": true,
     "exportName": "closeEvent",
     "file": "src/features/events/actions.ts",
-    "line": 44,
+    "line": 48,
     "input": [
       {
         "name": "id",
@@ -1039,7 +1097,7 @@
     "idempotent": true,
     "exportName": "createEvent",
     "file": "src/features/events/actions.ts",
-    "line": 29,
+    "line": 33,
     "input": [
       {
         "name": "name",
@@ -1119,6 +1177,54 @@
     ]
   },
   {
+    "id": "event.link_group",
+    "name": "event.link_group",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "event.manage",
+    "idempotent": true,
+    "exportName": "linkEventGroup",
+    "file": "src/features/events/actions.ts",
+    "line": 73,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "groupBlockId",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "event.meal.move",
+    "name": "event.meal.move",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "kot.prepare",
+    "idempotent": true,
+    "exportName": "moveEventMeal",
+    "file": "src/features/events/actions.ts",
+    "line": 58,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "to",
+        "type": "'served' | 'preparing' | 'ready'",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "event.set_status",
     "name": "event.set_status",
     "kind": "staff",
@@ -1128,7 +1234,7 @@
     "idempotent": true,
     "exportName": "setEventStatus",
     "file": "src/features/events/actions.ts",
-    "line": 39,
+    "line": 43,
     "input": [
       {
         "name": "id",
@@ -1157,7 +1263,7 @@
     "idempotent": true,
     "exportName": "updateEventSettings",
     "file": "src/features/events/actions.ts",
-    "line": 49,
+    "line": 53,
     "input": [
       {
         "name": "discountLimit",
@@ -1186,7 +1292,7 @@
     "idempotent": true,
     "exportName": "updateEvent",
     "file": "src/features/events/actions.ts",
-    "line": 34,
+    "line": 38,
     "input": [
       {
         "name": "id",
@@ -1215,7 +1321,7 @@
     "idempotent": true,
     "exportName": "createVenue",
     "file": "src/features/events/actions.ts",
-    "line": 14,
+    "line": 18,
     "input": [
       {
         "name": "name",
@@ -1264,7 +1370,7 @@
     "idempotent": true,
     "exportName": "setVenueActive",
     "file": "src/features/events/actions.ts",
-    "line": 24,
+    "line": 28,
     "input": [
       {
         "name": "id",
@@ -1288,7 +1394,7 @@
     "idempotent": true,
     "exportName": "updateVenue",
     "file": "src/features/events/actions.ts",
-    "line": 19,
+    "line": 23,
     "input": [
       {
         "name": "name",

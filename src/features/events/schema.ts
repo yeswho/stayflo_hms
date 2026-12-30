@@ -5,6 +5,7 @@ import { bigint, boolean, check, customType, date, foreignKey, index, integer, j
 import { chargeCode } from '../accounting/schema';
 import { companyAccount } from '../city-ledger/schema';
 import { folio } from '../folio/schema';
+import { groupBlock } from '../reservations/schema';
 import { menuItem } from '../restaurant/schema';
 import { property } from '../tenancy/schema';
 
@@ -17,6 +18,8 @@ export const eventSlotEnum = pgEnum('event_slot', ['half_day', 'full_day', 'even
 /** A discount or a cancellation fee: a percentage (basis points) or an amount (minor units). */
 export const eventAmountKindEnum = pgEnum('event_amount_kind', ['percent', 'amount']);
 export const eventLineKindEnum = pgEnum('event_line_kind', ['package', 'extra', 'other']);
+/** A meal on the kitchen's catering side (Unit 14.4): one step at a time, never back. */
+export const eventMealStatusEnum = pgEnum('event_meal_status', ['pending', 'preparing', 'ready', 'served']);
 
 /**
  * A hall or meeting room (FR-27.1): one whole space; a hall that is sometimes divided is two venues. Seats
@@ -106,6 +109,8 @@ export const event = pgTable(
     cancelFeeWaivedReason: text('cancel_fee_waived_reason'),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     closedBy: text('closed_by'),
+    /** The group block of the event's overnight guests (Unit 14.4, FR-27.4); a block serves one event. */
+    groupBlockId: uuid('group_block_id'),
     version: integer('version').default(1).notNull(),
     createdBy: text('created_by').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -118,6 +123,8 @@ export const event = pgTable(
     unique('event_property_no_unique').on(t.propertyId, t.eventNo),
     foreignKey({ name: 'event_folio_fk', columns: [t.orgId, t.propertyId, t.folioId], foreignColumns: [folio.orgId, folio.propertyId, folio.id] }),
     uniqueIndex('event_folio_unique').on(t.folioId),
+    foreignKey({ name: 'event_group_block_fk', columns: [t.orgId, t.propertyId, t.groupBlockId], foreignColumns: [groupBlock.orgId, groupBlock.propertyId, groupBlock.id] }),
+    uniqueIndex('event_group_block_unique').on(t.groupBlockId),
     index('event_property_status_idx').on(t.propertyId, t.status),
     check('event_name', sql`length(trim(${t.name})) between 2 and 120`),
     check('event_option', sql`(${t.optionDate} is null) or ${t.status} = 'tentative'`),
@@ -208,6 +215,12 @@ export const eventMeal = pgTable(
     servedPlates: integer('served_plates'),
     note: text('note'),
     sort: smallint('sort').default(0).notNull(),
+    // The kitchen's catering side (Unit 14.4): kept across the event's saves, never posts
+    status: eventMealStatusEnum('status').default('pending').notNull(),
+    preparingAt: timestamp('preparing_at', { withTimezone: true }),
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+    servedAt: timestamp('served_at', { withTimezone: true }),
+    servedBy: text('served_by'),
   },
   t => [
     foreignKey({ name: 'event_meal_day_fk', columns: [t.orgId, t.propertyId, t.eventDayId], foreignColumns: [eventDay.orgId, eventDay.propertyId, eventDay.id] }).onDelete('cascade'),
@@ -220,6 +233,7 @@ export const eventMeal = pgTable(
     check('event_meal_plates', sql`${t.plannedPlates} between 0 and 10000 and (${t.servedPlates} is null or ${t.servedPlates} between 0 and 10000)`),
     check('event_meal_price', sql`${t.unitPriceMinor} >= 0`),
     check('event_meal_text', sql`length(trim(${t.name})) between 1 and 80 and (${t.note} is null or length(${t.note}) <= 300)`),
+    check('event_meal_status', sql`(${t.status} = 'served') = (${t.servedAt} is not null) and (${t.servedAt} is null) = (${t.servedBy} is null) and (${t.status} <> 'served' or ${t.servedPlates} is not null) and (${t.status} = 'pending' or ${t.preparingAt} is not null) and (${t.status} not in ('ready', 'served') or ${t.readyAt} is not null)`),
   ],
 );
 
@@ -276,5 +290,29 @@ export const eventSetting = pgTable(
   t => [
     foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
     check('event_setting_values', sql`${t.discountLimitBps} between 0 and 10000 and ${t.freeCancelDays} between 0 and 365 and ${t.cancelFeeValue} >= 0 and (${t.cancelFeeKind} = 'amount' or ${t.cancelFeeValue} <= 10000)`),
+  ],
+);
+
+/**
+ * The event's guest list (Unit 14.4, FR-27.4): typed in or uploaded, printed as the attendance sheet. Edited
+ * freely (a save replaces it), at most 1,000 names (service).
+ */
+export const eventAttendee = pgTable(
+  'event_attendee',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    eventId: uuid('event_id').notNull(),
+    name: text('name').notNull(),
+    organisation: text('organisation'),
+    phone: text('phone'),
+    email: text('email'),
+    sort: smallint('sort').default(0).notNull(),
+  },
+  t => [
+    foreignKey({ name: 'event_attendee_event_fk', columns: [t.orgId, t.propertyId, t.eventId], foreignColumns: [event.orgId, event.propertyId, event.id] }).onDelete('cascade'),
+    index('event_attendee_event_idx').on(t.eventId, t.sort),
+    check('event_attendee_text', sql`length(trim(${t.name})) between 1 and 120 and (${t.organisation} is null or length(${t.organisation}) <= 120) and (${t.phone} is null or length(${t.phone}) <= 40) and (${t.email} is null or length(${t.email}) <= 254)`),
   ],
 );

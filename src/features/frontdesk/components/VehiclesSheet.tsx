@@ -1,8 +1,8 @@
 import type { BoardStay } from '../queries';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
 import { useLocale, useTranslations } from 'next-intl';
+import { PrintButton } from '@/components/PrintButton';
 import { adToBs, formatAd, formatBs, isAdInBsRange } from '@/utils/nepali-date';
-import { PrintButton } from './PrintButton';
 
 /**
  * The vehicles in the house on the business date (Unit 14.1, FR-26.1), printed for the security desk: one

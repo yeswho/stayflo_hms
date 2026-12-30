@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, arAllocation, arItem, arPayment, arWriteOff, auditLog, businessDay, cbmsSync, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, companyAccount, confirmationSequence, dailyStat, emailLog, event, eventDay, eventSequence, eventSession, folio, folioPosting, fxRate, groupBlock, groupBlockDeposit, groupBlockNight, groupBlockRoom, groupSetting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, partnerMember, payment, paymentGateway, paymentIntent, pricingRule, property, propertyMember, propertySecret, ratePlan, ratePlanAccount, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, reservationVehicle, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, venue, website, websiteDomain, websiteMedia } from '@/models/Schema';
+import { account, arAllocation, arItem, arPayment, arWriteOff, auditLog, businessDay, cbmsSync, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, companyAccount, confirmationSequence, dailyStat, emailLog, event, eventAttendee, eventDay, eventLine, eventMeal, eventSequence, eventSession, eventSetting, folio, folioPosting, fxRate, groupBlock, groupBlockDeposit, groupBlockNight, groupBlockRoom, groupSetting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, partnerMember, payment, paymentGateway, paymentIntent, pricingRule, property, propertyMember, propertySecret, ratePlan, ratePlanAccount, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, reservationVehicle, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, venue, website, websiteDomain, websiteMedia } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -166,6 +166,11 @@ describe('tenant isolation with RLS', () => {
         const [booking] = await tx.insert(event).values({ orgId: type.orgId, propertyId: type.propertyId, eventNo: 1, name: 'Training', type: 'training', organiserName: 'NGO X', contactName: 'Sita', createdBy: 'seed' }).returning({ id: event.id });
         const [eventDate] = await tx.insert(eventDay).values({ orgId: type.orgId, propertyId: type.propertyId, eventId: booking!.id, date: '2026-12-09', expected: 40, guaranteed: 40 }).returning({ id: eventDay.id });
         await tx.insert(eventSession).values({ orgId: type.orgId, propertyId: type.propertyId, eventId: booking!.id, eventDayId: eventDate!.id, venueId: hall!.id, startsAt: new Date('2026-12-09T03:15:00Z'), endsAt: new Date('2026-12-09T11:15:00Z'), layout: 'theatre', slot: 'full_day', priceMinor: 0n, blocksVenue: true });
+        // Event charges (Unit 14.3) and the guest list (Unit 14.4)
+        await tx.insert(eventMeal).values({ orgId: type.orgId, propertyId: type.propertyId, eventId: booking!.id, eventDayId: eventDate!.id, menuItemId: dish!.id, name: 'Momo', chargeCodeId: roomCharge.get(type.propertyId)!, unitPriceMinor: 450_00n, serveAt: new Date('2026-12-09T06:45:00Z'), plannedPlates: 40 });
+        await tx.insert(eventLine).values({ orgId: type.orgId, propertyId: type.propertyId, eventId: booking!.id, kind: 'extra', description: 'Projector', chargeCodeId: roomCharge.get(type.propertyId)!, quantity: 1, unitPriceMinor: 2000_00n });
+        await tx.insert(eventSetting).values({ orgId: type.orgId, propertyId: type.propertyId });
+        await tx.insert(eventAttendee).values({ orgId: type.orgId, propertyId: type.propertyId, eventId: booking!.id, name: 'Sita Sharma' });
         await tx.insert(confirmationSequence).values({ orgId: type.orgId, propertyId: type.propertyId, prefix: 'KAT', nextValue: 100002 });
         // Group blocks (Unit 12.1): a block with its house account, a room type, a night and a deposit
         const [master] = await tx.insert(folio).values({ orgId: type.orgId, propertyId: type.propertyId, payeeName: 'Wedding' }).returning({ id: folio.id });
@@ -219,6 +224,10 @@ describe('tenant isolation with RLS', () => {
       events: await tx.select({ orgId: event.orgId }).from(event),
       eventDays: await tx.select({ orgId: eventDay.orgId }).from(eventDay),
       eventSessions: await tx.select({ orgId: eventSession.orgId }).from(eventSession),
+      eventMeals: await tx.select({ orgId: eventMeal.orgId }).from(eventMeal),
+      eventLines: await tx.select({ orgId: eventLine.orgId }).from(eventLine),
+      eventSettings: await tx.select({ orgId: eventSetting.orgId }).from(eventSetting),
+      eventAttendees: await tx.select({ orgId: eventAttendee.orgId }).from(eventAttendee),
       statusLog: await tx.select({ orgId: roomStatusLog.orgId }).from(roomStatusLog),
       hkTasks: await tx.select({ orgId: hkTask.orgId }).from(hkTask),
       tickets: await tx.select({ orgId: maintenanceTicket.orgId }).from(maintenanceTicket),
@@ -306,6 +315,10 @@ describe('tenant isolation with RLS', () => {
       events: [{ orgId: ORG_A }],
       eventDays: [{ orgId: ORG_A }],
       eventSessions: [{ orgId: ORG_A }],
+      eventMeals: [{ orgId: ORG_A }],
+      eventLines: [{ orgId: ORG_A }],
+      eventSettings: [{ orgId: ORG_A }],
+      eventAttendees: [{ orgId: ORG_A }],
       statusLog: [{ orgId: ORG_A }],
       hkTasks: [{ orgId: ORG_A }],
       tickets: [{ orgId: ORG_A }],

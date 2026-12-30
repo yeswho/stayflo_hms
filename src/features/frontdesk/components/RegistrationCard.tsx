@@ -4,9 +4,9 @@ import type { TaxIdKind } from '@/utils/markets';
 import type { VehicleKind } from '@/utils/vehicles';
 import { useLocale, useTranslations } from 'next-intl';
 import { BrandLogo } from '@/components/BrandLogo';
+import { PrintButton } from '@/components/PrintButton';
 import { daysBetween } from '@/utils/BusinessDate';
 import { adToBs, formatAd, formatBs, isAdInBsRange } from '@/utils/nepali-date';
-import { PrintButton } from './PrintButton';
 import { countryName } from './types';
 
 /** A labelled line of the card; blank lines are for the guest to fill in by hand. */

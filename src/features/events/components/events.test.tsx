@@ -5,16 +5,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import messages from '@/locales/en.json';
+import { AttendeesSection } from './AttendeesSection';
 import { EventEstimate } from './EventEstimate';
 import { EventForm } from './EventForm';
 import { EventList } from './EventList';
+import { AttendanceSheet, EventOrderSheet } from './EventPaperwork';
 import { EventStatusBar } from './EventStatusBar';
 import { EventTermsForm } from './EventTermsForm';
 import { EventWarnings } from './EventWarnings';
+import { GroupLinkSection } from './GroupLinkSection';
 import { VenueCalendar } from './VenueCalendar';
 import { VenuesManager } from './VenuesManager';
 
-// Halls and events on screen (Units 14.2–14.3, FR-27.1–27.3).
+// Halls and events on screen (Units 14.2–14.4, FR-27.1–27.4).
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock('@/libs/I18nNavigation', () => ({
@@ -233,6 +236,8 @@ describe('event status (Unit 14.2)', () => {
     cancellation: { freeUntil: '2026-12-20', isDefault: true, feeNow: '0.00', waivedReason: null },
     lastDay: '2026-12-27',
     closedAt: null,
+    attendees: [],
+    group: null,
     fields: { name: 'Training', type: 'training', companyAccountId: null, organiserName: 'NGO X', organiserPan: null, contactName: 'Sita', contactPhone: null, contactEmail: null, notes: null, specialRequests: null, days: [], lines: [], discount: null, freeCancelUntil: null, cancelFee: { kind: 'percent', value: '25' } },
   };
   const bar = (setStatus: PropertyAction) => <EventStatusBar property={property} event={event} businessDate={TODAY} currency="NPR" setStatus={setStatus} close={null} canWaive={false} />;
@@ -393,7 +398,7 @@ describe('catering, charges and terms (Unit 14.3)', () => {
 });
 
 describe('estimate, closing and cancelling (Unit 14.3)', () => {
-  const day = { date: '2026-12-05', expected: 50, guaranteed: 40, actual: null, sessions: [], meals: [{ id: ID(1), menuItemId: lunch.id, name: 'Veg lunch', price: '850.00', time: '13:00', plates: 40, served: null, note: null }] };
+  const day = { date: '2026-12-05', expected: 50, guaranteed: 40, actual: null, sessions: [], meals: [{ id: ID(1), menuItemId: lunch.id, name: 'Veg lunch', price: '850.00', time: '13:00', plates: 40, served: null, note: null, status: 'pending' as const }] };
   const event: EventDetail = {
     id: ID(3),
     eventNo: 3,
@@ -422,6 +427,8 @@ describe('estimate, closing and cancelling (Unit 14.3)', () => {
     cancellation: { freeUntil: '2026-11-28', isDefault: true, feeNow: '13900.00', waivedReason: null },
     lastDay: '2026-12-05',
     closedAt: null,
+    attendees: [],
+    group: null,
     fields: { name: 'Training', type: 'training', companyAccountId: null, organiserName: 'NGO X', organiserPan: null, contactName: 'Sita', contactPhone: null, contactEmail: null, notes: null, specialRequests: null, days: [day], lines: [], discount: null, freeCancelUntil: null, cancelFee: { kind: 'percent', value: '25' } },
   };
 
@@ -472,5 +479,98 @@ describe('estimate, closing and cancelling (Unit 14.3)', () => {
     await vi.waitFor(() => expect(setStatus).toHaveBeenCalled());
 
     expect(setStatus.mock.calls[0]![0].input).toEqual({ id: ID(3), version: 6, status: 'cancelled', reason: 'Funding fell through', waiveFeeReason: 'Long-standing client' });
+  });
+});
+
+describe('guest list, group block and paperwork (Unit 14.4)', () => {
+  const day = { date: '2026-12-09', expected: 55, guaranteed: 50, actual: null, sessions: [{ venueId: everest.id, slot: 'full_day' as const, start: '09:00', end: '17:00', layout: 'classroom' as const, price: '20000.00' }], meals: [{ id: ID(1), menuItemId: lunch.id, name: 'Veg lunch buffet', price: '850.00', time: '12:30', plates: 50, served: null, note: '10 without onion', status: 'pending' as const }] };
+  const event: EventDetail = {
+    id: ID(3),
+    eventNo: 14,
+    version: 2,
+    status: 'confirmed',
+    optionDate: null,
+    optionExpired: false,
+    statusReason: null,
+    warnings: [],
+    billing,
+    account: { folioId: ID(4), paid: '0.00', balance: '0.00' },
+    cancellation: { freeUntil: null, isDefault: true, feeNow: '0.00', waivedReason: null },
+    lastDay: day.date,
+    closedAt: null,
+    attendees: [{ name: 'Sita Sharma', organisation: 'NGO X', phone: '9800000001', email: null }, { name: 'Ram Thapa', organisation: null, phone: null, email: null }],
+    group: null,
+    fields: { name: 'Training by NGO X', type: 'training', companyAccountId: null, organiserName: 'NGO X', organiserPan: null, contactName: 'Sita', contactPhone: '9800000001', contactEmail: null, notes: null, specialRequests: 'Stage on the left', days: [day], lines: [{ kind: 'extra', description: 'Projector', chargeCodeId: ID(8), quantity: 1, price: '2000.00', dates: [], discount: null }], discount: null, freeCancelUntil: null, cancelFee: { kind: 'percent', value: '25' } },
+  };
+
+  it('lists the guests, saves the list as typed, and uploads a file', async () => {
+    const save = vi.fn().mockResolvedValue({ ok: true, data: { attendees: 3 } });
+    const upload = vi.fn().mockResolvedValue({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'x', fieldErrors: { file: ['invalid_rows'], rows: ['3', '7'], count: ['2'] } } });
+    await render(wrap(<AttendeesSection property={property} eventId={event.id} attendees={event.attendees} actions={{ save, import: upload }} />));
+    const rows = page.getByRole('table', { name: 'Guest list' }).getByRole('row');
+
+    await expect.element(rows).toHaveLength(3);
+    await expect.element(rows.nth(1)).toHaveTextContent(/1.*Sita Sharma.*NGO X.*9800000001/);
+
+    await page.getByRole('button', { name: 'Edit the list' }).click();
+    await page.getByRole('button', { name: 'Add name' }).click();
+
+    await expect.element(page.getByLabelText('Name 3', { exact: true })).toHaveFocus();
+
+    await page.getByLabelText('Name 3', { exact: true }).fill('Gita Rai');
+    await page.getByRole('button', { name: 'Save 3 names' }).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalled());
+
+    expect(save.mock.calls[0]![0].input).toEqual({ eventId: event.id, attendees: [
+      { name: 'Sita Sharma', organisation: 'NGO X', phone: '9800000001', email: null },
+      { name: 'Ram Thapa', organisation: null, phone: null, email: null },
+      { name: 'Gita Rai', organisation: null, phone: null, email: null },
+    ] });
+
+    await page.getByLabelText('Upload CSV or Excel', { exact: true }).upload(new File(['Name\nA\n'], 'guests.csv', { type: 'text/csv' }));
+    await vi.waitFor(() => expect(upload).toHaveBeenCalled());
+
+    expect(upload.mock.calls[0]![0].input).toMatchObject({ eventId: event.id, fileName: 'guests.csv', format: 'csv', data: btoa('Name\nA\n') });
+
+    await expect.element(page.getByRole('alert')).toHaveTextContent('2 rows have no name, or an email that isn\'t valid (rows 3, 7). Fix them and upload again.');
+  });
+
+  it('links an open group block, or starts one from the event', async () => {
+    const link = vi.fn().mockResolvedValue({ ok: true, data: {} });
+    await render(wrap(<GroupLinkSection property={property} event={event} choices={[{ id: ID(6), name: 'NGO X trainees', arrival: '2026-12-08', departure: '2026-12-10' }]} link={link} canStart canOpen />));
+
+    await expect.element(page.getByRole('combobox', { name: 'Group block' })).toHaveTextContent('NGO X trainees · 8 Dec 2026 – 10 Dec 2026');
+    await expect.element(page.getByRole('link', { name: 'Start a group block' })).toHaveAttribute('href', `/dashboard/pokhara/groups?event=${event.id}`);
+
+    await page.getByRole('button', { name: 'Link', exact: true }).click();
+    await vi.waitFor(() => expect(link).toHaveBeenCalled());
+
+    expect(link.mock.calls[0]![0].input).toEqual({ id: event.id, groupBlockId: ID(6) });
+  });
+
+  it('shows the linked block with a way to its page', async () => {
+    await render(wrap(<GroupLinkSection property={property} event={{ ...event, group: { id: ID(6), name: 'NGO X trainees', arrival: '2026-12-08', departure: '2026-12-10', status: 'open' } }} choices={[]} link={vi.fn()} canStart canOpen />));
+
+    await expect.element(page.getByRole('link', { name: 'NGO X trainees' })).toHaveAttribute('href', `/dashboard/pokhara/groups/${ID(6)}`);
+    await expect.element(page.getByRole('button', { name: 'Unlink' })).toBeVisible();
+  });
+
+  it('prints the order sheet with each day\'s sessions and meals, and an attendance sheet to sign', async () => {
+    await render(wrap(<EventOrderSheet hotel="Hotel Pokhara" calendar="gregorian" event={event} venues={[everest]} />));
+
+    await expect.element(page.getByRole('heading', { name: 'Event order sheet' })).toBeVisible();
+    await expect.element(page.getByRole('table', { name: 'Sessions' })).toHaveTextContent(/09:00–17:00.*Everest Hall.*Classroom/);
+    await expect.element(page.getByRole('table', { name: /Meals on/ })).toHaveTextContent(/12:30.*Veg lunch buffet.*50.*10 without onion/);
+    await expect.element(page.getByText('Stage on the left')).toBeVisible();
+    await expect.element(page.getByText(/Extra · Projector/)).toBeVisible();
+  });
+
+  it('prints one attendance page a day with a signature column', async () => {
+    await render(wrap(<AttendanceSheet hotel="Hotel Pokhara" calendar="gregorian" event={event} venues={[everest]} />));
+    const table = page.getByRole('table', { name: 'Attendance sheet' });
+
+    await expect.element(table.getByRole('columnheader', { name: 'Signature' })).toBeVisible();
+    await expect.element(table.getByRole('row')).toHaveLength(3);
+    await expect.element(table.getByRole('row').nth(1)).toHaveTextContent(/1.*Sita Sharma.*NGO X/);
   });
 });

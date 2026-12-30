@@ -1,15 +1,19 @@
 'use server';
 
 import { action } from '@/server/action';
-import { CloseEventInput, EventFields, EventSettingsInput, SetEventStatusInput, SetVenueActiveInput, UpdateEventInput, UpdateVenueInput, VenueInput } from './model';
+import { CloseEventInput, EventFields, EventSettingsInput, ImportAttendeesInput, LinkGroupInput, MoveMealInput, SaveAttendeesInput, SetEventStatusInput, SetVenueActiveInput, UpdateEventInput, UpdateVenueInput, VenueInput } from './model';
+import * as attendees from './service/attendees';
 import * as events from './service/events';
+import * as groups from './service/groups';
+import * as kitchen from './service/kitchen';
 import * as settings from './service/settings';
 import * as venues from './service/venues';
 
-// Halls and events (Units 14.2–14.3, FR-27). Venues are set up with `inventory.manage`; events are booked
-// and closed by the front desk with `event.manage`; a discount above the front desk limit, or waiving a late
-// cancellation's fee, also needs `event.discount` (checked in the service); the property's event terms need
-// `property.settings.manage`.
+// Halls and events (Units 14.2–14.4, FR-27). Venues are set up with `inventory.manage`; events are booked
+// and closed by the front desk with `event.manage`, which also keeps the guest list and the group block
+// link; a discount above the front desk limit, or waiving a late cancellation's fee, also needs
+// `event.discount` (checked in the service); the property's event terms need `property.settings.manage`.
+// The kitchen moves event meals on with `kot.prepare`, as it does room-service tickets.
 
 export const createVenue = action(
   { name: 'venue.create', scope: 'property', permission: 'inventory.manage', input: VenueInput, idempotent: true },
@@ -49,4 +53,24 @@ export const closeEvent = action(
 export const updateEventSettings = action(
   { name: 'event.settings.update', scope: 'property', permission: 'property.settings.manage', input: EventSettingsInput, idempotent: true },
   ({ ctx, tx, input, audit }) => settings.updateEventSettings(ctx, tx, input, audit),
+);
+
+export const moveEventMeal = action(
+  { name: 'event.meal.move', scope: 'property', permission: 'kot.prepare', input: MoveMealInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => kitchen.moveMeal(ctx, tx, input, audit),
+);
+
+export const saveEventAttendees = action(
+  { name: 'event.attendees.save', scope: 'property', permission: 'event.manage', input: SaveAttendeesInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => attendees.saveAttendees(ctx, tx, input, audit),
+);
+
+export const importEventAttendees = action(
+  { name: 'event.attendees.import', scope: 'property', permission: 'event.manage', input: ImportAttendeesInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => attendees.importAttendees(ctx, tx, input, audit),
+);
+
+export const linkEventGroup = action(
+  { name: 'event.link_group', scope: 'property', permission: 'event.manage', input: LinkGroupInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => groups.linkGroup(ctx, tx, input, audit),
 );

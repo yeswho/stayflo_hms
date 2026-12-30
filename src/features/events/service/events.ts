@@ -37,7 +37,9 @@ type Planned = {
   slot: EventFieldsData['days'][number]['sessions'][number]['slot'];
   priceMinor: bigint;
 };
-type PlannedMeal = { date: string; menuItemId: string; name: string; chargeCodeId: string; unitPriceMinor: bigint; serveAt: Date; plannedPlates: number; note: string | null; sort: number };
+/** The kitchen's progress on a meal (Unit 14.4), carried over when the event is saved again. */
+type MealProgress = Pick<typeof eventMeal.$inferSelect, 'id' | 'status' | 'preparingAt' | 'readyAt' | 'servedAt' | 'servedBy' | 'servedPlates'>;
+type PlannedMeal = { date: string; menuItemId: string; name: string; chargeCodeId: string; unitPriceMinor: bigint; serveAt: Date; plannedPlates: number; note: string | null; sort: number } & Partial<MealProgress>;
 type PlannedLine = {
   kind: BillingLine['kind'];
   description: string;
@@ -66,7 +68,7 @@ async function nextEventNo(tx: DbExecutor, ctx: TenantContext) {
   return row!.nextNo - 1;
 }
 
-async function lockEvent(tx: DbExecutor, ctx: TenantContext, id: string, version?: number) {
+export async function lockEvent(tx: DbExecutor, ctx: TenantContext, id: string, version?: number) {
   const [row] = await tx
     .select()
     .from(event)
@@ -165,12 +167,32 @@ async function mealsOf(tx: DbExecutor, ctx: TenantContext, fields: EventFieldsDa
   const byId = new Map(items.map(item => [item.id, item]));
   const stored = eventId
     ? await tx
-        .select({ date: eventDay.date, menuItemId: eventMeal.menuItemId, name: eventMeal.name, chargeCodeId: eventMeal.chargeCodeId, unitPriceMinor: eventMeal.unitPriceMinor })
+        .select({
+          id: eventMeal.id,
+          date: eventDay.date,
+          menuItemId: eventMeal.menuItemId,
+          name: eventMeal.name,
+          chargeCodeId: eventMeal.chargeCodeId,
+          unitPriceMinor: eventMeal.unitPriceMinor,
+          status: eventMeal.status,
+          preparingAt: eventMeal.preparingAt,
+          readyAt: eventMeal.readyAt,
+          servedAt: eventMeal.servedAt,
+          servedBy: eventMeal.servedBy,
+          servedPlates: eventMeal.servedPlates,
+        })
         .from(eventMeal)
         .innerJoin(eventDay, eq(eventDay.id, eventMeal.eventDayId))
         .where(and(eq(eventMeal.orgId, ctx.orgId), eq(eventMeal.eventId, eventId)))
+        .orderBy(eventMeal.serveAt, eventMeal.sort)
     : [];
-  const kept = new Map(stored.map(m => [`${m.date}|${m.menuItemId}`, m]));
+  // A meal that stays on its day (the same item, in order when it is served twice) keeps its id, its price
+  // snapshot and how far the kitchen has got with it, so the kitchen's board stays valid across a save
+  const kept = new Map<string, typeof stored>();
+  for (const m of stored) {
+    const key = `${m.date}|${m.menuItemId}`;
+    kept.set(key, [...(kept.get(key) ?? []), m]);
+  }
   const onEvent = new Set(stored.map(m => m.menuItemId));
   const meals: PlannedMeal[] = [];
   fields.days.forEach((day, d) => {
@@ -186,8 +208,12 @@ async function mealsOf(tx: DbExecutor, ctx: TenantContext, fields: EventFieldsDa
       if ((!item.isActive || !item.categoryActive) && !onEvent.has(item.id)) {
         throw new DomainError('CONFLICT', 'This menu item is switched off.', { fieldErrors: { [path]: ['inactive'] } });
       }
-      const snapshot = kept.get(`${day.date}|${item.id}`) ?? { name: item.name, chargeCodeId: item.chargeCodeId, unitPriceMinor: item.priceMinor };
-      meals.push({ date: day.date, menuItemId: item.id, name: snapshot.name, chargeCodeId: snapshot.chargeCodeId, unitPriceMinor: snapshot.unitPriceMinor, serveAt: localInstant(day.date, meal.time, ctx.timezone), plannedPlates: meal.plates, note: meal.note, sort: i });
+      const previous = kept.get(`${day.date}|${item.id}`)?.shift();
+      const snapshot = previous ?? { name: item.name, chargeCodeId: item.chargeCodeId, unitPriceMinor: item.priceMinor };
+      const progress: Partial<MealProgress> = previous
+        ? { id: previous.id, status: previous.status, preparingAt: previous.preparingAt, readyAt: previous.readyAt, servedAt: previous.servedAt, servedBy: previous.servedBy, servedPlates: previous.servedPlates }
+        : {};
+      meals.push({ date: day.date, menuItemId: item.id, name: snapshot.name, chargeCodeId: snapshot.chargeCodeId, unitPriceMinor: snapshot.unitPriceMinor, serveAt: localInstant(day.date, meal.time, ctx.timezone), plannedPlates: meal.plates, note: meal.note, sort: i, ...progress });
     });
   });
   return meals;

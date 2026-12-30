@@ -990,6 +990,19 @@ Planned 2026-12-30 with the product owner. Decisions behind it: parking is free 
   - Events report (by type and status: events, headcount, revenue) on the reports page with CSV export.
 - **Tests:** the catering list shows only today's confirmed meals; status moves and their permissions; served plates reach the close; the upload's validation and row limit; the link both ways; the report figures from seeded events; kitchen switch UI test; RLS for `event_attendee`.
 - **Done when:** the kitchen cooks event meals from its own side of the screen, the banquet team works from the printed sheet, and the organiser gets an attendance sheet. The gate passes, plus the design workflow.
+- **Built (Unit 14.4):**
+  - Migrations `0127` (generated: `event_meal_status` and the meal's kitchen columns, `event.group_block_id` with its FK and unique index, `event_attendee`), `0128` (RLS, `tenant_isolation`, restrictive `partner_scope` and grants for `event_attendee`) and `0129` (`report_name` gains `events`, for exports).
+  - Services `service/kitchen.ts` (`moveMeal`), `service/attendees.ts` (`saveAttendees`, `importAttendees` through the imports parser, now exported from `@/features/imports`) and `service/groups.ts` (`linkGroup`). Queries `getCateringBoard`, `getLinkableGroups`, `getEventOfGroup`, `getGroupPrefill`; `getEvent` gains the guest list, the linked block and each meal's status. The reports gain `events`.
+  - Actions `event.meal.move` (`kot.prepare`), `event.attendees.save`, `event.attendees.import`, `event.link_group` (`event.manage`).
+  - Screens: the kitchen page's Room service / Catering switch (`KitchenSides`, stored per device) and `CateringBoard`; on the event page the guest list (typed in a side sheet or uploaded), Overnight guests (link, unlink, start a block), and the two print links; `/events/[eventId]/order-sheet` and `/events/[eventId]/attendance`; the groups page's `?event=` start; the group block page names its event; Reports → Events. `PrintButton` moved to `src/components`.
+  - **Deviations:**
+    - The catering board and the switch live in the restaurant feature, typed by their own props; the kitchen page passes them the events feature's reads, so restaurant doesn't depend on events.
+    - "Today" is the business date. Served meals leave the lanes and are counted in a line above them.
+    - A kitchen move doesn't change the event's version, so an open event form still saves. A save keeps each meal that stays (same day and item, in serving order) with its id and its kitchen progress; before, every save replaced the meals' rows.
+    - The guest list file goes to the action as base64 (at most 512 KB, under the 1 MB server action limit), not through storage. A file whose headings don't name a name column has no header row and is read as name, organisation, phone, email; a one-line file reads as headings only and is refused as empty.
+    - A block started from an event is linked by a second call after it is created (`event.link_group`), not in the block's transaction; if that fails, the event page still offers the link. Linking doesn't change the event's version.
+    - The events report counts events by their first day; revenue is the charge postings from closing and cancelling and their reversals, before tax; rows follow the order of the type and status enums.
+    - The RLS isolation test now also covers `event_meal`, `event_line` and `event_setting` (left out in Unit 14.3).
 
 ---
 
