@@ -8,7 +8,7 @@ import { reservationBalance } from '@/features/folio';
 import { ensureDepartureTask } from '@/features/housekeeping';
 import { markRoomDirty } from '@/features/inventory';
 import { issueReservationInvoices } from '@/features/invoicing';
-import { checkInStay, checkOutStay, createReservation } from '@/features/reservations';
+import { checkInStay, checkOutStay, createReservation, writeVehicles } from '@/features/reservations';
 import { openOrdersFor } from '@/features/restaurant';
 import { guest, reservation } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
@@ -81,6 +81,9 @@ export async function checkIn(ctx: TenantContext, tx: DbExecutor, input: CheckIn
   const pii = checkRegistration(ctx, input);
   const stay = await checkInStay(ctx, tx, { id: input.reservationId, version: input.version, roomId: input.roomId, roomNotReady: input.roomNotReady }, audit);
   await register(ctx, tx, stay, input, pii, audit);
+  if (input.vehicles) {
+    await writeVehicles(ctx, tx, stay.id, input.vehicles, audit);
+  }
   return { id: stay.id, version: stay.version, roomNumber: stay.roomNumber };
 }
 
@@ -107,6 +110,7 @@ export async function walkIn(ctx: TenantContext, tx: DbExecutor, input: WalkInDa
     guarantee: 'none',
     specialRequests: null,
     override: null,
+    vehicles: input.vehicles,
   }, audit);
   const stay = await checkInStay(ctx, tx, { id: booked.id, version: 1, roomId: input.roomId, roomNotReady: input.roomNotReady }, audit);
   await register(ctx, tx, stay, input, pii, audit);

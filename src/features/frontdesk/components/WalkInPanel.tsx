@@ -1,5 +1,6 @@
 'use client';
 
+import type { VehicleLookup } from './CheckInForm';
 import type { PropertyAction, PropertyRef, RequestUpload, RoomOption, SavedScans } from './types';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -29,6 +30,8 @@ export function WalkInPanel(props: {
   guest: { id: string; name: string; nationality: string | null } | null;
   currency: string;
   tools: WalkInTools;
+  /** A returning guest's last vehicles (FR-26.1), offered on the check-in sheet. */
+  lookupVehicles?: VehicleLookup;
   onDone: (result: { id: string; confirmationNo: string; roomNumber: string }) => void;
 }) {
   const t = useTranslations('FrontDesk');
@@ -95,6 +98,7 @@ export function WalkInPanel(props: {
               requestUpload={props.tools.requestUpload}
               savedScans={props.tools.savedScans}
               cardHref={null}
+              lookupVehicles={props.lookupVehicles}
               submit={fields => props.tools.walkIn({
                 ...props.property,
                 input: { guestId: guest.id, roomTypeId: offer.roomTypeId, ratePlanId: offer.ratePlanId, departure: stay.departure, adults: stay.adults, children: stay.children, ...fields },

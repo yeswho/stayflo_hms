@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { daysBetween } from '@/utils/BusinessDate';
+import { VehicleList } from '@/utils/vehicles';
 
 // Reservation inputs (PRD FR-6.1–6.2). Shared by the service, the action and the booking form, so no
 // server-only imports here.
@@ -39,6 +40,8 @@ export const CreateReservationInput = z.object({
   guarantee: z.enum(GUARANTEES),
   specialRequests,
   override,
+  /** Vehicle details given at booking (FR-26.1); absent or empty for none. */
+  vehicles: VehicleList.optional(),
 }).superRefine(stayDates);
 export type CreateReservationData = z.output<typeof CreateReservationInput>;
 
@@ -245,3 +248,9 @@ export const PickUpInput = z.object({
   }
 });
 export type PickUpData = z.output<typeof PickUpInput>;
+
+// Vehicle details (Unit 14.1, FR-26.1): the shared rules live in @/utils/vehicles (the check-in form uses them too)
+
+/** Replace a stay's vehicles with this list (empty removes them all), until it is checked out. */
+export const SaveVehiclesInput = z.object({ reservationId: z.uuid(), vehicles: VehicleList });
+export type SaveVehiclesData = z.output<typeof SaveVehiclesInput>;

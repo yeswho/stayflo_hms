@@ -10,4 +10,6 @@ export { importedReservationsInUse, removeImportedReservations } from './service
 export { depositReminderIn, markDepositsReminded } from './service/reminders';
 export { assignRoom, createBlock, removeBlock } from './service/rooms';
 export { checkInStay, checkOutStay } from './service/stay';
+export { vehiclesOf, writeVehicles } from './service/vehicles';
+export type { VehicleView } from './service/vehicles';
 export { confirmHold, HOLD_RELEASED, markWebsiteBooking, rebookReleasedHold, releaseHold } from './service/website';

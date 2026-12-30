@@ -1,6 +1,6 @@
 'use server';
 
-import type { RoomChoice } from './queries';
+import type { RoomChoice, VehicleView } from './queries';
 import type { ModificationPreview } from './service/change';
 import type { DeparturePreview } from './service/stay';
 import { z } from 'zod';
@@ -8,13 +8,14 @@ import { action } from '@/server/action';
 import { withTenant } from '@/server/db';
 import { can } from '@/server/rbac';
 import { requireTenant } from '@/server/tenant';
-import { AssignRoomInput, AutoAssignInput, CancelReservationInput, ChangeDepartureInput, CreateBlockInput, CreateGroupBlockInput, CreateReservationInput, ModifyReservationInput, NoShowInput, PickUpInput, ReleaseGroupBlockInput, RemoveBlockInput, SaveGroupDepositsInput, UnassignRoomInput, UpdateGroupBlockInput } from './model';
-import { getRoomChoices } from './queries';
+import { AssignRoomInput, AutoAssignInput, CancelReservationInput, ChangeDepartureInput, CreateBlockInput, CreateGroupBlockInput, CreateReservationInput, ModifyReservationInput, NoShowInput, PickUpInput, ReleaseGroupBlockInput, RemoveBlockInput, SaveGroupDepositsInput, SaveVehiclesInput, UnassignRoomInput, UpdateGroupBlockInput } from './model';
+import { getGuestLastVehicles, getRoomChoices } from './queries';
 import { cancelReservation as cancel, modifyReservation as modify, markNoShow as noShow, previewIn } from './service/change';
 import { createReservation as create } from './service/create';
 import * as groups from './service/groups';
 import * as rooms from './service/rooms';
 import { changeDeparture as moveDeparture, previewDepartureIn } from './service/stay';
+import { saveVehicles as replaceVehicles } from './service/vehicles';
 
 // Reservations (/dashboard/[propertySlug]/reservations). Overriding the rate or waiving a fee needs
 // reservation.override_rate as well, checked in the services (PRD §3).
@@ -194,3 +195,31 @@ export const pickUpReservation = action(
   { name: 'reservation.pick_up', scope: 'property', permission: 'reservation.create', input: PickUpInput, idempotent: true },
   ({ ctx, tx, input, audit }) => groups.pickUpReservation(ctx, tx, input, audit),
 );
+
+// Vehicle details (Unit 14.1, FR-26.1): changing a stay's vehicles is changing the stay (reservation.modify).
+
+export const saveVehicles = action(
+  { name: 'reservation.vehicles.save', scope: 'property', permission: 'reservation.modify', input: SaveVehiclesInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => replaceVehicles(ctx, tx, input, audit),
+);
+
+/**
+ * The vehicles of a guest's latest stay at the property, offered (never added by itself) when booking them
+ * again. A read, so not an `action()`; null without `reservation.create` or for input that doesn't parse.
+ */
+export async function lookupGuestVehicles(propertySlug: string, guestId: unknown): Promise<VehicleView[] | null> {
+  const parsed = z.uuid().safeParse(guestId);
+  if (typeof propertySlug !== 'string' || !parsed.success) {
+    return null;
+  }
+  let ctx;
+  try {
+    ctx = await requireTenant(propertySlug);
+  } catch {
+    return null;
+  }
+  if (!can(ctx, 'reservation.create')) {
+    return null;
+  }
+  return getGuestLastVehicles(ctx, parsed.data);
+}

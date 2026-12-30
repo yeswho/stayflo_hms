@@ -95,6 +95,7 @@ describe('FrontDeskActions (Unit 2.7)', () => {
         cardSigned: true,
         idScanKeys: [],
         roomNotReady: null,
+        vehicles: [],
         passportNo: 'N1234567',
       },
     })));

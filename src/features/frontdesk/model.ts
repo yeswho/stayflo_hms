@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VehicleList } from '@/utils/vehicles';
 
 // Front desk inputs (PRD FR-8.2–8.5). Shared by the services, the actions and the check-in forms, so no
 // server-only imports here.
@@ -26,6 +27,8 @@ const RegistrationFields = {
   visaNo: optionalText(50).optional(),
   /** Check in to a room that isn't clean or inspected, or is out of service, with the reason (`hk.update_status`). */
   roomNotReady: z.object({ reason: z.string().trim().min(3).max(500) }).nullable(),
+  /** The stay's vehicles (FR-26.1), replacing those on file; absent leaves them as they are. */
+  vehicles: VehicleList.optional(),
 };
 export type RegistrationData = z.output<z.ZodObject<typeof RegistrationFields>>;
 

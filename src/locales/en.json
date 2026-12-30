@@ -1361,7 +1361,8 @@
     "next_destination": "Next destination",
     "guest_signature": "Guest's signature",
     "staff_signature": "Received by",
-    "declaration": "I confirm these details are correct. The hotel keeps this card as the law requires."
+    "declaration": "I confirm these details are correct. The hotel keeps this card as the law requires.",
+    "vehicles": "Vehicles (plate and type)"
   },
   "WalkIn": {
     "title_bar": "Walk-in",
@@ -1405,7 +1406,9 @@
     "departures_empty_hint": "Guests due out on this business date appear here to check out.",
     "in_house_empty_hint": "Checked-in guests staying tonight appear here.",
     "new_booking": "New booking",
-    "walk_in": "Walk-in"
+    "walk_in": "Walk-in",
+    "plate_arriving": "Arriving today",
+    "plate_room": "Room {room}"
   },
   "Housekeeping": {
     "title_bar": "Housekeeping",
@@ -3638,14 +3641,18 @@
       "modify": "Changes a reservation's dates, room type, rate plan or guests.",
       "no_show": "Marks a reservation as a no-show, charging or waiving the fee.",
       "unassign_room": "Removes a reservation's room assignment from a date.",
-      "pick_up": "Adds a named reservation to a group block (the rooming list): its nights use the block's rooms at the group's price."
+      "pick_up": "Adds a named reservation to a group block (the rooming list): its nights use the block's rooms at the group's price.",
+      "vehicles": {
+        "save": "Replaces a stay's vehicle details (plates, types and notes) until the guest checks out."
+      }
     },
     "reservations": {
       "fn": {
         "lookupStayRooms": "The rooms a stay could move to, with what holds each.",
         "lookupWalkInRooms": "The rooms free for a walk-in tonight.",
         "previewDeparture": "Prices a later departure's extra nights, at the plan's price and at the current rate, before it is saved.",
-        "previewModification": "Prices a reservation change before it is saved."
+        "previewModification": "Prices a reservation change before it is saved.",
+        "lookupGuestVehicles": "The vehicles of a guest's last stay here, offered when booking them again."
       }
     },
     "restaurant": {
@@ -5580,5 +5587,56 @@
     "confirm_off": "Switch off",
     "preview_from": "from",
     "preview_to": "to"
+  },
+  "Vehicles": {
+    "legend": "Vehicle details",
+    "hint": "Optional. Whose vehicle is whose, for the security desk. Parking isn't assigned.",
+    "plate": "Number plate",
+    "plate_example": "BA 2 PA 1234",
+    "kind": "Type",
+    "kind_car": "Car",
+    "kind_motorbike": "Motorbike",
+    "kind_jeep_suv": "Jeep / SUV",
+    "kind_van": "Van",
+    "kind_bus": "Bus",
+    "kind_other": "Other",
+    "note": "Note",
+    "note_example": "Colour, model, where it's parked",
+    "remove": "Remove {plate}",
+    "vehicle_n": "vehicle {n}",
+    "offered": "Last stay:",
+    "offered_add": "{count, plural, one {Add it} other {Add them}}",
+    "add_first": "Add vehicle",
+    "add": "Add another",
+    "full": "Up to {max} vehicles",
+    "error_plate": "Type the number plate (2 to 20 characters), once per stay, or remove the row.",
+    "error_note": "Keep the note to 100 characters.",
+    "error_too_many": "A stay lists up to {max} vehicles.",
+    "error_list": "Check the vehicles.",
+    "error_closed": "This stay has ended, so its vehicles can't change.",
+    "edit": "Edit",
+    "saved": "Vehicles saved.",
+    "none": "No vehicle on file.",
+    "sheet_title": "Vehicle details",
+    "sheet_description": "The vehicles that came with this stay. Saving replaces the list.",
+    "saving": "Saving…",
+    "save": "Save vehicles",
+    "search_heading": "Find a vehicle",
+    "search_label": "Find a guest by number plate",
+    "search_placeholder": "Find by plate, e.g. 1234",
+    "search_none": "No guest here has that plate.",
+    "search_count": "{count, plural, one {# guest} other {# guests}}",
+    "search_short": "Type at least 3 characters of the plate.",
+    "filter_with": "With vehicles",
+    "filter_empty": "No guest in the house has a vehicle on file",
+    "filter_empty_hint": "Add vehicles at check-in or on the reservation.",
+    "print_list": "Print vehicles",
+    "print_title": "Vehicles in house",
+    "print_count": "{count, plural, one {# vehicle} other {# vehicles}}",
+    "print_empty": "No guest in the house has a vehicle on file.",
+    "print": "Print",
+    "col_guest": "Guest",
+    "col_room": "Room",
+    "col_departure": "Departs"
   }
 }

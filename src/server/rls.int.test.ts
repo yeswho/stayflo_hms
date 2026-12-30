@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, arAllocation, arItem, arPayment, arWriteOff, auditLog, businessDay, cbmsSync, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, companyAccount, confirmationSequence, dailyStat, emailLog, folio, folioPosting, fxRate, groupBlock, groupBlockDeposit, groupBlockNight, groupBlockRoom, groupSetting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, partnerMember, payment, paymentGateway, paymentIntent, pricingRule, property, propertyMember, propertySecret, ratePlan, ratePlanAccount, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, website, websiteDomain, websiteMedia } from '@/models/Schema';
+import { account, arAllocation, arItem, arPayment, arWriteOff, auditLog, businessDay, cbmsSync, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, companyAccount, confirmationSequence, dailyStat, emailLog, folio, folioPosting, fxRate, groupBlock, groupBlockDeposit, groupBlockNight, groupBlockRoom, groupSetting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, partnerMember, payment, paymentGateway, paymentIntent, pricingRule, property, propertyMember, propertySecret, ratePlan, ratePlanAccount, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, reservationVehicle, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, website, websiteDomain, websiteMedia } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -158,6 +158,8 @@ describe('tenant isolation with RLS', () => {
         await tx.insert(paymentIntent).values({ orgId: type.orgId, propertyId: type.propertyId, folioId: window!.id, provider: 'khalti', amountMinor: 100n, currency: 'NPR', testMode: true, providerRef: `pidx-${type.orgId}`, createdBy: 'seed' });
         await tx.insert(routingRule).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, targetFolioId: window!.id, matchCategory: 'room', createdBy: 'seed' });
         await tx.insert(registration).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, guestIds: [guests.find(g => g.orgId === type.orgId)!.id] });
+        // Vehicle details (Unit 14.1)
+        await tx.insert(reservationVehicle).values({ orgId: type.orgId, propertyId: type.propertyId, reservationId: booked!.id, plate: 'BA 2 PA 1234', plateKey: 'BA2PA1234', createdBy: 'seed' });
         await tx.insert(confirmationSequence).values({ orgId: type.orgId, propertyId: type.propertyId, prefix: 'KAT', nextValue: 100002 });
         // Group blocks (Unit 12.1): a block with its house account, a room type, a night and a deposit
         const [master] = await tx.insert(folio).values({ orgId: type.orgId, propertyId: type.propertyId, payeeName: 'Wedding' }).returning({ id: folio.id });
@@ -205,6 +207,7 @@ describe('tenant isolation with RLS', () => {
       sequences: await tx.select({ orgId: confirmationSequence.orgId }).from(confirmationSequence),
       assignments: await tx.select({ orgId: roomAssignment.orgId }).from(roomAssignment),
       registrations: await tx.select({ orgId: registration.orgId }).from(registration),
+      vehicles: await tx.select({ orgId: reservationVehicle.orgId }).from(reservationVehicle),
       statusLog: await tx.select({ orgId: roomStatusLog.orgId }).from(roomStatusLog),
       hkTasks: await tx.select({ orgId: hkTask.orgId }).from(hkTask),
       tickets: await tx.select({ orgId: maintenanceTicket.orgId }).from(maintenanceTicket),
@@ -286,6 +289,7 @@ describe('tenant isolation with RLS', () => {
       sequences: [{ orgId: ORG_A }],
       assignments: [{ orgId: ORG_A }],
       registrations: [{ orgId: ORG_A }],
+      vehicles: [{ orgId: ORG_A }],
       statusLog: [{ orgId: ORG_A }],
       hkTasks: [{ orgId: ORG_A }],
       tickets: [{ orgId: ORG_A }],

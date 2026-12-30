@@ -2,6 +2,7 @@
 
 import type { CheckInFields } from '../model';
 import type { RequestUpload, RoomOption, SavedScans } from './types';
+import type { VehicleDraft } from '@/components/vehicleDrafts';
 import type { ActionResult } from '@/server/action';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
@@ -11,6 +12,8 @@ import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { toDrafts, useVehicleMessages } from '@/components/vehicleDrafts';
+import { VehicleFields } from '@/components/VehicleFields';
 import { Link } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
 import { CheckInFieldsInput, MAX_ID_SCANS } from '../model';
@@ -23,6 +26,8 @@ const check = `
 `;
 
 type Scan = { key: string; name: string };
+/** The vehicles of a guest's last stay here (a server read). */
+export type VehicleLookup = (propertySlug: string, guestId: string) => Promise<{ plate: string; kind: VehicleDraft['kind']; note: string | null }[] | null>;
 
 /**
  * Check-in (FR-8.2) as one side sheet, for a booked arrival and for a walk-in alike: the room, the guest's
@@ -44,6 +49,10 @@ export function CheckInForm(props: {
   savedScans: SavedScans | null;
   /** Where to print the registration card before the guest signs; none for a walk-in not yet booked. */
   cardHref: string | null;
+  /** The stay's vehicles on file (FR-26.1); saving the check-in replaces them with what the sheet shows. */
+  vehicles?: VehicleDraft[];
+  /** A returning guest's last vehicles, offered when the stay has none yet (the walk-in). */
+  lookupVehicles?: VehicleLookup;
   submit: (fields: CheckInFields) => Promise<ActionResult<unknown>>;
   onDone: (data: unknown) => void;
 }) {
@@ -62,6 +71,18 @@ export function CheckInForm(props: {
   const [openError, setOpenError] = useState(false);
   const savedScans = props.savedScans;
   const guestId = props.guest.id;
+  const [vehicles, setVehicles] = useState<VehicleDraft[]>(() => props.vehicles ?? []);
+  const [offered, setOffered] = useState<VehicleDraft[]>([]);
+  const lookupVehicles = props.lookupVehicles;
+  const propertySlug = props.propertySlug;
+
+  useEffect(() => {
+    let live = true;
+    void lookupVehicles?.(propertySlug, guestId).then(found => live && setOffered(toDrafts(found ?? [])), () => {});
+    return () => {
+      live = false;
+    };
+  }, [lookupVehicles, propertySlug, guestId]);
 
   // What's on file already: a returning guest's passport needn't be scanned again
   useEffect(() => {
@@ -97,13 +118,14 @@ export function CheckInForm(props: {
   const chosenReady = chosen ? READY.has(chosen.hkStatus) && !chosen.outOfService : true;
   const blocked = !chosenReady && !props.can.overrideRoom;
 
+  const vehicleMessage = useVehicleMessages();
   const form = useActionForm(
     CheckInFieldsInput,
     input => props.submit(input),
     result => props.onDone(result.data),
     {
       detailKeys: ['hkStatus', 'outOfService', 'holders', 'nights', 'date', 'status', 'version', 'arrival'],
-      explain: (field, reason) => (field === 'roomNotReady.reason' ? t('error_reason') : reason === 'forbidden' ? t('error_forbidden') : undefined),
+      explain: (field, reason) => vehicleMessage(field, reason) ?? (field === 'roomNotReady.reason' ? t('error_reason') : reason === 'forbidden' ? t('error_forbidden') : undefined),
       summary: errors => (errors.version
         ? t('error_version')
         : errors.roomId?.[0] === 'not_ready'
@@ -152,6 +174,7 @@ export function CheckInForm(props: {
           cardSigned,
           idScanKeys: scans.map(s => s.key),
           roomNotReady: chosenReady ? null : notReady,
+          vehicles,
           // Left out unless typed: blank keeps what is on the guest profile
           ...(props.can.pii && foreign && values.passportNo.trim() !== '' && { passportNo: values.passportNo }),
           ...(props.can.pii && foreign && values.visaNo.trim() !== '' && { visaNo: values.visaNo }),
@@ -360,6 +383,10 @@ export function CheckInForm(props: {
             </Field>
           )}
         </section>
+
+        <div className="border-t pt-4">
+          <VehicleFields id="ci-vehicles" value={vehicles} onChange={setVehicles} errors={err} offered={offered} />
+        </div>
 
         <section aria-labelledby="ci-card" className="space-y-2 border-t pt-4">
           <h3 id="ci-card" className="text-sm font-medium">{t('card_heading')}</h3>

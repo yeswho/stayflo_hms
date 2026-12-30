@@ -232,6 +232,40 @@ export const reservation = pgTable(
   ],
 );
 
+export const vehicleKindEnum = pgEnum('vehicle_kind', ['car', 'motorbike', 'jeep_suv', 'van', 'bus', 'other']);
+
+/**
+ * A vehicle that came with a stay (Unit 14.1, FR-26.1): which guest owns which car, for the security desk.
+ * Parking is first come, so there is no spot. `plate` is as typed; `plate_key` is upper case, Devanagari
+ * digits as ASCII, without spaces, hyphens or dots, for matching (`BA 2 PA 1234` = `ba-2-pa-1234`, and
+ * `बा २ प १२३४` is found by `1234`). At most 5 per stay (the service).
+ */
+export const reservationVehicle = pgTable(
+  'reservation_vehicle',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    reservationId: uuid('reservation_id').notNull(),
+    plate: text('plate').notNull(),
+    plateKey: text('plate_key').notNull(),
+    kind: vehicleKindEnum('kind').default('car').notNull(),
+    note: text('note'),
+    /** Its place in the stay's list, as staff entered it. */
+    sort: smallint('sort').default(0).notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+  },
+  t => [
+    foreignKey({ name: 'reservation_vehicle_reservation_fk', columns: [t.orgId, t.propertyId, t.reservationId], foreignColumns: [reservation.orgId, reservation.propertyId, reservation.id] }).onDelete('cascade'),
+    unique('reservation_vehicle_plate_unique').on(t.reservationId, t.plateKey),
+    index('reservation_vehicle_property_plate_idx').on(t.propertyId, t.plateKey),
+    check('reservation_vehicle_plate', sql`length(trim(${t.plate})) between 2 and 20 and length(${t.plateKey}) between 2 and 20 and ${t.plateKey} !~ '[[:space:]-]'`),
+    check('reservation_vehicle_note', sql`${t.note} is null or length(${t.note}) <= 100`),
+  ],
+);
+
 /**
  * The price of each night, snapshotted at booking (ADR-007): later rate changes don't touch it. Night audit
  * posts room charges from here, and `posted_posting_id` makes that idempotent (Unit 4.10).

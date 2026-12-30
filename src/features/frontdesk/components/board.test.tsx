@@ -30,6 +30,7 @@ const stay = (n: number, extra: Partial<BoardStay>): BoardStay => ({
   roomTypeCode: 'DLX',
   guest: { id: ID(7), name: `Guest ${n}`, nationality: 'NP', vip: false },
   room: null,
+  vehicles: [],
   ...extra,
 });
 const board: Board = {

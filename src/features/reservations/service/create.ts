@@ -13,6 +13,7 @@ import { addDays } from '@/utils/BusinessDate';
 import { toDecimalString, toMinor } from '@/utils/money';
 import { channelBlocks, confirmationPrefix } from '../model';
 import { confirmationSequence, reservation, reservationNight } from '../schema';
+import { writeVehicles } from './vehicles';
 import 'server-only';
 
 // Creating a reservation (PRD FR-6.1, FR-6.2, FR-6.6, ARCHITECTURE §7.1, ADR-005), in one transaction:
@@ -176,6 +177,9 @@ export async function createReservation(
     specialRequests: input.specialRequests,
     rateOverrideReason: channel?.reason ?? input.override?.reason ?? null,
   }, snapshot, payee);
+  if (input.vehicles && input.vehicles.length > 0) {
+    await writeVehicles(ctx, tx, reservationId, input.vehicles, audit);
+  }
 
   // 4. Record who did it
   const total = snapshot.reduce((sum, n) => sum + n.amountMinor, 0n);

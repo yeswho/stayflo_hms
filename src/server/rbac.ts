@@ -53,6 +53,10 @@ export const PERMISSIONS = [
   // Group blocks (Unit 12.1): hold rooms for a group, its deposit schedule and release; picking up is reservation.create
   'group_block.read',
   'group_block.manage',
+  // Halls and events (Units 14.2–14.4, FR-27, planned): granted now so the matrix matches PRD §3
+  'event.read',
+  'event.manage',
+  'event.discount',
   'room.assign',
   'frontdesk.checkin',
   'frontdesk.checkout',
@@ -115,6 +119,9 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
   front_office_manager: new Set<Permission>([
     'group_block.read',
     'group_block.manage',
+    'event.read',
+    'event.manage',
+    'event.discount',
     'rates.read',
     'guest.read',
     'guest.manage',
@@ -149,6 +156,8 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
   ]),
   front_desk: new Set<Permission>([
     'group_block.read',
+    'event.read',
+    'event.manage',
     'rates.read',
     'guest.read',
     'guest.manage',
@@ -180,6 +189,7 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
   hk_attendant: new Set<Permission>(['hk.read', 'hk.update_status', 'maintenance.create']),
   accountant: new Set<Permission>([
     'group_block.read',
+    'event.read',
     'rates.read',
     'guest.read',
     'reservation.read',
@@ -201,6 +211,7 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
   ]),
   night_auditor: new Set<Permission>([
     'group_block.read',
+    'event.read',
     'rates.read',
     'guest.read',
     'guest.pii.read',
@@ -221,9 +232,10 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
     'menu.read',
     'kot.read',
   ]),
-  revenue_manager: new Set<Permission>(['rates.read', 'rates.manage', 'guest.read', 'reservation.read', 'group_block.read', 'group_block.manage', 'reports.read']),
+  revenue_manager: new Set<Permission>(['rates.read', 'rates.manage', 'guest.read', 'reservation.read', 'group_block.read', 'group_block.manage', 'event.read', 'reports.read']),
   read_only: new Set<Permission>([
     'group_block.read',
+    'event.read',
     'rates.read',
     'guest.read',
     'reservation.read',

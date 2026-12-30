@@ -21,9 +21,10 @@ import { Invoices } from '@/features/invoicing/components/Invoices';
 import { getFolioInvoices } from '@/features/invoicing/queries';
 import { checkPaymentIntent, createPaymentIntent, refundViaGateway } from '@/features/payments/actions';
 import { getCollectableGateways, getIntents } from '@/features/payments/queries';
-import { assignRoom, cancelReservation, changeDeparture, markNoShow, modifyReservation, previewDeparture, previewModification, unassignRoom } from '@/features/reservations/actions';
+import { assignRoom, cancelReservation, changeDeparture, markNoShow, modifyReservation, previewDeparture, previewModification, saveVehicles, unassignRoom } from '@/features/reservations/actions';
 import { ReservationActions } from '@/features/reservations/components/ReservationActions';
 import { ReservationView } from '@/features/reservations/components/ReservationView';
+import { VehiclesPanel } from '@/features/reservations/components/VehiclesPanel';
 import { getBookingChoices, getReservation, getRoomChoices } from '@/features/reservations/queries';
 import { placeKitchenOrder } from '@/features/restaurant/actions';
 import { RoomServicePanel, RoomServiceProvider } from '@/features/restaurant/components/RoomService';
@@ -95,6 +96,7 @@ export default async function ReservationPage(props: ReservationPageProps) {
           arrival: reservation.arrival,
           departure: reservation.departure,
           guest: { id: reservation.guest.id, name: `${reservation.guest.firstName} ${reservation.guest.lastName}`.trim(), nationality: reservation.guest.nationality },
+          vehicles: reservation.vehicles,
         }}
         property={property}
         businessDate={ctx.businessDate}
@@ -128,6 +130,12 @@ export default async function ReservationPage(props: ReservationPageProps) {
           : undefined}
       />
       <ReservationView reservation={reservation} calendar={ctx.fiscalCalendar} groupHref={reservation.group && can(ctx, 'group_block.read') ? `/dashboard/${ctx.propertySlug}/groups/${reservation.group.id}` : null} />
+      <VehiclesPanel
+        reservationId={reservation.id}
+        vehicles={reservation.vehicles}
+        property={property}
+        edit={(reservation.status === 'confirmed' || reservation.status === 'checked_in') && can(ctx, 'reservation.modify') ? { save: saveVehicles } : null}
+      />
       {channel && <ChannelOrigin channel={channel} propertySlug={ctx.propertySlug} timezone={ctx.timezone} canQueue />}
       {can(ctx, 'folio.read') && (
         <FolioPanel

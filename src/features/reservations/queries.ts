@@ -1,3 +1,4 @@
+import type { VehicleView } from './service/vehicles';
 import type { NightRange, TapeBar, TapeChart, TapeRoom, TapeStay, TapeType } from './tape';
 import type { OrgContext, TenantContext } from '@/server/tenant';
 import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
@@ -7,11 +8,14 @@ import { canOnProperty } from '@/server/rbac';
 import { addDays, dateInTimeZone } from '@/utils/BusinessDate';
 import { toDecimalString } from '@/utils/money';
 import { cancellationFee } from './fees';
-import { groupBlock, reservation, reservationNight, roomAssignment } from './schema';
+import { groupBlock, reservation, reservationNight, reservationVehicle, roomAssignment } from './schema';
+import { vehiclesOf } from './service/vehicles';
 import { clip, packLanes, uncovered, windowDays } from './tape';
 import 'server-only';
 
 // Reservation reads. Money leaves as decimal strings in the property's currency.
+
+export type { VehicleView } from './service/vehicles';
 
 export type ReservationDetail = Awaited<ReturnType<typeof getReservation>>;
 
@@ -66,6 +70,7 @@ export function getReservation(ctx: TenantContext, id: string) {
       .innerJoin(room, eq(room.id, roomAssignment.roomId))
       .where(and(eq(roomAssignment.orgId, ctx.orgId), eq(roomAssignment.reservationId, id), isNull(roomAssignment.releasedAt)))
       .orderBy(asc(roomAssignment.startDate));
+    const vehicles = await vehiclesOf(tx, ctx, [id]);
     const total = nights.reduce((sum, n) => sum + n.amountMinor, 0n);
     const { createdAt, cancelledAt, noShowAt, cancellationFeeMinor, policy, groupBlockId, groupBlockName, ...fields } = row;
     const money = (minor: bigint) => toDecimalString(minor, ctx.currency);
@@ -98,7 +103,30 @@ export function getReservation(ctx: TenantContext, id: string) {
       rooms,
       /** The group block the reservation was picked up from (Unit 12.1). */
       group: groupBlockId && groupBlockName ? { id: groupBlockId, name: groupBlockName } : null,
+      /** Vehicles that came with the stay (Unit 14.1), in the order they were added. */
+      vehicles: vehicles.get(id) ?? [],
     };
+  });
+}
+
+/**
+ * The vehicles of a guest's latest stay at this property that had any, for offering when they book again
+ * (FR-26.1). Empty when none of their stays here listed one.
+ */
+export function getGuestLastVehicles(ctx: TenantContext, guestId: string): Promise<VehicleView[]> {
+  return withTenant(ctx, async (tx) => {
+    const [latest] = await tx
+      .select({ id: reservation.id })
+      .from(reservation)
+      .where(and(
+        eq(reservation.orgId, ctx.orgId),
+        eq(reservation.propertyId, ctx.propertyId),
+        eq(reservation.guestId, guestId),
+        sql`exists (select 1 from ${reservationVehicle} where ${reservationVehicle.reservationId} = ${reservation.id})`,
+      ))
+      .orderBy(desc(reservation.arrival), desc(reservation.createdAt))
+      .limit(1);
+    return latest ? (await vehiclesOf(tx, ctx, [latest.id])).get(latest.id) ?? [] : [];
   });
 }
 

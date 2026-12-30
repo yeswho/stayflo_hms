@@ -6,6 +6,7 @@ import type { AvailabilityQuery } from '@/features/rates/components/Availability
 import type { AvailabilityResult } from '@/features/rates/components/types';
 import type { BookingOffer, BookingStay, PropertyAction, PropertyRef } from '@/features/reservations/components/types';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
+import type { VehicleKind } from '@/utils/vehicles';
 import { useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,8 @@ type GuestChoice = { id: string; name: string; detail: string; nationality: stri
  * belonged to the old stay. With `walkIn` (Unit 2.7), the stay starts on the business date and the right
  * side checks the guest in instead of booking.
  */
+type VehicleLookup = (propertySlug: string, guestId: string) => Promise<{ plate: string; kind: VehicleKind; note: string | null }[] | null>;
+
 export function BookingWorkspace(props: {
   property: PropertyRef;
   /** The property's country: local guest phone numbers get its code (Unit 8.1). */
@@ -48,6 +51,8 @@ export function BookingWorkspace(props: {
   /** ID scans for a new guest; with `guest.pii.read`. */
   guestIdScans?: GuestIdScanActions;
   createReservation: PropertyAction;
+  /** A returning guest's last vehicles (FR-26.1), offered on the booking and the walk-in check-in. */
+  lookupVehicles?: VehicleLookup;
   walkIn?: WalkInTools;
 }) {
   const t = useTranslations('Booking');
@@ -171,6 +176,7 @@ export function BookingWorkspace(props: {
             guest={guest}
             currency={props.currency}
             tools={props.walkIn}
+            lookupVehicles={props.lookupVehicles}
             onDone={({ id }) => router.push(`/dashboard/${props.property.propertySlug}/reservations/${id}`)}
           />
         )}
@@ -184,6 +190,7 @@ export function BookingWorkspace(props: {
             calendar={props.calendar}
             canOverride={props.canOverride}
             createReservation={props.createReservation}
+            lookupVehicles={props.lookupVehicles}
             submissionKey={bookingKey}
             onBooked={({ id }) => router.push(`/dashboard/${props.property.propertySlug}/reservations/${id}`)}
             onStale={() => search(query, t('stale_notice'))}

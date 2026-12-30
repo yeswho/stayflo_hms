@@ -8,7 +8,7 @@ import { horizonEnd } from '@/features/inventory';
 import { lookupAvailability } from '@/features/rates/actions';
 import { AvailabilitySearchInput } from '@/features/rates/model';
 import { searchAvailability } from '@/features/rates/searchAvailability';
-import { createReservation } from '@/features/reservations/actions';
+import { createReservation, lookupGuestVehicles } from '@/features/reservations/actions';
 import { can } from '@/server/rbac';
 import { storageConfigured } from '@/server/storage';
 import { requireTenantPage } from '@/server/tenant';
@@ -69,6 +69,7 @@ export default async function NewBookingPage(props: NewBookingPageProps) {
         revealGuestPii={revealGuestPii}
         guestIdScans={{ upload: (await storageConfigured()) ? requestGuestIdScanUpload : null, open: openGuestIdScan }}
         createReservation={createReservation}
+        lookupVehicles={can(ctx, 'reservation.create') ? lookupGuestVehicles : undefined}
       />
     </>
   );

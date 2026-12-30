@@ -135,6 +135,7 @@ const reservation: NonNullable<ReservationDetail> = {
   timezone: 'Asia/Kathmandu',
   rooms: [],
   group: null,
+  vehicles: [],
   cancellation: { policy: { type: 'free_until', before: { value: 1, unit: 'days' } }, fee: '0.00', free: true, freeUntil: '2026-12-05T18:15:00.000Z', noShowFee: '9000.00' },
 };
 

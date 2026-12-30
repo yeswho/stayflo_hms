@@ -2,14 +2,17 @@
 
 import type { BookingOffer, BookingStay, PropertyAction, PropertyRef } from './types';
 import type { ExplainField } from '@/components/form/useActionForm';
+import type { VehicleDraft } from '@/components/vehicleDrafts';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Field } from '@/components/form/Field';
 import { describedBy, selectClass, textareaClass } from '@/components/form/fieldProps';
 import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { toDrafts, useVehicleMessages } from '@/components/vehicleDrafts';
+import { VehicleFields } from '@/components/VehicleFields';
 import { cn } from '@/utils/Helpers';
 import { divRoundHalfUp, formatMoney, toDecimalString, toMinor } from '@/utils/money';
 import { adToBs, formatAd, formatBs, isAdInBsRange } from '@/utils/nepali-date';
@@ -34,6 +37,8 @@ export function BookingForm(props: {
   calendar: FiscalCalendar;
   canOverride: boolean;
   createReservation: PropertyAction;
+  /** The vehicles of the guest's last stay here, offered for this one (FR-26.1); absent without `reservation.create`. */
+  lookupVehicles?: (propertySlug: string, guestId: string) => Promise<{ plate: string; kind: VehicleDraft['kind']; note: string | null }[] | null>;
   submissionKey: string;
   onBooked: (result: { id: string; confirmationNo: string }) => void;
   /** The offer sold out or became restricted at submit: the host searches again. */
@@ -43,14 +48,38 @@ export function BookingForm(props: {
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const [values, setValues] = useState({ source: 'phone', guarantee: 'none', specialRequests: '' });
   const [override, setOverride] = useState<{ amount: string; reason: string } | null>(null);
+  const [vehicles, setVehicles] = useState<VehicleDraft[]>([]);
+  const [offered, setOffered] = useState<{ guestId: string; vehicles: VehicleDraft[] } | null>(null);
   const { offer, stay, guest } = props;
+  const lookupVehicles = props.lookupVehicles;
+  const guestId = guest?.id ?? null;
+
+  // A returning guest: offer the vehicles of their last stay (one press adds them, FR-26.1)
+  useEffect(() => {
+    if (!guestId || !lookupVehicles) {
+      return;
+    }
+    let live = true;
+    void lookupVehicles(props.property.propertySlug, guestId).then(
+      found => live && setOffered({ guestId, vehicles: toDrafts(found ?? []) }),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [guestId, lookupVehicles, props.property.propertySlug]);
   const date = (ad: string) => formatAd(ad, locale);
   const bs = (ad: string) => (props.calendar === 'nepal' && isAdInBsRange(ad) ? formatBs(adToBs(ad), { locale }) : null);
   const money = (minor: bigint) => formatMoney(minor, props.currency, locale);
   const sources: Record<(typeof MANUAL_SOURCES)[number], string> = { walk_in: t('source_walk_in'), phone: t('source_phone'), email: t('source_email'), direct: t('source_direct') };
   const guarantees: Record<(typeof GUARANTEES)[number], string> = { none: t('guarantee_none'), card: t('guarantee_card'), deposit: t('guarantee_deposit'), company: t('guarantee_company') };
 
+  const vehicleMessage = useVehicleMessages();
   const explain: ExplainField = (field, reason) => {
+    const aboutVehicle = vehicleMessage(field, reason);
+    if (aboutVehicle) {
+      return aboutVehicle;
+    }
     if (field === 'guestId') {
       return t('error_guest');
     }
@@ -118,6 +147,7 @@ export function BookingForm(props: {
           ...stay,
           ...values,
           override,
+          ...(vehicles.length > 0 && { vehicles }),
         });
       }}
     >
@@ -196,6 +226,14 @@ export function BookingForm(props: {
           {...describedBy('b-requests', err.specialRequests, true)}
         />
       </Field>
+
+      <VehicleFields
+        id="b-vehicles"
+        value={vehicles}
+        onChange={setVehicles}
+        errors={err}
+        offered={offered && offered.guestId === guestId ? offered.vehicles : []}
+      />
 
       {props.canOverride && offer && (
         <fieldset className="space-y-3">

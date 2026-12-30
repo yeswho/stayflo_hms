@@ -1,6 +1,7 @@
 import type { RegistrationCardData } from '../queries';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
 import type { TaxIdKind } from '@/utils/markets';
+import type { VehicleKind } from '@/utils/vehicles';
 import { useLocale, useTranslations } from 'next-intl';
 import { BrandLogo } from '@/components/BrandLogo';
 import { daysBetween } from '@/utils/BusinessDate';
@@ -32,6 +33,8 @@ export function RegistrationCard(props: {
   branding?: { logoUrl: string | null; primaryColor: string | null };
 }) {
   const t = useTranslations('RegistrationCard');
+  const tVehicle = useTranslations('Vehicles');
+  const kindLabel = (kind: VehicleKind) => tVehicle(`kind_${kind}` as const);
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const c = props.card;
   const brand = props.branding?.primaryColor && /^#[0-9a-f]{6}$/i.test(props.branding.primaryColor) ? props.branding.primaryColor : null;
@@ -124,6 +127,16 @@ export function RegistrationCard(props: {
           <Line label={t('purpose')} wide>{c.declared?.purposeOfVisit}</Line>
           <Line label={t('arrived_from')}>{c.declared?.arrivedFrom}</Line>
           <Line label={t('next_destination')}>{c.declared?.nextDestination}</Line>
+          {/* Blank when none is on file: a guest who came by car writes the plate in */}
+          <Line label={t('vehicles')} wide>
+            {c.vehicles.map((v, i) => (
+              <span key={v.plate}>
+                {i > 0 && ', '}
+                <span className="num">{v.plate}</span>
+                {` (${kindLabel(v.kind)})`}
+              </span>
+            ))}
+          </Line>
         </dl>
       </section>
 

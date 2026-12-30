@@ -3,7 +3,7 @@
 import type { FrontDeskBoard as Board, BoardStay } from '../queries';
 import type { PropertyAction, PropertyRef, RequestUpload, RoomOption, SavedScans } from './types';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
-import { BedDouble, CalendarPlus, DoorOpen, LogIn, LogOut } from 'lucide-react';
+import { BedDouble, CalendarPlus, Car, DoorOpen, LogIn, LogOut, Printer, Search } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
 import { EmptyState } from '@/components/EmptyState';
@@ -11,14 +11,21 @@ import { StatStrip } from '@/components/StatStrip';
 import { StatusBadge, StatusDot } from '@/components/StatusBadge';
 import { HK_TONE } from '@/components/statusTones';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
+import { toDrafts } from '@/components/vehicleDrafts';
 import { Link, useRouter } from '@/libs/I18nNavigation';
 import { daysBetween } from '@/utils/BusinessDate';
 import { formatAd } from '@/utils/nepali-date';
+import { plateKey, plateMatches } from '@/utils/vehicles';
 import { CheckInForm } from './CheckInForm';
 import { CheckOutForm } from './FrontDeskActions';
 
 const READY = new Set(['clean', 'inspected']);
+const check = `
+  size-4 accent-primary
+  focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
+`;
 type Open = { mode: 'check_in'; stay: BoardStay; rooms: RoomOption[] } | { mode: 'check_out'; stay: BoardStay } | null;
 
 /**
@@ -55,9 +62,18 @@ export function FrontDeskBoard(props: {
   const [notice, setNotice] = useState<string | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [assigning, startAssign] = useTransition();
+  const [plate, setPlate] = useState('');
+  const [withVehicles, setWithVehicles] = useState(false);
+  const tVehicle = useTranslations('Vehicles');
   const { board, property } = props;
   const base = `/dashboard/${property.propertySlug}/reservations`;
   const unassigned = board.arrivals.filter(s => s.status === 'confirmed' && !s.room).length;
+  // Vehicles (FR-26.1): every stay on the board once, for the plate search; the in-house list's filter
+  const everyStay = [...new Map([...board.inHouse, ...board.departures, ...board.arrivals].map(s => [s.id, s])).values()];
+  const searching = plateKey(plate).length >= 3;
+  const plateHits = searching ? everyStay.filter(s => s.status !== 'checked_out' && s.vehicles.some(v => plateMatches(v.plate, plate))) : [];
+  const inHouseShown = withVehicles ? board.inHouse.filter(s => s.vehicles.length > 0) : board.inHouse;
+  const parked = [...board.inHouse, ...board.departures.filter(s => s.status === 'checked_in')].filter(s => s.vehicles.length > 0).length;
 
   const done = (message: string) => {
     setOpen(null);
@@ -125,6 +141,17 @@ export function FrontDeskBoard(props: {
         {' · '}
         {s.roomTypeCode}
       </span>
+      {s.vehicles.length > 0 && (
+        <span className="
+          mt-0.5 flex items-center gap-1.5 truncate text-xs
+          text-muted-foreground
+        "
+        >
+          <Car aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="sr-only">{tVehicle('legend')}</span>
+          <span className="truncate num">{s.vehicles.map(v => v.plate).join(', ')}</span>
+        </span>
+      )}
     </>
   );
   const nightsCell = (s: BoardStay) => (
@@ -167,6 +194,74 @@ export function FrontDeskBoard(props: {
       "
       >
         <div className="space-y-8">
+          <section aria-labelledby="plate-heading" className="space-y-2">
+            <h2 id="plate-heading" className="sr-only">{tVehicle('search_heading')}</h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <label htmlFor="plate-search" className="relative">
+                <span className="sr-only">{tVehicle('search_label')}</span>
+                <Search
+                  aria-hidden="true"
+                  className="
+                    pointer-events-none absolute top-1/2 left-2.5 size-4
+                    -translate-y-1/2 text-muted-foreground
+                  "
+                />
+                <Input
+                  id="plate-search"
+                  type="search"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-64 pl-8 num"
+                  placeholder={tVehicle('search_placeholder')}
+                  value={plate}
+                  onChange={event => setPlate(event.target.value)}
+                  aria-describedby="plate-results"
+                />
+              </label>
+              <p
+                id="plate-results"
+                aria-live="polite"
+                className="text-sm text-muted-foreground"
+              >
+                {searching
+                  ? (plateHits.length === 0
+                      ? tVehicle('search_none')
+                      : tVehicle('search_count', { count: plateHits.length }))
+                  : (plate.trim() === '' ? '' : tVehicle('search_short'))}
+              </p>
+            </div>
+            {plateHits.length > 0 && (
+              <ul className="divide-y rounded-lg border bg-card text-sm">
+                {plateHits.map(s => (
+                  <li
+                    key={s.id}
+                    className="
+                      grid grid-cols-[7rem_minmax(0,1fr)_auto] items-center
+                      gap-3 px-3 py-2
+                    "
+                  >
+                    <span className="num font-medium">{s.vehicles.filter(v => plateMatches(v.plate, plate)).map(v => v.plate).join(', ')}</span>
+                    <span className="truncate">
+                      <Link
+                        href={`${base}/${s.id}`}
+                        className="
+                          font-medium underline-offset-4
+                          hover:underline
+                        "
+                      >
+                        {s.guest.name}
+                      </Link>
+                      <span className="ml-2 text-muted-foreground">
+                        {s.status === 'confirmed' ? t('plate_arriving') : t('until', { date: formatAd(s.departure, locale) })}
+                      </span>
+                    </span>
+                    <span className="num font-medium">{s.room ? t('plate_room', { room: s.room.number }) : t('no_room')}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           <StayList
             id="arrivals"
             title={t('arrivals')}
@@ -248,9 +343,33 @@ export function FrontDeskBoard(props: {
           <StayList
             id="in-house"
             title={t('in_house')}
-            count={board.inHouse.length}
-            empty={<EmptyState icon={BedDouble} title={t('in_house_empty')} description={t('in_house_empty_hint')} />}
-            stays={board.inHouse}
+            count={inHouseShown.length}
+            empty={withVehicles && board.inHouse.length > 0
+              ? (
+                  <EmptyState
+                    icon={Car}
+                    title={tVehicle('filter_empty')}
+                    description={tVehicle('filter_empty_hint')}
+                  />
+                )
+              : <EmptyState icon={BedDouble} title={t('in_house_empty')} description={t('in_house_empty_hint')} />}
+            stays={inHouseShown}
+            tools={board.inHouse.length > 0 && (
+              <span className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" className={check} checked={withVehicles} onChange={event => setWithVehicles(event.target.checked)} />
+                  {tVehicle('filter_with')}
+                </label>
+                {parked > 0 && (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={`/dashboard/${property.propertySlug}/vehicles`} target="_blank" rel="noopener">
+                      <Printer aria-hidden="true" />
+                      {tVehicle('print_list')}
+                    </Link>
+                  </Button>
+                )}
+              </span>
+            )}
             headers={[t('col_room'), t('col_guest'), t('col_stay')]}
             cells={s => ({ room: roomCell(s), guest: guestCell(s), stay: nightsCell(s) })}
             action={s => (
@@ -286,6 +405,7 @@ export function FrontDeskBoard(props: {
               requestUpload={props.requestUpload}
               savedScans={props.savedScans}
               cardHref={`${base}/${open.stay.id}/registration`}
+              vehicles={toDrafts(open.stay.vehicles)}
               submit={fields => props.actions.checkIn({ ...property, input: { reservationId: open.stay.id, version: open.stay.version, ...fields }, idempotencyKey: key })}
               onDone={data => done(tf('checked_in', { room: (data as { roomNumber: string }).roomNumber }))}
             />

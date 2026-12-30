@@ -1,5 +1,7 @@
+import type { VehicleView } from '@/features/reservations';
 import type { TenantContext } from '@/server/tenant';
 import { and, asc, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
+import { vehiclesOf } from '@/features/reservations';
 import { guest, property, reservation, room, roomAssignment, roomType } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { can } from '@/server/rbac';
@@ -101,7 +103,8 @@ export function getRegistrationCard(ctx: TenantContext, reservationId: string) {
       .select({ purposeOfVisit: registration.purposeOfVisit, arrivedFrom: registration.arrivedFrom, nextDestination: registration.nextDestination })
       .from(registration)
       .where(and(eq(registration.orgId, ctx.orgId), eq(registration.reservationId, reservationId)));
-    return { ...row, rooms: [...new Set(rooms.map(r => r.number))], declared: declared ?? null };
+    const vehicles = (await vehiclesOf(tx, ctx, [reservationId])).get(reservationId) ?? [];
+    return { ...row, rooms: [...new Set(rooms.map(r => r.number))], declared: declared ?? null, vehicles };
   });
 }
 
@@ -119,7 +122,11 @@ export type BoardStay = {
   guest: { id: string; name: string; nationality: string | null; vip: boolean };
   /** The room of the night that matters here (tonight, or the last night for a departure); null without one. */
   room: { number: string; hkStatus: 'clean' | 'dirty' | 'inspected' | 'pickup'; outOfService: boolean } | null;
+  /** Vehicles that came with the stay (FR-26.1), in the order they were added. */
+  vehicles: StayVehicle[];
 };
+
+type StayVehicle = VehicleView;
 
 type RoomStatusCounts = {
   total: number;
@@ -204,6 +211,7 @@ export function getFrontDeskBoard(ctx: TenantContext): Promise<FrontDeskBoard> {
         lte(roomAssignment.startDate, today),
         gt(roomAssignment.endDate, today),
       ));
+    const vehicles = await vehiclesOf(tx, ctx, ids);
     const byId = new Map(rooms.map(r => [r.id, r]));
     const oos = new Set(blocks.filter(b => b.type === 'out_of_service').map(b => b.roomId));
     const ooo = new Set(blocks.filter(b => b.type === 'out_of_order').map(b => b.roomId));
@@ -226,6 +234,7 @@ export function getFrontDeskBoard(ctx: TenantContext): Promise<FrontDeskBoard> {
         roomTypeCode: s.roomTypeCode,
         guest: { id: s.guestId, name: `${s.firstName} ${s.lastName}`.trim(), nationality: s.nationality, vip: s.vip },
         room: r ? { number: r.number, hkStatus: r.hkStatus, outOfService: oos.has(r.id) } : null,
+        vehicles: vehicles.get(s.id) ?? [],
       };
     });
     const byRoom = (a: BoardStay, b: BoardStay) => (a.room?.number ?? '￿').localeCompare(b.room?.number ?? '￿', undefined, { numeric: true }) || a.confirmationNo.localeCompare(b.confirmationNo);

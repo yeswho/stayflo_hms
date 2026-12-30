@@ -1,12 +1,14 @@
 'use client';
 
 import type { PropertyAction, PropertyRef, RequestUpload, RoomOption, SavedScans } from './types';
+import type { VehicleDraft } from '@/components/vehicleDrafts';
 import type { FiscalCalendar } from '@/utils/fiscal-year';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { toDrafts } from '@/components/vehicleDrafts';
 import { Link, useRouter } from '@/libs/I18nNavigation';
 import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { adToBs, formatAd, formatBs, isAdInBsRange } from '@/utils/nepali-date';
@@ -21,6 +23,8 @@ type Stay = {
   arrival: string;
   departure: string;
   guest: { id: string; name: string; nationality: string | null };
+  /** Vehicles on file (FR-26.1), shown on the check-in sheet. */
+  vehicles?: { plate: string; kind: VehicleDraft['kind']; note: string | null }[];
 };
 type Mode = 'check_in' | 'check_out' | null;
 
@@ -98,6 +102,7 @@ export function FrontDeskActions(props: {
               requestUpload={props.requestUpload}
               savedScans={props.savedScans}
               cardHref={`${base}/registration`}
+              vehicles={toDrafts(s.vehicles ?? [])}
               submit={fields => props.actions.checkIn({ ...props.property, input: { reservationId: s.id, version: s.version, ...fields }, idempotencyKey: key })}
               onDone={data => done(t('checked_in', { room: (data as { roomNumber: string }).roomNumber }))}
             />

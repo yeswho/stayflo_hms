@@ -1386,6 +1386,11 @@
         "name": "visaNo",
         "type": "string",
         "optional": true
+      },
+      {
+        "name": "vehicles",
+        "type": "{ plate: string; kind: 'other' | 'car' | 'motorbike' | 'jeep_suv' | 'van' | 'bus'; note: …",
+        "optional": true
       }
     ]
   },
@@ -1571,6 +1576,11 @@
       {
         "name": "visaNo",
         "type": "string",
+        "optional": true
+      },
+      {
+        "name": "vehicles",
+        "type": "{ plate: string; kind: 'other' | 'car' | 'motorbike' | 'jeep_suv' | 'van' | 'bus'; note: …",
         "optional": true
       }
     ]
@@ -4245,6 +4255,30 @@
     ]
   },
   {
+    "id": "reservations.fn.lookupGuestVehicles",
+    "name": "lookupGuestVehicles",
+    "kind": "function",
+    "feature": "reservations",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "lookupGuestVehicles",
+    "file": "src/features/reservations/actions.ts",
+    "line": 210,
+    "input": [
+      {
+        "name": "propertySlug",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "guestId",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "reservations.fn.lookupStayRooms",
     "name": "lookupStayRooms",
     "kind": "function",
@@ -4254,7 +4288,7 @@
     "idempotent": false,
     "exportName": "lookupStayRooms",
     "file": "src/features/reservations/actions.ts",
-    "line": 152,
+    "line": 153,
     "input": [
       {
         "name": "propertySlug",
@@ -4278,7 +4312,7 @@
     "idempotent": false,
     "exportName": "lookupWalkInRooms",
     "file": "src/features/reservations/actions.ts",
-    "line": 128,
+    "line": 129,
     "input": [
       {
         "name": "propertySlug",
@@ -4302,7 +4336,7 @@
     "idempotent": false,
     "exportName": "previewDeparture",
     "file": "src/features/reservations/actions.ts",
-    "line": 104,
+    "line": 105,
     "input": [
       {
         "name": "propertySlug",
@@ -4326,7 +4360,7 @@
     "idempotent": false,
     "exportName": "previewModification",
     "file": "src/features/reservations/actions.ts",
-    "line": 82,
+    "line": 83,
     "input": [
       {
         "name": "propertySlug",
@@ -4350,7 +4384,7 @@
     "idempotent": true,
     "exportName": "createGroupBlock",
     "file": "src/features/reservations/actions.ts",
-    "line": 173,
+    "line": 174,
     "input": [
       {
         "name": "name",
@@ -4414,7 +4448,7 @@
     "idempotent": true,
     "exportName": "releaseGroupBlock",
     "file": "src/features/reservations/actions.ts",
-    "line": 183,
+    "line": 184,
     "input": [
       {
         "name": "id",
@@ -4438,7 +4472,7 @@
     "idempotent": true,
     "exportName": "saveGroupDeposits",
     "file": "src/features/reservations/actions.ts",
-    "line": 188,
+    "line": 189,
     "input": [
       {
         "name": "blockId",
@@ -4467,7 +4501,7 @@
     "idempotent": true,
     "exportName": "updateGroupBlock",
     "file": "src/features/reservations/actions.ts",
-    "line": 178,
+    "line": 179,
     "input": [
       {
         "name": "name",
@@ -4541,7 +4575,7 @@
     "idempotent": true,
     "exportName": "assignRoom",
     "file": "src/features/reservations/actions.ts",
-    "line": 53,
+    "line": 54,
     "input": [
       {
         "name": "reservationId",
@@ -4570,7 +4604,7 @@
     "idempotent": true,
     "exportName": "autoAssignRooms",
     "file": "src/features/reservations/actions.ts",
-    "line": 63,
+    "line": 64,
     "input": [
       {
         "name": "date",
@@ -4589,7 +4623,7 @@
     "idempotent": true,
     "exportName": "cancelReservation",
     "file": "src/features/reservations/actions.ts",
-    "line": 32,
+    "line": 33,
     "input": [
       {
         "name": "id",
@@ -4623,7 +4657,7 @@
     "idempotent": true,
     "exportName": "changeDeparture",
     "file": "src/features/reservations/actions.ts",
-    "line": 46,
+    "line": 47,
     "input": [
       {
         "name": "id",
@@ -4657,7 +4691,7 @@
     "idempotent": true,
     "exportName": "createReservation",
     "file": "src/features/reservations/actions.ts",
-    "line": 22,
+    "line": 23,
     "input": [
       {
         "name": "guestId",
@@ -4713,6 +4747,11 @@
         "name": "override",
         "type": "{ amount: string; reason: string; } | null",
         "optional": false
+      },
+      {
+        "name": "vehicles",
+        "type": "{ plate: string; kind: 'other' | 'car' | 'motorbike' | 'jeep_suv' | 'van' | 'bus'; note: …",
+        "optional": true
       }
     ]
   },
@@ -4726,7 +4765,7 @@
     "idempotent": true,
     "exportName": "modifyReservation",
     "file": "src/features/reservations/actions.ts",
-    "line": 27,
+    "line": 28,
     "input": [
       {
         "name": "id",
@@ -4795,7 +4834,7 @@
     "idempotent": true,
     "exportName": "markNoShow",
     "file": "src/features/reservations/actions.ts",
-    "line": 37,
+    "line": 38,
     "input": [
       {
         "name": "id",
@@ -4824,7 +4863,7 @@
     "idempotent": true,
     "exportName": "pickUpReservation",
     "file": "src/features/reservations/actions.ts",
-    "line": 193,
+    "line": 194,
     "input": [
       {
         "name": "blockId",
@@ -4888,7 +4927,7 @@
     "idempotent": true,
     "exportName": "unassignRoom",
     "file": "src/features/reservations/actions.ts",
-    "line": 58,
+    "line": 59,
     "input": [
       {
         "name": "reservationId",
@@ -4903,6 +4942,30 @@
     ]
   },
   {
+    "id": "reservation.vehicles.save",
+    "name": "reservation.vehicles.save",
+    "kind": "staff",
+    "feature": "reservations",
+    "scope": "property",
+    "permission": "reservation.modify",
+    "idempotent": true,
+    "exportName": "saveVehicles",
+    "file": "src/features/reservations/actions.ts",
+    "line": 201,
+    "input": [
+      {
+        "name": "reservationId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "vehicles",
+        "type": "{ plate: string; kind: 'other' | 'car' | 'motorbike' | 'jeep_suv' | 'van' | 'bus'; note: …",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "room.block",
     "name": "room.block",
     "kind": "staff",
@@ -4912,7 +4975,7 @@
     "idempotent": true,
     "exportName": "createRoomBlock",
     "file": "src/features/reservations/actions.ts",
-    "line": 68,
+    "line": 69,
     "input": [
       {
         "name": "roomId",
@@ -4951,7 +5014,7 @@
     "idempotent": true,
     "exportName": "removeRoomBlock",
     "file": "src/features/reservations/actions.ts",
-    "line": 73,
+    "line": 74,
     "input": [
       {
         "name": "id",
