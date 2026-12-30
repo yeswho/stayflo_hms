@@ -1,8 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { routing } from '@/libs/I18nRouting';
-import { getI18nPath } from './Helpers';
+import { getBaseUrl, getI18nPath } from './Helpers';
+
+const env = vi.hoisted(() => ({ NEXT_PUBLIC_APP_URL: undefined as string | undefined }));
+vi.mock('@/libs/Env', () => ({ Env: env }));
 
 describe('Helpers', () => {
+  describe('base URL', () => {
+    it('drops a trailing slash from the configured URL, so paths join with one', () => {
+      env.NEXT_PUBLIC_APP_URL = 'https://app.stayflo.com/';
+
+      expect(getBaseUrl()).toBe('https://app.stayflo.com');
+
+      env.NEXT_PUBLIC_APP_URL = 'https://app.stayflo.com';
+
+      expect(getBaseUrl()).toBe('https://app.stayflo.com');
+    });
+
+    it('falls back to the local server when none is configured', () => {
+      env.NEXT_PUBLIC_APP_URL = undefined;
+
+      expect(getBaseUrl()).toBe('http://localhost:3000');
+    });
+  });
+
   describe('I18n path helper', () => {
     it('keeps path unchanged when locale is default', () => {
       const url = '/random-url';

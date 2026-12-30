@@ -16,7 +16,7 @@ import { fakePaymentAnswer, settleIntent } from '@/features/payments';
 import { auditLog, emailLog, folio, guest, organization, orgMember, outbox, payment, paymentGateway, paymentIntent, property, propertyMember, ratePlan, ratePrice, reservation, roomType, roomTypeInventory, website } from '@/models/Schema';
 import { setRateLimitStore } from '@/server/rateLimit';
 import { anonymousTransaction, systemTransaction, tenantTransaction } from '@/server/tx';
-import { addDays } from '@/utils/BusinessDate';
+import { addDays, dateInTimeZone } from '@/utils/BusinessDate';
 
 // Booking on the hotel's website (Unit 10.3, FR-22.3): checkout holds the room (the OTAs hear at once), the
 // payment confirms it, an unpaid hold gives the room back, a payment after that books it again or is refunded,
@@ -34,7 +34,9 @@ vi.mock('@/server/db', () => ({
 }));
 
 const ORG = 'org_fewa';
-const TODAY = '2026-12-28';
+// The real date at the hotel, not a fixed one: free-cancellation deadlines are checked against the clock,
+// so a fixed date stops working once the stay it books is no longer days ahead
+const TODAY = dateInTimeZone(new Date(), 'Asia/Kathmandu');
 const SLUG = 'fewa';
 
 const db = () => h.testDb!.db;

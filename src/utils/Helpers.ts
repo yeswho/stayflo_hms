@@ -14,7 +14,8 @@ export function cn(...inputs: ClassValue[]) {
  */
 export const getBaseUrl = () => {
   if (Env.NEXT_PUBLIC_APP_URL) {
-    return Env.NEXT_PUBLIC_APP_URL;
+    // Without a trailing slash, as `origin()` gives it: callers append paths that start with one
+    return Env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '');
   }
 
   return 'http://localhost:3000';

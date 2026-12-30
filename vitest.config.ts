@@ -75,9 +75,12 @@ export default defineConfig({
     ],
     env: {
       ...loadEnv('', process.cwd(), ''), // Expose .env variables to Node.js
+      // A developer's own public URL (.env.local, e.g. an ngrok tunnel) must not leak in: tests build links
+      // from the request's host, as the app does when it is unset
+      NEXT_PUBLIC_APP_URL: '',
     },
   },
   define: {
-    'process.env': JSON.stringify(loadEnv('', process.cwd(), 'NEXT_PUBLIC_')), // Expose .env variables to browser
+    'process.env': JSON.stringify({ ...loadEnv('', process.cwd(), 'NEXT_PUBLIC_'), NEXT_PUBLIC_APP_URL: '' }), // Expose .env variables to browser
   },
 });
