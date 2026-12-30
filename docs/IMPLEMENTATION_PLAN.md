@@ -919,6 +919,52 @@ StayFlo connects to OTAs (Booking.com, Expedia, Agoda and others) through **one 
 - **Tests:** RLS on the replica path; dashboard figures from seeded data; the forecast against a known series.
 - **Done when:** owners see trends without slowing the front desk. The gate passes.
 
+## Phase P14 — Guest services and events
+
+Planned 2026-12-30 with the product owner. Decisions behind it: parking is free and first come, so there are no spots, only vehicles on the stay; events are run by the front desk on one screen for every type; venues are whole spaces; tentative overlaps warn and confirmed overlaps are refused; people are billed at the higher of guaranteed and actual; catering uses the menu module with its own categories; the kitchen switches between room service and catering. Architecture: §6.3 "Events", §7.14, ADR-042.
+
+### Unit 14.1 — Vehicle details on the reservation
+- **Depends on:** 2.3, 2.7 (registration card) · **Covers:** PRD §6 "Vehicle details"; new FR-26.1
+- **Build:** `reservation_vehicle` (plate as typed and a normalized plate, type, note; ≤ 5 per stay, unique normalized plate per stay) with RLS; a reservations service to add, change and remove vehicles (audited); a Vehicle details section on the booking form, the check-in form and the reservation page; plate search in the front desk search (normalized, 3+ characters); a "with vehicles" filter on the in-house list and a printable vehicles-in-house sheet; plates on the registration card; the guest's last vehicle offered on a new booking. Actions `reservation.vehicle.save`, `reservation.vehicle.remove` (`reservation.modify`), with `gen:actions` and AdminActionDocs.
+- **Tests:** normalization (`BA 2 PA 1234`, `ba-2-pa-1234` match); the per-stay limit and duplicate refusal; the in-house filter drops checked-out stays; plate search finds a partial plate; RLS isolation for the new table; the section and sheet render in en and ne.
+- **Done when:** the desk can answer "whose car is this?" from a plate in one search. The gate passes, and `/impeccable audit` and `/impeccable polish` have run on the changed screens.
+
+### Unit 14.2 — Venues, event bookings and the venue calendar
+- **Depends on:** 0.6 (properties), 11.3 (company accounts), 12.1 · **Covers:** PRD §6 "Halls & events"; new FR-27.1
+- **Build:**
+  - New `events` feature: `venue`, `event` (number from `event_sequence`), `event_day`, `event_session` with RLS. A gist `EXCLUDE (venue_id WITH =, during WITH &&) WHERE (blocks_venue)` on sessions; `blocks_venue` is set by the service for confirmed and completed events only.
+  - Services for venues (`inventory.manage`) and events (`event.manage`): create, update with an optimistic `version`, set status (tentative with an option date, confirm, cancel or lose with a reason), days and sessions with slot presets and the venue's default price. Overlap check that returns warnings for open events, and maps the exclusion violation to a CONFLICT naming the clashing event. Capacity warning per layout.
+  - The one event screen with type-driven default sections (organiser, contact, days and sessions, headcounts, notes; the sections Units 14.3–14.4 fill appear as they land).
+  - Operations → Events: venue calendar (day and week), list with status and type filters and the option-expired mark; Settings → Venues.
+  - Permissions `event.read`, `event.manage`, `event.discount` in `rbac.ts` (PRD §3). Actions with `gen:actions` and AdminActionDocs.
+- **Tests:** the exclusion constraint refuses overlapping confirmed sessions (PGlite integration and a `pg` concurrency test with two confirms at once); a tentative overlap saves with a warning; a session crossing midnight; capacity warning; status transitions and their refusals; the option-expired mark against the business date; RLS isolation for every new table; calendar and form UI tests.
+- **Done when:** the front desk can enquire, hold and confirm a hall for a multi-day event and see it on the calendar, and two confirmed events can never share a hall. The gate passes, plus the design workflow.
+
+### Unit 14.3 — Catering menu, event charges, discounts, closing and cancellation
+- **Depends on:** 14.2, 5.2 (menu), 4.2 (posting service), 4.8 (invoicing), 11.3 · **Covers:** new FR-27.2, FR-27.3
+- **Build:**
+  - Menu: `menu_category.kind room_service|catering` (default room service). The guest QR menu and room-service ordering read room service only; event meals take catering items only.
+  - `event_meal` (item and price snapshots, serving time, planned and served plates), `event_line` (package, extra, other: quantity, price, days covered, charge code, discount), discounts on lines and on the event.
+  - Property settings: front desk discount limit (bps), default free-cancellation days, default cancellation fee. Accounting template gains revenue account 4400 Banquet & events and charge codes for hall hire, event packages and cancellation fees, with a backfill migration for existing properties.
+  - Pure `eventBilling.ts`: billed people per day and per meal at max(guaranteed, actual), line totals, discounts, the limit check, and the estimate with taxes through the tax engine.
+  - Each event's own house-account folio, created with the event: advances through `payment.collect`, refunds as usual.
+  - Close: confirm actuals, post every charge once (`folio_posting_source_unique` with source `event`, `source_ref event:<id>:<line>`), complete and lock.
+  - Cancel: fee after the free-cancellation date, waived with `event.discount`. Then invoice, settle or bill to the city ledger through the existing flows.
+  - The estimate, billing and cancellation sections on the event screen.
+- **Tests:** the billing maths as pure unit tests (higher of guaranteed and actual, per day and per meal, discounts, rounding in minor units, tax through the engine); the discount limit refuses and permits by permission; closing twice concurrently posts once (`pg`); the cancellation fee before and after the date, with an advance applied; a catering item is missing from the QR menu and a room-service item is refused for a meal; the invoice lists the event's charges; the city-ledger transfer of the event account.
+- **Done when:** an NGO training can be quoted, take an advance, close on its real headcount and be invoiced or billed on credit, and a late cancellation charges its fee. The gate passes, plus the design workflow.
+
+### Unit 14.4 — Kitchen catering side, event paperwork, guest list and groups
+- **Depends on:** 14.3, 5.6 (kitchen screen), 12.1 · **Covers:** new FR-27.4
+- **Build:**
+  - Kitchen screen Room service / Catering switch, remembered per device, with the other side's count. A catering list of today's confirmed events' meals by serving time, with the event label. Meal status pending → preparing → ready → served with plates served (`kot.read` to see, `kot.prepare` to move; no posting).
+  - Printable event order sheet and daily attendance sheet, as `.paper` documents in en and ne.
+  - `event_attendee` with typed entry and a CSV or Excel upload (parsed in the action, ≤ 1,000 rows).
+  - `event.group_block_id`: link an existing block or start one prefilled, each page linking the other.
+  - Events report (by type and status: events, headcount, revenue) on the reports page with CSV export.
+- **Tests:** the catering list shows only today's confirmed meals; status moves and their permissions; served plates reach the close; the upload's validation and row limit; the link both ways; the report figures from seeded events; kitchen switch UI test; RLS for `event_attendee`.
+- **Done when:** the kitchen cooks event meals from its own side of the screen, the banquet team works from the printed sheet, and the organiser gets an attendance sheet. The gate passes, plus the design workflow.
+
 ---
 
 ## Dependency overview
@@ -947,14 +993,16 @@ flowchart LR
   P9 --> P12["P12 commercial tools"]
   P11 --> P12
   P11 --> P13["P13 reporting at scale"]
+  P12 --> P14["P14 guest services and events"]
+  P5 --> P14
 ```
 
-## Phase 3 roadmap (epic level; Phase 2 is split into units P9–P13 above)
+## Phase 3 roadmap (epic level; Phase 2 is split into units P9–P14 above)
 
 | Epic | Phase | Notes |
 |---|---|---|
 | Full POS (outlets, bar tabs, tables and floor plans, walk-in billing, minibar stock) | 3 | Extends MVP room service (P5). Posts to folios through the posting service. Kitchen printers via the hardware hub. |
-| Banquets, spa, concierge & transport | 3 | |
+| Spa, concierge & transport | 3 | Banquets and events moved to Phase 2 as P14 (Units 14.2–14.4). |
 | Inventory & procurement | 3 | |
 | HR, shifts, payroll | 3 | |
 | CRM, loyalty, messaging, upsells, reputation | 3 | |
