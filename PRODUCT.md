@@ -72,7 +72,7 @@ Data integrity is enforced by the database itself, not just the app: no overbook
 
 - **Name:** StayFlo. There is no logo, wordmark or defined voice yet. Don't invent them.
 - **Binding visual constraints from the founder:**
-  - Restrained, about 90% neutral monochrome: `#FAFAFA` background, `#FFFFFF` surfaces, `#18181B` ink.
+  - Restrained, about 90% neutral monochrome. Printed documents: `#FAFAFA` background, `#FFFFFF` surfaces, `#18181B` ink. On screen the light theme softens this to warm linen (`#E7E3DC`, `#F2EFE9`, `#1C1A17`), because pure white glared on all-day front-desk monitors (founder's request, Dec 2026).
   - Colour only where it carries meaning.
   - Tabular monospace figures for room numbers, prices, dates and folio and invoice numbers.
   - 1px hairline borders rather than heavy shadows or nested cards.

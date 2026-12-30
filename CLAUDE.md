@@ -83,7 +83,7 @@ Design skills live in `.claude/skills/` (versions pinned in `skills-lock.json`).
   - Load `emil-design-eng` and `apple-design` too.
   - On **public-facing pages only** (hotel website templates, the StayFlo marketing site), also load `design-taste-frontend` (taste-skill). It is for marketing sites: never use it on staff screens.
 - **Visual restraint (house rules; they win over any skill):**
-  - About 90% neutral monochrome: `#FAFAFA` background, `#FFFFFF` surfaces, `#18181B` ink and primary. Colour carries meaning only (room status, balance due, errors). Define colours only as tokens in `src/styles/global.css`.
+  - About 90% neutral monochrome. On screen the light theme is warm linen (`#E7E3DC` background, `#F2EFE9` surfaces, `#1C1A17` ink and primary) so it doesn't glare; print and `.paper` printables stay `#FAFAFA`/`#FFFFFF`/`#18181B`. Colour carries meaning only (room status, balance due, errors). Define colours only as tokens in `src/styles/global.css`.
   - Use `tabular-nums` monospace for room numbers, prices, dates, and folio and invoice numbers.
   - Use 1px hairline borders, not heavy shadows or nested cards. No decorative or generic AI gradients.
   - Nepali (`ne`) text needs a font that covers Devanagari, and room for its taller line height.

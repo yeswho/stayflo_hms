@@ -14,6 +14,9 @@ colors:
   signal-ok: "#15803d"
   signal-info: "#1d4ed8"
   signal-warn: "#b45309"
+  linen-field: "#e7e3dc"
+  linen-sheet: "#f2efe9"
+  linen-ink: "#1c1a17"
   night-field: "#09090b"
   night-sheet: "#111113"
 typography:
@@ -151,6 +154,13 @@ Four tones carry record states, so a dirty room, a cooking ticket and a no-show 
 - Neutral (Margin Tint with Pencil Grey): finished or void. Checked out, cancelled, delivered.
 
 Overdue Amber stays its own token: it means late, not a state.
+
+### Day Shift (light mode on screen)
+Pure white glared on monitors that stay on all shift, so on screen the light theme is warm linen rather than white. The roles above keep their names; only the values change:
+- **Linen Field** `#e7e3dc` behind everything (the Paper Field role); **Linen Sheet** `#f2efe9` for tables, side sheets, popovers and inputs (the Sheet White role); the sidebar sits between at `#edeae4`.
+- Ink is a warm `#1c1a17`, Pencil Grey `#5f5a52`, Margin Tint `#e2ddd5`, Ruled Line `#d7d2c9` and Field Edge `#c6c0b5`.
+- Signal Green, Signal Amber, Correction Red and Overdue Amber go a step deeper (`#166534`, `#8f3f06`, `oklch(0.5 0.2 27.3)`, `oklch(0.49 0.15 49)`) so text, dots and 10% fills keep ≥ 4.5:1 on Linen. Signal Blue is unchanged.
+- Print and `.paper` subtrees keep the pure white values listed under Neutral: paper is still white.
 
 ### Night Shift (dark mode)
 The staff app follows the user's choice of Light, Dark or System (`next-themes`, the `dark` class on `html`, set before first paint). Dark is calibrated zinc, never navy and never glowing:
