@@ -1,6 +1,6 @@
 import type { PlatformRole } from '@/server/platform';
-import { UserButton } from '@clerk/nextjs';
 import { useLocale, useTranslations } from 'next-intl';
+import { AccountButton } from '@/components/AccountButton';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
 import { SlashIcon } from '@/components/SlashIcon';
 import { ThemeSwitcher } from '@/components/ThemeSwitcher';
@@ -59,7 +59,7 @@ export function AdminHeader(props: { role: PlatformRole; menu: React.ReactNode }
           <ThemeSwitcher />
           <LocaleSwitcher />
           <Separator orientation="vertical" className="mx-1 h-4" />
-          <UserButton
+          <AccountButton
             userProfileMode="navigation"
             userProfileUrl={getI18nPath('/dashboard/user-profile', locale)}
             appearance={{ elements: { rootBox: 'px-1.5 py-1' } }}

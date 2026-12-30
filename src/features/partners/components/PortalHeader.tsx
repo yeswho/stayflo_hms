@@ -1,5 +1,5 @@
-import { UserButton } from '@clerk/nextjs';
 import { useTranslations } from 'next-intl';
+import { AccountButton } from '@/components/AccountButton';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
 import { SlashIcon } from '@/components/SlashIcon';
 import { ThemeSwitcher } from '@/components/ThemeSwitcher';
@@ -36,7 +36,7 @@ export function PortalHeader() {
           <ThemeSwitcher />
           <LocaleSwitcher />
           <Separator orientation="vertical" className="mx-1 h-4" />
-          <UserButton userProfileMode="modal" appearance={{ elements: { rootBox: 'px-1.5 py-1' } }} />
+          <AccountButton userProfileMode="modal" appearance={{ elements: { rootBox: 'px-1.5 py-1' } }} />
         </div>
       </div>
     </header>

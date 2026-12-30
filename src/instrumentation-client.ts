@@ -25,8 +25,9 @@ if (!process.env.NEXT_PUBLIC_SENTRY_DISABLED) {
     // Adds request headers and IP for users, for more info visit
     sendDefaultPii: true,
 
-    // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-    tracesSampleRate: 1,
+    // Every request in development (Spotlight shows them all); one in ten in production, which still shows
+    // volume trends and feeds the request-volume alert (ARCHITECTURE §9, Observability) without spending the quota.
+    tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1,
 
     // Define how likely Replay events are sampled.
     // This sets the sample rate to be 10%. You may want this to be 100% while

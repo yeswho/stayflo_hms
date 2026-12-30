@@ -1,5 +1,5 @@
-import { UserButton } from '@clerk/nextjs';
 import { useLocale } from 'next-intl';
+import { AccountButton } from '@/components/AccountButton';
 import { BrandLogo } from '@/components/BrandLogo';
 import { LocaleSwitcher } from '@/components/LocaleSwitcher';
 import { SlashIcon } from '@/components/SlashIcon';
@@ -63,7 +63,7 @@ export function AppHeader(props: {
           <ThemeSwitcher />
           <LocaleSwitcher />
           <Separator orientation="vertical" className="mx-1 h-4" />
-          <UserButton
+          <AccountButton
             userProfileMode="navigation"
             userProfileUrl={getI18nPath('/dashboard/user-profile', locale)}
             afterSwitchSessionUrl="/dashboard"

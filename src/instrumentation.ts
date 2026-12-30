@@ -14,8 +14,9 @@ const sentryOptions: Sentry.NodeOptions | Sentry.EdgeOptions = {
   // Adds request headers and IP for users, for more info visit
   sendDefaultPii: true,
 
-  // Adjust this value in production, or use tracesSampler for greater control
-  tracesSampleRate: 1,
+  // Every request in development (Spotlight shows them all); one in ten in production, which still shows
+  // volume trends and feeds the request-volume alert (ARCHITECTURE §9, Observability) without spending the quota.
+  tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1,
 
   // Enable logs to be sent to Sentry
   enableLogs: true,
