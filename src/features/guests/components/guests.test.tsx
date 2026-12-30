@@ -5,6 +5,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import messages from '@/locales/en.json';
 import { FindOrCreateGuest } from './FindOrCreateGuest';
+import { GuestForm } from './GuestForm';
 import { GuestPicker } from './GuestPicker';
 import { GuestProfile } from './GuestProfile';
 import { GuestsWorkspace } from './GuestsWorkspace';
@@ -131,6 +132,21 @@ describe('GuestForm: required fields and ID scans', () => {
     const sent = createGuest.mock.calls[0]![0].input;
 
     expect(sent).toMatchObject({ firstName: 'Ram', email: null, dob: null, idDocNumber: null, passportNo: null, visaNo: null });
+  });
+
+  it('hands the new guest\'s nationality to the page that opened the form', async () => {
+    const onSaved = vi.fn();
+    await render(wrap(
+      <GuestForm canSeePii submit={vi.fn().mockResolvedValue({ ok: true, data: { id: ASHA } }) as never} reveal={vi.fn() as never} submissionKey="k" phoneCountry="NP" onSaved={onSaved} />,
+    ));
+    await page.getByLabelText('First name').fill('Emma');
+    await page.getByLabelText('Phone').fill('9801234567');
+    await page.getByLabelText('Nationality').selectOptions('GB');
+    await page.getByRole('button', { name: 'Create guest' }).click();
+
+    await expect.poll(() => onSaved.mock.calls.length).toBe(1);
+
+    expect(onSaved.mock.calls[0]![1]).toMatchObject({ firstName: 'Emma', nationality: 'GB' });
   });
 
   it('uploads an ID scan with a new guest and saves its reference', async () => {

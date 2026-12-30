@@ -1,6 +1,6 @@
 import type { TenantContext } from '@/server/tenant';
 import { and, asc, desc, eq, gt, inArray, isNull, ne, notExists, sql } from 'drizzle-orm';
-import { orgMember, propertyMember, room, roomAssignment } from '@/models/Schema';
+import { orgMember, propertyMember, room, roomAssignment, venue } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { maintenanceTicket } from './schema';
 import 'server-only';
@@ -14,6 +14,8 @@ export type TicketView = {
   priority: 'urgent' | 'high' | 'normal' | 'low';
   status: 'open' | 'in_progress' | 'resolved' | 'closed';
   room: { id: string; number: string } | null;
+  /** A fault in an event venue (asset names its item, if any). */
+  venue: { id: string; name: string } | null;
   asset: string | null;
   assignedTo: string | null;
   /** The ticket's out-of-order block, while it hasn't ended: [from, to). */
@@ -42,6 +44,8 @@ export function getTickets(ctx: TenantContext): Promise<TicketView[]> {
       status: maintenanceTicket.status,
       roomId: maintenanceTicket.roomId,
       roomNumber: room.number,
+      venueId: maintenanceTicket.venueId,
+      venueName: venue.name,
       asset: maintenanceTicket.asset,
       assignedTo: maintenanceTicket.assignedTo,
       blockId: maintenanceTicket.blockAssignmentId,
@@ -54,12 +58,14 @@ export function getTickets(ctx: TenantContext): Promise<TicketView[]> {
       .select(columns)
       .from(maintenanceTicket)
       .leftJoin(room, eq(room.id, maintenanceTicket.roomId))
+      .leftJoin(venue, eq(venue.id, maintenanceTicket.venueId))
       .where(and(scope, ne(maintenanceTicket.status, 'closed')))
       .orderBy(asc(maintenanceTicket.createdAt));
     const closed = await tx
       .select(columns)
       .from(maintenanceTicket)
       .leftJoin(room, eq(room.id, maintenanceTicket.roomId))
+      .leftJoin(venue, eq(venue.id, maintenanceTicket.venueId))
       .where(and(scope, eq(maintenanceTicket.status, 'closed')))
       .orderBy(desc(maintenanceTicket.closedAt))
       .limit(RECENT_CLOSED);
@@ -80,6 +86,7 @@ export function getTickets(ctx: TenantContext): Promise<TicketView[]> {
       priority: r.priority,
       status: r.status,
       room: r.roomId && r.roomNumber ? { id: r.roomId, number: r.roomNumber } : null,
+      venue: r.venueId && r.venueName ? { id: r.venueId, name: r.venueName } : null,
       asset: r.asset,
       assignedTo: r.assignedTo,
       block: r.blockId ? live.get(r.blockId) ?? null : null,

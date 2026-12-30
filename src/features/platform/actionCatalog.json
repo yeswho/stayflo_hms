@@ -1324,6 +1324,11 @@
     "line": 18,
     "input": [
       {
+        "name": "category",
+        "type": "'other' | 'banquet_hall' | 'conference_hall' | 'meeting_room' | 'outdoor'",
+        "optional": false
+      },
+      {
         "name": "name",
         "type": "string",
         "optional": false
@@ -1356,6 +1361,11 @@
       {
         "name": "sort",
         "type": "number",
+        "optional": false
+      },
+      {
+        "name": "equipment",
+        "type": "{ id: string | null; preset: 'projector' | 'screen' | 'tv_display' | 'led_wall' | 'sound_…",
         "optional": false
       }
     ]
@@ -1397,6 +1407,11 @@
     "line": 23,
     "input": [
       {
+        "name": "category",
+        "type": "'other' | 'banquet_hall' | 'conference_hall' | 'meeting_room' | 'outdoor'",
+        "optional": false
+      },
+      {
         "name": "name",
         "type": "string",
         "optional": false
@@ -1429,6 +1444,11 @@
       {
         "name": "sort",
         "type": "number",
+        "optional": false
+      },
+      {
+        "name": "equipment",
+        "type": "{ id: string | null; preset: 'projector' | 'screen' | 'tv_display' | 'led_wall' | 'sound_…",
         "optional": false
       },
       {
@@ -3214,6 +3234,16 @@
       },
       {
         "name": "roomId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "venueId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "venueEquipmentId",
         "type": "string | null",
         "optional": false
       },

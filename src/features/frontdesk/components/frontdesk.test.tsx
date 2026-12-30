@@ -66,6 +66,33 @@ describe('FrontDeskActions (Unit 2.7)', () => {
     popup.mockRestore();
   });
 
+  it('looks the saved scans up once, even when the page re-renders with the same lookups', async () => {
+    const list = vi.fn().mockResolvedValue([]);
+    const open = vi.fn();
+    const desk = (savedScans: object) => wrap(
+      <FrontDeskActions
+        stay={stay}
+        property={property}
+        businessDate="2026-12-07"
+        calendar="nepal"
+        can={{ checkIn: true, checkOut: true, overrideRoom: false, pii: true, settleWithBalance: false }}
+        rooms={rooms}
+        actions={{ checkIn: vi.fn(), checkOut: vi.fn() } as never}
+        requestUpload={null}
+        savedScans={savedScans as never}
+      />,
+    );
+    const screen = await render(desk({ list, open }));
+    await page.getByRole('button', { name: 'Check in' }).click();
+    await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+
+    // A server re-render hands down a new object around the same server functions
+    await screen.rerender(desk({ list, open }));
+    await screen.rerender(desk({ list, open }));
+
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
   it('checks today\'s arrival in to a clean room with the registration details', async () => {
     const actions = await renderDesk();
     await page.getByRole('button', { name: 'Check in' }).click();

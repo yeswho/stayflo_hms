@@ -1,6 +1,6 @@
 import type { BillingInput } from './eventBilling';
 import { describe, expect, it } from 'vitest';
-import { bill, billedPeople, billedPlates, cancellationFee, discountOf, overDiscountLimit, postingPlan } from './eventBilling';
+import { bill, billedPeople, billedPlates, cancellationFee, discountOf, overDiscountLimit, postingPlan, taxesOf } from './eventBilling';
 
 const HALL = 'hall-code';
 const FOOD = 'food-code';
@@ -110,5 +110,23 @@ describe('postingPlan', () => {
     const result = bill(input({ sessions: [{ ref: 's', date: '2027-01-05', venue: 'Hall', priceMinor: 100n, chargeCodeId: null }] }));
 
     expect(postingPlan('ev', result, { discount: d => d })).toEqual([]);
+  });
+});
+
+describe('taxesOf', () => {
+  const tax = (code: string, rateBps: number, compoundOrder: number) => ({ taxCodeId: code, code, name: code, kind: 'percent' as const, rateBps, amountMinor: null, inclusive: false, compoundOrder, validFrom: null, validTo: null, slabMinMinor: null, slabMaxMinor: null });
+
+  it('adds each code\'s taxes on what is posted, discounts taken off first, summed by tax and rate', () => {
+    const result = bill(input({
+      sessions: [{ ref: 'session:1', date: '2027-01-05', venue: 'Hall', priceMinor: 10_000_00n, chargeCodeId: HALL }],
+      meals: [{ ref: 'meal:1', date: '2027-01-05', name: 'Lunch', plannedPlates: 10, servedPlates: null, unitPriceMinor: 500_00n, chargeCodeId: FOOD }],
+      discount: { kind: 'percent', bps: 1000 },
+    }));
+    const rules: Record<string, ReturnType<typeof tax>[]> = { [HALL]: [tax('SC', 1000, 1), tax('VAT', 1300, 2)], [FOOD]: [tax('VAT', 1300, 2)] };
+    const { taxes, taxMinor } = taxesOf(postingPlan('ev', result, { discount: d => d }), id => rules[id] ?? [], 'NPR', '2027-01-05');
+
+    // Hall 9,000 after discount: SC 900, VAT 1,287. Lunch 4,500: VAT 585
+    expect(taxes).toEqual([{ name: 'SC', rateBps: 1000, amountMinor: 900_00n }, { name: 'VAT', rateBps: 1300, amountMinor: 1872_00n }]);
+    expect(taxMinor).toBe(2772_00n);
   });
 });

@@ -36,13 +36,22 @@ const ticketFields = {
 
 export const CreateTicketInput = z.object({
   roomId: z.uuid().nullable(),
+  /** A fault in an event venue (Settings → Venues), and the item of its equipment, if it is about one. */
+  venueId: z.uuid().nullable().default(null),
+  venueEquipmentId: z.uuid().nullable().default(null),
   asset: optionalText(80),
   ...ticketFields,
   /** Take the room out of order now (maintenance.manage and room.block). */
   block: BlockNights.nullable(),
 }).superRefine((value, ctx) => {
-  if (!value.roomId && !value.asset) {
+  if (!value.roomId && !value.asset && !value.venueId) {
     ctx.addIssue({ code: 'custom', path: ['roomId'], message: 'Choose a room or name what needs fixing' });
+  }
+  if (value.venueId && value.roomId) {
+    ctx.addIssue({ code: 'custom', path: ['venueId'], message: 'A room or a venue, not both' });
+  }
+  if (value.venueEquipmentId && !value.venueId) {
+    ctx.addIssue({ code: 'custom', path: ['venueEquipmentId'], message: 'An item of a venue' });
   }
   if (value.block && !value.roomId) {
     ctx.addIssue({ code: 'custom', path: ['block'], message: 'Only a room can be taken out of order' });

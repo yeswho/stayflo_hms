@@ -63,6 +63,7 @@ export default async function EventPage(props: EventPageProps) {
         description={t(`type_${event.fields.type}`)}
         actions={(
           <>
+            {!ended && <Link href={`${base}/quotation`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{t('print_quotation')}</Link>}
             <Link href={`${base}/order-sheet`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{t('print_order_sheet')}</Link>
             {event.attendees.length > 0 && <Link href={`${base}/attendance`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{t('print_attendance')}</Link>}
           </>

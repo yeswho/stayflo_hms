@@ -8,15 +8,14 @@ import { Field } from '@/components/form/Field';
 import { describedBy, selectClass } from '@/components/form/fieldProps';
 import { Input } from '@/components/ui/input';
 import { addDays } from '@/utils/BusinessDate';
-import { bpsToPercent, formatMoney } from '@/utils/money';
+import { bpsToPercent } from '@/utils/money';
 import { formatAd } from '@/utils/nepali-date';
 import { overDiscountLimit } from '../eventBilling';
 import { DiscountFields } from './ChargesSection';
 
 /**
- * The event's discount and its cancellation terms (Unit 14.3, FR-27.3), with what the event comes to before
- * tax as it is typed. Discounts above the property's front desk limit need a manager; the estimate with
- * service charge and VAT is on the page once saved.
+ * The event's discount and its cancellation terms (Unit 14.3, FR-27.3). Discounts above the property's front
+ * desk limit need a manager; what the event comes to is the breakdown at the foot of the form.
  */
 export function TermsSection(props: {
   terms: TermsDraft;
@@ -30,7 +29,6 @@ export function TermsSection(props: {
 }) {
   const t = useTranslations('Events');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
-  const money = (minor: bigint) => formatMoney(minor, props.currency, locale);
   const limit = bpsToPercent(props.defaults.discountLimitBps);
   const over = props.preview.discountMinor > 0n && overDiscountLimit(props.preview, props.defaults.discountLimitBps);
   const defaultFree = props.firstDay ? addDays(props.firstDay, -props.defaults.freeCancelDays) : '';
@@ -45,22 +43,6 @@ export function TermsSection(props: {
       <div className="space-y-5 rounded-md border bg-card p-4">
         <DiscountFields id="e-discount" path="discount" value={props.terms.discount} currency={props.currency} errors={props.errors} onChange={discount => props.onChange({ ...props.terms, discount })} />
 
-        <dl className="
-          grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-1 border-t pt-3
-          text-sm
-        "
-        >
-          <dt className="text-muted-foreground">{t('preview_charges')}</dt>
-          <dd className="text-right num">{money(props.preview.grossMinor)}</dd>
-          {props.preview.discountMinor > 0n && (
-            <>
-              <dt className="text-muted-foreground">{t('preview_discounts')}</dt>
-              <dd className="text-right num">{money(-props.preview.discountMinor)}</dd>
-            </>
-          )}
-          <dt className="font-medium">{t('preview_before_tax')}</dt>
-          <dd className="text-right num font-medium">{money(props.preview.netMinor)}</dd>
-        </dl>
         {over && (
           <p role="status" className="text-sm text-signal-warn">
             {props.canDiscountMore ? t('over_limit_manager', { limit }) : t('over_limit_front_desk', { limit })}

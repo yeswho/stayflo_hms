@@ -2,6 +2,7 @@
 // src/models/Schema.ts, so only relative or package imports here.
 import { sql } from 'drizzle-orm';
 import { check, foreignKey, index, pgEnum, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { venue } from '../events/schema';
 import { hkTask } from '../housekeeping/schema';
 import { room } from '../inventory/schema';
 import { roomAssignment } from '../reservations/schema';
@@ -23,6 +24,10 @@ export const maintenanceTicket = pgTable(
     propertyId: uuid('property_id').notNull(),
     id: uuid('id').defaultRandom().primaryKey(),
     roomId: uuid('room_id'),
+    /** A fault in an event venue, and the item of its equipment it is about (Settings → Venues). */
+    venueId: uuid('venue_id'),
+    /** Set to null if the item is taken off the venue (FK in migration 0131); `asset` keeps its name. */
+    venueEquipmentId: uuid('venue_equipment_id'),
     asset: text('asset'),
     title: text('title').notNull(),
     description: text('description'),
@@ -45,12 +50,15 @@ export const maintenanceTicket = pgTable(
   t => [
     foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
     foreignKey({ name: 'maintenance_ticket_room_fk', columns: [t.orgId, t.propertyId, t.roomId], foreignColumns: [room.orgId, room.propertyId, room.id] }),
+    foreignKey({ name: 'maintenance_ticket_venue_fk', columns: [t.orgId, t.propertyId, t.venueId], foreignColumns: [venue.orgId, venue.propertyId, venue.id] }),
+    index('maintenance_ticket_venue_idx').on(t.venueId).where(sql`${t.venueId} is not null`),
     foreignKey({ name: 'maintenance_ticket_block_fk', columns: [t.orgId, t.propertyId, t.blockAssignmentId], foreignColumns: [roomAssignment.orgId, roomAssignment.propertyId, roomAssignment.id] }),
     foreignKey({ name: 'maintenance_ticket_hk_task_fk', columns: [t.orgId, t.propertyId, t.hkTaskId], foreignColumns: [hkTask.orgId, hkTask.propertyId, hkTask.id] }),
     // One ticket per reported task issue
     unique('maintenance_ticket_hk_task_unique').on(t.hkTaskId),
     index('maintenance_ticket_property_status_idx').on(t.propertyId, t.status),
-    check('maintenance_ticket_target', sql`${t.roomId} is not null or ${t.asset} is not null`),
+    check('maintenance_ticket_target', sql`${t.roomId} is not null or ${t.asset} is not null or ${t.venueId} is not null`),
+    check('maintenance_ticket_venue_item', sql`${t.venueEquipmentId} is null or ${t.venueId} is not null`),
     check('maintenance_ticket_block_room', sql`${t.blockAssignmentId} is null or ${t.roomId} is not null`),
     check('maintenance_ticket_title', sql`length(trim(${t.title})) between 3 and 120`),
     check('maintenance_ticket_resolved', sql`${t.status} <> 'resolved' or ${t.resolvedAt} is not null`),

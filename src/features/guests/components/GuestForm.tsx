@@ -77,7 +77,7 @@ export function GuestForm(props: {
   /** A new guest's name as the host already has it (typed in a search). */
   initialName?: string;
   /** `values` are the saved profile fields, for a host that shows the guest right away (the booking form). */
-  onSaved: (result: { id: string; changed?: boolean }, values: { firstName: string; lastName: string; phone: string; email: string }) => void;
+  onSaved: (result: { id: string; changed?: boolean }, values: { firstName: string; lastName: string; phone: string; email: string; nationality: string }) => void;
 }) {
   const t = useTranslations('Guests');
   const locale = useLocale();

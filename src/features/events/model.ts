@@ -5,6 +5,46 @@ import * as z from 'zod';
 
 export const VENUE_LAYOUTS = ['theatre', 'classroom', 'u_shape', 'boardroom', 'banquet', 'cocktail'] as const;
 export type VenueLayout = (typeof VENUE_LAYOUTS)[number];
+export const VENUE_CATEGORIES = ['banquet_hall', 'conference_hall', 'meeting_room', 'outdoor', 'other'] as const;
+export type VenueCategory = (typeof VENUE_CATEGORIES)[number];
+export const EQUIPMENT_PRESETS = [
+  'projector',
+  'screen',
+  'tv_display',
+  'led_wall',
+  'sound_system',
+  'microphone',
+  'podium',
+  'stage',
+  'dance_floor',
+  'lighting',
+  'whiteboard',
+  'flip_chart',
+  'conference_table',
+  'round_table',
+  'chairs',
+  'video_conferencing',
+  'speakerphone',
+  'wifi',
+  'air_conditioning',
+  'buffet_counter',
+  'tent',
+  'generator',
+] as const;
+export type EquipmentPreset = (typeof EQUIPMENT_PRESETS)[number];
+export const MAX_VENUE_EQUIPMENT = 40;
+
+/**
+ * What a new venue of each kind is usually set up for: the layouts its form asks about first and the
+ * equipment it suggests. Every layout and item stays available; this only orders and pre-selects.
+ */
+export const CATEGORY_SETUP: Record<VenueCategory, { layouts: readonly VenueLayout[]; equipment: readonly EquipmentPreset[] }> = {
+  banquet_hall: { layouts: ['banquet', 'cocktail', 'theatre'], equipment: ['stage', 'dance_floor', 'sound_system', 'microphone', 'lighting', 'led_wall', 'round_table', 'chairs', 'buffet_counter', 'air_conditioning', 'generator'] },
+  conference_hall: { layouts: ['theatre', 'classroom', 'u_shape', 'banquet'], equipment: ['projector', 'screen', 'sound_system', 'microphone', 'podium', 'stage', 'video_conferencing', 'wifi', 'air_conditioning'] },
+  meeting_room: { layouts: ['boardroom', 'u_shape', 'classroom'], equipment: ['projector', 'screen', 'tv_display', 'conference_table', 'whiteboard', 'flip_chart', 'video_conferencing', 'speakerphone', 'wifi', 'air_conditioning'] },
+  outdoor: { layouts: ['banquet', 'cocktail', 'theatre'], equipment: ['tent', 'stage', 'dance_floor', 'sound_system', 'microphone', 'lighting', 'round_table', 'chairs', 'buffet_counter', 'generator'] },
+  other: { layouts: [], equipment: ['projector', 'screen', 'sound_system', 'microphone', 'wifi'] },
+};
 export const EVENT_TYPES = ['training', 'meeting', 'conference', 'wedding', 'party', 'other'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 export const EVENT_STATUSES = ['enquiry', 'tentative', 'confirmed', 'completed', 'cancelled', 'lost'] as const;
@@ -67,7 +107,16 @@ export type DiscountData = z.output<typeof DiscountInput>;
 const capacities = z.partialRecord(z.enum(VENUE_LAYOUTS), z.number().int().min(1).max(10_000));
 
 /** A venue as staff set it up: a layout left out isn't offered; prices are before tax and may be left blank. */
+const EquipmentInput = z.object({
+  /** A saved item keeps its id, so a fault reported on it stays linked. */
+  id: z.uuid().nullable(),
+  preset: z.enum(EQUIPMENT_PRESETS).nullable(),
+  name: z.string().trim().min(2).max(60).nullable(),
+  quantity: z.number().int().min(1).max(999),
+}).refine(item => (item.preset === null) !== (item.name === null), { path: ['name'], message: 'A suggested item or a name' });
+
 export const VenueInput = z.object({
+  category: z.enum(VENUE_CATEGORIES),
   name: z.string().trim().min(2).max(60),
   nameNe: optionalText(60),
   capacities: capacities.refine(c => Object.keys(c).length > 0, 'At least one layout'),
@@ -75,6 +124,16 @@ export const VenueInput = z.object({
   fullDay: optionalMoney,
   evening: optionalMoney,
   sort: z.number().int().min(0).max(999),
+  equipment: z.array(EquipmentInput).max(MAX_VENUE_EQUIPMENT).superRefine((items, ctx) => {
+    const seen = new Set<string>();
+    items.forEach((item, i) => {
+      const key = item.preset ?? `name:${item.name?.toLowerCase()}`;
+      if (seen.has(key)) {
+        ctx.addIssue({ code: 'custom', path: [i, 'name'], message: 'twice' });
+      }
+      seen.add(key);
+    });
+  }),
 });
 export type VenueData = z.output<typeof VenueInput>;
 

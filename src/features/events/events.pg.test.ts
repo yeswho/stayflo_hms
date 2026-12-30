@@ -47,7 +47,7 @@ describe.skipIf(!TEST_PG_URL)('concurrent event confirms (real Postgres)', () =>
       ids.property = p!.id;
       await seedAccounting(tx, { orgId, propertyId: ids.property });
     });
-    const made = await call(createVenue, { name: 'Everest Hall', nameNe: '', capacities: { theatre: 120 }, halfDay: '', fullDay: '25000', evening: '', sort: 0 });
+    const made = await call(createVenue, { category: 'conference_hall', equipment: [], name: 'Everest Hall', nameNe: '', capacities: { theatre: 120 }, halfDay: '', fullDay: '25000', evening: '', sort: 0 });
     ids.venue = made.data.id;
   });
 

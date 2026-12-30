@@ -1,11 +1,17 @@
-import type { AmountKind, EventSlot, EventStatus, EventType, EventWarning, LineKind, MealStatus, VenueLayout } from './model';
+import type { AmountKind, EquipmentPreset, EventSlot, EventStatus, EventType, EventWarning, LineKind, MealStatus, VenueCategory, VenueLayout } from './model';
+import type { PrintBranding } from '@/features/tenancy';
 import type { TenantContext } from '@/server/tenant';
+import type { TaxIdKind } from '@/utils/markets';
+import type { ChargeTax } from '@/utils/tax';
 import { and, asc, desc, eq, gte, inArray, isNull, lt, max, min, ne, notInArray, or, sql } from 'drizzle-orm';
-import { chargeCode, companyAccount, groupBlock, menuCategory, menuItem } from '@/models/Schema';
+import { chargeTaxesIn } from '@/features/accounting';
+import { loadPrintBranding } from '@/features/tenancy';
+import { chargeCode, companyAccount, groupBlock, maintenanceTicket, menuCategory, menuItem, property } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { addDays, timeInTimeZone } from '@/utils/BusinessDate';
+import { marketOf, MARKETS } from '@/utils/markets';
 import { toDecimalString } from '@/utils/money';
-import { event, eventAttendee, eventDay, eventLine, eventMeal, eventSession, venue } from './schema';
+import { event, eventAttendee, eventDay, eventLine, eventMeal, eventSession, venue, venueEquipment } from './schema';
 import { accountOf, cancellationDue, estimateOf, eventCodesOf, freeCancelUntilOf } from './service/billing';
 import { warningsFor } from './service/events';
 import { amountText, eventTermsOf } from './service/settings';
@@ -16,6 +22,7 @@ import 'server-only';
 
 export type VenueView = {
   id: string;
+  category: VenueCategory;
   name: string;
   nameNe: string | null;
   capacities: Partial<Record<VenueLayout, number>>;
@@ -25,6 +32,14 @@ export type VenueView = {
   isActive: boolean;
   sort: number;
 };
+
+/** An item of a venue's equipment: a suggested one (named on screen) or one typed in. */
+export type EquipmentView = { id: string; preset: EquipmentPreset | null; name: string | null; quantity: number };
+
+/** A maintenance ticket on a venue that isn't fixed yet (open or in progress). */
+type VenueFault = { id: string; title: string; status: 'open' | 'in_progress'; priority: 'urgent' | 'high' | 'normal' | 'low'; equipmentId: string | null; asset: string | null; createdAt: string };
+
+export type VenueSetupView = VenueView & { equipment: EquipmentView[]; faults: VenueFault[] };
 
 export type CalendarBlock = {
   sessionId: string;
@@ -73,7 +88,7 @@ type DiscountValues = { kind: AmountKind; value: string; reason: string };
 type EventLineValues = { kind: LineKind; description: string; chargeCodeId: string; quantity: number; price: string; dates: string[]; discount: DiscountValues | null };
 
 /** One item of the estimate (FR-27.2), money as decimal strings. */
-type EstimateItem = { ref: string; kind: 'session' | 'meal' | LineKind; description: string; quantity: number; unitPrice: string; gross: string; discount: string; net: string; uncoded: boolean };
+type EstimateItem = { ref: string; kind: 'session' | 'meal' | LineKind; description: string; date: string | null; quantity: number; unitPrice: string; gross: string; discount: string; net: string; uncoded: boolean };
 type EventBilling = {
   items: EstimateItem[];
   gross: string;
@@ -131,7 +146,7 @@ export type EventDetail = {
   };
 };
 
-type CateringItemView = { id: string; name: string; nameNe: string | null; category: string; price: string; isVeg: boolean };
+type CateringItemView = { id: string; name: string; nameNe: string | null; category: string; price: string; isVeg: boolean; chargeCodeId: string };
 type EventChargeCodeView = { id: string; code: string; name: string };
 
 export type AttendeeView = { name: string; organisation: string | null; phone: string | null; email: string | null };
@@ -146,6 +161,10 @@ export type EventFormOptions = {
   defaultCodes: Record<LineKind, string | null>;
   /** The property's event terms, for a new event's defaults and the discount limit hint. */
   terms: { discountLimitBps: number; freeCancelDays: number; cancelFee: { kind: AmountKind; value: string } };
+  /** The hall hire charge code venue sessions post to; null when the property has none active. */
+  hallCode: string | null;
+  /** The taxes of every charge code above, by id, for the form's live total with service charge and VAT. */
+  taxes: Record<string, ChargeTax[]>;
 };
 
 const expired = (ctx: TenantContext, status: EventStatus, optionDate: string | null) => status === 'tentative' && optionDate !== null && optionDate < ctx.businessDate;
@@ -161,6 +180,7 @@ export function getVenues(ctx: TenantContext): Promise<VenueView[]> {
       .orderBy(desc(venue.isActive), asc(venue.sort), asc(venue.name));
     return rows.map(v => ({
       id: v.id,
+      category: v.category,
       name: v.name,
       nameNe: v.nameNe,
       capacities: v.capacities,
@@ -169,6 +189,29 @@ export function getVenues(ctx: TenantContext): Promise<VenueView[]> {
       evening: price(ctx, v.eveningMinor),
       isActive: v.isActive,
       sort: v.sort,
+    }));
+  });
+}
+
+/** Settings → Venues: each venue with its equipment and the faults reported on it that aren't fixed yet. */
+export async function getVenueSetup(ctx: TenantContext): Promise<VenueSetupView[]> {
+  const venues = await getVenues(ctx);
+  return withTenant(ctx, async (tx) => {
+    const scope = (table: typeof venueEquipment | typeof maintenanceTicket) => and(eq(table.orgId, ctx.orgId), eq(table.propertyId, ctx.propertyId));
+    const items = await tx
+      .select({ id: venueEquipment.id, venueId: venueEquipment.venueId, preset: venueEquipment.preset, name: venueEquipment.name, quantity: venueEquipment.quantity })
+      .from(venueEquipment)
+      .where(scope(venueEquipment))
+      .orderBy(asc(venueEquipment.sort));
+    const faults = await tx
+      .select({ id: maintenanceTicket.id, venueId: maintenanceTicket.venueId, title: maintenanceTicket.title, status: maintenanceTicket.status, priority: maintenanceTicket.priority, equipmentId: maintenanceTicket.venueEquipmentId, asset: maintenanceTicket.asset, createdAt: maintenanceTicket.createdAt })
+      .from(maintenanceTicket)
+      .where(and(scope(maintenanceTicket), inArray(maintenanceTicket.status, ['open', 'in_progress']), sql`${maintenanceTicket.venueId} is not null`))
+      .orderBy(asc(maintenanceTicket.createdAt));
+    return venues.map(v => ({
+      ...v,
+      equipment: items.filter(item => item.venueId === v.id).map(({ venueId: _, ...item }) => ({ ...item, preset: item.preset as EquipmentPreset | null })),
+      faults: faults.filter(f => f.venueId === v.id).map(({ venueId: _, ...f }) => ({ ...f, status: f.status as VenueFault['status'], createdAt: f.createdAt.toISOString() })),
     }));
   });
 }
@@ -332,6 +375,7 @@ export function getEvent(ctx: TenantContext, id: string): Promise<EventDetail | 
           ref: item.ref,
           kind: item.kind,
           description: item.description,
+          date: item.date,
           quantity: item.quantity,
           unitPrice: money(item.unitPriceMinor),
           gross: money(item.grossMinor),
@@ -431,7 +475,7 @@ export async function getEventFormOptions(ctx: TenantContext): Promise<EventForm
       .where(and(eq(companyAccount.orgId, ctx.orgId), eq(companyAccount.propertyId, ctx.propertyId), eq(companyAccount.isActive, true), notInArray(companyAccount.kind, ['ota'])))
       .orderBy(asc(companyAccount.name));
     const catering = await tx
-      .select({ id: menuItem.id, name: menuItem.name, nameNe: menuItem.nameNe, category: menuCategory.name, priceMinor: menuItem.priceMinor, isVeg: menuItem.isVeg })
+      .select({ id: menuItem.id, name: menuItem.name, nameNe: menuItem.nameNe, category: menuCategory.name, priceMinor: menuItem.priceMinor, isVeg: menuItem.isVeg, chargeCodeId: menuItem.chargeCodeId })
       .from(menuItem)
       .innerJoin(menuCategory, and(eq(menuCategory.orgId, menuItem.orgId), eq(menuCategory.id, menuItem.categoryId)))
       .where(and(eq(menuItem.orgId, ctx.orgId), eq(menuItem.propertyId, ctx.propertyId), eq(menuItem.isActive, true), eq(menuCategory.isActive, true), eq(menuCategory.kind, 'catering')))
@@ -443,6 +487,11 @@ export async function getEventFormOptions(ctx: TenantContext): Promise<EventForm
       .orderBy(asc(chargeCode.code));
     const usable = chargeCodes.filter(c => c.systemKey !== 'cancellation_fee' && c.systemKey !== 'event_cancellation_fee');
     const keyed = (key: string) => usable.find(c => c.systemKey === key)?.id ?? null;
+    const { hall } = await eventCodesOf(tx, ctx);
+    const taxes: Record<string, ChargeTax[]> = {};
+    for (const id of new Set([...usable.map(c => c.id), ...catering.map(c => c.chargeCodeId), ...(hall ? [hall] : [])])) {
+      taxes[id] = await chargeTaxesIn(tx, ctx, { id });
+    }
     return {
       venues,
       companies,
@@ -450,6 +499,33 @@ export async function getEventFormOptions(ctx: TenantContext): Promise<EventForm
       chargeCodes: usable.map(({ systemKey: _key, ...code }) => code),
       defaultCodes: { package: keyed('event_package'), extra: keyed('event_extra'), other: keyed('event_extra') },
       terms,
+      hallCode: hall,
+      taxes,
+    };
+  });
+}
+
+/** The hotel as a quotation prints it: name, address and tax registration. */
+type QuotationSeller = { name: string; address: string | null; taxId: string | null; taxIdKind: TaxIdKind };
+
+/**
+ * What the event's quotation prints (FR-27.2): the event with its estimate as saved, the hotel issuing it,
+ * the group's branding and the business date it is issued on. Not a tax invoice: the bill is invoiced from
+ * the event's account after closing.
+ */
+export async function getEventQuotation(ctx: TenantContext, id: string): Promise<{ event: EventDetail; seller: QuotationSeller; branding: PrintBranding; issued: string } | null> {
+  const ev = await getEvent(ctx, id);
+  if (!ev) {
+    return null;
+  }
+  return withTenant(ctx, async (tx) => {
+    const [row] = await tx.select({ name: property.name, taxId: property.taxId, address: property.address, country: property.country }).from(property).where(eq(property.id, ctx.propertyId));
+    const address = row?.address ? [row.address.line1, row.address.line2, row.address.city, row.address.district].filter(Boolean).join(', ') : '';
+    return {
+      event: ev,
+      seller: { name: row?.name ?? ctx.propertyName, address: address || null, taxId: row?.taxId ?? null, taxIdKind: MARKETS[marketOf(row?.country ?? ctx.country)].taxId },
+      branding: await loadPrintBranding(tx, ctx.orgId),
+      issued: ctx.businessDate,
     };
   });
 }

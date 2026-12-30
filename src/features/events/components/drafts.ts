@@ -67,23 +67,28 @@ const count = (value: string) => {
 };
 
 /**
- * The form's live figures before tax, from what is typed: hire, meals at their planned plates, other
- * charges and the discounts. The estimate with service charge and VAT is the page's, after saving.
+ * The form's live figures, from what is typed: hire, meals at their planned plates, other charges and the
+ * discounts, each under the charge code it will post to, so the breakdown can add service charge and VAT.
+ * `storedMeals` are the meals as saved (`date|menuItemId`): their price and name are kept even when the menu
+ * changed since.
  */
 export function previewInput(
-  days: { date: string; guaranteed: string; actual: string; sessions: { price: string }[]; meals: MealDraft[] }[],
+  days: { date: string; guaranteed: string; actual: string; sessions: { venueId: string; price: string }[]; meals: MealDraft[] }[],
   lines: LineDraft[],
   discount: DiscountDraft,
   options: EventFormOptions,
   currency: string,
-  storedMealPrices: Map<string, string>,
+  storedMeals: Map<string, { price: string; name: string }>,
 ): BillingInput {
-  const priceOf = (date: string, itemId: string) => storedMealPrices.get(`${date}|${itemId}`) ?? options.catering.find(c => c.id === itemId)?.price ?? '';
+  const item = (id: string) => options.catering.find(c => c.id === id);
   return {
     days: days.map(d => ({ date: d.date, guaranteed: count(d.guaranteed), actual: d.actual.trim() === '' ? null : count(d.actual) })),
-    sessions: days.flatMap((d, i) => d.sessions.map((s, j) => ({ ref: `s${i}.${j}`, date: d.date, venue: '', priceMinor: minorOf(s.price, currency), chargeCodeId: null }))),
-    meals: days.flatMap((d, i) => d.meals.map((m, j) => ({ ref: `m${i}.${j}`, date: d.date, name: '', plannedPlates: count(m.plates), servedPlates: null, unitPriceMinor: minorOf(priceOf(d.date, m.menuItemId), currency), chargeCodeId: null }))),
-    lines: lines.map((l, i) => ({ ref: `l${i}`, kind: l.kind, description: '', chargeCodeId: null, quantity: count(l.quantity), unitPriceMinor: minorOf(l.price, currency), dates: l.dates, discount: discountOfDraft(l.discount, currency) })),
+    sessions: days.flatMap((d, i) => d.sessions.map((s, j) => ({ ref: `s${i}.${j}`, date: d.date, venue: options.venues.find(v => v.id === s.venueId)?.name ?? '', priceMinor: minorOf(s.price, currency), chargeCodeId: options.hallCode }))),
+    meals: days.flatMap((d, i) => d.meals.map((m, j) => {
+      const stored = storedMeals.get(`${d.date}|${m.menuItemId}`);
+      return { ref: `m${i}.${j}`, date: d.date, name: stored?.name ?? item(m.menuItemId)?.name ?? '', plannedPlates: count(m.plates), servedPlates: null, unitPriceMinor: minorOf(stored?.price ?? item(m.menuItemId)?.price ?? '', currency), chargeCodeId: item(m.menuItemId)?.chargeCodeId ?? null };
+    })),
+    lines: lines.map((l, i) => ({ ref: `l${i}`, kind: l.kind, description: l.description, chargeCodeId: l.chargeCodeId || null, quantity: count(l.quantity), unitPriceMinor: minorOf(l.price, currency), dates: l.dates, discount: discountOfDraft(l.discount, currency) })),
     discount: discountOfDraft(discount, currency),
   };
 }

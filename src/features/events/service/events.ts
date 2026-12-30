@@ -522,7 +522,7 @@ export async function setEventStatus(ctx: TenantContext, tx: DbExecutor, input: 
   }
   const optionDate = input.status === 'tentative' ? input.optionDate : null;
   if (optionDate !== null && optionDate < ctx.businessDate) {
-    throw new DomainError('VALIDATION_ERROR', 'The option date is before the business date.', { fieldErrors: { optionDate: ['past'], businessDate: [ctx.businessDate] } });
+    throw new DomainError('VALIDATION_ERROR', 'A hold can\'t end before the business date.', { fieldErrors: { optionDate: ['past'], businessDate: [ctx.businessDate] } });
   }
   const sessions = await tx
     .select({ id: eventSession.id, venueId: eventSession.venueId, startsAt: eventSession.startsAt, endsAt: eventSession.endsAt, date: eventDay.date })

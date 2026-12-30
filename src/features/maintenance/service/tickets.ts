@@ -4,7 +4,7 @@ import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, eq, sql } from 'drizzle-orm';
 import { createBlock, removeBlock } from '@/features/reservations';
-import { propertyMember, roomAssignment } from '@/models/Schema';
+import { propertyMember, roomAssignment, venue, venueEquipment } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { can } from '@/server/rbac';
 import { TICKET_TRANSITIONS } from '../model';
@@ -41,9 +41,38 @@ async function checkAssignee(ctx: TenantContext, tx: DbExecutor, userId: string 
   }
 }
 
+/**
+ * A fault in an event venue: the venue must be at the property, and the item one of its own. A ticket about
+ * an item carries its name, so the ticket still reads right if the item is later taken off the venue.
+ */
+async function venueTarget(ctx: TenantContext, tx: DbExecutor, input: CreateTicketData) {
+  if (!input.venueId) {
+    return input.asset;
+  }
+  const [place] = await tx
+    .select({ id: venue.id })
+    .from(venue)
+    .where(and(eq(venue.orgId, ctx.orgId), eq(venue.propertyId, ctx.propertyId), eq(venue.id, input.venueId)));
+  if (!place) {
+    throw new DomainError('NOT_FOUND', 'This venue does not exist at this property.', { fieldErrors: { venueId: ['not_found'] } });
+  }
+  if (!input.venueEquipmentId) {
+    return input.asset;
+  }
+  const [item] = await tx
+    .select({ preset: venueEquipment.preset, name: venueEquipment.name })
+    .from(venueEquipment)
+    .where(and(eq(venueEquipment.orgId, ctx.orgId), eq(venueEquipment.venueId, input.venueId), eq(venueEquipment.id, input.venueEquipmentId)));
+  if (!item) {
+    throw new DomainError('NOT_FOUND', 'This item is no longer listed for the venue.', { fieldErrors: { venueEquipmentId: ['not_found'] } });
+  }
+  return input.asset ?? item.name ?? item.preset;
+}
+
 /** Reports a ticket (maintenance.create); a manager can take its room out of order at once. */
 export async function createTicket(ctx: TenantContext, tx: DbExecutor, input: CreateTicketData, audit: Audit) {
   await checkAssignee(ctx, tx, input.assignedTo);
+  const asset = await venueTarget(ctx, tx, input);
   let blockAssignmentId: string | null = null;
   if (input.block) {
     mayBlock(ctx);
@@ -55,7 +84,9 @@ export async function createTicket(ctx: TenantContext, tx: DbExecutor, input: Cr
       orgId: ctx.orgId,
       propertyId: ctx.propertyId,
       roomId: input.roomId,
-      asset: input.asset,
+      venueId: input.venueId,
+      venueEquipmentId: input.venueEquipmentId,
+      asset,
       title: input.title,
       description: input.description,
       priority: input.priority,

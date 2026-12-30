@@ -1,5 +1,5 @@
-import type { ChargeTax } from '../tax';
 import type { DbExecutor } from '@/server/db';
+import type { ChargeTax } from '@/utils/tax';
 import { and, eq } from 'drizzle-orm';
 import { chargeCode, taxCode, taxRule } from '../schema';
 import 'server-only';

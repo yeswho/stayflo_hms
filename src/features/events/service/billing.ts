@@ -5,12 +5,12 @@ import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { chargeTaxesIn, computeTaxes } from '@/features/accounting';
+import { chargeTaxesIn } from '@/features/accounting';
 import { balanceOf, createHouseAccount, postEventCharges } from '@/features/folio';
 import { chargeCode, folioPosting } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { addDays } from '@/utils/BusinessDate';
-import { bill, cancellationFee, postingPlan } from '../eventBilling';
+import { bill, cancellationFee, postingPlan, taxesOf } from '../eventBilling';
 import { event, eventDay, eventLine, eventMeal, eventSession, venue } from '../schema';
 import { amountKind, eventTermsOf } from './settings';
 import 'server-only';
@@ -70,9 +70,6 @@ async function storedBilling(tx: DbExecutor, scope: Scope, ev: Pick<EventRow, 'i
 
 const LABELS = { discount: (description: string) => `Discount · ${description}` };
 
-/** One tax as the estimate totals it, e.g. Service charge 10 %. */
-export type EstimateTax = { name: string; rateBps: number | null; amountMinor: bigint };
-
 /**
  * The estimate (FR-27.2): every item at the higher of guaranteed and actual, the discounts, and the taxes the
  * tax engine would add on today's business date to exactly what closing would post. `uncoded`: items left
@@ -82,24 +79,10 @@ export async function estimateOf(tx: DbExecutor, ctx: TenantContext, ev: Pick<Ev
   const billed = bill(await storedBilling(tx, ctx, ev, codes ?? await eventCodesOf(tx, ctx)));
   const plan = postingPlan(ev.id, billed, LABELS);
   const rules = new Map<string, ChargeTax[]>();
-  const taxes = new Map<string, EstimateTax>();
-  for (const posting of plan) {
-    if (!rules.has(posting.chargeCodeId)) {
-      rules.set(posting.chargeCodeId, await chargeTaxesIn(tx, ctx, { id: posting.chargeCodeId }));
-    }
-    const lines = computeTaxes(
-      { amountMinor: posting.unitAmountMinor * BigInt(posting.quantity), currency: ctx.currency, nights: 1, persons: posting.persons, inclusive: false, businessDate: ctx.businessDate },
-      rules.get(posting.chargeCodeId)!,
-    );
-    for (const line of lines) {
-      const key = `${line.name}|${line.rateBps ?? ''}`;
-      const total = taxes.get(key) ?? { name: line.name, rateBps: line.rateBps, amountMinor: 0n };
-      total.amountMinor += line.amountMinor;
-      taxes.set(key, total);
-    }
+  for (const id of new Set(plan.map(p => p.chargeCodeId))) {
+    rules.set(id, await chargeTaxesIn(tx, ctx, { id }));
   }
-  const taxList = [...taxes.values()];
-  const taxMinor = taxList.reduce((sum, t) => sum + t.amountMinor, 0n);
+  const { taxes: taxList, taxMinor } = taxesOf(plan, id => rules.get(id)!, ctx.currency, ctx.businessDate);
   return {
     billed,
     taxes: taxList,

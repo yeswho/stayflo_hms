@@ -5,7 +5,8 @@ import { PageHeader } from '@/components/PageHeader';
 import { createVenue, setVenueActive, updateEventSettings, updateVenue } from '@/features/events/actions';
 import { EventTermsForm } from '@/features/events/components/EventTermsForm';
 import { VenuesManager } from '@/features/events/components/VenuesManager';
-import { getEventTerms, getVenues } from '@/features/events/queries';
+import { getEventTerms, getVenueSetup } from '@/features/events/queries';
+import { createTicket } from '@/features/maintenance/actions';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
 
@@ -19,8 +20,9 @@ export async function generateMetadata(props: VenuesPageProps): Promise<Metadata
 }
 
 /**
- * Settings → Venues (Units 14.2–14.3, FR-27.1, FR-27.3): the venues and the property's event terms. Anyone who
- * books or sees events can read them; inventory.manage edits venues, property.settings.manage the terms.
+ * Settings → Venues (Units 14.2–14.3, FR-27.1, FR-27.3): the venues with their equipment and open faults, and the
+ * property's event terms. Anyone who books or sees events can read them; inventory.manage edits venues,
+ * maintenance.create reports a fault in one, property.settings.manage edits the terms.
  */
 export default async function VenuesPage(props: VenuesPageProps) {
   const { locale, propertySlug } = await props.params;
@@ -37,9 +39,10 @@ export default async function VenuesPage(props: VenuesPageProps) {
       <PageHeader title={t('title_bar')} description={edit ? t('title_bar_description') : t('read_only_description')} />
       <VenuesManager
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
-        venues={await getVenues(ctx)}
+        venues={await getVenueSetup(ctx)}
         currency={ctx.currency}
         actions={edit ? { create: createVenue, update: updateVenue, setActive: setVenueActive } : null}
+        reportFault={can(ctx, 'maintenance.create') ? createTicket : null}
       />
       <EventTermsForm
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}

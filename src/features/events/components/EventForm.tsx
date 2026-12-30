@@ -13,6 +13,7 @@ import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useTaxIdKind } from '@/hooks/useTaxIdKind';
 import { useRouter } from '@/libs/I18nNavigation';
 import { addDays } from '@/utils/BusinessDate';
 import { cn } from '@/utils/Helpers';
@@ -21,6 +22,7 @@ import { bill } from '../eventBilling';
 import { EVENT_SLOTS, EVENT_TYPES, EventFields, EXTRAS_OPEN_FOR, MAX_DAY_SESSIONS, MAX_EVENT_DAYS, SLOT_TIMES, VENUE_LAYOUTS } from '../model';
 import { ChargesSection } from './ChargesSection';
 import { discountDraft, discountInput, lineDrafts, lineInput, mealDrafts, mealInput, NO_DISCOUNT, previewInput } from './drafts';
+import { EventBreakdown } from './EventBreakdown';
 import { MealsTable } from './MealsTable';
 import { TermsSection } from './TermsSection';
 
@@ -30,6 +32,8 @@ type Venue = EventFormOptions['venues'][number];
 
 const SLOT_PRICE = { half_day: 'halfDay', full_day: 'fullDay', evening: 'evening' } as const;
 const small = 'text-xs font-normal text-muted-foreground';
+/** The longest tax ID the property's market takes: a Nepal PAN is 9 digits, an Indian GSTIN 15 characters. */
+const TAX_ID_LENGTH = { pan: 9, gstin: 15, tax_id: 20 } as const;
 
 /** The venue's default price for a slot, or what was typed when it has none (or the slot is custom). */
 function slotPrice(venue: Venue | undefined, slot: EventSlot, typed: string) {
@@ -65,6 +69,7 @@ export function EventForm(props: {
   const t = useTranslations('Events');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const router = useRouter();
+  const taxIdKind = useTaxIdKind();
   const venues = props.options.venues;
   const initial = props.event?.fields;
   const [values, setValues] = useState({
@@ -146,7 +151,10 @@ export function EventForm(props: {
           return t('error_price');
         }
       }
-      const own: Record<string, string> = { name: 'error_name', organiserName: 'error_organiser', organiserPan: 'error_pan', contactName: 'error_contact', contactEmail: 'error_email', companyAccountId: 'error_company' };
+      if (field === 'organiserPan') {
+        return t('error_pan', { kind: taxIdKind });
+      }
+      const own: Record<string, string> = { name: 'error_name', organiserName: 'error_organiser', contactName: 'error_contact', contactEmail: 'error_email', companyAccountId: 'error_company' };
       return own[field] ? t(own[field] as 'error_name') : undefined;
     },
     summary: (errors) => {
@@ -197,7 +205,7 @@ export function EventForm(props: {
   };
   const storedMeals = initial?.days.flatMap(d => d.meals.map(m => ({ ...m, date: d.date }))) ?? [];
   const kept = new Map(storedMeals.filter(m => !props.options.catering.some(c => c.id === m.menuItemId)).map(m => [m.menuItemId, { name: m.name, price: m.price }]));
-  const preview = bill(previewInput(days, lines, terms.discount, props.options, props.currency, new Map(storedMeals.map(m => [`${m.date}|${m.menuItemId}`, m.price]))));
+  const preview = bill(previewInput(days, lines, terms.discount, props.options, props.currency, new Map(storedMeals.map(m => [`${m.date}|${m.menuItemId}`, { price: m.price, name: m.name }]))));
   const dates = days.map(d => d.date);
 
   const submit = (event: React.FormEvent) => {
@@ -269,8 +277,17 @@ export function EventForm(props: {
             <Field id="e-organiser" label={t('field_organiser')} error={err.organiserName}>
               <Input id="e-organiser" maxLength={120} value={values.organiserName} placeholder={company?.name ?? t('organiser_example')} onChange={set('organiserName')} {...describedBy('e-organiser', err.organiserName)} />
             </Field>
-            <Field id="e-pan" label={t('field_pan')} error={err.organiserPan}>
-              <Input id="e-pan" className="num uppercase" maxLength={20} value={values.organiserPan} placeholder={company?.taxId ?? ''} onChange={set('organiserPan')} {...describedBy('e-pan', err.organiserPan)} />
+            <Field id="e-pan" label={t('field_pan', { kind: taxIdKind })} hint={t('pan_hint', { kind: taxIdKind })} error={err.organiserPan}>
+              <Input
+                id="e-pan"
+                className="num uppercase"
+                maxLength={TAX_ID_LENGTH[taxIdKind]}
+                inputMode={taxIdKind === 'pan' ? 'numeric' : undefined}
+                value={values.organiserPan}
+                placeholder={company?.taxId ?? ''}
+                onChange={set('organiserPan')}
+                {...describedBy('e-pan', err.organiserPan, true)}
+              />
             </Field>
             <Field id="e-contact" label={t('field_contact')} error={err.contactName}>
               <Input id="e-contact" maxLength={120} autoComplete="off" value={values.contactName} onChange={set('contactName')} {...describedBy('e-contact', err.contactName)} />
@@ -615,6 +632,8 @@ export function EventForm(props: {
             </Field>
           </div>
         </section>
+
+        <EventBreakdown preview={preview} days={days} lines={lines} options={props.options} currency={props.currency} businessDate={props.businessDate} />
       </fieldset>
 
       {!readOnly && (

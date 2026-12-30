@@ -96,7 +96,9 @@ export function MaintenanceDesk(props: {
 
   const where = (ticket: TicketView) => (ticket.room
     ? <span className="num">{t('room', { number: ticket.room.number })}</span>
-    : <span>{ticket.asset}</span>);
+    : ticket.venue
+      ? <span>{ticket.asset ? t('venue_item', { venue: ticket.venue.name, item: ticket.asset }) : ticket.venue.name}</span>
+      : <span>{ticket.asset}</span>);
   const priority = (ticket: TicketView) => (
     <span className={cn(ticket.priority === 'urgent'
       ? 'font-semibold'

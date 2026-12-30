@@ -5,14 +5,18 @@ import type { EventFormOptions } from '../queries';
 import type { PropertyAction, PropertyRef } from './types';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { Field } from '@/components/form/Field';
 import { describedBy, selectClass } from '@/components/form/fieldProps';
+import { CONTROL, withUnit } from '@/components/form/settingRowProps';
+import { RowControl, RowGroup, SettingRow } from '@/components/form/SettingRows';
 import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useRouter } from '@/libs/I18nNavigation';
+import { cn } from '@/utils/Helpers';
 import { bpsToPercent } from '@/utils/money';
 import { EventSettingsInput } from '../model';
+
+const number = 'w-28 text-right num';
 
 /**
  * The property's event terms (Unit 14.3, FR-27.3): how much the front desk may discount without a manager,
@@ -43,7 +47,7 @@ export function EventTermsForm(props: { property: PropertyRef; terms: EventFormO
   const readOnly = props.save === null;
 
   return (
-    <section aria-labelledby="event-terms" className="mt-12 space-y-3">
+    <section aria-labelledby="event-terms" className="mt-12 max-w-2xl space-y-3">
       <div>
         <h2 id="event-terms" className="text-base font-semibold">{t('terms_title')}</h2>
         <p className="text-sm text-muted-foreground">{t('terms_description')}</p>
@@ -59,49 +63,35 @@ export function EventTermsForm(props: { property: PropertyRef; terms: EventFormO
           });
         }}
       >
-        <fieldset
-          disabled={readOnly}
-          className="
-            flex flex-wrap items-end gap-3 rounded-md border bg-card p-4
-          "
-        >
-          <Field
-            id="t-limit"
-            label={t('field_limit')}
-            hint={t('limit_hint')}
-            error={err.discountLimit}
-            className="w-48 space-y-1.5"
-          >
-            <Input id="t-limit" className="text-right num" inputMode="decimal" value={values.discountLimit} onChange={set('discountLimit')} {...describedBy('t-limit', err.discountLimit, true)} />
-          </Field>
-          <Field
-            id="t-days"
-            label={t('field_free_days')}
-            hint={t('free_days_hint')}
-            error={err.freeCancelDays}
-            className="w-48 space-y-1.5"
-          >
-            <Input id="t-days" className="text-right num" type="number" inputMode="numeric" min={0} max={365} value={values.freeCancelDays} onChange={set('freeCancelDays')} {...describedBy('t-days', err.freeCancelDays, true)} />
-          </Field>
-          <Field
-            id="t-fee-kind"
-            label={t('field_fee')}
-            className="w-48 space-y-1.5"
-          >
-            <select id="t-fee-kind" className={selectClass} value={values.feeKind} onChange={event => setValues(v => ({ ...v, feeKind: event.target.value as AmountKind }))}>
-              <option value="percent">{t('fee_percent')}</option>
-              <option value="amount">{t('fee_amount', { currency: props.currency })}</option>
-            </select>
-          </Field>
-          <Field
-            id="t-fee"
-            label={values.feeKind === 'percent' ? t('field_fee_percent') : t('fee_amount', { currency: props.currency })}
-            error={err['cancelFee.value']}
-            className="w-32 space-y-1.5"
-          >
-            <Input id="t-fee" className="text-right num" inputMode="decimal" value={values.feeValue} onChange={set('feeValue')} {...describedBy('t-fee', err['cancelFee.value'])} />
-          </Field>
-          {!readOnly && <Button type="submit" pending={form.pending}>{t('terms_save')}</Button>}
+        <fieldset disabled={readOnly} className="min-w-0">
+          <RowGroup>
+            <SettingRow id="t-limit" label={t('field_limit')} hint={t('limit_hint')} error={err.discountLimit}>
+              <RowControl id="t-limit" unit="%">
+                <Input id="t-limit" {...withUnit('t-limit')} className={number} inputMode="decimal" value={values.discountLimit} onChange={set('discountLimit')} {...describedBy('t-limit', err.discountLimit, true)} />
+              </RowControl>
+            </SettingRow>
+            <SettingRow id="t-days" label={t('field_free_days')} hint={t('free_days_hint')} error={err.freeCancelDays}>
+              <RowControl id="t-days" unit={t('unit_days')}>
+                <Input id="t-days" {...withUnit('t-days')} className={number} type="number" inputMode="numeric" min={0} max={365} value={values.freeCancelDays} onChange={set('freeCancelDays')} {...describedBy('t-days', err.freeCancelDays, true)} />
+              </RowControl>
+            </SettingRow>
+            <SettingRow id="t-fee-kind" label={t('field_fee')} hint={t('fee_hint')}>
+              <select id="t-fee-kind" className={cn(selectClass, CONTROL)} value={values.feeKind} onChange={event => setValues(v => ({ ...v, feeKind: event.target.value as AmountKind }))} aria-describedby="t-fee-kind-hint">
+                <option value="percent">{t('fee_percent')}</option>
+                <option value="amount">{t('fee_fixed')}</option>
+              </select>
+            </SettingRow>
+            <SettingRow id="t-fee" label={values.feeKind === 'percent' ? t('field_fee_percent') : t('field_fee_amount')} error={err['cancelFee.value']}>
+              <RowControl id="t-fee" unit={values.feeKind === 'percent' ? '%' : props.currency}>
+                <Input id="t-fee" {...withUnit('t-fee')} className={number} inputMode="decimal" value={values.feeValue} onChange={set('feeValue')} {...describedBy('t-fee', err['cancelFee.value'])} />
+              </RowControl>
+            </SettingRow>
+          </RowGroup>
+          {!readOnly && (
+            <div className="mt-4">
+              <Button type="submit" pending={form.pending}>{t('terms_save')}</Button>
+            </div>
+          )}
         </fieldset>
         <p
           role="status"

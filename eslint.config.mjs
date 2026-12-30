@@ -142,6 +142,7 @@ export default antfu(
     // Folders that don't exist yet are listed so the rule is in place when they arrive (Units 1.3, 4.x).
     files: [
       'src/utils/money.ts',
+      'src/utils/tax.ts',
       'src/features/{rates,folio,payments,accounting,invoicing,night-audit}/**/*.{ts,tsx}',
     ],
     ignores: ['**/*.test.{ts,tsx}'],

@@ -3,5 +3,5 @@ export { journalizeBusinessDate, METHOD_ACCOUNT_ROLE, postJournalEntry, roleAcco
 export { seedAccounting } from './service/seed';
 export { chargeTaxesIn } from './service/taxes';
 export { trialBalanceRows } from './service/trialBalance';
-export type { ChargeTax, TaxLine } from './tax';
-export { computeTaxes } from './tax';
+export type { ChargeTax, TaxLine } from '@/utils/tax';
+export { computeTaxes } from '@/utils/tax';

@@ -1,4 +1,6 @@
+import type { ChargeTax } from '@/utils/tax';
 import { allocate, percentOf } from '@/utils/money';
+import { computeTaxes } from '@/utils/tax';
 
 // What an event charges (Unit 14.3, PRD FR-27.2, FR-27.3, ARCHITECTURE §7.14). Pure: no database, clock or
 // server imports, so the event form can show a live subtotal with the same arithmetic the service posts.
@@ -148,4 +150,29 @@ export function postingPlan(eventId: string, billed: Bill, labels: { discount: (
     }
   }
   return plan;
+}
+
+/** One tax as the estimate totals it, e.g. Service charge 10 %. */
+export type EstimateTax = { name: string; rateBps: number | null; amountMinor: bigint };
+
+/**
+ * The taxes posting `plan` would add on `businessDate`, summed by tax name and rate: what the estimate, the
+ * event form's live total and the quotation show, so all three agree to the paisa with what closing posts.
+ */
+export function taxesOf(plan: readonly PlannedPosting[], rulesOf: (chargeCodeId: string) => readonly ChargeTax[], currency: string, businessDate: string) {
+  const taxes = new Map<string, EstimateTax>();
+  for (const posting of plan) {
+    const lines = computeTaxes(
+      { amountMinor: posting.unitAmountMinor * BigInt(posting.quantity), currency, nights: 1, persons: posting.persons, inclusive: false, businessDate },
+      rulesOf(posting.chargeCodeId),
+    );
+    for (const line of lines) {
+      const key = `${line.name}|${line.rateBps ?? ''}`;
+      const total = taxes.get(key) ?? { name: line.name, rateBps: line.rateBps, amountMinor: 0n };
+      total.amountMinor += line.amountMinor;
+      taxes.set(key, total);
+    }
+  }
+  const list = [...taxes.values()];
+  return { taxes: list, taxMinor: list.reduce((sum, t) => sum + t.amountMinor, 0n) };
 }

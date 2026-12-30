@@ -84,14 +84,16 @@ export function CheckInForm(props: {
     };
   }, [lookupVehicles, propertySlug, guestId]);
 
-  // What's on file already: a returning guest's passport needn't be scanned again
+  // What's on file already: a returning guest's passport needn't be scanned again. Keyed on the function,
+  // not the `savedScans` object, which is a new object whenever the page re-renders on the server.
+  const listScans = savedScans?.list;
   useEffect(() => {
     let live = true;
-    void savedScans?.list(guestId).then(keys => live && setSaved(keys), () => {});
+    void listScans?.(guestId).then(keys => live && setSaved(keys), () => {});
     return () => {
       live = false;
     };
-  }, [savedScans, guestId]);
+  }, [listScans, guestId]);
 
   const viewSaved = async (key: string) => {
     if (!savedScans) {

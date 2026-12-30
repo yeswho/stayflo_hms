@@ -118,7 +118,7 @@ describe('event kitchen, guest list, groups and report (Unit 14.4)', () => {
       ids.company = c!.id;
     });
     as('user_gm');
-    const everest = await call(createVenue, { name: 'Everest Hall', nameNe: '', capacities: { theatre: 120, classroom: 60 }, halfDay: '12000', fullDay: '20000', evening: '', sort: 1 });
+    const everest = await call(createVenue, { category: 'conference_hall', equipment: [], name: 'Everest Hall', nameNe: '', capacities: { theatre: 120, classroom: 60 }, halfDay: '12000', fullDay: '20000', evening: '', sort: 1 });
     ids.everest = everest.data.id;
     as('user_fd');
   });

@@ -223,7 +223,7 @@ export function BookingWorkspace(props: {
                     id,
                     name: `${values.firstName} ${values.lastName}`.trim(),
                     detail: [values.phone, values.email].filter(Boolean).join(' · '),
-                    nationality: null,
+                    nationality: values.nationality || null,
                   });
                 }}
               />

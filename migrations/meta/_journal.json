@@ -911,6 +911,20 @@
       "when": 1798621127105,
       "tag": "0129_events-report",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1798626450839,
+      "tag": "0130_venue-equipment",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1798626454520,
+      "tag": "0131_venue-equipment-rls",
+      "breakpoints": true
     }
   ]
 }

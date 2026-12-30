@@ -95,9 +95,13 @@ export default async function proxy(
 
       // Remember the property for the /dashboard redirect (ADR-022). Only a hint: the page still
       // checks the slug against the session's org and grants, so a stale or forged value is harmless.
+      // Written only when it changes: a server action whose response sets a cookie makes the router
+      // re-render the whole page, so setting it on every request refreshed the page after every lookup
+      // (and an effect that looks something up on a refresh then never stopped).
       const propertySlug = propertySlugFromPath(req.nextUrl.pathname);
-      if (authObj.orgId && propertySlug) {
-        response.cookies.set(LAST_PROPERTY_COOKIE, encodeLastProperty(authObj.orgId, propertySlug), {
+      const remembered = authObj.orgId && propertySlug ? encodeLastProperty(authObj.orgId, propertySlug) : null;
+      if (remembered && req.cookies.get(LAST_PROPERTY_COOKIE)?.value !== remembered) {
+        response.cookies.set(LAST_PROPERTY_COOKIE, remembered, {
           path: '/',
           httpOnly: true,
           sameSite: 'lax',

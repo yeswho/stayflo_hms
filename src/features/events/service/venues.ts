@@ -2,10 +2,10 @@ import type { VenueData } from '../model';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import { DomainError } from '@/server/errors';
 import { toDecimalString, toMinor } from '@/utils/money';
-import { venue } from '../schema';
+import { venue, venueEquipment } from '../schema';
 import 'server-only';
 
 // Venues (Unit 14.2, FR-27.1): halls and meeting rooms, set up under Settings → Venues with
@@ -18,6 +18,7 @@ const shown = (ctx: TenantContext, minor: bigint | null) => (minor === null ? nu
 
 function valuesOf(ctx: TenantContext, input: VenueData) {
   return {
+    category: input.category,
     name: input.name,
     nameNe: input.nameNe,
     capacities: input.capacities,
@@ -29,7 +30,7 @@ function valuesOf(ctx: TenantContext, input: VenueData) {
 }
 
 function snapshot(ctx: TenantContext, row: ReturnType<typeof valuesOf>) {
-  return { name: row.name, nameNe: row.nameNe, capacities: row.capacities, halfDay: shown(ctx, row.halfDayMinor), fullDay: shown(ctx, row.fullDayMinor), evening: shown(ctx, row.eveningMinor), sort: row.sort };
+  return { category: row.category, name: row.name, nameNe: row.nameNe, capacities: row.capacities, halfDay: shown(ctx, row.halfDayMinor), fullDay: shown(ctx, row.fullDayMinor), evening: shown(ctx, row.eveningMinor), sort: row.sort };
 }
 
 /** Another venue at the property already has this name (case ignored): CONFLICT on `name`. */
@@ -55,6 +56,32 @@ async function lockVenue(tx: DbExecutor, ctx: TenantContext, id: string) {
   return row;
 }
 
+/**
+ * Replaces the venue's equipment with the form's list: an item that keeps its id is updated, one left out
+ * is removed (a ticket about it keeps the venue and the item's name), a new one is added. Returns what it
+ * was and what it is now, for the audit.
+ */
+async function saveEquipment(tx: DbExecutor, ctx: TenantContext, venueId: string, items: VenueData['equipment']) {
+  const scope = and(eq(venueEquipment.orgId, ctx.orgId), eq(venueEquipment.propertyId, ctx.propertyId), eq(venueEquipment.venueId, venueId));
+  const before = await tx.select({ id: venueEquipment.id, preset: venueEquipment.preset, name: venueEquipment.name, quantity: venueEquipment.quantity }).from(venueEquipment).where(scope);
+  const known = new Set(before.map(item => item.id));
+  const kept = items.flatMap(item => (item.id && known.has(item.id) ? [item.id] : []));
+  if (items.some(item => item.id && !known.has(item.id))) {
+    throw new DomainError('CONFLICT', 'This venue\'s equipment changed. Reload and try again.', { fieldErrors: { equipment: ['changed'] } });
+  }
+  await tx.delete(venueEquipment).where(kept.length ? and(scope, notInArray(venueEquipment.id, kept)) : scope);
+  for (const [sort, item] of items.entries()) {
+    const values = { preset: item.preset, name: item.name, quantity: item.quantity, sort };
+    if (item.id) {
+      await tx.update(venueEquipment).set(values).where(and(scope, inArray(venueEquipment.id, [item.id])));
+    } else {
+      await tx.insert(venueEquipment).values({ orgId: ctx.orgId, propertyId: ctx.propertyId, venueId, ...values });
+    }
+  }
+  const label = (item: { preset: string | null; name: string | null; quantity: number }) => `${item.preset ?? item.name} × ${item.quantity}`;
+  return { before: before.map(label), after: items.map(label) };
+}
+
 export async function createVenue(ctx: TenantContext, tx: DbExecutor, input: VenueData, audit: Audit) {
   await checkName(tx, ctx, input.name, null);
   const values = valuesOf(ctx, input);
@@ -62,7 +89,8 @@ export async function createVenue(ctx: TenantContext, tx: DbExecutor, input: Ven
     .insert(venue)
     .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, currency: ctx.currency, ...values })
     .returning({ id: venue.id });
-  await audit({ action: 'venue.create', entityType: 'venue', entityId: row!.id, after: snapshot(ctx, values) });
+  const equipment = await saveEquipment(tx, ctx, row!.id, input.equipment);
+  await audit({ action: 'venue.create', entityType: 'venue', entityId: row!.id, after: { ...snapshot(ctx, values), equipment: equipment.after } });
   return { id: row!.id };
 }
 
@@ -71,7 +99,8 @@ export async function updateVenue(ctx: TenantContext, tx: DbExecutor, input: Ven
   await checkName(tx, ctx, input.name, input.id);
   const values = valuesOf(ctx, input);
   await tx.update(venue).set(values).where(eq(venue.id, input.id));
-  await audit({ action: 'venue.update', entityType: 'venue', entityId: input.id, before: snapshot(ctx, before), after: snapshot(ctx, values) });
+  const equipment = await saveEquipment(tx, ctx, input.id, input.equipment);
+  await audit({ action: 'venue.update', entityType: 'venue', entityId: input.id, before: { ...snapshot(ctx, before), equipment: equipment.before }, after: { ...snapshot(ctx, values), equipment: equipment.after } });
   return { id: input.id };
 }
 

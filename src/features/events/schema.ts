@@ -26,6 +26,9 @@ export const eventMealStatusEnum = pgEnum('event_meal_status', ['pending', 'prep
  * per layout (a layout left out isn't offered) and default hire prices per slot, before tax, in the
  * property currency. Deactivated, never deleted.
  */
+/** What kind of space a venue is: decides the layouts and equipment its form suggests. */
+export const venueCategoryEnum = pgEnum('venue_category', ['banquet_hall', 'conference_hall', 'meeting_room', 'outdoor', 'other']);
+
 export const venue = pgTable(
   'venue',
   {
@@ -34,6 +37,7 @@ export const venue = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     name: text('name').notNull(),
     nameNe: text('name_ne'),
+    category: venueCategoryEnum('category').default('other').notNull(),
     /** Layout → seats, e.g. `{ "theatre": 120, "banquet": 80 }`. */
     capacities: jsonb('capacities').$type<Partial<Record<'theatre' | 'classroom' | 'u_shape' | 'boardroom' | 'banquet' | 'cocktail', number>>>().default({}).notNull(),
     halfDayMinor: bigint('half_day_minor', { mode: 'bigint' }),
@@ -52,6 +56,32 @@ export const venue = pgTable(
     check('venue_name', sql`length(trim(${t.name})) between 2 and 60 and (${t.nameNe} is null or length(trim(${t.nameNe})) between 1 and 60)`),
     check('venue_prices', sql`coalesce(${t.halfDayMinor}, 0) >= 0 and coalesce(${t.fullDayMinor}, 0) >= 0 and coalesce(${t.eveningMinor}, 0) >= 0`),
     check('venue_currency', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  ],
+);
+
+/**
+ * What a venue has: a suggested item (`preset`, named on screen in the reader's language) or one typed in
+ * (`name`), with how many. Replaced with the venue's form; a maintenance ticket names the item it is about.
+ */
+export const venueEquipment = pgTable(
+  'venue_equipment',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    venueId: uuid('venue_id').notNull(),
+    preset: text('preset'),
+    name: text('name'),
+    quantity: smallint('quantity').default(1).notNull(),
+    sort: smallint('sort').default(0).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ name: 'venue_equipment_venue_fk', columns: [t.orgId, t.propertyId, t.venueId], foreignColumns: [venue.orgId, venue.propertyId, venue.id] }).onDelete('cascade'),
+    unique('venue_equipment_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
+    index('venue_equipment_venue_idx').on(t.venueId, t.sort),
+    check('venue_equipment_what', sql`(${t.preset} is null) <> (${t.name} is null) and (${t.preset} is null or ${t.preset} ~ '^[a-z_]{2,40}$') and (${t.name} is null or length(trim(${t.name})) between 2 and 60)`),
+    check('venue_equipment_quantity', sql`${t.quantity} between 1 and 999`),
   ],
 );
 

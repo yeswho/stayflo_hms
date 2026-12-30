@@ -23,6 +23,7 @@ const ticket = (n: number, extra: Partial<TicketView>): TicketView => ({
   priority: 'normal',
   status: 'open',
   room: { id: ID(n), number: `10${n}` },
+  venue: null,
   asset: null,
   assignedTo: null,
   block: null,
@@ -90,6 +91,13 @@ describe('MaintenanceDesk (Unit 3.3)', () => {
     await expect.element(page.getByRole('row', { name: /Old lamp/ }).getByText('Closed')).toBeVisible();
   });
 
+  it('says which venue a fault is in, and which item', async () => {
+    await render(desk({ tickets: [ticket(7, { title: 'Projector not working', room: null, venue: { id: ID(8), name: 'Everest Hall' }, asset: 'Projector' })] }));
+    await page.getByRole('button', { name: 'List' }).click();
+
+    await expect.element(page.getByRole('row', { name: /Projector not working/ })).toHaveTextContent(/Everest Hall · Projector/);
+  });
+
   it('opens a ticket that takes the room out of order', async () => {
     const calls = actions();
     await render(desk({ tickets: [], actions: calls }));
@@ -102,7 +110,7 @@ describe('MaintenanceDesk (Unit 3.3)', () => {
     await page.getByRole('button', { name: 'Open ticket' }).click();
 
     expect(calls.create).toHaveBeenCalledWith(expect.objectContaining({
-      input: { roomId: ID(2), asset: null, title: 'Broken window', description: null, priority: 'high', assignedTo: null, block: { from: '2026-12-07', to: '2026-12-09' } },
+      input: { roomId: ID(2), venueId: null, venueEquipmentId: null, asset: null, title: 'Broken window', description: null, priority: 'high', assignedTo: null, block: { from: '2026-12-07', to: '2026-12-09' } },
     }));
 
     await expect.element(page.getByRole('status')).toHaveTextContent('Ticket opened: Broken window.');

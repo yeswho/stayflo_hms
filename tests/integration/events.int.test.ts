@@ -4,8 +4,10 @@ import { createTestDb } from '@tests/support/db';
 import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEvent, createVenue, setEventStatus, setVenueActive, updateEvent, updateVenue } from '@/features/events/actions';
-import { getEvent, getEvents, getVenueCalendar, getVenues } from '@/features/events/queries';
-import { auditLog, companyAccount, event, eventDay, eventSession, organization, orgMember, property, propertyMember } from '@/models/Schema';
+import { getEvent, getEvents, getVenueCalendar, getVenues, getVenueSetup } from '@/features/events/queries';
+import { createTicket } from '@/features/maintenance/actions';
+import { getTickets } from '@/features/maintenance/queries';
+import { auditLog, companyAccount, event, eventDay, eventSession, maintenanceTicket, organization, orgMember, property, propertyMember } from '@/models/Schema';
 import { requireTenant } from '@/server/tenant';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
@@ -87,8 +89,8 @@ describe('venues and events (Unit 14.2)', () => {
       ids.company = c!.id;
     });
     as('user_gm');
-    const everest = await call(createVenue, { name: 'Everest Hall', nameNe: 'सगरमाथा हल', capacities: { theatre: 120, banquet: 80 }, halfDay: '15000', fullDay: '25000', evening: '20000', sort: 1 });
-    const annapurna = await call(createVenue, { name: 'Annapurna Room', nameNe: '', capacities: { boardroom: 20 }, halfDay: '', fullDay: '8000', evening: '', sort: 2 });
+    const everest = await call(createVenue, { category: 'conference_hall', equipment: [], name: 'Everest Hall', nameNe: 'सगरमाथा हल', capacities: { theatre: 120, banquet: 80 }, halfDay: '15000', fullDay: '25000', evening: '20000', sort: 1 });
+    const annapurna = await call(createVenue, { category: 'conference_hall', equipment: [], name: 'Annapurna Room', nameNe: '', capacities: { boardroom: 20 }, halfDay: '', fullDay: '8000', evening: '', sort: 2 });
     ids.everest = everest.data.id;
     ids.annapurna = annapurna.data.id;
     as('user_fd');
@@ -104,13 +106,13 @@ describe('venues and events (Unit 14.2)', () => {
       ['Annapurna Room', { boardroom: 20 }, '8000.00', null],
     ]);
     // The front desk books events but doesn't set up venues
-    expect(await call(createVenue, { name: 'Lawn', nameNe: '', capacities: { cocktail: 200 }, halfDay: '', fullDay: '', evening: '', sort: 3 })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(await call(createVenue, { category: 'conference_hall', equipment: [], name: 'Lawn', nameNe: '', capacities: { cocktail: 200 }, halfDay: '', fullDay: '', evening: '', sort: 3 })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
 
     as('user_gm');
 
-    expect(await call(createVenue, { name: 'everest hall', nameNe: '', capacities: { theatre: 10 }, halfDay: '', fullDay: '', evening: '', sort: 3 })).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { name: ['taken'] } } });
-    expect(await call(createVenue, { name: 'Lawn', nameNe: '', capacities: {}, halfDay: '', fullDay: '', evening: '', sort: 3 })).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
-    expect((await call(updateVenue, { id: ids.annapurna, name: 'Annapurna Boardroom', nameNe: '', capacities: { boardroom: 24 }, halfDay: '5000', fullDay: '8000', evening: '', sort: 2 })).ok).toBe(true);
+    expect(await call(createVenue, { category: 'conference_hall', equipment: [], name: 'everest hall', nameNe: '', capacities: { theatre: 10 }, halfDay: '', fullDay: '', evening: '', sort: 3 })).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { name: ['taken'] } } });
+    expect(await call(createVenue, { category: 'conference_hall', equipment: [], name: 'Lawn', nameNe: '', capacities: {}, halfDay: '', fullDay: '', evening: '', sort: 3 })).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
+    expect((await call(updateVenue, { id: ids.annapurna, category: 'conference_hall', equipment: [], name: 'Annapurna Boardroom', nameNe: '', capacities: { boardroom: 24 }, halfDay: '5000', fullDay: '8000', evening: '', sort: 2 })).ok).toBe(true);
     expect((await call(setVenueActive, { id: ids.annapurna, active: false })).ok).toBe(true);
     expect((await getVenues(await requireTenant('pokhara'))).at(-1)).toMatchObject({ name: 'Annapurna Boardroom', isActive: false, halfDay: '5000.00' });
 
@@ -118,6 +120,52 @@ describe('venues and events (Unit 14.2)', () => {
 
     // An inactive venue can't be booked
     expect(await call(createEvent, fields({}, [{ date: day(2), expected: 10, guaranteed: 10, actual: null, sessions: [session({ venueId: ids.annapurna, layout: 'boardroom' })] }]))).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { 'days.0.sessions.0.venueId': ['inactive'] } } });
+  });
+
+  it('keeps a venue\'s kind and equipment, and takes a fault on an item to the Maintenance desk', async () => {
+    as('user_gm');
+    const venue = { category: 'meeting_room', name: 'Kailash Room', nameNe: '', capacities: { boardroom: 14 }, halfDay: '', fullDay: '6000', evening: '', sort: 4 };
+    const made = await call(createVenue, { ...venue, equipment: [{ id: null, preset: 'projector', name: null, quantity: 1 }, { id: null, preset: null, name: 'Karaoke set', quantity: 2 }] });
+
+    expect(made.ok, JSON.stringify(made.error)).toBe(true);
+
+    const setup = async () => (await getVenueSetup(await requireTenant('pokhara'))).find(v => v.id === made.data.id)!;
+    const first = await setup();
+
+    expect(first).toMatchObject({ category: 'meeting_room', faults: [] });
+    expect(first.equipment.map(item => [item.preset, item.name, item.quantity])).toEqual([['projector', null, 1], [null, 'Karaoke set', 2]]);
+
+    // An item listed twice, or one that isn't the venue's, is refused
+    const projector = first.equipment[0]!;
+
+    expect(await call(updateVenue, { ...venue, id: made.data.id, equipment: [{ id: null, preset: 'projector', name: null, quantity: 1 }, { id: null, preset: 'projector', name: null, quantity: 2 }] })).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
+    expect(await call(updateVenue, { ...venue, id: made.data.id, equipment: [{ id: crypto.randomUUID(), preset: 'projector', name: null, quantity: 1 }] })).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { equipment: ['changed'] } } });
+
+    // The front desk reports the projector; the desk shows where it is
+    as('user_fd');
+    const fault = { roomId: null, venueId: made.data.id, venueEquipmentId: projector.id, asset: 'Projector', title: 'Projector not working', description: '', priority: 'high', assignedTo: null, block: null };
+    const reported = await call(createTicket, fault);
+
+    expect(reported.ok, JSON.stringify(reported.error)).toBe(true);
+    expect((await setup()).faults).toEqual([expect.objectContaining({ title: 'Projector not working', status: 'open', priority: 'high', equipmentId: projector.id, asset: 'Projector' })]);
+    expect((await getTickets(await requireTenant('pokhara'))).find(t => t.id === reported.data.id)).toMatchObject({ room: null, venue: { id: made.data.id, name: 'Kailash Room' }, asset: 'Projector' });
+    // A fault in the venue itself, and an item of another venue refused
+    expect((await call(createTicket, { ...fault, venueEquipmentId: null, asset: null, title: 'Air conditioner leaking' })).ok).toBe(true);
+    expect(await call(createTicket, { ...fault, venueId: ids.everest })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+
+    // Saving keeps the item (and its fault); taking it off the venue keeps the ticket and its name
+    as('user_gm');
+
+    expect((await call(updateVenue, { ...venue, id: made.data.id, equipment: [{ id: projector.id, preset: 'projector', name: null, quantity: 2 }] })).ok).toBe(true);
+    expect((await setup()).equipment).toEqual([{ id: projector.id, preset: 'projector', name: null, quantity: 2 }]);
+    expect((await call(updateVenue, { ...venue, id: made.data.id, equipment: [] })).ok).toBe(true);
+
+    const [kept] = await db().select().from(maintenanceTicket).where(eq(maintenanceTicket.id, reported.data.id));
+
+    expect(kept).toMatchObject({ venueId: made.data.id, venueEquipmentId: null, asset: 'Projector' });
+    expect((await setup()).faults.map(f => f.title)).toEqual(['Projector not working', 'Air conditioner leaking']);
+
+    as('user_fd');
   });
 
   it('numbers events per property and keeps days and sessions as the property\'s local time', async () => {

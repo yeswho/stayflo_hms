@@ -6,13 +6,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { seedAccounting } from '@/features/accounting';
 import { transferToCityLedger } from '@/features/city-ledger/actions';
 import { closeEvent, createEvent, createVenue, setEventStatus, updateEvent, updateEventSettings } from '@/features/events/actions';
-import { getEvent, getEventFormOptions } from '@/features/events/queries';
+import { lineDrafts, mealDrafts, NO_DISCOUNT, previewInput } from '@/features/events/components/drafts';
+import { bill as billOf, postingPlan, taxesOf } from '@/features/events/eventBilling';
+import { getEvent, getEventFormOptions, getEventQuotation } from '@/features/events/queries';
 import { recordPayment } from '@/features/folio/actions';
 import { getOrderMenu } from '@/features/restaurant/queries';
 import { arItem, auditLog, chargeCode, companyAccount, event, folio, folioPosting, invoice, menuCategory, menuItem, organization, orgMember, property, propertyMember } from '@/models/Schema';
 import { requireTenant } from '@/server/tenant';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
+import { toDecimalString } from '@/utils/money';
 
 // What an event charges, end to end (Unit 14.3, FR-27.2, FR-27.3): the estimate, the front desk discount
 // limit, an advance on the event's own account, closing on the real headcount (posted once), invoicing and
@@ -119,7 +122,7 @@ describe('event charges, closing and cancelling (Unit 14.3)', () => {
       ids.company = c!.id;
     });
     as('user_gm');
-    const everest = await call(createVenue, { name: 'Everest Hall', nameNe: '', capacities: { theatre: 120, classroom: 60 }, halfDay: '12000', fullDay: '20000', evening: '', sort: 1 });
+    const everest = await call(createVenue, { category: 'conference_hall', equipment: [], name: 'Everest Hall', nameNe: '', capacities: { theatre: 120, classroom: 60 }, halfDay: '12000', fullDay: '20000', evening: '', sort: 1 });
     ids.everest = everest.data.id;
     as('user_fd');
   });
@@ -141,6 +144,18 @@ describe('event charges, closing and cancelling (Unit 14.3)', () => {
     ]);
     expect(quoted.billing.total).toBe('238656.00');
     expect(quoted.account.folioId).not.toBeNull();
+
+    // The form's live breakdown, from the same fields as typed, comes to the same total with its taxes
+    const options = await getEventFormOptions(await ctx());
+    const typed = quoted.fields.days.map(d => ({ date: d.date, guaranteed: String(d.guaranteed), actual: '', sessions: d.sessions, meals: mealDrafts(d.meals) }));
+    const stored = new Map(quoted.fields.days.flatMap(d => d.meals.map(m => [`${d.date}|${m.menuItemId}`, { price: m.price, name: m.name }] as const)));
+    const preview = billOf(previewInput(typed, lineDrafts(quoted.fields.lines), NO_DISCOUNT, options, 'NPR', stored));
+    const live = taxesOf(postingPlan('preview', preview, { discount: d => d }), id => options.taxes[id] ?? [], 'NPR', TODAY);
+
+    expect(toDecimalString(preview.netMinor + live.taxMinor, 'NPR')).toBe('238656.00');
+
+    // The quotation prints the saved estimate, issued by the hotel on the business date
+    expect(await getEventQuotation(await ctx(), booked.id)).toMatchObject({ event: { billing: { total: '238656.00' } }, seller: { taxIdKind: 'pan' }, issued: TODAY });
 
     // An advance is an ordinary payment on the event's account
     const folioId = quoted.account.folioId!;
