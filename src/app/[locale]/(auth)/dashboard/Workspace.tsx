@@ -55,6 +55,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
             ...item(can(ctx, 'reservation.create'), `${base}/reservations/new`, t('new_booking'), 'new-booking'),
             ...item(can(ctx, 'reservation.read'), `${base}/channel-bookings`, t('channel_bookings'), 'channel-bookings'),
             ...item(can(ctx, 'group_block.read'), `${base}/groups`, t('groups'), 'groups'),
+            ...item(can(ctx, 'event.read'), `${base}/events`, t('events'), 'events'),
             ...item(can(ctx, 'frontdesk.checkin') && can(ctx, 'reservation.create') && can(ctx, 'room.assign'), `${base}/walk-in`, t('walk_in'), 'walk-in'),
             ...guests,
           ],
@@ -107,6 +108,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
           label: t('group_settings'),
           items: [
             ...item(true, `${base}/settings/rooms`, t('rooms'), 'rooms'),
+            ...item(can(ctx, 'inventory.manage') || can(ctx, 'event.read'), `${base}/settings/venues`, t('venues'), 'venues'),
             ...item(can(ctx, 'accounting.read'), `${base}/settings/accounting`, t('accounting'), 'accounting'),
             ...item(can(ctx, 'payment_provider.manage'), `${base}/settings/payments`, t('payment_gateways'), 'payments'),
             ...item(marketOf(ctx.country) === 'NP' && can(ctx, 'property.settings.manage'), `${base}/settings/ird`, t('ird'), 'ird'),

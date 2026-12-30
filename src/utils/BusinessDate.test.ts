@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dateInTimeZone, daysBetween, isValidTimeZone } from './BusinessDate';
+import { addDays, dateInTimeZone, daysBetween, isValidTimeZone, timeInTimeZone } from './BusinessDate';
 
 describe('dateInTimeZone', () => {
   it('handles Kathmandu\'s +05:45 offset at midnight', () => {
@@ -14,6 +14,14 @@ describe('dateInTimeZone', () => {
     expect(dateInTimeZone(instant, 'UTC')).toBe('2026-12-07');
     expect(dateInTimeZone(instant, 'America/New_York')).toBe('2026-12-06');
     expect(dateInTimeZone(new Date('2026-12-06T22:00:00Z'), 'Asia/Kathmandu')).toBe('2026-12-07');
+  });
+});
+
+describe('timeInTimeZone', () => {
+  it('gives the 24-hour wall clock, midnight as 00:00', () => {
+    expect(timeInTimeZone(new Date('2026-12-09T03:15:00Z'), 'Asia/Kathmandu')).toBe('09:00');
+    expect(timeInTimeZone(new Date('2026-12-06T18:15:00Z'), 'Asia/Kathmandu')).toBe('00:00');
+    expect(timeInTimeZone(new Date('2026-12-06T17:59:00Z'), 'Asia/Kathmandu')).toBe('23:44');
   });
 });
 

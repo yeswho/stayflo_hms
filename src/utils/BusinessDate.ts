@@ -7,6 +7,11 @@ export function dateInTimeZone(instant: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
 }
 
+/** The wall-clock time (`HH:MM`, 24-hour) at `instant` in an IANA time zone. */
+export function timeInTimeZone(instant: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(instant);
+}
+
 export function isValidTimeZone(timeZone: string): boolean {
   try {
     return Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone.length > 0;

@@ -41,3 +41,13 @@ export const IMPORT_TONE: Record<'uploaded' | 'parsing' | 'parsed' | 'validating
   failed: 'danger',
   discarded: 'neutral',
 };
+
+/** Events (Unit 14.2): an enquiry waits, a hold needs a decision, a confirmed event is expected, the rest are over. */
+export const EVENT_TONE: Record<'enquiry' | 'tentative' | 'confirmed' | 'completed' | 'cancelled' | 'lost', Tone> = {
+  enquiry: 'neutral',
+  tentative: 'warn',
+  confirmed: 'info',
+  completed: 'neutral',
+  cancelled: 'neutral',
+  lost: 'neutral',
+};

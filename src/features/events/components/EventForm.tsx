@@ -1,0 +1,533 @@
+'use client';
+
+import type { EventSlot, EventType, VenueLayout } from '../model';
+import type { EventDetail, EventFormOptions } from '../queries';
+import type { EventActions, PropertyRef } from './types';
+import { Plus, X } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { Field } from '@/components/form/Field';
+import { describedBy, selectClass, textareaClass } from '@/components/form/fieldProps';
+import { useActionForm } from '@/components/form/useActionForm';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useRouter } from '@/libs/I18nNavigation';
+import { addDays } from '@/utils/BusinessDate';
+import { cn } from '@/utils/Helpers';
+import { formatAd } from '@/utils/nepali-date';
+import { EVENT_SLOTS, EVENT_TYPES, EventFields, MAX_DAY_SESSIONS, MAX_EVENT_DAYS, SLOT_TIMES, VENUE_LAYOUTS } from '../model';
+
+type SessionDraft = { venueId: string; slot: EventSlot; start: string; end: string; layout: VenueLayout | ''; price: string };
+type DayDraft = { date: string; expected: string; guaranteed: string; actual: string; sessions: SessionDraft[] };
+type Venue = EventFormOptions['venues'][number];
+
+const SLOT_PRICE = { half_day: 'halfDay', full_day: 'fullDay', evening: 'evening' } as const;
+const small = 'text-xs font-normal text-muted-foreground';
+
+/** The venue's default price for a slot, or what was typed when it has none (or the slot is custom). */
+function slotPrice(venue: Venue | undefined, slot: EventSlot, typed: string) {
+  return slot === 'custom' ? typed : (venue?.[SLOT_PRICE[slot]] ?? typed);
+}
+
+function newSession(venues: Venue[]): SessionDraft {
+  const venue = venues.find(v => v.isActive);
+  const layout = VENUE_LAYOUTS.find(l => venue?.capacities[l]) ?? '';
+  return { venueId: venue?.id ?? '', slot: 'full_day', ...SLOT_TIMES.full_day, layout, price: slotPrice(venue, 'full_day', '') };
+}
+
+const toNumber = (value: string) => (value.trim() === '' ? Number.NaN : Number(value));
+
+/**
+ * The one event screen (Unit 14.2, FR-27.1): what the event is, who organises it and whom to call, its days
+ * with headcounts, each day's venue sessions, and notes. The same screen serves every type; the optional
+ * sections of Units 14.3–14.4 join it as they land. Overlaps and over-capacity are warned on the page after
+ * saving; only a clash between two confirmed events is refused.
+ */
+export function EventForm(props: {
+  property: PropertyRef;
+  options: EventFormOptions;
+  businessDate: string;
+  currency: string;
+  event: EventDetail | null;
+  actions: EventActions | null;
+  onSaved?: () => void;
+}) {
+  const t = useTranslations('Events');
+  const locale = useLocale() === 'ne' ? 'ne' : 'en';
+  const router = useRouter();
+  const venues = props.options.venues;
+  const initial = props.event?.fields;
+  const [values, setValues] = useState({
+    name: initial?.name ?? '',
+    type: (initial?.type ?? 'training') as EventType,
+    companyAccountId: initial?.companyAccountId ?? '',
+    organiserName: initial?.organiserName ?? '',
+    organiserPan: initial?.organiserPan ?? '',
+    contactName: initial?.contactName ?? '',
+    contactPhone: initial?.contactPhone ?? '',
+    contactEmail: initial?.contactEmail ?? '',
+    notes: initial?.notes ?? '',
+    specialRequests: initial?.specialRequests ?? '',
+  });
+  const [days, setDays] = useState<DayDraft[]>(() => (initial
+    ? initial.days.map(d => ({ date: d.date, expected: String(d.expected), guaranteed: String(d.guaranteed), actual: d.actual === null ? '' : String(d.actual), sessions: d.sessions }))
+    : [{ date: props.businessDate, expected: '', guaranteed: '', actual: '', sessions: [newSession(venues)] }]));
+  const [saved, setSaved] = useState(false);
+  const readOnly = props.actions === null;
+
+  const form = useActionForm(EventFields, input => props.event
+    ? props.actions!.update({ ...props.property, idempotencyKey: crypto.randomUUID(), input: { id: props.event.id, version: props.event.version, event: input } })
+    : props.actions!.create({ ...props.property, idempotencyKey: crypto.randomUUID(), input }), (result) => {
+    const data = result.data as { id: string };
+    if (props.event) {
+      setSaved(true);
+      router.refresh();
+    } else {
+      router.push(`/dashboard/${props.property.propertySlug}/events/${data.id}`);
+    }
+    props.onSaved?.();
+  }, {
+    detailKeys: ['eventNo', 'eventName', 'venue', 'date', 'businessDate'],
+    explain: (field, reason) => {
+      const leaf = field.split('.').at(-1)!;
+      if (field.startsWith('days.')) {
+        if (leaf === 'date') {
+          return t(reason === 'past' ? 'error_day_past' : 'error_day');
+        }
+        if (leaf === 'actual' && reason === 'future') {
+          return t('error_actual_future');
+        }
+        if (['expected', 'guaranteed', 'actual'].includes(leaf)) {
+          return t('error_headcount');
+        }
+        if (leaf === 'venueId') {
+          return t(reason === 'inactive' ? 'error_venue_inactive' : 'error_venue');
+        }
+        if (leaf === 'layout') {
+          return t(reason === 'not_offered' ? 'error_layout_not_offered' : 'error_layout');
+        }
+        if (leaf === 'start' || leaf === 'end') {
+          return t(reason === 'overlap' ? 'error_session_overlap' : 'error_time');
+        }
+        if (leaf === 'price') {
+          return t('error_price');
+        }
+      }
+      const own: Record<string, string> = { name: 'error_name', organiserName: 'error_organiser', organiserPan: 'error_pan', contactName: 'error_contact', contactEmail: 'error_email', companyAccountId: 'error_company' };
+      return own[field] ? t(own[field] as 'error_name') : undefined;
+    },
+    summary: (errors) => {
+      if (errors.venueId?.[0] === 'taken') {
+        return errors.eventNo
+          ? t('error_taken_by', { venue: errors.venue?.[0] ?? '', no: errors.eventNo[0] ?? '', name: errors.eventName?.[0] ?? '', date: errors.date?.[0] ? formatAd(errors.date[0], locale) : '' })
+          : t('error_taken');
+      }
+      if (errors.status) {
+        return t('error_over');
+      }
+      return undefined;
+    },
+  });
+  const err = form.fieldErrors;
+
+  const set = (key: keyof typeof values) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    setSaved(false);
+    setValues(current => ({ ...current, [key]: event.target.value }));
+  };
+  const setDay = (d: number, patch: Partial<DayDraft>) => {
+    setSaved(false);
+    setDays(current => current.map((day, i) => (i === d ? { ...day, ...patch } : day)));
+  };
+  const setSession = (d: number, s: number, patch: Partial<SessionDraft>) => setDay(d, { sessions: days[d]!.sessions.map((session, j) => (j === s ? { ...session, ...patch } : session)) });
+  const chooseVenue = (d: number, s: number, venueId: string) => {
+    const venue = venues.find(v => v.id === venueId);
+    const session = days[d]!.sessions[s]!;
+    const layout = session.layout && venue?.capacities[session.layout] ? session.layout : (VENUE_LAYOUTS.find(l => venue?.capacities[l]) ?? '');
+    setSession(d, s, { venueId, layout, price: slotPrice(venue, session.slot, session.price) });
+  };
+  const chooseSlot = (d: number, s: number, slot: EventSlot) => {
+    const session = days[d]!.sessions[s]!;
+    const venue = venues.find(v => v.id === session.venueId);
+    setSession(d, s, { slot, ...(slot === 'custom' ? {} : SLOT_TIMES[slot]), price: slotPrice(venue, slot, session.price) });
+  };
+  const focusLater = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus());
+  const addDay = () => {
+    const last = days.at(-1)!;
+    setDays([...days, { ...last, date: addDays(last.date, 1), actual: '', sessions: last.sessions.map(s => ({ ...s })) }]);
+    focusLater(`e-day-${days.length}-date`);
+  };
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    form.submit({
+      ...values,
+      companyAccountId: values.companyAccountId || null,
+      days: days.map(d => ({
+        date: d.date,
+        expected: toNumber(d.expected),
+        guaranteed: toNumber(d.guaranteed),
+        actual: d.actual.trim() === '' ? null : toNumber(d.actual),
+        sessions: d.sessions,
+      })),
+    });
+  };
+  const company = props.options.companies.find(c => c.id === values.companyAccountId);
+
+  return (
+    <form onSubmit={submit} noValidate aria-labelledby="event-form-heading">
+      <h2 id="event-form-heading" className="sr-only">{t('form_title')}</h2>
+      <fieldset disabled={readOnly} className="space-y-10">
+        <section aria-labelledby="e-what" className="space-y-3">
+          <h3 id="e-what" className="text-base font-semibold">{t('section_event')}</h3>
+          <div className="
+            grid gap-3 rounded-md border bg-card p-4
+            sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]
+          "
+          >
+            <Field id="e-name" label={t('field_name')} error={err.name}>
+              <Input id="e-name" autoFocus={!props.event} maxLength={120} value={values.name} onChange={set('name')} placeholder={t('name_example')} {...describedBy('e-name', err.name)} />
+            </Field>
+            <Field id="e-type" label={t('field_type')}>
+              <select id="e-type" className={selectClass} value={values.type} onChange={set('type')}>
+                {EVENT_TYPES.map(type => <option key={type} value={type}>{t(`type_${type}`)}</option>)}
+              </select>
+            </Field>
+          </div>
+        </section>
+
+        <section aria-labelledby="e-who" className="space-y-3">
+          <h3 id="e-who" className="text-base font-semibold">{t('section_organiser')}</h3>
+          <div className="
+            grid gap-x-3 gap-y-5 rounded-md border bg-card p-4
+            sm:grid-cols-3
+          "
+          >
+            <Field id="e-company" label={t('field_company')} hint={t('company_hint')} error={err.companyAccountId}>
+              <select id="e-company" className={selectClass} value={values.companyAccountId} onChange={set('companyAccountId')} {...describedBy('e-company', err.companyAccountId, true)}>
+                <option value="">{t('company_none')}</option>
+                {props.options.companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </Field>
+            <Field id="e-organiser" label={t('field_organiser')} error={err.organiserName}>
+              <Input id="e-organiser" maxLength={120} value={values.organiserName} placeholder={company?.name ?? t('organiser_example')} onChange={set('organiserName')} {...describedBy('e-organiser', err.organiserName)} />
+            </Field>
+            <Field id="e-pan" label={t('field_pan')} error={err.organiserPan}>
+              <Input id="e-pan" className="num uppercase" maxLength={20} value={values.organiserPan} placeholder={company?.taxId ?? ''} onChange={set('organiserPan')} {...describedBy('e-pan', err.organiserPan)} />
+            </Field>
+            <Field id="e-contact" label={t('field_contact')} error={err.contactName}>
+              <Input id="e-contact" maxLength={120} autoComplete="off" value={values.contactName} onChange={set('contactName')} {...describedBy('e-contact', err.contactName)} />
+            </Field>
+            <Field id="e-phone" label={t('field_phone')} error={err.contactPhone}>
+              <Input id="e-phone" className="num" type="tel" maxLength={40} autoComplete="off" value={values.contactPhone} onChange={set('contactPhone')} {...describedBy('e-phone', err.contactPhone)} />
+            </Field>
+            <Field id="e-email" label={t('field_email')} error={err.contactEmail}>
+              <Input id="e-email" type="email" maxLength={254} autoComplete="off" value={values.contactEmail} onChange={set('contactEmail')} {...describedBy('e-email', err.contactEmail)} />
+            </Field>
+          </div>
+        </section>
+
+        <section aria-labelledby="e-days" className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 id="e-days" className="text-base font-semibold">{t('section_days')}</h3>
+              <p className="text-sm text-muted-foreground">{t('days_hint', { currency: props.currency })}</p>
+            </div>
+            {!readOnly && (
+              <Button type="button" size="sm" variant="outline" disabled={days.length >= MAX_EVENT_DAYS} onClick={addDay}>
+                <Plus aria-hidden="true" />
+                {t('add_day')}
+              </Button>
+            )}
+          </div>
+          <ol className="divide-y rounded-md border bg-card">
+            {days.map((day, d) => {
+              const id = `e-day-${d}`;
+              const future = day.date > props.businessDate;
+              return (
+                // Days have no id of their own while editing: the position is the identity
+                // eslint-disable-next-line react/no-array-index-key
+                <li key={d} className="space-y-3 p-4" aria-label={t('day_n', { n: d + 1 })}>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <Field
+                      id={`${id}-date`}
+                      label={t('field_date')}
+                      error={err[`days.${d}.date`]}
+                      className="w-40 space-y-1.5"
+                    >
+                      <Input id={`${id}-date`} type="date" className="num" value={day.date} onChange={event => setDay(d, { date: event.target.value })} {...describedBy(`${id}-date`, err[`days.${d}.date`])} />
+                    </Field>
+                    {(['expected', 'guaranteed', 'actual'] as const).map(key => (
+                      <Field
+                        key={key}
+                        id={`${id}-${key}`}
+                        label={t(`field_${key}`)}
+                        error={err[`days.${d}.${key}`]}
+                        className="w-28 space-y-1.5"
+                      >
+                        <Input
+                          id={`${id}-${key}`}
+                          className="text-right num"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={10000}
+                          disabled={key === 'actual' && future}
+                          title={key === 'actual' && future ? t('actual_later') : undefined}
+                          value={day[key]}
+                          onChange={event => setDay(d, { [key]: event.target.value })}
+                          {...describedBy(`${id}-${key}`, err[`days.${d}.${key}`])}
+                        />
+                      </Field>
+                    ))}
+                    {!readOnly && days.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="
+                          ml-auto text-muted-foreground
+                          hover:text-foreground
+                        "
+                        onClick={() => {
+                          setDays(days.filter((_, i) => i !== d));
+                          focusLater('e-days');
+                        }}
+                      >
+                        {t('remove_day', { date: formatAd(day.date, locale) })}
+                      </Button>
+                    )}
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <caption className="sr-only">{t('sessions_of', { date: formatAd(day.date, locale) })}</caption>
+                      <thead>
+                        <tr className="border-b">
+                          <th scope="col" className={cn(small, 'pb-1')}>{t('field_venue')}</th>
+                          <th scope="col" className={cn(small, 'pb-1')}>{t('field_slot')}</th>
+                          <th scope="col" className={cn(small, 'pb-1')}>{t('field_start')}</th>
+                          <th scope="col" className={cn(small, 'pb-1')}>{t('field_end')}</th>
+                          <th scope="col" className={cn(small, 'pb-1')}>{t('field_layout')}</th>
+                          <th scope="col" className={cn(small, 'pb-1 text-right')}>{t('field_price', { currency: props.currency })}</th>
+                          {!readOnly && (
+                            <th scope="col">
+                              <span className="sr-only">
+                                {t('column_actions')}
+                              </span>
+                            </th>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {day.sessions.map((session, s) => {
+                          const sid = `${id}-s${s}`;
+                          const path = `days.${d}.sessions.${s}`;
+                          const venue = venues.find(v => v.id === session.venueId);
+                          const rowErrors = ['venueId', 'slot', 'start', 'end', 'layout', 'price'].map(f => err[`${path}.${f}`]).filter(Boolean);
+                          const overnight = session.end <= session.start;
+                          return (
+                          // eslint-disable-next-line react/no-array-index-key
+                            <tr key={s} className="align-top">
+                              <td className="py-1.5 pr-2">
+                                <Label
+                                  htmlFor={`${sid}-venue`}
+                                  className="sr-only"
+                                >
+                                  {t('field_venue')}
+                                </Label>
+                                <select
+                                  id={`${sid}-venue`}
+                                  className={cn(selectClass, `min-w-36`)}
+                                  value={session.venueId}
+                                  onChange={event => chooseVenue(d, s, event.target.value)}
+                                  aria-invalid={err[`${path}.venueId`] ? true : undefined}
+                                >
+                                  {!venue && <option value="">{t('choose_venue')}</option>}
+                                  {venues.filter(v => v.isActive || v.id === session.venueId).map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                                </select>
+                              </td>
+                              <td className="py-1.5 pr-2">
+                                <Label
+                                  htmlFor={`${sid}-slot`}
+                                  className="sr-only"
+                                >
+                                  {t('field_slot')}
+                                </Label>
+                                <select
+                                  id={`${sid}-slot`}
+                                  className={cn(selectClass, `min-w-24`)}
+                                  value={session.slot}
+                                  onChange={event => chooseSlot(d, s, event.target.value as EventSlot)}
+                                >
+                                  {EVENT_SLOTS.map(slot => <option key={slot} value={slot}>{t(`slot_${slot}`)}</option>)}
+                                </select>
+                              </td>
+                              <td className="py-1.5 pr-2">
+                                <Label
+                                  htmlFor={`${sid}-start`}
+                                  className="sr-only"
+                                >
+                                  {t('field_start')}
+                                </Label>
+                                <Input
+                                  id={`${sid}-start`}
+                                  type="time"
+                                  className="w-24 num"
+                                  value={session.start}
+                                  onChange={event => setSession(d, s, { start: event.target.value, slot: 'custom' })}
+                                  aria-invalid={err[`${path}.start`] ? true : undefined}
+                                />
+                              </td>
+                              <td className="py-1.5 pr-2">
+                                <Label
+                                  htmlFor={`${sid}-end`}
+                                  className="sr-only"
+                                >
+                                  {t('field_end')}
+                                </Label>
+                                <Input
+                                  id={`${sid}-end`}
+                                  type="time"
+                                  className="w-24 num"
+                                  value={session.end}
+                                  onChange={event => setSession(d, s, { end: event.target.value, slot: 'custom' })}
+                                  aria-invalid={err[`${path}.end`] ? true : undefined}
+                                  aria-describedby={overnight ? `${sid}-overnight` : undefined}
+                                />
+                                {overnight && (
+                                  <p
+                                    id={`${sid}-overnight`}
+                                    className="
+                                      mt-1 text-xs text-muted-foreground
+                                    "
+                                  >
+                                    {t('next_day')}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="py-1.5 pr-2">
+                                <Label
+                                  htmlFor={`${sid}-layout`}
+                                  className="sr-only"
+                                >
+                                  {t('field_layout')}
+                                </Label>
+                                <select
+                                  id={`${sid}-layout`}
+                                  className={cn(selectClass, `min-w-32`)}
+                                  value={session.layout}
+                                  onChange={event => setSession(d, s, { layout: event.target.value as VenueLayout })}
+                                  aria-invalid={err[`${path}.layout`] ? true : undefined}
+                                >
+                                  {!session.layout && <option value="">{t('choose_layout')}</option>}
+                                  {VENUE_LAYOUTS.filter(l => venue?.capacities[l]).map(l => <option key={l} value={l}>{t('layout_seats', { layout: t(`layout_${l}`), seats: venue!.capacities[l]! })}</option>)}
+                                </select>
+                              </td>
+                              <td className="py-1.5 pr-2">
+                                <Label
+                                  htmlFor={`${sid}-price`}
+                                  className="sr-only"
+                                >
+                                  {t('field_price', { currency: props.currency })}
+                                </Label>
+                                <Input
+                                  id={`${sid}-price`}
+                                  className="w-28 text-right num"
+                                  inputMode="decimal"
+                                  value={session.price}
+                                  onChange={event => setSession(d, s, { price: event.target.value })}
+                                  aria-invalid={err[`${path}.price`] ? true : undefined}
+                                />
+                                {rowErrors.length > 0 && (
+                                  <p
+                                    role="alert"
+                                    className="mt-1 text-xs text-destructive"
+                                  >
+                                    {rowErrors.join(' ')}
+                                  </p>
+                                )}
+                              </td>
+                              {!readOnly && (
+                                <td className="py-1.5 text-right">
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    disabled={day.sessions.length === 1}
+                                    aria-label={t('remove_session', { venue: venue?.name ?? '', start: session.start })}
+                                    onClick={() => {
+                                      setDay(d, { sessions: day.sessions.filter((_, j) => j !== s) });
+                                      focusLater(`${id}-add-session`);
+                                    }}
+                                  >
+                                    <X aria-hidden="true" />
+                                  </Button>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {!readOnly && (
+                    <Button
+                      id={`${id}-add-session`}
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="
+                        text-muted-foreground
+                        hover:text-foreground
+                      "
+                      disabled={day.sessions.length >= MAX_DAY_SESSIONS}
+                      onClick={() => {
+                        setDay(d, { sessions: [...day.sessions, newSession(venues)] });
+                        focusLater(`${id}-s${day.sessions.length}-venue`);
+                      }}
+                    >
+                      <Plus aria-hidden="true" />
+                      {t('add_session')}
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        <section aria-labelledby="e-notes" className="space-y-3">
+          <h3 id="e-notes" className="text-base font-semibold">{t('section_notes')}</h3>
+          <div className="
+            grid gap-3 rounded-md border bg-card p-4
+            sm:grid-cols-2
+          "
+          >
+            <Field id="e-requests" label={t('field_requests')} hint={t('requests_hint')} error={err.specialRequests}>
+              <textarea id="e-requests" className={textareaClass} maxLength={2000} value={values.specialRequests} onChange={set('specialRequests')} {...describedBy('e-requests', err.specialRequests, true)} />
+            </Field>
+            <Field id="e-notes-field" label={t('field_notes')} hint={t('notes_hint')} error={err.notes}>
+              <textarea id="e-notes-field" className={textareaClass} maxLength={2000} value={values.notes} onChange={set('notes')} {...describedBy('e-notes-field', err.notes, true)} />
+            </Field>
+          </div>
+        </section>
+      </fieldset>
+
+      {!readOnly && (
+        <div className="mt-8 flex flex-wrap items-center gap-3 border-t pt-4">
+          <Button type="submit" pending={form.pending}>{props.event ? t('save') : t('create')}</Button>
+          <p
+            role="status"
+            className={saved && !form.message
+              ? 'text-sm'
+              : `sr-only`}
+          >
+            {saved && !form.message ? t('saved') : ''}
+          </p>
+          {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
+        </div>
+      )}
+    </form>
+  );
+}

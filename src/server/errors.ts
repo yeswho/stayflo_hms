@@ -76,6 +76,10 @@ export function translatePgError(error: unknown): DomainError | undefined {
   if (pg?.code === '23P01' && pg.constraint === 'room_assignment_no_overlap') {
     return new DomainError('ROOM_CONFLICT', 'This room is already taken for some of these nights.', { fieldErrors: { roomId: ['occupied'] }, cause: error });
   }
+  // Two confirmed events in one venue at the same time (ADR-042): another confirm committed first
+  if (pg?.code === '23P01' && pg.constraint === 'event_session_no_overlap') {
+    return new DomainError('CONFLICT', 'Another confirmed event has this venue at that time.', { fieldErrors: { venueId: ['taken'] }, cause: error });
+  }
   // A website address another hotel already has (Unit 10.2): unique across every tenant, so RLS can't pre-check it
   if (pg?.code === '23505' && pg.constraint === 'website_slug_unique') {
     return new DomainError('CONFLICT', 'Another hotel already uses this address. Choose another one.', { fieldErrors: { slug: ['taken'] }, cause: error });

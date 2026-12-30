@@ -996,6 +996,260 @@
     ]
   },
   {
+    "id": "event.create",
+    "name": "event.create",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "event.manage",
+    "idempotent": true,
+    "exportName": "createEvent",
+    "file": "src/features/events/actions.ts",
+    "line": 26,
+    "input": [
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "type",
+        "type": "'other' | 'training' | 'meeting' | 'conference' | 'wedding' | 'party'",
+        "optional": false
+      },
+      {
+        "name": "companyAccountId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "organiserName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "organiserPan",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "contactName",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "contactPhone",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "contactEmail",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "notes",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "specialRequests",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "days",
+        "type": "{ date: string; expected: number; guaranteed: number; actual: number | null; sessions: { …",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "event.set_status",
+    "name": "event.set_status",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "event.manage",
+    "idempotent": true,
+    "exportName": "setEventStatus",
+    "file": "src/features/events/actions.ts",
+    "line": 36,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "status",
+        "type": "'confirmed' | 'cancelled' | 'enquiry' | 'tentative' | 'lost'",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "event.update",
+    "name": "event.update",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "event.manage",
+    "idempotent": true,
+    "exportName": "updateEvent",
+    "file": "src/features/events/actions.ts",
+    "line": 31,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "event",
+        "type": "{ name: string; type: 'other' | 'training' | 'meeting' | 'conference' | 'wedding' | 'part…",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "venue.create",
+    "name": "venue.create",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": true,
+    "exportName": "createVenue",
+    "file": "src/features/events/actions.ts",
+    "line": 11,
+    "input": [
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nameNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "capacities",
+        "type": "Partial<Record<'theatre' | 'classroom' | 'u_shape' | 'boardroom' | 'banquet' | 'cocktail'…",
+        "optional": false
+      },
+      {
+        "name": "halfDay",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "fullDay",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "evening",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "sort",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "venue.set_active",
+    "name": "venue.set_active",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": true,
+    "exportName": "setVenueActive",
+    "file": "src/features/events/actions.ts",
+    "line": 21,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "active",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "venue.update",
+    "name": "venue.update",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": true,
+    "exportName": "updateVenue",
+    "file": "src/features/events/actions.ts",
+    "line": 16,
+    "input": [
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nameNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "capacities",
+        "type": "Partial<Record<'theatre' | 'classroom' | 'u_shape' | 'boardroom' | 'banquet' | 'cocktail'…",
+        "optional": false
+      },
+      {
+        "name": "halfDay",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "fullDay",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "evening",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "sort",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "folio.add_window",
     "name": "folio.add_window",
     "kind": "staff",
