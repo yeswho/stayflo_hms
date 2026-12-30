@@ -52,6 +52,8 @@ describe('venues and events (Unit 14.2)', () => {
     notes: '',
     specialRequests: '',
     days: days ?? [{ date: day(2), expected: 50, guaranteed: 45, actual: null, sessions: [session()] }],
+    // Cancelling these is free (fees are Unit 14.3's, tested in events-billing.int.test.ts)
+    freeCancelUntil: day(60),
     ...extra,
   });
   const book = async (extra: object = {}, days?: object[]) => {

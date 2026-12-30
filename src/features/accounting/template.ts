@@ -15,7 +15,7 @@ type AccountTemplate = { code: string; name: string; type: AccountType; systemKe
 type TaxTemplate = { code: string; name: string; rateBps: number; compoundOrder: number; account: string };
 /** A tax on a charge code, optionally only within a slab of the price per night [slabMin, slabMax), in minor units. */
 type ChargeTaxTemplate = { tax: string; slabMinMinor?: bigint; slabMaxMinor?: bigint };
-type ChargeTemplate = { code: string; name: string; category: 'room' | 'fnb' | 'misc'; account: string; taxes: readonly ChargeTaxTemplate[]; systemKey?: 'room' | 'cancellation_fee' };
+type ChargeTemplate = { code: string; name: string; category: 'room' | 'fnb' | 'misc'; account: string; taxes: readonly ChargeTaxTemplate[]; systemKey?: 'room' | 'cancellation_fee' | 'event_hall' | 'event_package' | 'event_extra' | 'event_cancellation_fee' };
 
 export type AccountingTemplate = { accounts: readonly AccountTemplate[]; taxes: readonly TaxTemplate[]; charges: readonly ChargeTemplate[] };
 
@@ -36,6 +36,7 @@ const accounts = (wallets: string, taxAccounts: readonly AccountTemplate[]): Acc
   { code: '4110', name: 'Beverage revenue', type: 'revenue' },
   { code: '4200', name: 'Laundry revenue', type: 'revenue' },
   { code: '4300', name: 'Other revenue', type: 'revenue' },
+  { code: '4400', name: 'Banquet & events', type: 'revenue' },
   { code: '5000', name: 'Bank and gateway charges', type: 'expense' },
   { code: '5100', name: 'Rounding differences', type: 'expense', systemKey: 'rounding' },
   // Where city ledger write-offs go (Unit 11.3): debts that won't be paid, and what an OTA keeps
@@ -52,6 +53,11 @@ const charges = (taxes: { room: readonly ChargeTaxTemplate[]; fnb: readonly Char
   { code: 'MISC', name: 'Miscellaneous', category: 'misc', account: '4300', taxes: taxes.other },
   // Posted by the cancellation job (Unit 4.2)
   { code: 'CXL', name: 'Cancellation fee', category: 'misc', account: '4300', taxes: taxes.cancellation, systemKey: 'cancellation_fee' },
+  // Posted when an event closes or is cancelled late (Unit 14.3); its meals post under their menu items' codes
+  { code: 'HALL', name: 'Hall hire', category: 'misc', account: '4400', taxes: taxes.service, systemKey: 'event_hall' },
+  { code: 'EVENT_PKG', name: 'Event package', category: 'misc', account: '4400', taxes: taxes.service, systemKey: 'event_package' },
+  { code: 'EVENT_EXTRA', name: 'Event extras', category: 'misc', account: '4400', taxes: taxes.service, systemKey: 'event_extra' },
+  { code: 'EVENT_CXL', name: 'Event cancellation fee', category: 'misc', account: '4400', taxes: taxes.other, systemKey: 'event_cancellation_fee' },
 ];
 
 const on = (...codes: string[]) => codes.map(tax => ({ tax }));

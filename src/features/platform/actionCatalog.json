@@ -996,6 +996,40 @@
     ]
   },
   {
+    "id": "event.close",
+    "name": "event.close",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "event.manage",
+    "idempotent": true,
+    "exportName": "closeEvent",
+    "file": "src/features/events/actions.ts",
+    "line": 44,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "days",
+        "type": "{ date: string; actual: number; }[]",
+        "optional": false
+      },
+      {
+        "name": "meals",
+        "type": "{ id: string; served: number; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "event.create",
     "name": "event.create",
     "kind": "staff",
@@ -1005,7 +1039,7 @@
     "idempotent": true,
     "exportName": "createEvent",
     "file": "src/features/events/actions.ts",
-    "line": 26,
+    "line": 29,
     "input": [
       {
         "name": "name",
@@ -1061,6 +1095,26 @@
         "name": "days",
         "type": "{ date: string; expected: number; guaranteed: number; actual: number | null; sessions: { …",
         "optional": false
+      },
+      {
+        "name": "lines",
+        "type": "{ kind: 'other' | 'package' | 'extra'; description: string; chargeCodeId: string; quantit…",
+        "optional": false
+      },
+      {
+        "name": "discount",
+        "type": "({ kind: 'percent' | 'amount'; value: string; } & { reason: string; }) | null",
+        "optional": false
+      },
+      {
+        "name": "freeCancelUntil",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "cancelFee",
+        "type": "{ kind: 'percent' | 'amount'; value: string; } | null",
+        "optional": false
       }
     ]
   },
@@ -1074,7 +1128,7 @@
     "idempotent": true,
     "exportName": "setEventStatus",
     "file": "src/features/events/actions.ts",
-    "line": 36,
+    "line": 39,
     "input": [
       {
         "name": "id",
@@ -1094,6 +1148,35 @@
     ]
   },
   {
+    "id": "event.settings.update",
+    "name": "event.settings.update",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "property.settings.manage",
+    "idempotent": true,
+    "exportName": "updateEventSettings",
+    "file": "src/features/events/actions.ts",
+    "line": 49,
+    "input": [
+      {
+        "name": "discountLimit",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "freeCancelDays",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "cancelFee",
+        "type": "{ kind: 'percent' | 'amount'; value: string; }",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "event.update",
     "name": "event.update",
     "kind": "staff",
@@ -1103,7 +1186,7 @@
     "idempotent": true,
     "exportName": "updateEvent",
     "file": "src/features/events/actions.ts",
-    "line": 31,
+    "line": 34,
     "input": [
       {
         "name": "id",
@@ -1132,7 +1215,7 @@
     "idempotent": true,
     "exportName": "createVenue",
     "file": "src/features/events/actions.ts",
-    "line": 11,
+    "line": 14,
     "input": [
       {
         "name": "name",
@@ -1181,7 +1264,7 @@
     "idempotent": true,
     "exportName": "setVenueActive",
     "file": "src/features/events/actions.ts",
-    "line": 21,
+    "line": 24,
     "input": [
       {
         "name": "id",
@@ -1205,7 +1288,7 @@
     "idempotent": true,
     "exportName": "updateVenue",
     "file": "src/features/events/actions.ts",
-    "line": 16,
+    "line": 19,
     "input": [
       {
         "name": "name",
@@ -5472,6 +5555,11 @@
         "optional": false
       },
       {
+        "name": "kind",
+        "type": "'room_service' | 'catering'",
+        "optional": false
+      },
+      {
         "name": "sort",
         "type": "number",
         "optional": false
@@ -5522,6 +5610,11 @@
       {
         "name": "nameNe",
         "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "kind",
+        "type": "'room_service' | 'catering'",
         "optional": false
       },
       {

@@ -1,14 +1,21 @@
-import type { EventFieldsData, EventStatus, EventWarning, SetEventStatusData, VenueLayout } from '../model';
+import type { BillingLine } from '../eventBilling';
+import type { CloseEventData, DiscountData, EventFieldsData, EventStatus, EventWarning, SetEventStatusData, VenueLayout } from '../model';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, eq, inArray, ne, notInArray, or, sql } from 'drizzle-orm';
-import { companyAccount } from '@/models/Schema';
+import { createHouseAccount, setHouseAccountPayee } from '@/features/folio';
+import { chargeCode, companyAccount, menuCategory, menuItem } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
+import { can } from '@/server/rbac';
+import { checkTaxId } from '@/server/taxId';
 import { addDays, localInstant } from '@/utils/BusinessDate';
-import { toDecimalString, toMinor } from '@/utils/money';
+import { bpsToPercent, toDecimalString, toMinor } from '@/utils/money';
+import { bill, overDiscountLimit } from '../eventBilling';
 import { OPEN_STATUSES } from '../model';
-import { event, eventDay, eventSequence, eventSession, venue } from '../schema';
+import { event, eventDay, eventLine, eventMeal, eventSequence, eventSession, venue } from '../schema';
+import { cancellationDue, closeLocked, ensureFolio, eventCodesOf, postCancellation } from './billing';
+import { eventTermsOf, storedAmount } from './settings';
 import 'server-only';
 
 // Event bookings (Unit 14.2, PRD FR-27.1, ARCHITECTURE §7.14, ADR-042). Saving an event replaces its
@@ -29,6 +36,19 @@ type Planned = {
   layout: VenueLayout;
   slot: EventFieldsData['days'][number]['sessions'][number]['slot'];
   priceMinor: bigint;
+};
+type PlannedMeal = { date: string; menuItemId: string; name: string; chargeCodeId: string; unitPriceMinor: bigint; serveAt: Date; plannedPlates: number; note: string | null; sort: number };
+type PlannedLine = {
+  kind: BillingLine['kind'];
+  description: string;
+  chargeCodeId: string;
+  quantity: number;
+  unitPriceMinor: bigint;
+  dates: string[];
+  discountKind: 'percent' | 'amount' | null;
+  discountValue: bigint | null;
+  discountReason: string | null;
+  sort: number;
 };
 type Clash = { venueId: string; venue: string; startsAt: Date; endsAt: Date; eventNo: number; eventName: string; status: EventStatus; blocks: boolean };
 
@@ -63,6 +83,8 @@ async function lockEvent(tx: DbExecutor, ctx: TenantContext, id: string, version
 
 /** The organiser as stored: a company account's name and tax ID fill what staff left blank. */
 async function organiserOf(tx: DbExecutor, ctx: TenantContext, fields: EventFieldsData) {
+  // The PAN goes on the event's invoices, so it must fit the property's country
+  checkTaxId(ctx.country, 'organiserPan', fields.organiserPan);
   if (!fields.companyAccountId) {
     return { companyAccountId: null, organiserName: fields.organiserName, organiserPan: fields.organiserPan };
   }
@@ -125,6 +147,122 @@ async function planOf(tx: DbExecutor, ctx: TenantContext, fields: EventFieldsDat
   return { planned, venues };
 }
 
+/**
+ * The day's meals (FR-27.2): catering items only, with their name, charge code and price per plate as they
+ * are now, or as the event already had them for the same item on the same day. An item switched off since
+ * is accepted only when the event already has it.
+ */
+async function mealsOf(tx: DbExecutor, ctx: TenantContext, fields: EventFieldsData, eventId: string | null): Promise<PlannedMeal[]> {
+  const ids = [...new Set(fields.days.flatMap(d => d.meals.map(m => m.menuItemId)))];
+  if (ids.length === 0) {
+    return [];
+  }
+  const items = await tx
+    .select({ id: menuItem.id, name: menuItem.name, chargeCodeId: menuItem.chargeCodeId, priceMinor: menuItem.priceMinor, isActive: menuItem.isActive, kind: menuCategory.kind, categoryActive: menuCategory.isActive })
+    .from(menuItem)
+    .innerJoin(menuCategory, and(eq(menuCategory.orgId, menuItem.orgId), eq(menuCategory.id, menuItem.categoryId)))
+    .where(and(eq(menuItem.orgId, ctx.orgId), eq(menuItem.propertyId, ctx.propertyId), inArray(menuItem.id, ids)));
+  const byId = new Map(items.map(item => [item.id, item]));
+  const stored = eventId
+    ? await tx
+        .select({ date: eventDay.date, menuItemId: eventMeal.menuItemId, name: eventMeal.name, chargeCodeId: eventMeal.chargeCodeId, unitPriceMinor: eventMeal.unitPriceMinor })
+        .from(eventMeal)
+        .innerJoin(eventDay, eq(eventDay.id, eventMeal.eventDayId))
+        .where(and(eq(eventMeal.orgId, ctx.orgId), eq(eventMeal.eventId, eventId)))
+    : [];
+  const kept = new Map(stored.map(m => [`${m.date}|${m.menuItemId}`, m]));
+  const onEvent = new Set(stored.map(m => m.menuItemId));
+  const meals: PlannedMeal[] = [];
+  fields.days.forEach((day, d) => {
+    day.meals.forEach((meal, i) => {
+      const path = `days.${d}.meals.${i}.menuItemId`;
+      const item = byId.get(meal.menuItemId);
+      if (!item) {
+        throw new DomainError('NOT_FOUND', 'This menu item does not exist at this property.', { fieldErrors: { [path]: ['not_found'] } });
+      }
+      if (item.kind !== 'catering') {
+        throw new DomainError('VALIDATION_ERROR', 'Event meals use catering items only.', { fieldErrors: { [path]: ['not_catering'] } });
+      }
+      if ((!item.isActive || !item.categoryActive) && !onEvent.has(item.id)) {
+        throw new DomainError('CONFLICT', 'This menu item is switched off.', { fieldErrors: { [path]: ['inactive'] } });
+      }
+      const snapshot = kept.get(`${day.date}|${item.id}`) ?? { name: item.name, chargeCodeId: item.chargeCodeId, unitPriceMinor: item.priceMinor };
+      meals.push({ date: day.date, menuItemId: item.id, name: snapshot.name, chargeCodeId: snapshot.chargeCodeId, unitPriceMinor: snapshot.unitPriceMinor, serveAt: localInstant(day.date, meal.time, ctx.timezone), plannedPlates: meal.plates, note: meal.note, sort: i });
+    });
+  });
+  return meals;
+}
+
+/** A discount as stored: kind, basis points or minor units, and its reason. */
+function discountColumns(ctx: TenantContext, discount: DiscountData | null, field: string) {
+  if (!discount) {
+    return { discountKind: null, discountValue: null, discountReason: null };
+  }
+  return { discountKind: discount.kind, discountValue: storedAmount(ctx, discount, field), discountReason: discount.reason };
+}
+
+/** The event's other charges (FR-27.2): each under an active charge code for food, drink or other services. */
+async function linesOf(tx: DbExecutor, ctx: TenantContext, fields: EventFieldsData): Promise<PlannedLine[]> {
+  const ids = [...new Set(fields.lines.map(l => l.chargeCodeId))];
+  const codes = ids.length === 0
+    ? []
+    : await tx
+        .select({ id: chargeCode.id, category: chargeCode.category, isActive: chargeCode.isActive, systemKey: chargeCode.systemKey })
+        .from(chargeCode)
+        .where(and(eq(chargeCode.orgId, ctx.orgId), eq(chargeCode.propertyId, ctx.propertyId), inArray(chargeCode.id, ids)));
+  const byId = new Map(codes.map(code => [code.id, code]));
+  return fields.lines.map((line, i) => {
+    const path = `lines.${i}.chargeCodeId`;
+    const code = byId.get(line.chargeCodeId);
+    if (!code) {
+      throw new DomainError('NOT_FOUND', 'That charge code does not exist at this property.', { fieldErrors: { [path]: ['not_found'] } });
+    }
+    if ((code.category !== 'misc' && code.category !== 'fnb') || code.systemKey === 'cancellation_fee' || code.systemKey === 'event_cancellation_fee') {
+      throw new DomainError('VALIDATION_ERROR', 'Event charges use a food, drink or other services charge code.', { fieldErrors: { [path]: ['not_allowed'] } });
+    }
+    if (!code.isActive) {
+      throw new DomainError('VALIDATION_ERROR', 'That charge code is switched off.', { fieldErrors: { [path]: ['inactive'] } });
+    }
+    return {
+      kind: line.kind,
+      description: line.description,
+      chargeCodeId: line.chargeCodeId,
+      quantity: line.kind === 'package' ? 1 : line.quantity,
+      unitPriceMinor: toMinor(line.price, ctx.currency),
+      dates: line.kind === 'package' ? [...new Set(line.dates)].sort() : [],
+      ...discountColumns(ctx, line.discount, `lines.${i}.discount.value`),
+      sort: i,
+    };
+  });
+}
+
+/** Which discounts an event gives, to tell a change of discount from a save that leaves them as they were. */
+const discountKey = (ev: { discountKind: string | null; discountValue: bigint | null; discountReason: string | null }, lines: readonly { discountKind: string | null; discountValue: bigint | null; discountReason: string | null }[]) =>
+  JSON.stringify([ev, ...lines].map(d => (d.discountKind ? [d.discountKind, String(d.discountValue), d.discountReason] : null)));
+
+/**
+ * The front desk discount limit (FR-27.3): a save that changes the discounts and leaves every discount
+ * together above the property's share of the charges before tax needs `event.discount`.
+ */
+async function checkDiscountLimit(tx: DbExecutor, ctx: TenantContext, fields: EventFieldsData, plan: { sessions: Planned[]; meals: PlannedMeal[]; lines: PlannedLine[]; discount: ReturnType<typeof discountColumns> }, storedKey: string | null) {
+  const key = discountKey(plan.discount, plan.lines);
+  if (key === storedKey || (!plan.discount.discountKind && plan.lines.every(l => !l.discountKind)) || can(ctx, 'event.discount')) {
+    return;
+  }
+  const asDiscount = (d: { discountKind: 'percent' | 'amount' | null; discountValue: bigint | null }) => (d.discountKind === null || d.discountValue === null ? null : d.discountKind === 'percent' ? { kind: 'percent' as const, bps: Number(d.discountValue) } : { kind: 'amount' as const, minor: d.discountValue });
+  const billed = bill({
+    days: fields.days,
+    sessions: plan.sessions.map((s, i) => ({ ref: `s${i}`, date: s.date, venue: '', priceMinor: s.priceMinor, chargeCodeId: null })),
+    meals: plan.meals.map((m, i) => ({ ref: `m${i}`, date: m.date, name: m.name, plannedPlates: m.plannedPlates, servedPlates: null, unitPriceMinor: m.unitPriceMinor, chargeCodeId: null })),
+    lines: plan.lines.map((l, i) => ({ ref: `l${i}`, kind: l.kind, description: l.description, chargeCodeId: null, quantity: l.quantity, unitPriceMinor: l.unitPriceMinor, dates: l.dates, discount: asDiscount(l) })),
+    discount: asDiscount(plan.discount),
+  });
+  const { discountLimitBps } = await eventTermsOf(tx, ctx);
+  if (overDiscountLimit(billed, discountLimitBps)) {
+    throw new DomainError('FORBIDDEN', `This discount is above the front desk limit of ${bpsToPercent(discountLimitBps)} %. A manager has to give it.`, { fieldErrors: { discount: ['over_limit'], limit: [bpsToPercent(discountLimitBps)] } });
+  }
+}
+
 /** Sessions of other events still on (open or completed) that share a venue and time with `planned`. */
 async function clashesWith(tx: DbExecutor, ctx: TenantContext, eventId: string | null, planned: Planned[]): Promise<Clash[]> {
   if (planned.length === 0) {
@@ -185,10 +323,13 @@ function warningsOf(fields: EventFieldsData, planned: Planned[], venues: Map<str
  * Writes the days (kept by date: headcounts updated, missing days removed, new ones added) and replaces the
  * sessions, holding the venue when `blocks` (the event is confirmed).
  */
-async function writeDays(tx: DbExecutor, ctx: TenantContext, eventId: string, fields: EventFieldsData, planned: Planned[], blocks: boolean) {
+async function writeDays(tx: DbExecutor, ctx: TenantContext, eventId: string, fields: EventFieldsData, plan: { sessions: Planned[]; meals: PlannedMeal[]; lines: PlannedLine[] }, blocks: boolean) {
+  const planned = plan.sessions;
   const stored = await tx.select({ id: eventDay.id, date: eventDay.date }).from(eventDay).where(and(eq(eventDay.orgId, ctx.orgId), eq(eventDay.eventId, eventId)));
   const wanted = new Set(fields.days.map(d => d.date));
   await tx.delete(eventSession).where(and(eq(eventSession.orgId, ctx.orgId), eq(eventSession.eventId, eventId)));
+  await tx.delete(eventMeal).where(and(eq(eventMeal.orgId, ctx.orgId), eq(eventMeal.eventId, eventId)));
+  await tx.delete(eventLine).where(and(eq(eventLine.orgId, ctx.orgId), eq(eventLine.eventId, eventId)));
   const gone = stored.filter(d => !wanted.has(d.date)).map(d => d.id);
   if (gone.length > 0) {
     await tx.delete(eventDay).where(and(eq(eventDay.orgId, ctx.orgId), inArray(eventDay.id, gone)));
@@ -220,11 +361,22 @@ async function writeDays(tx: DbExecutor, ctx: TenantContext, eventId: string, fi
       sort: p.index,
     })));
   }
+  if (plan.meals.length > 0) {
+    await tx.insert(eventMeal).values(plan.meals.map(m => ({ orgId: ctx.orgId, propertyId: ctx.propertyId, eventDayId: dayIds.get(m.date)!, eventId, ...m })));
+  }
+  if (plan.lines.length > 0) {
+    await tx.insert(eventLine).values(plan.lines.map(l => ({ orgId: ctx.orgId, propertyId: ctx.propertyId, eventId, ...l })));
+  }
 }
 
 /** What the audit keeps of an event: its fields, days and sessions (prices as decimal strings). */
 function snapshot(ctx: TenantContext, fields: EventFieldsData, organiser: { organiserName: string; organiserPan: string | null; companyAccountId: string | null }) {
+  const money = (minor: bigint) => toDecimalString(minor, ctx.currency);
   return {
+    discount: fields.discount,
+    freeCancelUntil: fields.freeCancelUntil,
+    cancelFee: fields.cancelFee,
+    lines: fields.lines.map(l => ({ kind: l.kind, description: l.description, chargeCodeId: l.chargeCodeId, quantity: l.quantity, price: money(toMinor(l.price, ctx.currency)), dates: l.dates, discount: l.discount })),
     name: fields.name,
     type: fields.type,
     ...organiser,
@@ -234,13 +386,21 @@ function snapshot(ctx: TenantContext, fields: EventFieldsData, organiser: { orga
       expected: d.expected,
       guaranteed: d.guaranteed,
       actual: d.actual,
-      sessions: d.sessions.map(s => ({ venueId: s.venueId, start: s.start, end: s.end, layout: s.layout, price: toDecimalString(toMinor(s.price, ctx.currency), ctx.currency) })),
+      sessions: d.sessions.map(s => ({ venueId: s.venueId, start: s.start, end: s.end, layout: s.layout, price: money(toMinor(s.price, ctx.currency)) })),
+      meals: d.meals,
     })),
   };
 }
 
-function columnsOf(fields: EventFieldsData, organiser: Awaited<ReturnType<typeof organiserOf>>) {
+/** The cancellation fee as stored: as typed, else `fallback` (the property's default, or what the event had). */
+function feeColumns(ctx: TenantContext, fields: EventFieldsData, fallback: { cancelFeeKind: 'percent' | 'amount'; cancelFeeValue: bigint }) {
+  return fields.cancelFee ? { cancelFeeKind: fields.cancelFee.kind, cancelFeeValue: storedAmount(ctx, fields.cancelFee, 'cancelFee.value') } : fallback;
+}
+
+function columnsOf(ctx: TenantContext, fields: EventFieldsData, organiser: Awaited<ReturnType<typeof organiserOf>>) {
   return {
+    ...discountColumns(ctx, fields.discount, 'discount.value'),
+    freeCancelUntil: fields.freeCancelUntil,
     name: fields.name,
     type: fields.type,
     ...organiser,
@@ -252,18 +412,28 @@ function columnsOf(fields: EventFieldsData, organiser: Awaited<ReturnType<typeof
   };
 }
 
+/** The property's default cancellation fee, as an event stores it. */
+async function defaultFee(tx: DbExecutor, ctx: TenantContext) {
+  const { cancelFee } = await eventTermsOf(tx, ctx);
+  return cancelFee.kind === 'percent' ? { cancelFeeKind: 'percent' as const, cancelFeeValue: BigInt(cancelFee.bps) } : { cancelFeeKind: 'amount' as const, cancelFeeValue: cancelFee.minor };
+}
+
 /** A new event, as an enquiry, with its days and sessions. Overlaps and over-capacity come back as warnings. */
 export async function createEvent(ctx: TenantContext, tx: DbExecutor, fields: EventFieldsData, audit: Audit) {
   const organiser = await organiserOf(tx, ctx, fields);
   const { planned, venues } = await planOf(tx, ctx, fields, null);
+  const plan = { sessions: planned, meals: await mealsOf(tx, ctx, fields, null), lines: await linesOf(tx, ctx, fields), discount: discountColumns(ctx, fields.discount, 'discount.value') };
+  await checkDiscountLimit(tx, ctx, fields, plan, null);
   const clashes = await clashesWith(tx, ctx, null, planned);
   const eventNo = await nextEventNo(tx, ctx);
+  // Every event has its own account (FR-27.3): advances are payments on it, and closing posts to it
+  const account = await createHouseAccount(ctx, tx, { payeeName: organiser.organiserName, payeePan: organiser.organiserPan }, audit);
   const [row] = await tx
     .insert(event)
-    .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, eventNo, ...columnsOf(fields, organiser), createdBy: ctx.userId })
+    .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, eventNo, ...columnsOf(ctx, fields, organiser), ...feeColumns(ctx, fields, await defaultFee(tx, ctx)), folioId: account.id, createdBy: ctx.userId })
     .returning({ id: event.id, version: event.version });
-  await writeDays(tx, ctx, row!.id, fields, planned, false);
-  await audit({ action: 'event.create', entityType: 'event', entityId: row!.id, after: { eventNo, ...snapshot(ctx, fields, organiser) } });
+  await writeDays(tx, ctx, row!.id, fields, plan, false);
+  await audit({ action: 'event.create', entityType: 'event', entityId: row!.id, after: { eventNo, folioId: account.id, ...snapshot(ctx, fields, organiser) } });
   return { id: row!.id, eventNo, version: row!.version, warnings: warningsOf(fields, planned, venues, clashes) };
 }
 
@@ -278,6 +448,9 @@ export async function updateEvent(ctx: TenantContext, tx: DbExecutor, input: { i
   const storedVenues = await tx.select({ venueId: eventSession.venueId }).from(eventSession).where(and(eq(eventSession.orgId, ctx.orgId), eq(eventSession.eventId, before.id)));
   const organiser = await organiserOf(tx, ctx, fields);
   const { planned, venues } = await planOf(tx, ctx, fields, { dates: new Set(storedDays.map(d => d.date)), venueIds: new Set(storedVenues.map(s => s.venueId)) });
+  const plan = { sessions: planned, meals: await mealsOf(tx, ctx, fields, before.id), lines: await linesOf(tx, ctx, fields), discount: discountColumns(ctx, fields.discount, 'discount.value') };
+  const storedLines = await tx.select({ discountKind: eventLine.discountKind, discountValue: eventLine.discountValue, discountReason: eventLine.discountReason }).from(eventLine).where(and(eq(eventLine.orgId, ctx.orgId), eq(eventLine.eventId, before.id))).orderBy(eventLine.sort);
+  await checkDiscountLimit(tx, ctx, fields, plan, discountKey(before, storedLines));
   const clashes = await clashesWith(tx, ctx, before.id, planned);
   const holds = blocking(before.status);
   if (holds) {
@@ -285,15 +458,19 @@ export async function updateEvent(ctx: TenantContext, tx: DbExecutor, input: { i
   }
   const [row] = await tx
     .update(event)
-    .set({ ...columnsOf(fields, organiser), version: sql`${event.version} + 1` })
+    .set({ ...columnsOf(ctx, fields, organiser), ...feeColumns(ctx, fields, before), version: sql`${event.version} + 1` })
     .where(eq(event.id, before.id))
     .returning({ version: event.version });
-  await writeDays(tx, ctx, before.id, fields, planned, holds);
+  await writeDays(tx, ctx, before.id, fields, plan, holds);
+  const folioId = await ensureFolio(tx, ctx, { ...before, ...organiser }, audit);
+  if (organiser.organiserName !== before.organiserName || organiser.organiserPan !== before.organiserPan) {
+    await setHouseAccountPayee(tx, ctx, folioId, { payeeName: organiser.organiserName, payeePan: organiser.organiserPan });
+  }
   await audit({
     action: 'event.update',
     entityType: 'event',
     entityId: before.id,
-    before: { name: before.name, type: before.type, organiserName: before.organiserName, days: storedDays.map(d => d.date) },
+    before: { name: before.name, type: before.type, organiserName: before.organiserName, days: storedDays.map(d => d.date), discountKind: before.discountKind, discountValue: before.discountValue?.toString() ?? null, discountReason: before.discountReason },
     after: snapshot(ctx, fields, organiser),
   });
   return { id: before.id, eventNo: before.eventNo, version: row!.version, warnings: warningsOf(fields, planned, venues, clashes).filter(w => !holds || w.kind !== 'clash' || !blocking(w.status)) };
@@ -336,9 +513,23 @@ export async function setEventStatus(ctx: TenantContext, tx: DbExecutor, input: 
     await tx.update(eventSession).set({ blocksVenue: holds }).where(and(eq(eventSession.orgId, ctx.orgId), eq(eventSession.eventId, before.id)));
   }
   const reason = input.status === 'cancelled' || input.status === 'lost' ? input.reason : null;
+  // A late cancellation charges its fee to the event's account (FR-27.3), unless a manager waives it
+  let fee: { feeMinor: bigint; posted: { postingId: string; totalMinor: bigint } | null; waived: string | null } | null = null;
+  if (input.status === 'cancelled') {
+    const codes = await eventCodesOf(tx, ctx);
+    const due = await cancellationDue(tx, ctx, before, codes);
+    if (due.feeMinor > 0n && input.waiveFeeReason) {
+      if (!can(ctx, 'event.discount')) {
+        throw new DomainError('FORBIDDEN', 'Waiving the cancellation fee needs a manager.', { fieldErrors: { waiveFeeReason: ['forbidden'] } });
+      }
+      fee = { feeMinor: due.feeMinor, posted: null, waived: input.waiveFeeReason };
+    } else if (due.feeMinor > 0n) {
+      fee = { feeMinor: due.feeMinor, posted: await postCancellation(tx, ctx, before, due.feeMinor, codes, audit), waived: null };
+    }
+  }
   const [row] = await tx
     .update(event)
-    .set({ status: input.status, optionDate, statusReason: reason, version: sql`${event.version} + 1` })
+    .set({ status: input.status, optionDate, statusReason: reason, cancelFeeWaivedReason: fee?.waived ?? null, version: sql`${event.version} + 1` })
     .where(eq(event.id, before.id))
     .returning({ version: event.version });
   await audit({
@@ -346,10 +537,20 @@ export async function setEventStatus(ctx: TenantContext, tx: DbExecutor, input: 
     entityType: 'event',
     entityId: before.id,
     before: { status: before.status, optionDate: before.optionDate },
-    after: { status: input.status, optionDate },
+    after: {
+      status: input.status,
+      optionDate,
+      ...(fee && { cancelFeeMinor: fee.feeMinor.toString(), cancelFeePostingId: fee.posted?.postingId ?? null, cancelFeeTotalMinor: fee.posted?.totalMinor.toString() ?? null, cancelFeeWaivedReason: fee.waived }),
+    },
     reason: reason ?? undefined,
   });
-  return { id: before.id, status: input.status, version: row!.version };
+  return { id: before.id, status: input.status, version: row!.version, cancelFee: fee ? { feeMinor: fee.feeMinor.toString(), totalMinor: fee.posted?.totalMinor.toString() ?? null, waived: fee.waived !== null } : null };
+}
+
+/** Closes a confirmed event after its last day, posting every charge to its account (FR-27.3). */
+export async function closeEvent(ctx: TenantContext, tx: DbExecutor, input: CloseEventData, audit: Audit) {
+  const before = await lockEvent(tx, ctx, input.id, input.version);
+  return closeLocked(ctx, tx, before, input, audit);
 }
 
 /**

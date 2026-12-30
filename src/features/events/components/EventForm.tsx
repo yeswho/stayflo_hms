@@ -2,6 +2,7 @@
 
 import type { EventSlot, EventType, VenueLayout } from '../model';
 import type { EventDetail, EventFormOptions } from '../queries';
+import type { LineDraft, MealDraft, TermsDraft } from './drafts';
 import type { EventActions, PropertyRef } from './types';
 import { Plus, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -16,10 +17,15 @@ import { useRouter } from '@/libs/I18nNavigation';
 import { addDays } from '@/utils/BusinessDate';
 import { cn } from '@/utils/Helpers';
 import { formatAd } from '@/utils/nepali-date';
-import { EVENT_SLOTS, EVENT_TYPES, EventFields, MAX_DAY_SESSIONS, MAX_EVENT_DAYS, SLOT_TIMES, VENUE_LAYOUTS } from '../model';
+import { bill } from '../eventBilling';
+import { EVENT_SLOTS, EVENT_TYPES, EventFields, EXTRAS_OPEN_FOR, MAX_DAY_SESSIONS, MAX_EVENT_DAYS, SLOT_TIMES, VENUE_LAYOUTS } from '../model';
+import { ChargesSection } from './ChargesSection';
+import { discountDraft, discountInput, lineDrafts, lineInput, mealDrafts, mealInput, NO_DISCOUNT, previewInput } from './drafts';
+import { MealsTable } from './MealsTable';
+import { TermsSection } from './TermsSection';
 
 type SessionDraft = { venueId: string; slot: EventSlot; start: string; end: string; layout: VenueLayout | ''; price: string };
-type DayDraft = { date: string; expected: string; guaranteed: string; actual: string; sessions: SessionDraft[] };
+type DayDraft = { date: string; expected: string; guaranteed: string; actual: string; sessions: SessionDraft[]; meals: MealDraft[] };
 type Venue = EventFormOptions['venues'][number];
 
 const SLOT_PRICE = { half_day: 'halfDay', full_day: 'fullDay', evening: 'evening' } as const;
@@ -39,10 +45,11 @@ function newSession(venues: Venue[]): SessionDraft {
 const toNumber = (value: string) => (value.trim() === '' ? Number.NaN : Number(value));
 
 /**
- * The one event screen (Unit 14.2, FR-27.1): what the event is, who organises it and whom to call, its days
- * with headcounts, each day's venue sessions, and notes. The same screen serves every type; the optional
- * sections of Units 14.3–14.4 join it as they land. Overlaps and over-capacity are warned on the page after
- * saving; only a clash between two confirmed events is refused.
+ * The one event screen (Units 14.2–14.3, FR-27.1–27.3): what the event is, who organises it and whom to
+ * call, its days with headcounts, each day's venue sessions and meals, packages and extras, the discount and
+ * cancellation terms, and notes. The same screen serves every type; the type only opens the packages and
+ * extras by default. Overlaps and over-capacity are warned on the page after saving; only a clash between
+ * two confirmed events is refused.
  */
 export function EventForm(props: {
   property: PropertyRef;
@@ -51,6 +58,8 @@ export function EventForm(props: {
   currency: string;
   event: EventDetail | null;
   actions: EventActions | null;
+  /** May give discounts above the front desk limit (`event.discount`). */
+  canDiscountMore?: boolean;
   onSaved?: () => void;
 }) {
   const t = useTranslations('Events');
@@ -71,8 +80,15 @@ export function EventForm(props: {
     specialRequests: initial?.specialRequests ?? '',
   });
   const [days, setDays] = useState<DayDraft[]>(() => (initial
-    ? initial.days.map(d => ({ date: d.date, expected: String(d.expected), guaranteed: String(d.guaranteed), actual: d.actual === null ? '' : String(d.actual), sessions: d.sessions }))
-    : [{ date: props.businessDate, expected: '', guaranteed: '', actual: '', sessions: [newSession(venues)] }]));
+    ? initial.days.map(d => ({ date: d.date, expected: String(d.expected), guaranteed: String(d.guaranteed), actual: d.actual === null ? '' : String(d.actual), sessions: d.sessions, meals: mealDrafts(d.meals) }))
+    : [{ date: props.businessDate, expected: '', guaranteed: '', actual: '', sessions: [newSession(venues)], meals: [] }]));
+  const [lines, setLines] = useState<LineDraft[]>(() => (initial ? lineDrafts(initial.lines) : []));
+  const [chargesOpen, setChargesOpen] = useState(() => (initial?.lines.length ?? 0) > 0 || EXTRAS_OPEN_FOR.includes(initial?.type ?? 'training'));
+  const [terms, setTerms] = useState<TermsDraft>(() => ({
+    discount: initial ? discountDraft(initial.discount) : NO_DISCOUNT,
+    freeCancelUntil: initial?.freeCancelUntil ?? '',
+    cancelFee: initial?.cancelFee ?? props.options.terms.cancelFee,
+  }));
   const [saved, setSaved] = useState(false);
   const readOnly = props.actions === null;
 
@@ -88,9 +104,25 @@ export function EventForm(props: {
     }
     props.onSaved?.();
   }, {
-    detailKeys: ['eventNo', 'eventName', 'venue', 'date', 'businessDate'],
+    detailKeys: ['eventNo', 'eventName', 'venue', 'date', 'businessDate', 'limit'],
     explain: (field, reason) => {
       const leaf = field.split('.').at(-1)!;
+      if (/^days\.\d+\.meals\./.test(field)) {
+        if (leaf === 'menuItemId') {
+          return t(reason === 'not_catering' ? 'error_meal_not_catering' : reason === 'inactive' ? 'error_meal_inactive' : 'error_meal');
+        }
+        return t(leaf === 'time' ? 'error_time' : leaf === 'plates' ? 'error_plates' : 'error_meal_note');
+      }
+      if (field.startsWith('lines.') || field.startsWith('discount.') || field.startsWith('cancelFee.')) {
+        const own: Record<string, string> = { description: 'error_line_description', chargeCodeId: 'error_charge_code', quantity: 'error_quantity', price: 'error_price', dates: 'error_package_days', reason: 'error_discount_reason' };
+        if (leaf === 'value') {
+          return t(field.startsWith('cancelFee.') ? 'error_fee_value' : 'error_discount_value');
+        }
+        return own[leaf] ? t(own[leaf] as 'error_price') : undefined;
+      }
+      if (field === 'freeCancelUntil') {
+        return t('error_day');
+      }
       if (field.startsWith('days.')) {
         if (leaf === 'date') {
           return t(reason === 'past' ? 'error_day_past' : 'error_day');
@@ -126,6 +158,9 @@ export function EventForm(props: {
       if (errors.status) {
         return t('error_over');
       }
+      if (errors.discount?.[0] === 'over_limit') {
+        return t('error_over_limit', { limit: errors.limit?.[0] ?? '' });
+      }
       return undefined;
     },
   });
@@ -154,9 +189,16 @@ export function EventForm(props: {
   const focusLater = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus());
   const addDay = () => {
     const last = days.at(-1)!;
-    setDays([...days, { ...last, date: addDays(last.date, 1), actual: '', sessions: last.sessions.map(s => ({ ...s })) }]);
+    const date = addDays(last.date, 1);
+    setDays([...days, { ...last, date, actual: '', sessions: last.sessions.map(s => ({ ...s })), meals: last.meals.map(m => ({ ...m })) }]);
+    // A package that covers every day so far covers the new one too
+    setLines(lines.map(l => (l.kind === 'package' && l.dates.length === days.length ? { ...l, dates: [...l.dates, date] } : l)));
     focusLater(`e-day-${days.length}-date`);
   };
+  const storedMeals = initial?.days.flatMap(d => d.meals.map(m => ({ ...m, date: d.date }))) ?? [];
+  const kept = new Map(storedMeals.filter(m => !props.options.catering.some(c => c.id === m.menuItemId)).map(m => [m.menuItemId, { name: m.name, price: m.price }]));
+  const preview = bill(previewInput(days, lines, terms.discount, props.options, props.currency, new Map(storedMeals.map(m => [`${m.date}|${m.menuItemId}`, m.price]))));
+  const dates = days.map(d => d.date);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -169,7 +211,12 @@ export function EventForm(props: {
         guaranteed: toNumber(d.guaranteed),
         actual: d.actual.trim() === '' ? null : toNumber(d.actual),
         sessions: d.sessions,
+        meals: d.meals.map(mealInput),
       })),
+      lines: lines.map(lineInput),
+      discount: discountInput(terms.discount),
+      freeCancelUntil: terms.freeCancelUntil || null,
+      cancelFee: terms.cancelFee,
     });
   };
   const company = props.options.companies.find(c => c.id === values.companyAccountId);
@@ -189,7 +236,17 @@ export function EventForm(props: {
               <Input id="e-name" autoFocus={!props.event} maxLength={120} value={values.name} onChange={set('name')} placeholder={t('name_example')} {...describedBy('e-name', err.name)} />
             </Field>
             <Field id="e-type" label={t('field_type')}>
-              <select id="e-type" className={selectClass} value={values.type} onChange={set('type')}>
+              <select
+                id="e-type"
+                className={selectClass}
+                value={values.type}
+                onChange={(event) => {
+                  set('type')(event);
+                  if (EXTRAS_OPEN_FOR.includes(event.target.value as EventType)) {
+                    setChargesOpen(true);
+                  }
+                }}
+              >
                 {EVENT_TYPES.map(type => <option key={type} value={type}>{t(`type_${type}`)}</option>)}
               </select>
             </Field>
@@ -491,11 +548,57 @@ export function EventForm(props: {
                       {t('add_session')}
                     </Button>
                   )}
+                  <MealsTable
+                    id={id}
+                    day={d}
+                    date={day.date}
+                    meals={day.meals}
+                    defaultPlates={day.guaranteed || day.expected}
+                    catering={props.options.catering}
+                    kept={kept}
+                    propertySlug={props.property.propertySlug}
+                    currency={props.currency}
+                    errors={err}
+                    readOnly={readOnly}
+                    onChange={meals => setDay(d, { meals })}
+                  />
                 </li>
               );
             })}
           </ol>
         </section>
+
+        <ChargesSection
+          lines={lines}
+          dates={dates}
+          options={props.options}
+          currency={props.currency}
+          errors={err}
+          readOnly={readOnly}
+          open={chargesOpen}
+          onOpen={() => {
+            setChargesOpen(true);
+            focusLater('e-charges-add');
+          }}
+          onChange={(next) => {
+            setSaved(false);
+            setLines(next);
+          }}
+        />
+
+        <TermsSection
+          terms={terms}
+          preview={preview}
+          firstDay={[...dates].sort()[0] ?? ''}
+          defaults={props.options.terms}
+          canDiscountMore={props.canDiscountMore ?? false}
+          currency={props.currency}
+          errors={err}
+          onChange={(next) => {
+            setSaved(false);
+            setTerms(next);
+          }}
+        />
 
         <section aria-labelledby="e-notes" className="space-y-3">
           <h3 id="e-notes" className="text-base font-semibold">{t('section_notes')}</h3>

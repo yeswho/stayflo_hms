@@ -52,6 +52,8 @@ export async function placeOrder(
       eq(menuItem.isActive, true),
       eq(menuItem.isAvailable, true),
       eq(menuCategory.isActive, true),
+      // Catering items are served at events only (Unit 14.3)
+      eq(menuCategory.kind, 'room_service'),
     ));
   const byId = new Map(menu.map(item => [item.id, item]));
   const unavailable = ids.filter(id => !byId.has(id));

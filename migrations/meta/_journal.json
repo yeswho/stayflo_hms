@@ -876,6 +876,20 @@
       "when": 1798615955596,
       "tag": "0124_events-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1798618387202,
+      "tag": "0125_event-charges",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798618420445,
+      "tag": "0126_event-charges-rls",
+      "breakpoints": true
     }
   ]
 }

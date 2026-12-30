@@ -1,12 +1,14 @@
-import type { EventSlot, EventStatus, EventType, EventWarning, VenueLayout } from './model';
+import type { AmountKind, EventSlot, EventStatus, EventType, EventWarning, LineKind, VenueLayout } from './model';
 import type { TenantContext } from '@/server/tenant';
 import { and, asc, desc, eq, gte, inArray, lt, max, min, notInArray, sql } from 'drizzle-orm';
-import { companyAccount } from '@/models/Schema';
+import { chargeCode, companyAccount, menuCategory, menuItem } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { addDays, timeInTimeZone } from '@/utils/BusinessDate';
 import { toDecimalString } from '@/utils/money';
-import { event, eventDay, eventSession, venue } from './schema';
+import { event, eventDay, eventLine, eventMeal, eventSession, venue } from './schema';
+import { accountOf, cancellationDue, estimateOf, eventCodesOf, freeCancelUntilOf } from './service/billing';
 import { warningsFor } from './service/events';
+import { amountText, eventTermsOf } from './service/settings';
 import 'server-only';
 
 // Event and venue reads (Unit 14.2, FR-27.1). Times leave as the property's wall-clock `HH:MM`, money as
@@ -64,7 +66,28 @@ export type EventListRow = {
 };
 
 type EventSessionValues = { venueId: string; slot: EventSlot; start: string; end: string; layout: VenueLayout; price: string };
-type EventDayValues = { date: string; expected: number; guaranteed: number; actual: number | null; sessions: EventSessionValues[] };
+/** A meal as the form edits it; `id`, `name`, `price` and `served` are what is stored (for closing). */
+type EventMealValues = { id: string; menuItemId: string; name: string; price: string; time: string; plates: number; served: number | null; note: string | null };
+type EventDayValues = { date: string; expected: number; guaranteed: number; actual: number | null; sessions: EventSessionValues[]; meals: EventMealValues[] };
+type DiscountValues = { kind: AmountKind; value: string; reason: string };
+type EventLineValues = { kind: LineKind; description: string; chargeCodeId: string; quantity: number; price: string; dates: string[]; discount: DiscountValues | null };
+
+/** One item of the estimate (FR-27.2), money as decimal strings. */
+type EstimateItem = { ref: string; kind: 'session' | 'meal' | LineKind; description: string; quantity: number; unitPrice: string; gross: string; discount: string; net: string; uncoded: boolean };
+type EventBilling = {
+  items: EstimateItem[];
+  gross: string;
+  discount: string;
+  net: string;
+  taxes: { name: string; rateBps: number | null; amount: string }[];
+  tax: string;
+  total: string;
+  /** Items no charge code posts yet (no hall hire code at the property). */
+  uncoded: number;
+  /** The front desk limit, and whether the discounts go over it (a manager gave them). */
+  discountLimitBps: number;
+  overLimit: boolean;
+};
 
 export type EventDetail = {
   id: string;
@@ -76,6 +99,15 @@ export type EventDetail = {
   statusReason: string | null;
   /** Overlaps with other events still on and over-capacity days, as of now. */
   warnings: EventWarning[];
+  /** The estimate before closing, what was posted after. */
+  billing: EventBilling;
+  /** The event's own account: paid is payments less refunds; balance + owed, − credit. */
+  account: { folioId: string | null; paid: string; balance: string };
+  /** Cancelling now: free until `freeUntil` (the property's default when the event has none), else this fee before tax. */
+  cancellation: { freeUntil: string | null; isDefault: boolean; feeNow: string; waivedReason: string | null };
+  /** The last day; it can be closed on or after it, while confirmed. */
+  lastDay: string;
+  closedAt: string | null;
   fields: {
     name: string;
     type: EventType;
@@ -88,12 +120,26 @@ export type EventDetail = {
     notes: string | null;
     specialRequests: string | null;
     days: EventDayValues[];
+    lines: EventLineValues[];
+    discount: DiscountValues | null;
+    freeCancelUntil: string | null;
+    cancelFee: { kind: AmountKind; value: string };
   };
 };
+
+type CateringItemView = { id: string; name: string; nameNe: string | null; category: string; price: string; isVeg: boolean };
+type EventChargeCodeView = { id: string; code: string; name: string };
 
 export type EventFormOptions = {
   venues: VenueView[];
   companies: { id: string; name: string; taxId: string | null }[];
+  /** Active catering items, the only ones an event meal can use. */
+  catering: CateringItemView[];
+  /** What an event's other charges can post under, and the default for each kind. */
+  chargeCodes: EventChargeCodeView[];
+  defaultCodes: Record<LineKind, string | null>;
+  /** The property's event terms, for a new event's defaults and the discount limit hint. */
+  terms: { discountLimitBps: number; freeCancelDays: number; cancelFee: { kind: AmountKind; value: string } };
 };
 
 const expired = (ctx: TenantContext, status: EventStatus, optionDate: string | null) => status === 'tentative' && optionDate !== null && optionDate < ctx.businessDate;
@@ -245,6 +291,16 @@ export function getEvent(ctx: TenantContext, id: string): Promise<EventDetail | 
     }
     const days = await tx.select().from(eventDay).where(and(eq(eventDay.orgId, ctx.orgId), eq(eventDay.eventId, id))).orderBy(asc(eventDay.date));
     const sessions = await tx.select().from(eventSession).where(and(eq(eventSession.orgId, ctx.orgId), eq(eventSession.eventId, id))).orderBy(asc(eventSession.startsAt), asc(eventSession.sort));
+    const meals = await tx.select().from(eventMeal).where(and(eq(eventMeal.orgId, ctx.orgId), eq(eventMeal.eventId, id))).orderBy(asc(eventMeal.serveAt), asc(eventMeal.sort));
+    const lines = await tx.select().from(eventLine).where(and(eq(eventLine.orgId, ctx.orgId), eq(eventLine.eventId, id))).orderBy(asc(eventLine.sort));
+    const codes = await eventCodesOf(tx, ctx);
+    const terms = await eventTermsOf(tx, ctx);
+    const estimate = await estimateOf(tx, ctx, row, codes);
+    const account = await accountOf(tx, ctx, row.folioId);
+    const open = row.status === 'enquiry' || row.status === 'tentative' || row.status === 'confirmed';
+    const due = open ? await cancellationDue(tx, ctx, row, codes) : { freeUntil: await freeCancelUntilOf(tx, ctx, row, terms.freeCancelDays), feeMinor: 0n };
+    const money = (minor: bigint) => toDecimalString(minor, ctx.currency);
+    const discountValues = (kind: AmountKind | null, value: bigint | null, reason: string | null) => (kind && value !== null && reason ? { kind, value: amountText(kind, value, ctx.currency), reason } : null);
     return {
       id: row.id,
       eventNo: row.eventNo,
@@ -254,6 +310,32 @@ export function getEvent(ctx: TenantContext, id: string): Promise<EventDetail | 
       optionExpired: expired(ctx, row.status, row.optionDate),
       statusReason: row.statusReason,
       warnings: row.status === 'cancelled' || row.status === 'lost' ? [] : await warningsFor(tx, ctx, id),
+      billing: {
+        items: estimate.billed.items.map(item => ({
+          ref: item.ref,
+          kind: item.kind,
+          description: item.description,
+          quantity: item.quantity,
+          unitPrice: money(item.unitPriceMinor),
+          gross: money(item.grossMinor),
+          discount: money(item.lineDiscountMinor + item.eventDiscountMinor),
+          net: money(item.netMinor),
+          uncoded: !item.chargeCodeId && item.grossMinor > 0n,
+        })),
+        gross: money(estimate.billed.grossMinor),
+        discount: money(estimate.billed.discountMinor),
+        net: money(estimate.billed.netMinor),
+        taxes: estimate.taxes.map(t => ({ name: t.name, rateBps: t.rateBps, amount: money(t.amountMinor) })),
+        tax: money(estimate.taxMinor),
+        total: money(estimate.totalMinor),
+        uncoded: estimate.uncoded,
+        discountLimitBps: terms.discountLimitBps,
+        overLimit: estimate.billed.discountMinor * 10_000n > estimate.billed.grossMinor * BigInt(terms.discountLimitBps),
+      },
+      account: { folioId: row.folioId, paid: money(account.paidMinor), balance: money(account.balanceMinor) },
+      cancellation: { freeUntil: due.freeUntil, isDefault: row.freeCancelUntil === null, feeNow: money(due.feeMinor), waivedReason: row.cancelFeeWaivedReason },
+      lastDay: days.at(-1)?.date ?? '',
+      closedAt: row.closedAt?.toISOString() ?? null,
       fields: {
         name: row.name,
         type: row.type,
@@ -278,19 +360,76 @@ export function getEvent(ctx: TenantContext, id: string): Promise<EventDetail | 
             layout: s.layout,
             price: toDecimalString(s.priceMinor, ctx.currency),
           })),
+          meals: meals.filter(m => m.eventDayId === d.id).map(m => ({
+            id: m.id,
+            menuItemId: m.menuItemId,
+            name: m.name,
+            price: money(m.unitPriceMinor),
+            time: timeInTimeZone(m.serveAt, ctx.timezone),
+            plates: m.plannedPlates,
+            served: m.servedPlates,
+            note: m.note,
+          })),
         })),
+        lines: lines.map(l => ({
+          kind: l.kind,
+          description: l.description,
+          chargeCodeId: l.chargeCodeId,
+          quantity: l.quantity,
+          price: money(l.unitPriceMinor),
+          dates: l.dates,
+          discount: discountValues(l.discountKind, l.discountValue, l.discountReason),
+        })),
+        discount: discountValues(row.discountKind, row.discountValue, row.discountReason),
+        freeCancelUntil: row.freeCancelUntil,
+        cancelFee: { kind: row.cancelFeeKind, value: amountText(row.cancelFeeKind, row.cancelFeeValue, ctx.currency) },
       },
     };
   });
 }
 
-/** What the event screen chooses from: the venues and the active company accounts (no OTAs). */
+/** The property's event terms as the settings form edits them. */
+export function getEventTerms(ctx: TenantContext): Promise<EventFormOptions['terms']> {
+  return withTenant(ctx, async (tx) => {
+    const terms = await eventTermsOf(tx, ctx);
+    const fee = terms.cancelFee;
+    return { discountLimitBps: terms.discountLimitBps, freeCancelDays: terms.freeCancelDays, cancelFee: { kind: fee.kind, value: fee.kind === 'percent' ? amountText('percent', BigInt(fee.bps), ctx.currency) : amountText('amount', fee.minor, ctx.currency) } };
+  });
+}
+
+/**
+ * What the event screen chooses from: the venues, the active company accounts (no OTAs), the active
+ * catering items, the charge codes other charges can use and the property's event terms.
+ */
 export async function getEventFormOptions(ctx: TenantContext): Promise<EventFormOptions> {
   const venues = await getVenues(ctx);
-  const companies = await withTenant(ctx, tx => tx
-    .select({ id: companyAccount.id, name: companyAccount.name, taxId: companyAccount.taxId })
-    .from(companyAccount)
-    .where(and(eq(companyAccount.orgId, ctx.orgId), eq(companyAccount.propertyId, ctx.propertyId), eq(companyAccount.isActive, true), notInArray(companyAccount.kind, ['ota'])))
-    .orderBy(asc(companyAccount.name)));
-  return { venues, companies };
+  const terms = await getEventTerms(ctx);
+  return withTenant(ctx, async (tx) => {
+    const companies = await tx
+      .select({ id: companyAccount.id, name: companyAccount.name, taxId: companyAccount.taxId })
+      .from(companyAccount)
+      .where(and(eq(companyAccount.orgId, ctx.orgId), eq(companyAccount.propertyId, ctx.propertyId), eq(companyAccount.isActive, true), notInArray(companyAccount.kind, ['ota'])))
+      .orderBy(asc(companyAccount.name));
+    const catering = await tx
+      .select({ id: menuItem.id, name: menuItem.name, nameNe: menuItem.nameNe, category: menuCategory.name, priceMinor: menuItem.priceMinor, isVeg: menuItem.isVeg })
+      .from(menuItem)
+      .innerJoin(menuCategory, and(eq(menuCategory.orgId, menuItem.orgId), eq(menuCategory.id, menuItem.categoryId)))
+      .where(and(eq(menuItem.orgId, ctx.orgId), eq(menuItem.propertyId, ctx.propertyId), eq(menuItem.isActive, true), eq(menuCategory.isActive, true), eq(menuCategory.kind, 'catering')))
+      .orderBy(asc(menuCategory.sort), asc(menuItem.sort), asc(menuItem.name));
+    const chargeCodes = await tx
+      .select({ id: chargeCode.id, code: chargeCode.code, name: chargeCode.name, systemKey: chargeCode.systemKey })
+      .from(chargeCode)
+      .where(and(eq(chargeCode.orgId, ctx.orgId), eq(chargeCode.propertyId, ctx.propertyId), eq(chargeCode.isActive, true), inArray(chargeCode.category, ['misc', 'fnb'])))
+      .orderBy(asc(chargeCode.code));
+    const usable = chargeCodes.filter(c => c.systemKey !== 'cancellation_fee' && c.systemKey !== 'event_cancellation_fee');
+    const keyed = (key: string) => usable.find(c => c.systemKey === key)?.id ?? null;
+    return {
+      venues,
+      companies,
+      catering: catering.map(({ priceMinor, ...item }) => ({ ...item, price: toDecimalString(priceMinor, ctx.currency) })),
+      chargeCodes: usable.map(({ systemKey: _key, ...code }) => code),
+      defaultCodes: { package: keyed('event_package'), extra: keyed('event_extra'), other: keyed('event_extra') },
+      terms,
+    };
+  });
 }

@@ -47,7 +47,7 @@ export const folio = pgTable(
 
 export const postingKindEnum = pgEnum('posting_kind', ['charge', 'tax', 'payment', 'refund', 'adjustment', 'transfer']);
 /** `city_ledger` (Unit 11.3): a window's balance moved to a company account, as one `transfer` posting. */
-export const postingSourceEnum = pgEnum('posting_source', ['manual', 'night_audit', 'payment', 'transfer', 'import', 'cancellation', 'restaurant', 'city_ledger']);
+export const postingSourceEnum = pgEnum('posting_source', ['manual', 'night_audit', 'payment', 'transfer', 'import', 'cancellation', 'restaurant', 'city_ledger', 'event']);
 
 /**
  * One line on a folio (ADR-008, FR-10.2, FR-10.5). **Append-only**: a trigger refuses UPDATE and DELETE
@@ -110,6 +110,8 @@ export const folioPosting = pgTable(
     // A delivered kitchen order posts each charge code once (Unit 5.7). Keyed on the `kot:` source ref rather
     // than `source = 'restaurant'`, which a migration can't use in the transaction that adds the value.
     uniqueIndex('folio_posting_restaurant_unique').on(t.sourceRef).where(sql`${t.sourceRef} like 'kot:%' and ${t.parentPostingId} is null and ${t.reversesPostingId} is null`),
+    // A closed event posts each item once, and a late cancellation its fee once (Unit 14.3)
+    uniqueIndex('folio_posting_event_unique').on(t.sourceRef).where(sql`${t.sourceRef} like 'event:%' and ${t.parentPostingId} is null and ${t.reversesPostingId} is null`),
     index('folio_posting_folio_idx').on(t.folioId),
     index('folio_posting_property_date_idx').on(t.propertyId, t.businessDate),
     check('folio_posting_quantity', sql`${t.quantity} <> 0`),

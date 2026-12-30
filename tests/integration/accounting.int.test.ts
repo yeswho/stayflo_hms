@@ -102,16 +102,16 @@ describe('accounting setup (Unit 4.1)', () => {
     const charges = await db().select({ code: chargeCode.code, systemKey: chargeCode.systemKey }).from(chargeCode).where(eq(chargeCode.propertyId, propertyId));
     const taxes = await db().select({ code: taxCode.code, rateBps: taxCode.rateBps, compoundOrder: taxCode.compoundOrder, validFrom: taxCode.validFrom }).from(taxCode).where(eq(taxCode.propertyId, propertyId));
 
-    expect(accounts).toHaveLength(21);
+    expect(accounts).toHaveLength(22);
     expect(accounts.filter(a => a.systemKey).map(a => a.systemKey).sort()).toEqual(['advance_deposits', 'bank', 'card_clearing', 'cash', 'city_ledger', 'guest_ledger', 'rounding', 'wallet_clearing']);
-    expect(charges.map(c => c.code).sort()).toEqual(['BEV', 'CXL', 'FOOD', 'LAUNDRY', 'MINIBAR', 'MISC', 'ROOM']);
+    expect(charges.map(c => c.code).sort()).toEqual(['BEV', 'CXL', 'EVENT_CXL', 'EVENT_EXTRA', 'EVENT_PKG', 'FOOD', 'HALL', 'LAUNDRY', 'MINIBAR', 'MISC', 'ROOM']);
     expect(charges.find(c => c.code === 'ROOM')!.systemKey).toBe('room');
     expect(charges.find(c => c.code === 'CXL')!.systemKey).toBe('cancellation_fee');
     expect(taxes.sort((a, b) => a.compoundOrder - b.compoundOrder)).toEqual([
       { code: 'SC', rateBps: 1000, compoundOrder: 1, validFrom: null },
       { code: 'VAT', rateBps: 1300, compoundOrder: 2, validFrom: null },
     ]);
-    expect(await db().select().from(taxRule).where(eq(taxRule.propertyId, propertyId))).toHaveLength(12);
+    expect(await db().select().from(taxRule).where(eq(taxRule.propertyId, propertyId))).toHaveLength(19);
   });
 
   it('quotes show taxes once the property is set up: NPR 5,000 + SC 500 + VAT 715 a night', async () => {
@@ -196,7 +196,7 @@ describe('accounting setup (Unit 4.1)', () => {
     expect(await call(updateAccount, { id: await accountId('4000'), name: 'Room revenue', isActive: false })).toMatchObject({ ok: false, error: { code: 'CONFLICT', fieldErrors: { isActive: ['in_use'], usedBy: ['ROOM'] } } });
     expect(await call(updateAccount, { id: await accountId('2100'), name: 'VAT payable', isActive: false })).toMatchObject({ ok: false, error: { fieldErrors: { usedBy: ['VAT'] } } });
 
-    const created = await call(createAccount, { code: '4400', name: 'Spa revenue', type: 'revenue' });
+    const created = await call(createAccount, { code: '4500', name: 'Spa revenue', type: 'revenue' });
 
     expect(created.ok).toBe(true);
     expect((await call(updateAccount, { id: created.data.id, name: 'Spa', isActive: false })).ok).toBe(true);

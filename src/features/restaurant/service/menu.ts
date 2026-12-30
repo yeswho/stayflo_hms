@@ -63,7 +63,7 @@ export async function createCategory(ctx: TenantContext, tx: DbExecutor, input: 
 export async function updateCategory(ctx: TenantContext, tx: DbExecutor, input: UpdateMenuCategoryData, audit: Audit) {
   const { id, ...fields } = input;
   const [before] = await tx
-    .select({ name: menuCategory.name, nameNe: menuCategory.nameNe, sort: menuCategory.sort })
+    .select({ name: menuCategory.name, nameNe: menuCategory.nameNe, kind: menuCategory.kind, sort: menuCategory.sort })
     .from(menuCategory)
     .where(and(scoped(menuCategory, ctx), eq(menuCategory.id, id)))
     .for('update');

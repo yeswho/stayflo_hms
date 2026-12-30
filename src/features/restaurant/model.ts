@@ -12,9 +12,13 @@ const price = z.string().trim().regex(PRICE).refine(value => !/^0+(?:\.0+)?$/.te
 const optionalText = (max: number) => z.preprocess(blankToNull, z.string().trim().min(1).max(max).nullable().default(null));
 const sort = z.number().int().min(0).max(9999).default(0);
 
+const MENU_CATEGORY_KINDS = ['room_service', 'catering'] as const;
+
 const categoryFields = z.object({
   name: z.string().trim().min(1).max(60),
   nameNe: optionalText(60),
+  /** Catering items never show on the guest menu or for room service; they are what event meals use (Unit 14.3). */
+  kind: z.enum(MENU_CATEGORY_KINDS).default('room_service'),
   sort,
 });
 

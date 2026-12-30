@@ -60,6 +60,7 @@ export function MenuCategoriesTable(props: {
               <th scope="row" className={cn(td, 'font-normal whitespace-nowrap')}>
                 <span className="flex items-center gap-2">
                   {category.name}
+                  {category.kind === 'catering' && <Muted>{t('kind_catering')}</Muted>}
                   {!category.isActive && <Muted>{t('inactive')}</Muted>}
                 </span>
               </th>
@@ -148,6 +149,11 @@ export function MenuItemsTable(props: {
                 className="px-3 py-1.5 text-xs font-medium"
               >
                 {category.name}
+                {category.kind === 'catering' && (
+                  <span className="text-muted-foreground">
+                    {` · ${t('kind_catering')}`}
+                  </span>
+                )}
                 <span className="text-muted-foreground">{` · ${t('item_count', { count: items.filter(item => item.isActive).length })}`}</span>
               </th>
             </tr>

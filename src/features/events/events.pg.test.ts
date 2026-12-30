@@ -2,17 +2,19 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import type { DbExecutor, TenantScope } from '@/server/tx';
 import { createPgTestPool, TEST_PG_URL } from '@tests/support/db';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, like } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { seedAccounting } from '@/features/accounting';
 import * as schema from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
-import { createEvent, createVenue, setEventStatus } from './actions';
+import { closeEvent, createEvent, createVenue, setEventStatus } from './actions';
 
-// Unit 14.2 on real Postgres (ADR-042): 6 events booked in one hall at the same time are all confirmed at
-// once. Each confirm's own check sees no confirmed rival, so only the exclusion constraint on
-// `event_session` can keep them apart: exactly one may succeed. PGlite can't run this (one connection).
+// Units 14.2–14.3 on real Postgres (ADR-042): 6 events booked in one hall at the same time are all confirmed
+// at once. Each confirm's own check sees no confirmed rival, so only the exclusion constraint on
+// `event_session` can keep them apart: exactly one may succeed. And an event closed twice at the same time
+// posts its charges once. PGlite can't run this (one connection).
 const h = vi.hoisted(() => ({
   db: undefined as unknown as NodePgDatabase<typeof schema>,
   session: {} as Record<string, unknown>,
@@ -43,6 +45,7 @@ describe.skipIf(!TEST_PG_URL)('concurrent event confirms (real Postgres)', () =>
       await tx.insert(schema.organization).values({ id: orgId, name: 'PG', clerkUpdatedAt: 0 });
       const [p] = await tx.insert(schema.property).values({ orgId, slug: 'pokhara', name: 'Pokhara', currentBusinessDate: TODAY }).returning({ id: schema.property.id });
       ids.property = p!.id;
+      await seedAccounting(tx, { orgId, propertyId: ids.property });
     });
     const made = await call(createVenue, { name: 'Everest Hall', nameNe: '', capacities: { theatre: 120 }, halfDay: '', fullDay: '25000', evening: '', sort: 0 });
     ids.venue = made.data.id;
@@ -73,7 +76,7 @@ describe.skipIf(!TEST_PG_URL)('concurrent event confirms (real Postgres)', () =>
     const confirms = await Promise.all(booked.map(r => call(setEventStatus, { id: r.data.id, version: r.data.version, status: 'confirmed' })));
 
     expect(confirms.filter(r => r.ok)).toHaveLength(1);
-    expect(confirms.filter(r => !r.ok).every(r => r.error.code === 'CONFLICT' && r.error.fieldErrors.venueId[0] === 'taken')).toBe(true);
+    expect(confirms.filter(r => !r.ok).map(r => [r.error.code, r.error.fieldErrors?.venueId?.[0]])).toEqual(Array.from({ length: 5 }, () => ['CONFLICT', 'taken']));
 
     const holding = await h.db
       .select({ eventId: schema.eventSession.eventId })
@@ -81,5 +84,39 @@ describe.skipIf(!TEST_PG_URL)('concurrent event confirms (real Postgres)', () =>
       .where(and(eq(schema.eventSession.orgId, orgId), eq(schema.eventSession.blocksVenue, true)));
 
     expect(holding).toHaveLength(1);
+  });
+
+  it('posts an event\'s charges once when it is closed twice at the same time', async () => {
+    const date = addDays(TODAY, 20);
+    const booked = await call(createEvent, {
+      name: 'Closing race',
+      type: 'meeting',
+      companyAccountId: null,
+      organiserName: 'NGO Race',
+      organiserPan: '',
+      contactName: 'Sita Sharma',
+      contactPhone: '',
+      contactEmail: '',
+      notes: '',
+      specialRequests: '',
+      days: [{ date, expected: 30, guaranteed: 30, actual: null, sessions: [{ venueId: ids.venue, slot: 'custom', start: '06:00', end: '07:00', layout: 'theatre', price: '5000' }] }],
+      lines: [{ kind: 'extra', description: 'Projector', chargeCodeId: (await h.db.select({ id: schema.chargeCode.id }).from(schema.chargeCode).where(and(eq(schema.chargeCode.propertyId, ids.property), eq(schema.chargeCode.code, 'EVENT_EXTRA'))))[0]!.id, quantity: 1, price: '2000', dates: [], discount: null }],
+    });
+
+    expect(booked.ok).toBe(true);
+
+    const confirmed = await call(setEventStatus, { id: booked.data.id, version: booked.data.version, status: 'confirmed' });
+
+    expect(confirmed.ok).toBe(true);
+
+    await systemTransaction(h.db, tx => tx.update(schema.property).set({ currentBusinessDate: date }).where(eq(schema.property.id, ids.property)));
+    const close = () => call(closeEvent, { id: booked.data.id, version: confirmed.data.version, days: [{ date, actual: 30 }], meals: [] });
+    const results = await Promise.all([close(), close(), close()]);
+
+    expect(results.filter(r => r.ok)).toHaveLength(1);
+
+    const posted = await h.db.select().from(schema.folioPosting).where(and(like(schema.folioPosting.sourceRef, `event:${booked.data.id}:%`), eq(schema.folioPosting.kind, 'charge')));
+
+    expect(posted.map(p => p.amountMinor).sort()).toEqual([2000_00n, 5000_00n]);
   });
 });

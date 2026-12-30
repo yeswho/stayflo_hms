@@ -13,7 +13,7 @@ import 'server-only';
 // Menu settings reads (Unit 5.2). Prices go to the page as minor units in strings: bigint doesn't cross
 // the server/client boundary, and the page formats them.
 
-export type MenuCategoryView = { id: string; name: string; nameNe: string | null; sort: number; isActive: boolean };
+export type MenuCategoryView = { id: string; name: string; nameNe: string | null; kind: 'room_service' | 'catering'; sort: number; isActive: boolean };
 export type MenuItemView = {
   id: string;
   categoryId: string;
@@ -37,7 +37,7 @@ export type MenuSetup = { categories: MenuCategoryView[]; items: MenuItemView[];
 export function getMenuSetup(ctx: TenantContext): Promise<MenuSetup> {
   return withTenant(ctx, async (tx) => {
     const categories = await tx
-      .select({ id: menuCategory.id, name: menuCategory.name, nameNe: menuCategory.nameNe, sort: menuCategory.sort, isActive: menuCategory.isActive })
+      .select({ id: menuCategory.id, name: menuCategory.name, nameNe: menuCategory.nameNe, kind: menuCategory.kind, sort: menuCategory.sort, isActive: menuCategory.isActive })
       .from(menuCategory)
       .where(and(eq(menuCategory.orgId, ctx.orgId), eq(menuCategory.propertyId, ctx.propertyId)))
       .orderBy(asc(menuCategory.sort), asc(menuCategory.name));
@@ -114,12 +114,12 @@ export type GuestMenu = {
 
 type Scope = { orgId: string; propertyId: string };
 
-/** What can be ordered now: active, available items in active categories, and categories that have some. */
+/** What can be ordered now: active, available items in active room-service categories, and categories that have some. */
 async function orderableMenu(tx: DbExecutor, scope: Scope) {
   const categories = await tx
     .select({ id: menuCategory.id, name: menuCategory.name, nameNe: menuCategory.nameNe })
     .from(menuCategory)
-    .where(and(eq(menuCategory.orgId, scope.orgId), eq(menuCategory.propertyId, scope.propertyId), eq(menuCategory.isActive, true)))
+    .where(and(eq(menuCategory.orgId, scope.orgId), eq(menuCategory.propertyId, scope.propertyId), eq(menuCategory.isActive, true), eq(menuCategory.kind, 'room_service')))
     .orderBy(asc(menuCategory.sort), asc(menuCategory.name));
   const items = categories.length === 0
     ? []

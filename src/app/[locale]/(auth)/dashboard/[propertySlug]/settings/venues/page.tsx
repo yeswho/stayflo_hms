@@ -2,9 +2,10 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
-import { createVenue, setVenueActive, updateVenue } from '@/features/events/actions';
+import { createVenue, setVenueActive, updateEventSettings, updateVenue } from '@/features/events/actions';
+import { EventTermsForm } from '@/features/events/components/EventTermsForm';
 import { VenuesManager } from '@/features/events/components/VenuesManager';
-import { getVenues } from '@/features/events/queries';
+import { getEventTerms, getVenues } from '@/features/events/queries';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
 
@@ -17,7 +18,10 @@ export async function generateMetadata(props: VenuesPageProps): Promise<Metadata
   return { title: t('title_bar') };
 }
 
-/** Settings → Venues (Unit 14.2, FR-27.1). Anyone who books or sees events can read them; inventory.manage edits. */
+/**
+ * Settings → Venues (Units 14.2–14.3, FR-27.1, FR-27.3): the venues and the property's event terms. Anyone who
+ * books or sees events can read them; inventory.manage edits venues, property.settings.manage the terms.
+ */
 export default async function VenuesPage(props: VenuesPageProps) {
   const { locale, propertySlug } = await props.params;
   setRequestLocale(locale);
@@ -36,6 +40,12 @@ export default async function VenuesPage(props: VenuesPageProps) {
         venues={await getVenues(ctx)}
         currency={ctx.currency}
         actions={edit ? { create: createVenue, update: updateVenue, setActive: setVenueActive } : null}
+      />
+      <EventTermsForm
+        property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
+        terms={await getEventTerms(ctx)}
+        currency={ctx.currency}
+        save={can(ctx, 'property.settings.manage') ? updateEventSettings : null}
       />
     </>
   );

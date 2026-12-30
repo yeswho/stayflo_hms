@@ -17,8 +17,8 @@ const BEV = '00000000-0000-4000-8000-0000000000f2';
 const MOMO = '00000000-0000-4000-8000-0000000000a1';
 
 const categories: MenuCategoryView[] = [
-  { id: MAINS, name: 'Mains', nameNe: 'मुख्य परिकार', sort: 1, isActive: true },
-  { id: DRINKS, name: 'Drinks', nameNe: null, sort: 2, isActive: true },
+  { id: MAINS, name: 'Mains', nameNe: 'मुख्य परिकार', kind: 'room_service', sort: 1, isActive: true },
+  { id: DRINKS, name: 'Drinks', nameNe: null, kind: 'room_service', sort: 2, isActive: true },
 ];
 const chargeCodes: MenuChargeCodeView[] = [
   { id: BEV, code: 'BEV', name: 'Beverage', isActive: true },

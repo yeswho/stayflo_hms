@@ -3,7 +3,8 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { PageHeader } from '@/components/PageHeader';
-import { createEvent, setEventStatus, updateEvent } from '@/features/events/actions';
+import { closeEvent, createEvent, setEventStatus, updateEvent } from '@/features/events/actions';
+import { EventEstimate } from '@/features/events/components/EventEstimate';
 import { EventForm } from '@/features/events/components/EventForm';
 import { EventStatusBar } from '@/features/events/components/EventStatusBar';
 import { EventWarnings } from '@/features/events/components/EventWarnings';
@@ -21,7 +22,10 @@ export async function generateMetadata(props: EventPageProps): Promise<Metadata>
   return { title: t('title_bar') };
 }
 
-/** The one event screen (Unit 14.2, FR-27.1): status, warnings and every field. Needs event.read; editing needs event.manage. */
+/**
+ * The one event screen (Units 14.2–14.3, FR-27.1–27.3): status, warnings, the estimate and the event's account,
+ * and every field. Needs event.read; editing, cancelling and closing need event.manage.
+ */
 export default async function EventPage(props: EventPageProps) {
   const { locale, propertySlug, eventId } = await props.params;
   setRequestLocale(locale);
@@ -50,8 +54,17 @@ export default async function EventPage(props: EventPageProps) {
         )}
         description={t(`type_${event.fields.type}`)}
       />
-      <EventStatusBar property={property} event={event} businessDate={ctx.businessDate} setStatus={manage ? setEventStatus : null} />
+      <EventStatusBar
+        property={property}
+        event={event}
+        businessDate={ctx.businessDate}
+        currency={ctx.currency}
+        setStatus={manage ? setEventStatus : null}
+        close={manage ? closeEvent : null}
+        canWaive={can(ctx, 'event.discount')}
+      />
       <EventWarnings warnings={event.warnings} />
+      <EventEstimate event={event} propertySlug={ctx.propertySlug} currency={ctx.currency} canOpenAccount={can(ctx, 'folio.read')} />
       <EventForm
         key={event.version}
         property={property}
@@ -60,6 +73,7 @@ export default async function EventPage(props: EventPageProps) {
         currency={ctx.currency}
         event={event}
         actions={editable ? { create: createEvent, update: updateEvent } : null}
+        canDiscountMore={can(ctx, 'event.discount')}
       />
     </>
   );

@@ -67,10 +67,10 @@ function Footer(props: { pending: boolean; label: string; message: string | null
 /** Create (no `initial`) or edit a menu category. */
 export function MenuCategoryForm(props: { initial?: MenuCategoryView; onSubmit: Submit; onSaved: () => void; footer?: React.ReactNode }) {
   const t = useTranslations('MenuPage');
-  const [values, setValues] = useState({ name: props.initial?.name ?? '', nameNe: props.initial?.nameNe ?? '', sort: String(props.initial?.sort ?? 0) });
+  const [values, setValues] = useState({ name: props.initial?.name ?? '', nameNe: props.initial?.nameNe ?? '', kind: props.initial?.kind ?? 'room_service', sort: String(props.initial?.sort ?? 0) });
   const form = useActionForm(CreateMenuCategoryInput, input => props.onSubmit(input), props.onSaved, { explain: useExplain() });
   const err = form.fieldErrors;
-  const set = (key: keyof typeof values) => (event: React.ChangeEvent<HTMLInputElement>) => setValues(v => ({ ...v, [key]: event.target.value }));
+  const set = (key: keyof typeof values) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setValues(v => ({ ...v, [key]: event.target.value }));
 
   return (
     <form
@@ -87,6 +87,12 @@ export function MenuCategoryForm(props: { initial?: MenuCategoryView; onSubmit: 
         </Field>
         <Field id="mc-name-ne" label={t('field_name_ne')} hint={t('name_ne_hint')} error={err.nameNe}>
           <Input id="mc-name-ne" lang="ne" maxLength={60} value={values.nameNe} onChange={set('nameNe')} {...describedBy('mc-name-ne', err.nameNe, true)} />
+        </Field>
+        <Field id="mc-kind" label={t('field_kind')} hint={t('kind_hint')} error={err.kind}>
+          <select id="mc-kind" className={selectClass} value={values.kind} onChange={set('kind')} {...describedBy('mc-kind', err.kind, true)}>
+            <option value="room_service">{t('kind_room_service')}</option>
+            <option value="catering">{t('kind_catering')}</option>
+          </select>
         </Field>
         <Field id="mc-sort" label={t('field_sort')} hint={t('sort_hint')} error={err.sort}>
           <Input id="mc-sort" className="w-28 num" type="number" inputMode="numeric" min={0} value={values.sort} onChange={set('sort')} {...describedBy('mc-sort', err.sort, true)} />

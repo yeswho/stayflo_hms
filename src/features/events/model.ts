@@ -22,6 +22,14 @@ export const SLOT_TIMES: Record<Exclude<EventSlot, 'custom'>, { start: string; e
 
 export const MAX_EVENT_DAYS = 30;
 export const MAX_DAY_SESSIONS = 6;
+export const MAX_DAY_MEALS = 8;
+export const MAX_EVENT_LINES = 40;
+export const LINE_KINDS = ['package', 'extra', 'other'] as const;
+export type LineKind = (typeof LINE_KINDS)[number];
+const AMOUNT_KINDS = ['percent', 'amount'] as const;
+export type AmountKind = (typeof AMOUNT_KINDS)[number];
+/** Which optional sections of the event screen open by default for a type (FR-27.1); any can be opened. */
+export const EXTRAS_OPEN_FOR: readonly EventType[] = ['training', 'meeting', 'conference', 'wedding', 'party'];
 
 const money = z.string().trim().regex(/^\d{1,9}(?:\.\d{1,3})?$/);
 const optionalMoney = z.string().trim().transform(v => (v === '' ? null : v)).pipe(money.nullable()).nullable();
@@ -30,6 +38,31 @@ const optionalEmail = z.union([z.literal(''), z.email().max(254)]).transform(val
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const isoDate = z.iso.date();
 const headcount = z.number().int().min(0).max(10_000);
+const PERCENT = /^\d{1,3}(?:\.\d{1,2})?$/;
+
+/** A percentage as typed ("10", "12.5") in basis points, or null when it isn't one. */
+export function percentBps(value: string): number | null {
+  if (!PERCENT.test(value.trim())) {
+    return null;
+  }
+  const [whole, fraction = ''] = value.trim().split('.');
+  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+}
+
+/** A percentage of at most 100, or an amount; `positive`: above 0 (a discount), else 0 is allowed (a fee). */
+const amountOf = (positive: boolean) => z.object({ kind: z.enum(AMOUNT_KINDS), value: z.string().trim() }).superRefine((v, ctx) => {
+  const bps = v.kind === 'percent' ? percentBps(v.value) : null;
+  const ok = v.kind === 'percent'
+    ? bps !== null && bps <= 10_000 && (!positive || bps > 0)
+    : money.safeParse(v.value).success && (!positive || !/^0+(?:\.0+)?$/.test(v.value));
+  if (!ok) {
+    ctx.addIssue({ code: 'custom', path: ['value'], message: v.kind === 'percent' ? 'A percentage up to 100' : 'An amount' });
+  }
+});
+
+/** A discount on a line or the whole event (FR-27.3): a percentage or an amount, always with a reason. */
+const DiscountInput = amountOf(true).and(z.object({ reason: z.string().trim().min(2).max(200) }));
+export type DiscountData = z.output<typeof DiscountInput>;
 
 const capacities = z.partialRecord(z.enum(VENUE_LAYOUTS), z.number().int().min(1).max(10_000));
 
@@ -58,13 +91,36 @@ const SessionInput = z.object({
   price: money,
 });
 
+/** A meal of the day (FR-27.2): a catering item, when it is served (local time) and the plates planned. */
+const MealInput = z.object({
+  menuItemId: z.uuid(),
+  time,
+  plates: headcount,
+  note: optionalText(300),
+});
+
 const DayInput = z.object({
   date: isoDate,
   expected: headcount,
   guaranteed: headcount,
   actual: headcount.nullable(),
   sessions: z.array(SessionInput).min(1).max(MAX_DAY_SESSIONS),
+  meals: z.array(MealInput).max(MAX_DAY_MEALS).default([]),
 });
+
+/**
+ * A charge besides hire and meals (FR-27.2): a package priced per person per day over the days it covers,
+ * an extra or another charge (a quantity and a price), each under a charge code, optionally discounted.
+ */
+const LineInput = z.object({
+  kind: z.enum(LINE_KINDS),
+  description: z.string().trim().min(2).max(120),
+  chargeCodeId: z.uuid(),
+  quantity: z.number().int().min(1).max(10_000),
+  price: money,
+  dates: z.array(isoDate).max(MAX_EVENT_DAYS),
+  discount: DiscountInput.nullable(),
+}).refine(line => (line.kind === 'package') === (line.dates.length > 0), { path: ['dates'], message: 'A package covers at least one day' });
 
 /** The one event screen's fields (FR-27.1). The organiser is a company account or an organisation by name. */
 export const EventFields = z.object({
@@ -79,6 +135,12 @@ export const EventFields = z.object({
   notes: optionalText(2000),
   specialRequests: optionalText(2000),
   days: z.array(DayInput).min(1).max(MAX_EVENT_DAYS),
+  lines: z.array(LineInput).max(MAX_EVENT_LINES).default([]),
+  discount: DiscountInput.nullable().default(null),
+  /** Null: the property's default, that many days before the first day. */
+  freeCancelUntil: isoDate.nullable().default(null),
+  /** Null: a new event takes the property's default fee; a saved one keeps its own. */
+  cancelFee: amountOf(false).nullable().default(null),
 })
   // Checked even while other fields are wrong, so the form names every problem at once
   .refine(value => Boolean(value.companyAccountId) || (typeof value.organiserName === 'string' && value.organiserName.trim().length >= 2), {
@@ -94,6 +156,11 @@ export const EventFields = z.object({
       }
       seen.add(day.date);
     });
+    value.lines.forEach((line, i) => {
+      if (line.dates.some(date => !seen.has(date))) {
+        ctx.addIssue({ code: 'custom', path: ['lines', i, 'dates'], message: 'Only the event\'s days' });
+      }
+    });
   });
 export type EventFieldsData = z.output<typeof EventFields>;
 
@@ -107,9 +174,36 @@ export const SetEventStatusInput = z.discriminatedUnion('status', [
   z.object({ id: z.uuid(), version: z.number().int().min(1), status: z.literal('enquiry') }),
   z.object({ id: z.uuid(), version: z.number().int().min(1), status: z.literal('tentative'), optionDate: isoDate }),
   z.object({ id: z.uuid(), version: z.number().int().min(1), status: z.literal('confirmed') }),
-  z.object({ id: z.uuid(), version: z.number().int().min(1), status: z.enum(['cancelled', 'lost']), reason: z.string().trim().min(2).max(500) }),
+  z.object({
+    id: z.uuid(),
+    version: z.number().int().min(1),
+    status: z.enum(['cancelled', 'lost']),
+    reason: z.string().trim().min(2).max(500),
+    /** A late cancellation's fee, waived with a reason (`event.discount`). */
+    waiveFeeReason: z.string().trim().min(2).max(200).nullable().default(null),
+  }),
 ]);
 export type SetEventStatusData = z.output<typeof SetEventStatusInput>;
+
+/**
+ * Closing an event (FR-27.3): each day's actual headcount and each meal's plates served are confirmed, then
+ * every charge posts to the event's account at once. Meals are named by their stored id.
+ */
+export const CloseEventInput = z.object({
+  id: z.uuid(),
+  version: z.number().int().min(1),
+  days: z.array(z.object({ date: isoDate, actual: headcount })).min(1).max(MAX_EVENT_DAYS),
+  meals: z.array(z.object({ id: z.uuid(), served: headcount })).max(MAX_EVENT_DAYS * MAX_DAY_MEALS),
+});
+export type CloseEventData = z.output<typeof CloseEventInput>;
+
+/** The property's event terms (FR-27.3). */
+export const EventSettingsInput = z.object({
+  discountLimit: z.string().trim().refine(v => percentBps(v) !== null && percentBps(v)! <= 10_000, 'A percentage up to 100'),
+  freeCancelDays: z.number().int().min(0).max(365),
+  cancelFee: amountOf(false),
+});
+export type EventSettingsData = z.output<typeof EventSettingsInput>;
 
 /** Something staff should know after a save that still went through. */
 export type EventWarning

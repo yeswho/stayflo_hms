@@ -17,6 +17,9 @@ const timestamps = {
 };
 
 /** A section of the property's menu (FR-20.2), e.g. Breakfast or Drinks. Never deleted by the app: deactivated. */
+/** Room service items show on the guest QR menu and room-service orders; catering items only on event meals (Unit 14.3). */
+export const menuCategoryKindEnum = pgEnum('menu_category_kind', ['room_service', 'catering']);
+
 export const menuCategory = pgTable(
   'menu_category',
   {
@@ -25,6 +28,7 @@ export const menuCategory = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     name: text('name').notNull(),
     nameNe: text('name_ne'), // shown on the Nepali guest menu when set
+    kind: menuCategoryKindEnum('kind').default('room_service').notNull(),
     sort: integer('sort').default(0).notNull(),
     isActive: boolean('is_active').default(true).notNull(),
     importBatchId: uuid('import_batch_id'), // FK to import_batch arrives with Unit 6.1

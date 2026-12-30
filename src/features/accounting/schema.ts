@@ -10,10 +10,11 @@ export const accountSystemKeyEnum = pgEnum('account_system_key', ['guest_ledger'
 export const chargeCategoryEnum = pgEnum('charge_category', ['room', 'fnb', 'misc', 'service_charge', 'tax', 'payment']);
 /**
  * Charge codes the system posts itself: night audit posts room nights to `room`, the cancellation job
- * posts fees to `cancellation_fee` (Unit 4.2). Text with a CHECK rather than an enum, so a new role can be
+ * posts fees to `cancellation_fee` (Unit 4.2); closing an event posts hall hire, packages and extras to the
+ * `event_*` codes, and a late cancellation its fee (Unit 14.3). Text with a CHECK rather than an enum, so a new role can be
  * added and used in one migration.
  */
-export const CHARGE_SYSTEM_KEYS = ['room', 'cancellation_fee'] as const;
+export const CHARGE_SYSTEM_KEYS = ['room', 'cancellation_fee', 'event_hall', 'event_package', 'event_extra', 'event_cancellation_fee'] as const;
 export const taxKindEnum = pgEnum('tax_kind', ['percent', 'fixed_per_night', 'fixed_per_person']);
 
 const timestamps = {
@@ -71,7 +72,7 @@ export const chargeCode = pgTable(
     check('charge_code_code', sql`${t.code} ~ '^[A-Z][A-Z0-9_]{0,11}$'`),
     check('charge_code_name', sql`length(trim(${t.name})) between 2 and 80`),
     check('charge_code_system_active', sql`${t.systemKey} is null or ${t.isActive}`),
-    check('charge_code_system_key', sql`${t.systemKey} in ('room', 'cancellation_fee')`),
+    check('charge_code_system_key', sql`${t.systemKey} in ('room', 'cancellation_fee', 'event_hall', 'event_package', 'event_extra', 'event_cancellation_fee')`),
   ],
 );
 

@@ -71,7 +71,7 @@ type ChargeToPost = {
   taxInclusive: boolean;
   description: string;
   persons: number;
-  source: 'manual' | 'cancellation' | 'night_audit' | 'restaurant';
+  source: 'manual' | 'cancellation' | 'night_audit' | 'restaurant' | 'event';
   sourceRef: string | null;
   businessDate: string;
   currency: string;
@@ -416,6 +416,46 @@ export async function postRestaurantCharges(
     posted.push({ chargeCodeId: code.id, postingId: line.id, folioId: target.id, windowNo: target.windowNo, totalMinor: line.totalMinor });
   }
   return posted;
+}
+
+/** One charge an event posts (Unit 14.3): `quantity` × `unitAmountMinor` under a charge code, keyed by `sourceRef`. */
+export type EventCharge = { sourceRef: string; chargeCodeId: string; quantity: number; unitAmountMinor: bigint; description: string; persons: number };
+
+/**
+ * Posts an event's charges to its house account (Unit 14.3, FR-27.3) on the property's business date, each
+ * with its taxes. Every `sourceRef` (`event:…`) posts once: the unique index refuses a second. The event
+ * service holds the event's row lock, so a repeated close or cancel never gets this far.
+ */
+export async function postEventCharges(tx: DbExecutor, scope: Scope & { userId: string }, input: { folioId: string; charges: readonly EventCharge[] }) {
+  await lockFolio(tx, scope, input.folioId);
+  const [prop] = await tx.select({ businessDate: property.currentBusinessDate, currency: property.currency }).from(property).where(eq(property.id, scope.propertyId));
+  const posted = [];
+  for (const charge of input.charges) {
+    const line = await insertCharge(tx, scope, {
+      folioId: input.folioId,
+      chargeCodeId: charge.chargeCodeId,
+      quantity: charge.quantity,
+      unitAmountMinor: charge.unitAmountMinor,
+      taxInclusive: false,
+      description: charge.description.slice(0, 200),
+      persons: charge.persons,
+      source: 'event',
+      sourceRef: charge.sourceRef,
+      businessDate: prop!.businessDate,
+      currency: prop!.currency,
+      userId: scope.userId,
+    });
+    posted.push({ sourceRef: charge.sourceRef, postingId: line.id, totalMinor: line.totalMinor });
+  }
+  return posted;
+}
+
+/** Keeps a house account's payee in step with who it bills (an event's organiser), while it is open. */
+export async function setHouseAccountPayee(tx: DbExecutor, scope: Scope, folioId: string, payee: { payeeName: string; payeePan: string | null }) {
+  await tx
+    .update(folio)
+    .set({ payeeName: payee.payeeName, payeePan: payee.payeePan, payeeType: payee.payeePan ? 'company' : 'guest' })
+    .where(and(eq(folio.orgId, scope.orgId), eq(folio.propertyId, scope.propertyId), eq(folio.id, folioId), isNull(folio.reservationId), eq(folio.status, 'open')));
 }
 
 /** The folio a transfer goes to: by id, or by confirmation number and window, at this property and open. */

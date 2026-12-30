@@ -38,6 +38,7 @@ export default async function NewEventPage(props: NewEventPageProps) {
         currency={ctx.currency}
         event={null}
         actions={{ create: createEvent, update: updateEvent }}
+        canDiscountMore={can(ctx, 'event.discount')}
       />
     </>
   );

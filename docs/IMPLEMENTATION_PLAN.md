@@ -963,6 +963,22 @@ Planned 2026-12-30 with the product owner. Decisions behind it: parking is free 
   - The estimate, billing and cancellation sections on the event screen.
 - **Tests:** the billing maths as pure unit tests (higher of guaranteed and actual, per day and per meal, discounts, rounding in minor units, tax through the engine); the discount limit refuses and permits by permission; closing twice concurrently posts once (`pg`); the cancellation fee before and after the date, with an advance applied; a catering item is missing from the QR menu and a room-service item is refused for a meal; the invoice lists the event's charges; the city-ledger transfer of the event account.
 - **Done when:** an NGO training can be quoted, take an advance, close on its real headcount and be invoiced or billed on credit, and a late cancellation charges its fee. The gate passes, plus the design workflow.
+- **Built (Unit 14.3):**
+  - Migrations `0125` (generated: `event` columns for the account, discount, cancellation terms and closing; `event_meal`, `event_line`, `event_setting`; `menu_category.kind`; `posting_source` `event` and the `folio_posting_event_unique` index; the four event charge system keys) and `0126` (RLS, `tenant_isolation`, restrictive `partner_scope` and grants for the three new tables; backfill of account 4400 and the HALL, EVENT_PKG, EVENT_EXTRA and EVENT_CXL charge codes with their tax rules for existing properties).
+  - Pure `src/features/events/eventBilling.ts` (billed people and plates, discounts, the limit check, the cancellation fee, the posting plan) with unit tests; `service/billing.ts` (the estimate through the tax engine, the account, closing, the cancellation fee) and `service/settings.ts` (event terms). Folio gains `postEventCharges` and `setHouseAccountPayee`.
+  - Actions `event.close` (`event.manage`) and `event.settings.update` (`property.settings.manage`); `event.create`, `event.update` and `event.set_status` take meals, lines, discounts, terms and a fee waiver.
+  - Screens: the event form gains each day's meals, Packages and extras, and Discount and cancellation with a live subtotal before tax; the event page gains the estimate and the event account (with a link to the house account, for `folio.read`), Close event (on or after the last day) and the fee and waiver in the cancel sheet; Settings → Venues gains Event terms; the menu's category sheet gains "Served as" (room service or catering).
+  - **Deviations:**
+    - Event terms are an `event_setting` row per property (defaults 10 %, 7 days, 25 %), not property settings columns.
+    - There are no `posting_id` columns on meals and lines: each item posts once under its own `source_ref` (`event:<id>:session|meal|line:<row>`), guarded by a partial unique index on `source_ref like 'event:%'` (a new enum value can't be used in its own migration). A discount posts as a negative line on the same charge code (`…:discount`), so service charge and VAT follow it and the estimate matches the posting exactly.
+    - A package covers `dates date[]`, not `day_ids`, so a day kept by date keeps its package; `per_person` is implied by the kind.
+    - An extra charge code, EVENT_EXTRA, so extras don't post as packages.
+    - Discounts are on lines and on the whole event; meal and hire prices are edited directly. The limit check runs only when the discounts change, so an unchanged manager's discount survives a front desk save.
+    - A completed event is fixed by the service (no edit, status move or second close), not a trigger.
+    - `sections` is not stored: the type opens Packages and extras by default in the form, and a line keeps it open.
+    - `cancelFee` null on create means the property default; `freeCancelUntil` null means the default number of days before the first day, shown as a hint.
+    - The kitchen columns of `event_meal` (status, timings, served by) are left to Unit 14.4.
+    - The organiser PAN is checked by `checkTaxId` with the property's country, as company accounts.
 
 ### Unit 14.4 — Kitchen catering side, event paperwork, guest list and groups
 - **Depends on:** 14.3, 5.6 (kitchen screen), 12.1 · **Covers:** new FR-27.4
