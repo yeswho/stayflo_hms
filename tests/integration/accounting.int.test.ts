@@ -102,7 +102,9 @@ describe('accounting setup (Unit 4.1)', () => {
     const charges = await db().select({ code: chargeCode.code, systemKey: chargeCode.systemKey }).from(chargeCode).where(eq(chargeCode.propertyId, propertyId));
     const taxes = await db().select({ code: taxCode.code, rateBps: taxCode.rateBps, compoundOrder: taxCode.compoundOrder, validFrom: taxCode.validFrom }).from(taxCode).where(eq(taxCode.propertyId, propertyId));
 
-    expect(accounts).toHaveLength(22);
+    // 22 until Unit 15.1 added Input VAT, Inventory, TDS payable, Cash over and short and 11 expense accounts
+    expect(accounts).toHaveLength(37);
+    expect(accounts.map(a => a.code)).toEqual(expect.arrayContaining(['1200', '1300', '2200', '2300', '5110', '5400', '5990']));
     expect(accounts.filter(a => a.systemKey).map(a => a.systemKey).sort()).toEqual(['advance_deposits', 'bank', 'card_clearing', 'cash', 'city_ledger', 'guest_ledger', 'rounding', 'wallet_clearing']);
     expect(charges.map(c => c.code).sort()).toEqual(['BEV', 'CXL', 'EVENT_CXL', 'EVENT_EXTRA', 'EVENT_PKG', 'FOOD', 'HALL', 'LAUNDRY', 'MINIBAR', 'MISC', 'ROOM']);
     expect(charges.find(c => c.code === 'ROOM')!.systemKey).toBe('room');

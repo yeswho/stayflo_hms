@@ -1,7 +1,7 @@
 'use client';
 
 import type { LucideIcon } from 'lucide-react';
-import { Armchair, BedDouble, BookOpenText, Briefcase, Building, Building2, Building2 as Buildings, Calculator, CalendarDays, CalendarPlus, CalendarRange, CalendarX2, ChartColumn, ChartPie, ChefHat, ClipboardList, ConciergeBell, CreditCard, DoorOpen, FileUp, Gauge, Globe, HardDrive, Inbox, Landmark, Layers, LayoutDashboard, ListChecks, Loader2, Menu, MoonStar, Network, Palette, PanelLeftClose, PanelLeftOpen, Presentation, QrCode, Receipt, Scale, ScrollText, Settings, Table2, Tags, TrendingUp, UserCog, Users, UserSearch, UsersRound, Wallet, Workflow, Wrench } from 'lucide-react';
+import { Armchair, BedDouble, BookOpenText, Briefcase, Building, Building2, Building2 as Buildings, Calculator, CalendarDays, CalendarPlus, CalendarRange, CalendarX2, ChartColumn, ChartPie, ChefHat, ClipboardList, ConciergeBell, CreditCard, DoorOpen, FileUp, Gauge, Globe, HardDrive, Inbox, Landmark, Layers, LayoutDashboard, ListChecks, Loader2, Menu, MoonStar, Network, Palette, PanelLeftClose, PanelLeftOpen, Presentation, QrCode, Receipt, Scale, ScrollText, Settings, Table2, Tags, TrendingUp, Truck, UserCog, Users, UserSearch, UsersRound, Wallet, Workflow, Wrench } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useLinkStatus } from 'next/link';
 import { useState } from 'react';
@@ -40,6 +40,7 @@ const ICONS = {
   'room-qr': QrCode,
   'house-accounts': Receipt,
   'city-ledger': Briefcase,
+  'vendors': Truck,
   'night-audit': MoonStar,
   'trial-balance': Scale,
   'reports': ChartColumn,

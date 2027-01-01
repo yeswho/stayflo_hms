@@ -3669,6 +3669,231 @@
     ]
   },
   {
+    "id": "payables.bill.cancel",
+    "name": "payables.bill.cancel",
+    "kind": "staff",
+    "feature": "payables",
+    "scope": "property",
+    "permission": "payables.manage",
+    "idempotent": true,
+    "exportName": "cancelBill",
+    "file": "src/features/payables/actions.ts",
+    "line": 22,
+    "input": [
+      {
+        "name": "billId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "payables.bill.record",
+    "name": "payables.bill.record",
+    "kind": "staff",
+    "feature": "payables",
+    "scope": "property",
+    "permission": "payables.manage",
+    "idempotent": true,
+    "exportName": "recordBill",
+    "file": "src/features/payables/actions.ts",
+    "line": 16,
+    "input": [
+      {
+        "name": "vendorId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "billNumber",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "billDate",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "dueDate",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "note",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "lines",
+        "type": "{ accountId: string; description: string; quantity: string; unitPrice: string; vat: strin…",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "payables.credit.record",
+    "name": "payables.credit.record",
+    "kind": "staff",
+    "feature": "payables",
+    "scope": "property",
+    "permission": "payables.manage",
+    "idempotent": true,
+    "exportName": "recordVendorCredit",
+    "file": "src/features/payables/actions.ts",
+    "line": 27,
+    "input": [
+      {
+        "name": "billId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "accountId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "creditNumber",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "amount",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "vat",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "payables.payment.record",
+    "name": "payables.payment.record",
+    "kind": "staff",
+    "feature": "payables",
+    "scope": "property",
+    "permission": "payables.pay",
+    "idempotent": true,
+    "exportName": "recordVendorPayment",
+    "file": "src/features/payables/actions.ts",
+    "line": 32,
+    "input": [
+      {
+        "name": "vendorId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "method",
+        "type": "'cash' | 'bank' | 'other'",
+        "optional": false
+      },
+      {
+        "name": "amount",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reference",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "tdsTypeId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "tdsBase",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "payables.vendor.save",
+    "name": "payables.vendor.save",
+    "kind": "staff",
+    "feature": "payables",
+    "scope": "property",
+    "permission": "payables.manage",
+    "idempotent": false,
+    "exportName": "saveVendor",
+    "file": "src/features/payables/actions.ts",
+    "line": 11,
+    "input": [
+      {
+        "name": "id",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "taxId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "vatRegistered",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "contactName",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "phone",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "email",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "address",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "paymentTermsDays",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "defaultAccountId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "isActive",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "payment_provider.save",
     "name": "payment_provider.save",
     "kind": "staff",

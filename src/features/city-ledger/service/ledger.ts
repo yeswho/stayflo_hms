@@ -11,9 +11,9 @@ import { account, chargeCode, folio, folioPosting, guest, invoice, reservation }
 import { DomainError } from '@/server/errors';
 import { emit } from '@/server/outbox';
 import { can } from '@/server/rbac';
+import { agingOf, allocateOldestFirst } from '@/utils/aging';
 import { addDays } from '@/utils/BusinessDate';
 import { minorDigits, toDecimalString, toMinor } from '@/utils/money';
-import { agingOf, allocateOldestFirst } from '../aging';
 import { commissionOf, netOwed } from '../commission';
 import { arAllocation, arItem, arPayment, arWriteOff, companyAccount } from '../schema';
 import { availableUnder, lockCompanyAccount } from './accounts';

@@ -2,7 +2,7 @@ import type { TestDb } from '@tests/support/db';
 import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { account, arAllocation, arItem, arPayment, arWriteOff, auditLog, businessDay, cbmsSync, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, companyAccount, confirmationSequence, dailyStat, emailLog, event, eventAttendee, eventDay, eventLine, eventMeal, eventSequence, eventSession, eventSetting, folio, folioPosting, fxRate, groupBlock, groupBlockDeposit, groupBlockNight, groupBlockRoom, groupSetting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, partnerMember, payment, paymentGateway, paymentIntent, pricingRule, property, propertyMember, propertySecret, ratePlan, ratePlanAccount, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, reservationVehicle, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, venue, venueEquipment, website, websiteDomain, websiteMedia } from '@/models/Schema';
+import { account, apAllocation, arAllocation, arItem, arPayment, arWriteOff, auditLog, billCancellation, businessDay, cbmsSync, channelAriDirty, channelBooking, channelBookingRoom, channelConnection, channelMapping, channelSyncLog, chargeCode, companyAccount, confirmationSequence, dailyStat, emailLog, event, eventAttendee, eventDay, eventLine, eventMeal, eventSequence, eventSession, eventSetting, folio, folioPosting, fxRate, groupBlock, groupBlockDeposit, groupBlockNight, groupBlockRoom, groupSetting, guest, guestAccessAttempt, hkTask, idempotencyKey, importBatch, importRow, importTemplate, invoice, invoicePosting, invoiceSequence, journalEntry, journalLine, kitchenOrder, kitchenOrderItem, kotSequence, maintenanceTicket, menuCategory, menuItem, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, partnerMember, payment, paymentGateway, paymentIntent, pricingRule, property, propertyMember, propertySecret, purchaseBill, purchaseBillLine, ratePlan, ratePlanAccount, ratePrice, rateRestriction, registration, reportExport, reservation, reservationNight, reservationVehicle, room, roomAssignment, roomQr, roomStatusLog, roomType, roomTypeInventory, routingRule, subscription, taxCode, taxRule, tdsType, vendor, vendorCredit, vendorPayment, venue, venueEquipment, website, websiteDomain, websiteMedia } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from './tx';
 
 // RLS backstop (ADR-004): queries run as stayflo_app see only the current org's rows,
@@ -184,6 +184,16 @@ describe('tenant isolation with RLS', () => {
         await tx.insert(ratePlanAccount).values({ orgId: type.orgId, propertyId: type.propertyId, ratePlanId, companyAccountId: company!.id, createdBy: 'seed' });
         // Dynamic pricing (Unit 12.3): a rule of the property's plan
         await tx.insert(pricingRule).values({ orgId: type.orgId, propertyId: type.propertyId, ratePlanId, name: 'Busy', kind: 'occupancy', minValue: 8000, adjustmentBps: 1000, createdBy: 'seed' });
+        // Payables (Unit 15.1): a vendor, a TDS type, a bill and its line, a payment allocated to it with TDS, a
+        // credit note, and a second bill cancelled
+        const [seller] = await tx.insert(vendor).values({ orgId: type.orgId, propertyId: type.propertyId, name: 'Sharma Traders', createdBy: 'seed' }).returning({ id: vendor.id });
+        const [withheld] = await tx.insert(tdsType).values({ orgId: type.orgId, propertyId: type.propertyId, name: 'Rent', rateBps: 1000, accountId: ledgerAccount!.id }).returning({ id: tdsType.id });
+        const bills = await tx.insert(purchaseBill).values(['B-1', 'B-2'].map(billNumber => ({ orgId: type.orgId, propertyId: type.propertyId, vendorId: seller!.id, billNumber, billDate: '2026-12-07', businessDate: '2026-12-07', dueDate: '2027-01-06', subtotalMinor: 100n, vatMinor: 0n, totalMinor: 100n, currency: 'NPR', journalEntryId: entry!.id, createdBy: 'seed' }))).returning({ id: purchaseBill.id });
+        await tx.insert(purchaseBillLine).values({ orgId: type.orgId, propertyId: type.propertyId, billId: bills[0]!.id, lineNo: 1, accountId: ledgerAccount!.id, description: 'Rice', quantityMilli: 1000n, unitPriceMinor: 100n, amountMinor: 100n, vatMinor: 0n });
+        const [vendorPaid] = await tx.insert(vendorPayment).values({ orgId: type.orgId, propertyId: type.propertyId, vendorId: seller!.id, method: 'cash', amountMinor: 50n, tdsTypeId: withheld!.id, tdsBaseMinor: 50n, tdsMinor: 5n, currency: 'NPR', businessDate: '2026-12-07', journalEntryId: entry!.id, createdBy: 'seed' }).returning({ id: vendorPayment.id });
+        await tx.insert(apAllocation).values({ orgId: type.orgId, propertyId: type.propertyId, paymentId: vendorPaid!.id, billId: bills[0]!.id, amountMinor: 50n });
+        await tx.insert(vendorCredit).values({ orgId: type.orgId, propertyId: type.propertyId, billId: bills[0]!.id, accountId: ledgerAccount!.id, amountMinor: 10n, vatMinor: 0n, reason: 'seed', businessDate: '2026-12-07', journalEntryId: entry!.id, createdBy: 'seed' });
+        await tx.insert(billCancellation).values({ orgId: type.orgId, propertyId: type.propertyId, billId: bills[1]!.id, reason: 'seed', businessDate: '2026-12-07', journalEntryId: entry!.id, createdBy: 'seed' });
       }
     });
   });
@@ -230,6 +240,14 @@ describe('tenant isolation with RLS', () => {
       eventLines: await tx.select({ orgId: eventLine.orgId }).from(eventLine),
       eventSettings: await tx.select({ orgId: eventSetting.orgId }).from(eventSetting),
       eventAttendees: await tx.select({ orgId: eventAttendee.orgId }).from(eventAttendee),
+      vendors: await tx.select({ orgId: vendor.orgId }).from(vendor),
+      tdsTypes: await tx.select({ orgId: tdsType.orgId }).from(tdsType),
+      bills: await tx.select({ orgId: purchaseBill.orgId }).from(purchaseBill),
+      billLines: await tx.select({ orgId: purchaseBillLine.orgId }).from(purchaseBillLine),
+      vendorPayments: await tx.select({ orgId: vendorPayment.orgId }).from(vendorPayment),
+      apAllocations: await tx.select({ orgId: apAllocation.orgId }).from(apAllocation),
+      vendorCredits: await tx.select({ orgId: vendorCredit.orgId }).from(vendorCredit),
+      billCancellations: await tx.select({ orgId: billCancellation.orgId }).from(billCancellation),
       statusLog: await tx.select({ orgId: roomStatusLog.orgId }).from(roomStatusLog),
       hkTasks: await tx.select({ orgId: hkTask.orgId }).from(hkTask),
       tickets: await tx.select({ orgId: maintenanceTicket.orgId }).from(maintenanceTicket),
@@ -322,6 +340,14 @@ describe('tenant isolation with RLS', () => {
       eventLines: [{ orgId: ORG_A }],
       eventSettings: [{ orgId: ORG_A }],
       eventAttendees: [{ orgId: ORG_A }],
+      vendors: [{ orgId: ORG_A }],
+      tdsTypes: [{ orgId: ORG_A }],
+      bills: [{ orgId: ORG_A }, { orgId: ORG_A }],
+      billLines: [{ orgId: ORG_A }],
+      vendorPayments: [{ orgId: ORG_A }],
+      apAllocations: [{ orgId: ORG_A }],
+      vendorCredits: [{ orgId: ORG_A }],
+      billCancellations: [{ orgId: ORG_A }],
       statusLog: [{ orgId: ORG_A }],
       hkTasks: [{ orgId: ORG_A }],
       tickets: [{ orgId: ORG_A }],

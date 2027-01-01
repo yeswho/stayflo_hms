@@ -7,7 +7,7 @@ import { marketOf } from '@/utils/markets';
 // A report is a table of typed columns; values cross as JSON: money as minor-unit digit strings, counts and
 // basis points as numbers, dates as `YYYY-MM-DD`, and `enum` values as keys translated as `Reports.value_<key>`.
 
-export const REPORTS = ['in_house', 'occupancy', 'movements', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging', 'events'] as const;
+export const REPORTS = ['in_house', 'occupancy', 'movements', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging', 'ap_aging', 'purchases', 'events'] as const;
 export type ReportName = (typeof REPORTS)[number];
 
 /**
@@ -122,6 +122,16 @@ export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: bo
   ar_aging: {
     asOf: true,
     columns: [col('account', 'text'), extra('kind', 'enum'), extra('days_0_30', 'money'), extra('days_31_60', 'money'), extra('days_61_90', 'money'), extra('days_90_plus', 'money'), col('total', 'money'), extra('credit_limit', 'money')],
+  },
+  // Unit 15.1: what the hotel owed each vendor on the date, by how old its open bills were
+  ap_aging: {
+    asOf: true,
+    columns: [col('vendor', 'text'), extra('tax_id', 'text'), extra('days_0_30', 'money'), extra('days_31_60', 'money'), extra('days_61_90', 'money'), extra('days_90_plus', 'money'), col('total', 'money'), extra('overdue', 'money')],
+  },
+  // Unit 15.1: bills dated in the range by vendor and account, less credit notes, before VAT and with it
+  purchases: {
+    asOf: false,
+    columns: [col('vendor', 'text'), extra('code', 'text'), col('account', 'text'), extra('bills', 'count'), col('net', 'money'), extra('vat', 'money'), col('total', 'money')],
   },
   // Unit 14.4: events by type and status whose first day falls in the range, their people (each day at the
   // higher of guaranteed and actual) and what their accounts were charged before tax

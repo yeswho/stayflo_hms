@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agingOf, allocateOldestFirst } from './aging';
+import { agingOf, allocateOldestFirst } from '@/utils/aging';
 
 describe('city ledger aging (Unit 11.3)', () => {
   it('buckets open amounts by days since billing, edges inclusive, skipping settled items', () => {

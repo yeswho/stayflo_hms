@@ -1,8 +1,8 @@
 import { daysBetween } from '@/utils/BusinessDate';
 
-// Aging (Unit 11.3): what an account owes, by how old each open item is on a date. An item's age counts
-// from its business date (the day its window was billed to the account), the way a statement reads it.
-// Pure, for the queries, the statement and the aging report.
+// Aging (Units 11.3, 15.1): what a company account owes the hotel, or the hotel owes a vendor, by how old each
+// open item is on a date. An item's age counts from its date (the day a window was billed to the account, or
+// a vendor's bill date), the way a statement reads it. Pure, for the queries, statements and aging reports.
 
 export type AgingBucket = 'days_0_30' | 'days_31_60' | 'days_61_90' | 'days_90_plus';
 export type Aging = Record<AgingBucket, bigint> & { total: bigint };

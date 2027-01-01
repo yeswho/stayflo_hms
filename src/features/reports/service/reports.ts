@@ -5,6 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { trialBalanceRows } from '@/features/accounting';
 import { agingByAccount } from '@/features/city-ledger';
 import { cbmsDate, invoiceNumber, salesSplit } from '@/features/invoicing';
+import { agingByVendor, purchasesBetween } from '@/features/payables';
 import { auditLog, cbmsSync, channelBooking, channelBookingRoom, chargeCode, companyAccount, dailyStat, event, eventDay, folio, folioPosting, groupBlock, guest, invoice, orgMember, payment, property, ratePlan, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
 import { daysBetween } from '@/utils/BusinessDate';
 import { divRoundHalfUp } from '@/utils/money';
@@ -619,6 +620,38 @@ async function arAging(tx: DbExecutor, scope: Scope, asOf: string): Promise<[Rep
   ];
 }
 
+/** What the hotel owed each vendor on the date, by the age of its open bills (Unit 15.1, FR-28.1). */
+async function apAging(tx: DbExecutor, scope: Scope, asOf: string): Promise<[ReportRow[], Totals]> {
+  const vendors = await agingByVendor(tx, scope, asOf);
+  const sum = (pick: (v: (typeof vendors)[number]) => bigint) => vendors.reduce((total, v) => total + pick(v), 0n).toString();
+  return [
+    vendors.map(v => ({
+      vendor: v.name,
+      tax_id: v.taxId,
+      days_0_30: v.aging.days_0_30.toString(),
+      days_31_60: v.aging.days_31_60.toString(),
+      days_61_90: v.aging.days_61_90.toString(),
+      days_90_plus: v.aging.days_90_plus.toString(),
+      total: v.aging.total.toString(),
+      overdue: v.overdueMinor.toString(),
+    })),
+    vendors.length === 0
+      ? null
+      : { days_0_30: sum(v => v.aging.days_0_30), days_31_60: sum(v => v.aging.days_31_60), days_61_90: sum(v => v.aging.days_61_90), days_90_plus: sum(v => v.aging.days_90_plus), total: sum(v => v.aging.total), overdue: sum(v => v.overdueMinor) },
+  ];
+}
+
+/** Purchases by vendor and account over the range, less credit notes (Unit 15.1, FR-28.1). */
+async function purchases(tx: DbExecutor, scope: Scope, from: string, to: string): Promise<[ReportRow[], Totals]> {
+  const rows = await purchasesBetween(tx, scope, from, to);
+  const net = rows.reduce((sum, r) => sum + r.netMinor, 0n);
+  const vat = rows.reduce((sum, r) => sum + r.vatMinor, 0n);
+  return [
+    rows.map(r => ({ vendor: r.vendor, code: r.code, account: r.account, bills: r.bills, net: r.netMinor.toString(), vat: r.vatMinor.toString(), total: (r.netMinor + r.vatMinor).toString() })),
+    rows.length === 0 ? null : { bills: rows.reduce((sum, r) => sum + r.bills, 0), net: net.toString(), vat: vat.toString(), total: (net + vat).toString() },
+  ];
+}
+
 /** Runs one report. An as-of report (in-house, trial balance) uses `to` and reports it as both ends. */
 /**
  * Events by type and status (Unit 14.4, FR-27.4) whose first day is in the range: how many, their days, the
@@ -692,6 +725,8 @@ export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQuery
     audit_trail: () => auditTrail(tx, scope, from, to, limit),
     cbms_unsynced: () => cbmsUnsynced(tx, scope, from, to, limit),
     ar_aging: () => arAging(tx, scope, to),
+    ap_aging: () => apAging(tx, scope, to),
+    purchases: () => purchases(tx, scope, from, to),
     events: () => events(tx, scope, from, to),
   }[report]();
   const truncated = options.page === true && rows.length > PAGE_ROWS;

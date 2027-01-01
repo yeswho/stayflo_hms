@@ -1,10 +1,10 @@
-import type { AgingBucket } from './aging';
 import type { TenantContext } from '@/server/tenant';
+import type { AgingBucket } from '@/utils/aging';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { account, folio, reservation } from '@/models/Schema';
 import { withTenant } from '@/server/db';
+import { agingOf } from '@/utils/aging';
 import { daysBetween } from '@/utils/BusinessDate';
-import { agingOf } from './aging';
 import { arAllocation, arPayment, arWriteOff, companyAccount } from './schema';
 import { balancesByAccount, itemsOf } from './service/ledger';
 import { loadStatement } from './service/statement';

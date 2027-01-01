@@ -1,7 +1,7 @@
 // Accounting setup tables (ARCHITECTURE §6.3 "Finance", ADR-010, Unit 4.1). Imported by drizzle-kit
 // through src/models/Schema.ts, so only relative or package imports here.
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, smallint, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { property } from '../tenancy/schema';
 
 export const accountTypeEnum = pgEnum('account_type', ['asset', 'liability', 'equity', 'revenue', 'expense']);
@@ -137,8 +137,39 @@ export const taxRule = pgTable(
   ],
 );
 
-/** `city_ledger` (Unit 11.3): a company account's payment or write-off, journaled when it is recorded. */
-export const journalSourceEnum = pgEnum('journal_source', ['folio_postings', 'city_ledger']);
+/**
+ * `city_ledger` (Unit 11.3): a company account's payment or write-off, journaled when it is recorded.
+ * `payables` (Unit 15.1): a vendor's bill, payment, credit note or cancellation, the same way.
+ */
+export const journalSourceEnum = pgEnum('journal_source', ['folio_postings', 'city_ledger', 'payables']);
+
+/**
+ * A kind of tax withheld from vendor payments (TDS in Nepal and India): a rate and the liability it is owed
+ * to the tax office on. Data, not code: the accountant confirms and changes the rates (Unit 15.1). Seeded
+ * with the chart of accounts for Nepal. Switched off, never deleted.
+ */
+export const tdsType = pgTable(
+  'tds_type',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    name: text('name').notNull(),
+    rateBps: smallint('rate_bps').notNull(),
+    accountId: uuid('account_id').notNull(),
+    isActive: boolean('is_active').default(true).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    foreignKey({ name: 'tds_type_account_fk', columns: [t.orgId, t.propertyId, t.accountId], foreignColumns: [account.orgId, account.propertyId, account.id] }),
+    unique('tds_type_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
+    uniqueIndex('tds_type_name_unique').on(t.propertyId, sql`lower(${t.name})`),
+    check('tds_type_name', sql`length(trim(${t.name})) between 2 and 80`),
+    check('tds_type_rate', sql`${t.rateBps} between 1 and 5000`),
+  ],
+);
 
 /**
  * A balanced journal entry (FR-12.3, ADR-008, Unit 4.7). **Append-only**. Its lines' debits equal their

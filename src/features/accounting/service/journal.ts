@@ -136,13 +136,21 @@ export const METHOD_ACCOUNT_ROLE = METHOD_ROLE;
 
 /**
  * Writes one balanced entry now, on the property's business date (Unit 11.3: a company's payment or a
- * write-off, which are not folio postings). The deferred trigger refuses an unbalanced entry at COMMIT;
+ * write-off; Unit 15.1: a vendor's bill, payment, credit or cancellation; none of them folio postings). The deferred trigger refuses an unbalanced entry at COMMIT;
  * this refuses one before it is written.
  */
 export async function postJournalEntry(
   tx: DbExecutor,
   scope: Scope,
-  entry: { businessDate: string; source: 'city_ledger'; memo: string; createdBy: string; lines: ReadonlyArray<{ accountId: string; debitMinor: bigint; creditMinor: bigint }> },
+  entry: {
+    businessDate: string;
+    source: 'city_ledger' | 'payables';
+    memo: string;
+    createdBy: string;
+    /** The entry this one reverses (Unit 15.1: a cancelled bill); each entry is reversed at most once. */
+    reversesEntryId?: string;
+    lines: ReadonlyArray<{ accountId: string; debitMinor: bigint; creditMinor: bigint }>;
+  },
 ): Promise<string> {
   const debits = entry.lines.reduce((sum, line) => sum + line.debitMinor, 0n);
   const credits = entry.lines.reduce((sum, line) => sum + line.creditMinor, 0n);
@@ -151,7 +159,7 @@ export async function postJournalEntry(
   }
   const [row] = await tx
     .insert(journalEntry)
-    .values({ orgId: scope.orgId, propertyId: scope.propertyId, businessDate: entry.businessDate, source: entry.source, memo: entry.memo.slice(0, 200), createdBy: entry.createdBy })
+    .values({ orgId: scope.orgId, propertyId: scope.propertyId, businessDate: entry.businessDate, source: entry.source, memo: entry.memo.slice(0, 200), reversesEntryId: entry.reversesEntryId ?? null, createdBy: entry.createdBy })
     .returning({ id: journalEntry.id });
   await tx.insert(journalLine).values(entry.lines.map(line => ({ orgId: scope.orgId, propertyId: scope.propertyId, entryId: row!.id, ...line })));
   return row!.id;

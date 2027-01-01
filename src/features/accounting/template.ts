@@ -1,4 +1,5 @@
 import type { Market } from '@/utils/markets';
+import { marketOf } from '@/utils/markets';
 
 // The accounting setup every new property starts with (PRD FR-1.3, FR-12.2), by market (Unit 8.1): a hotel
 // chart of accounts, standard charge codes and the market's taxes. Accountants edit it afterwards; nothing
@@ -17,18 +18,37 @@ type TaxTemplate = { code: string; name: string; rateBps: number; compoundOrder:
 type ChargeTaxTemplate = { tax: string; slabMinMinor?: bigint; slabMaxMinor?: bigint };
 type ChargeTemplate = { code: string; name: string; category: 'room' | 'fnb' | 'misc'; account: string; taxes: readonly ChargeTaxTemplate[]; systemKey?: 'room' | 'cancellation_fee' | 'event_hall' | 'event_package' | 'event_extra' | 'event_cancellation_fee' };
 
-export type AccountingTemplate = { accounts: readonly AccountTemplate[]; taxes: readonly TaxTemplate[]; charges: readonly ChargeTemplate[] };
+/** A kind of tax withheld from vendor payments (Unit 15.1), owed on a liability account. */
+type TdsTemplate = { name: string; rateBps: number; account: string };
 
-const accounts = (wallets: string, taxAccounts: readonly AccountTemplate[]): AccountTemplate[] => [
+export type AccountingTemplate = {
+  accounts: readonly AccountTemplate[];
+  taxes: readonly TaxTemplate[];
+  charges: readonly ChargeTemplate[];
+  /** Tax withheld from vendor payments, seeded as data the accountant confirms (Unit 15.1). */
+  tds: readonly TdsTemplate[];
+  /**
+   * The VAT rate on purchases a vendor's bill is checked against, to 1 unit of currency per line (Unit
+   * 15.1); null where purchase tax rates vary (GST), so any amount up to the line is accepted.
+   */
+  purchaseVatBps: number | null;
+};
+
+const accounts = (wallets: string, inputTax: string, taxAccounts: readonly AccountTemplate[]): AccountTemplate[] => [
   { code: '1000', name: 'Cash on hand', type: 'asset', systemKey: 'cash' },
   { code: '1010', name: 'Bank', type: 'asset', systemKey: 'bank' },
   { code: '1020', name: 'Card clearing', type: 'asset', systemKey: 'card_clearing' },
   { code: '1030', name: wallets, type: 'asset', systemKey: 'wallet_clearing' },
   { code: '1100', name: 'Guest ledger', type: 'asset', systemKey: 'guest_ledger' },
   { code: '1110', name: 'City ledger', type: 'asset', systemKey: 'city_ledger' },
+  // Money out (Unit 15.1): VAT paid on purchases, claimed against VAT collected; the stores' stock (Unit 15.4).
+  // Payables find 1200 and 2200 by code, as the city ledger finds 5300 (PAYABLES_ACCOUNT_CODES)
+  { code: '1200', name: inputTax, type: 'asset' },
+  { code: '1300', name: 'Inventory', type: 'asset' },
   { code: '2000', name: 'Advance deposits', type: 'liability', systemKey: 'advance_deposits' },
   ...taxAccounts,
   { code: '2200', name: 'Accounts payable', type: 'liability' },
+  { code: '2300', name: 'TDS payable', type: 'liability' },
   { code: '3000', name: 'Owner\'s equity', type: 'equity' },
   { code: '3100', name: 'Retained earnings', type: 'equity' },
   { code: '4000', name: 'Room revenue', type: 'revenue' },
@@ -42,6 +62,19 @@ const accounts = (wallets: string, taxAccounts: readonly AccountTemplate[]): Acc
   // Where city ledger write-offs go (Unit 11.3): debts that won't be paid, and what an OTA keeps
   { code: '5200', name: 'Bad debts', type: 'expense' },
   { code: '5300', name: 'Commissions', type: 'expense' },
+  // What a hotel spends (Units 15.1–15.3): bills and expenses are charged to these
+  { code: '5110', name: 'Cash over and short', type: 'expense' },
+  { code: '5400', name: 'Food cost', type: 'expense' },
+  { code: '5410', name: 'Beverage cost', type: 'expense' },
+  { code: '5500', name: 'Guest and housekeeping supplies', type: 'expense' },
+  { code: '5600', name: 'Utilities', type: 'expense' },
+  { code: '5610', name: 'Fuel and gas', type: 'expense' },
+  { code: '5700', name: 'Repairs and maintenance', type: 'expense' },
+  { code: '5800', name: 'Salaries and wages', type: 'expense' },
+  { code: '5900', name: 'Rent', type: 'expense' },
+  { code: '5910', name: 'Marketing', type: 'expense' },
+  { code: '5920', name: 'Office and administration', type: 'expense' },
+  { code: '5990', name: 'Other expenses', type: 'expense' },
 ];
 
 const charges = (taxes: { room: readonly ChargeTaxTemplate[]; fnb: readonly ChargeTaxTemplate[]; service: readonly ChargeTaxTemplate[]; other: readonly ChargeTaxTemplate[]; cancellation: readonly ChargeTaxTemplate[] }): ChargeTemplate[] => [
@@ -73,7 +106,7 @@ const gstRoom = [
 
 export const ACCOUNTING_TEMPLATES: Record<Market, AccountingTemplate> = {
   NP: {
-    accounts: accounts('Wallet clearing (Khalti, Fonepay)', [
+    accounts: accounts('Wallet clearing (Khalti, Fonepay)', 'Input VAT', [
       { code: '2100', name: 'VAT payable', type: 'liability' },
       { code: '2110', name: 'Service charge payable', type: 'liability' },
     ]),
@@ -83,9 +116,16 @@ export const ACCOUNTING_TEMPLATES: Record<Market, AccountingTemplate> = {
     ],
     // Cancellation fee and miscellaneous: VAT only, no service was given
     charges: charges({ room: on('SC', 'VAT'), fnb: on('SC', 'VAT'), service: on('SC', 'VAT'), other: on('VAT'), cancellation: on('VAT') }),
+    // Income Tax Act rates as commonly applied; the property's accountant confirms them (Tax settings)
+    tds: [
+      { name: 'Service fee (VAT-registered payee)', rateBps: 150, account: '2300' },
+      { name: 'Service fee (payee not VAT-registered)', rateBps: 1500, account: '2300' },
+      { name: 'House or building rent', rateBps: 1000, account: '2300' },
+    ],
+    purchaseVatBps: 1300,
   },
   IN: {
-    accounts: accounts('Wallet clearing', [
+    accounts: accounts('Wallet clearing', 'GST input credit', [
       { code: '2120', name: 'CGST payable', type: 'liability' },
       { code: '2130', name: 'SGST payable', type: 'liability' },
     ]),
@@ -97,10 +137,20 @@ export const ACCOUNTING_TEMPLATES: Record<Market, AccountingTemplate> = {
     ],
     // A cancellation fee takes the rate of the stay it cancels, approximated by the room slabs on the fee
     charges: charges({ room: gstRoom, fnb: on('CGST2_5', 'SGST2_5'), service: on('CGST9', 'SGST9'), other: on('CGST9', 'SGST9'), cancellation: gstRoom }),
+    // TDS sections vary by payee and payment; the accountant adds the ones the hotel uses
+    tds: [],
+    purchaseVatBps: null,
   },
   OTHER: {
-    accounts: accounts('Wallet clearing', [{ code: '2100', name: 'Tax payable', type: 'liability' }]),
+    accounts: accounts('Wallet clearing', 'Input tax', [{ code: '2100', name: 'Tax payable', type: 'liability' }]),
     taxes: [],
     charges: charges({ room: [], fnb: [], service: [], other: [], cancellation: [] }),
+    tds: [],
+    purchaseVatBps: null,
   },
 };
+
+/** The VAT rate a purchase bill's input VAT is checked against in this country, or null for none (Unit 15.1). */
+export function purchaseVatBps(country: string | null | undefined): number | null {
+  return ACCOUNTING_TEMPLATES[marketOf(country)].purchaseVatBps;
+}

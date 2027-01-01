@@ -1,5 +1,5 @@
-import type { AgingBucket } from './aging';
 import type { PrintBranding } from '@/features/tenancy';
+import type { AgingBucket } from '@/utils/aging';
 import type { TaxIdKind } from '@/utils/markets';
 import { daysBetween } from '@/utils/BusinessDate';
 import { formatMoney } from '@/utils/money';

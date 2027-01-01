@@ -2,14 +2,14 @@ import type { DbExecutor } from '@/server/db';
 import { and, eq } from 'drizzle-orm';
 import { property } from '@/models/Schema';
 import { marketOf } from '@/utils/markets';
-import { account, chargeCode, taxCode, taxRule } from '../schema';
+import { account, chargeCode, taxCode, taxRule, tdsType } from '../schema';
 import { ACCOUNTING_TEMPLATES } from '../template';
 import 'server-only';
 
 type Scope = { orgId: string; propertyId: string };
 
 /**
- * Seeds a property's chart of accounts, charge codes and taxes from its market's template (FR-1.3, Unit
+ * Seeds a property's chart of accounts, charge codes, taxes and TDS types from its market's template (FR-1.3, Unit
  * 8.1), inside the caller's transaction. Only a property with no accounts yet is seeded, so running it again (or on a
  * property an accountant has already set up) changes nothing. Taxes are open-ended: valid from the start.
  */
@@ -49,6 +49,9 @@ export async function seedAccounting(tx: DbExecutor, scope: Scope): Promise<{ se
   })));
   if (rules.length > 0) {
     await tx.insert(taxRule).values(rules);
+  }
+  if (template.tds.length > 0) {
+    await tx.insert(tdsType).values(template.tds.map(tds => ({ ...scope, name: tds.name, rateBps: tds.rateBps, accountId: accountId.get(tds.account)! })));
   }
   return { seeded: true };
 }

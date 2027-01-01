@@ -1006,6 +1006,101 @@ Planned 2026-12-30 with the product owner. Decisions behind it: parking is free 
 - **Follow-up (venue setup, after Unit 14.4):** Settings → Venues redesigned on the house's aligned settings rows (`src/components/form/SettingRows.tsx`, also used by the event terms). A new venue asks its kind first (`venue.category`); the kind orders the layouts asked and suggests equipment (`CATEGORY_SETUP` in `model.ts`), kept in `venue_equipment` with items typed in. A fault on a venue or one of its items is a maintenance ticket (`maintenance_ticket.venue_id`, `venue_equipment_id`), reported from the venue's Faults sheet with `maintenance.create` and shown on the Maintenance desk. Migrations `0130` (generated) and `0131` (RLS, grants, the item FK that clears only its own column).
 - **Follow-up (event price breakdown and quotation, after Unit 14.4):** the event form ends with a live line-by-line breakdown with service charge, VAT and the total (`EventBreakdown.tsx`). It uses the same arithmetic as the saved estimate: the pure tax engine moved to `src/utils/tax.ts` so client code can use it, `taxesOf()` in `eventBilling.ts` is shared with `estimateOf()`, and `getEventFormOptions` carries the hall code and each charge code's taxes. `/events/[id]/quotation` (`EventQuotation`, `getEventQuotation`) prints the saved estimate for the organiser. It is not a tax invoice.
 
+## Phase P15 — Money out: vendors, expenses, cash and stores
+
+Planned 2027-01-01 with the product owner, after client pitches showed StayFlo tracked only the money coming in. Decisions behind it: payables mirror the city ledger (an append-only sub-ledger per property, journaled when recorded); TDS is withheld on vendor payments at rates kept as data for the accountant to confirm; one cash drawer per property, counted once a business date; salaries are a plain expense (payroll stays in Phase 3); stock is valued at moving average cost and moves only by explicit movements; recipes cost dishes and compare expected with actual use, and never deduct stock on a sale; bar and minibar stock wait for the full POS (Phase 3). ADR-043.
+
+### Unit 15.1 — Vendors, purchase bills and accounts payable
+- **Depends on:** 4.7 (journal), 11.3 (the city ledger, as the pattern) · **Covers:** new FR-28.1
+- **Build:**
+  - New feature `payables`: `vendor`, `purchase_bill` (property-sequential number, vendor bill number unique per vendor, bill date, business date, due date, input VAT, total, attachment, journal entry), `purchase_bill_line` (expense account, description, quantity in thousandths, unit price, amount), `vendor_payment`, `ap_allocation`, `vendor_credit` (credit notes), `bill_cancellation`, `tds_type`. RLS, grants and append-only triggers in a custom migration, as the city ledger.
+  - Accounting template: Input VAT (1200, system key `input_tax`; GST input credit in India), Inventory (1300, for 15.4), TDS payable (2300), Cash over and short (5110), and expense accounts for hotels (food and beverage cost, guest and housekeeping supplies, utilities, fuel and gas, repairs and maintenance, salaries and wages, rent, marketing, office and administration, other), with a backfill for existing properties. Nepal TDS types seeded as data, marked for the accountant to confirm.
+  - Service: record a bill (VAT suggested from the property's rate, checked to 1 unit per line), pay oldest first with optional TDS, credit notes, cancel an unpaid bill; every one journaled on the business date through `postJournalEntry`.
+  - Permissions `payables.read`, `payables.manage`, `payables.pay` (PRD §3); actions, `npm run gen:actions` and `AdminActionDocs` (en, ne).
+  - Screens: Finance → Vendors (what each is owed, by age), a vendor page (bills, payments, credits, print statement), a bill sheet, a payment sheet. Reports `ap_aging` and `purchases`.
+- **Tests:** journals balance for bill, payment with TDS, credit note and cancellation; oldest-first allocation and the overpayment refusal; ageing on a date; VAT tolerance; a bill number twice for one vendor refused; append-only triggers; RLS isolation for every new table; concurrent payments never overpay (`pg`); the screens in en and ne.
+- **Done when:** the accountant can enter a vendor's bill, pay it with TDS and see what the hotel owes by age. The gate passes, plus the design workflow.
+- **Built (Unit 15.1):**
+  - Migrations `0132` (generated: the payables tables, `tds_type`, `journal_source` `payables`, `report_name` `ap_aging` and `purchases`) and `0133` (RLS, `tenant_isolation`, restrictive `partner_scope` and grants for the eight tables; append-only and business-date triggers; backfill of 1200, 1300, 2200, 2300, 5110 and 5400–5990 and the Nepal TDS types for existing properties, idempotent).
+  - Pure `src/features/payables/bills.ts` (line amounts, VAT suggestion and tolerance, TDS, the journal lines) with unit tests; `service/vendors.ts`, `service/ledger.ts` (bills, payments, credit notes, cancelling, ageing, purchases), `service/accounts.ts`. `src/utils/aging.ts` moved out of the city ledger, shared by both ledgers. `postJournalEntry` takes source `payables` and `reverses_entry_id`.
+  - Actions `payables.vendor.save`, `payables.bill.record`, `payables.bill.cancel`, `payables.credit.record` (`payables.manage`) and `payables.payment.record` (`payables.pay`).
+  - Screens: Finance → Vendors, the vendor page with its sheets, the printable statement; reports AP aging and Purchases.
+  - **Deviations:**
+    - Input VAT and Accounts payable are found by code (1200, 2200), not by new system keys: `drizzle-kit migrate` runs pending migrations in one transaction, and Postgres refuses a new enum value in the transaction that added it, which the backfill would need (ADR-043 updated).
+    - No property-sequential bill number: the vendor's own number (unique per vendor) identifies a bill, and the journal entry has its own number.
+    - No bill attachment yet: photos of bills and receipts come with the upload work of 15.2.
+    - The statement is a print view only; emailing it to a vendor is left out (vendors don't need it as companies do).
+
+### Unit 15.2 — Quick expenses and approvals
+- **Depends on:** 15.1 · **Covers:** new FR-28.2
+- **Build:**
+  - `expense_category` (name, Nepali name, expense account, active; seeded by market, backfilled) and `expense` (category, amount, input VAT, method, payee or vendor, note, receipt photo, status recorded | awaiting approval | rejected, business date, journal entry, reversal). Property setting: the approval limit.
+  - Service: record (journaled at once up to the limit, otherwise waiting), approve, reject with a reason, reverse with a reason. Purchase bill lines (15.1) also take an expense category.
+  - Permissions `expense.record`, `expense.approve`; actions and docs.
+  - Screens: Finance → Expenses (the day, waiting for approval, filters), a quick add sheet built for the desk (amount first, category chips, method, payee, receipt photo from a phone's camera), the approval sheet; Settings → Accounting gains expense categories and the limit. Report `expenses`.
+- **Tests:** the limit decides recorded or waiting; nothing journaled until approved; approval and rejection permissions; reversal journal; the receipt upload's size and type; RLS; the screens in en and ne.
+- **Done when:** the desk can record a taxi fare in seconds and a manager approves the big ones. The gate passes, plus the design workflow.
+
+### Unit 15.3 — Cash drawer and money out in the night audit
+- **Depends on:** 15.2, 4.9, 4.10 (night audit), 4.11 (reports) · **Covers:** new FR-28.3
+- **Build:**
+  - `cash_transfer` (deposit to or withdrawal from the bank, journaled) and `cash_count` (one per business date: expected, counted, by note or total, difference, reason, journal entry for the difference). The expected amount from the day's cash movements in every feature (folio payments and refunds, city-ledger and vendor payments, expenses, transfers) through each feature's `index.ts`.
+  - Night audit: pre-checks for expenses waiting for approval and the drawer not counted; `daily_stat` gains money out; the night audit report workbook (ADR-041) and its screen gain Money out and the estimated profit.
+  - Permissions `cash.count`, `cash.transfer`; actions and docs.
+  - Screens: Finance → Cash (today's expected cash and its parts, count by note, bank deposits).
+- **Tests:** the expected amount from seeded movements in every feature; a difference needs a reason and is journaled; one count per day; the new pre-checks; the report's figures; statistics rewritten on a rerun of the step; RLS; the screens in en and ne.
+- **Done when:** the night auditor counts the drawer and the owner's morning report shows money out beside money in. The gate passes, plus the design workflow.
+
+### Unit 15.4 — Stores: items, receiving, issues and counts
+- **Depends on:** 15.1 · **Covers:** new FR-28.4
+- **Build:**
+  - New feature `stores` (the name `inventory` is room stock): `store`, `stock_item`, `stock_balance` (item and store: quantity in thousandths, value in minor units), `stock_movement` (append-only: receipt, issue, transfer out and in, waste, adjustment), `stock_count` and its lines. The balance is changed only by the movement service under a row lock, with a CHECK that quantity and value never go below zero.
+  - Purchase bill lines can be stock items received into a store (Dr Inventory). Issues at moving average cost, the last unit taking the rounding so value reaches zero with quantity.
+  - The storekeeper role (`property_member` role enum, PRD §3 column, rbac) and permissions `stores.read`, `stores.manage`, `stores.issue`, `stores.count`, `stores.request` (used in 15.5).
+  - Screens: Operations → Stores (stock on hand and value, at or below reorder level, an item's movements), issue, transfer and waste sheets, the count screen. Reports `stock_on_hand`, `stock_movements`, `consumption`.
+- **Tests:** average cost over receipts at different prices; an issue over the balance refused; rounding leaves zero value at zero quantity; the count's adjustments and journals; concurrent issues never go negative (`pg`); append-only movements; RLS; the screens in en and ne.
+- **Done when:** a storekeeper receives rice on a vendor's bill, issues it to the kitchen and counts the store at month end. The gate passes, plus the design workflow.
+
+### Unit 15.5 — Kitchen requisitions, recipes and food cost
+- **Depends on:** 15.4, 5.2 (menu), 14.4 (event meals) · **Covers:** new FR-28.5
+- **Build:**
+  - `stock_requisition` and its lines (requested, issued), issued through the 15.4 service; `recipe` (menu item, portions it makes) and `recipe_line` (stock item, quantity).
+  - Dish cost and food cost % on the menu; the food cost report (expected from delivered KOT items and served event plates, actual from issues to the kitchen); the night audit report's food cost line.
+  - Screens: the kitchen's requests (a side on the kitchen screen or its own page), the storekeeper's queue, a recipe sheet on the menu item.
+- **Tests:** part issues and their balances; recipe cost at current average cost; expected use from seeded orders and plates; a sale moves no stock; permissions; the screens in en and ne.
+- **Done when:** the chef asks for stock from the kitchen and the owner sees each dish's cost and the kitchen's waste. The gate passes, plus the design workflow.
+
+### Unit 15.6 — Pooled event equipment and event costs
+- **Depends on:** 14.2, 15.2 · **Covers:** new FR-28.6
+- **Build:**
+  - `equipment_item` (pooled, quantity owned) and `event_session_equipment` (session, item, quantity). A trigger in a custom migration locks the item's row and refuses confirmed sessions that overlap in time and together book more than is owned; open events warn through the service.
+  - `expense.event_id` and `purchase_bill_line.event_id`; event costs and margin on the event page and in the events report.
+  - Screens: Settings → Venues gains Shared equipment; the event form's sessions pick equipment with what is free shown.
+- **Tests:** the overlap sum refused for confirmed and warned for tentative; concurrent confirms never exceed what is owned (`pg`); costs and margin from seeded expenses; the screens in en and ne.
+- **Done when:** two trainings on the same day can't both be promised the hotel's only projector, and each event shows what it earned after costs. The gate passes, plus the design workflow.
+
+## Phase P16 — Day use (daycation)
+
+Planned 2027-01-01, after P15. Decisions behind it: a day-use stay is a reservation (guest, folio, payments and invoice unchanged) with a time slot and no nights; the room is assigned when it is booked; the database guards rooms by time as well as by night, because an empty date range overlaps nothing and would bypass ADR-005; a day-use stay past the check-in time holds one of that night's rooms of its type until it checks out; day use is left out of occupancy and ADR. ADR-044.
+
+### Unit 16.1 — Rooms held by time
+- **Depends on:** 2.4 (assignment), 2.7 · **Covers:** new FR-29.1
+- **Build:** `room_assignment.held tstzrange` filled for every assignment (check-in time on arrival to check-out time on departure, in the property's time zone; a late check-out extends it) with a second gist exclusion on `(room_id, held)`; a backfill for existing assignments; `reservation.kind overnight | day_use` with `slot_start`, `slot_end`; the night hold for a day-use stay past the check-in time through the inventory service. An audit of every query that assumes a stay has nights (in house, arrivals, departures, folio closing, reports), listed in the unit's notes.
+- **Tests:** a day-use stay overlapping an in-house stay or another day-use refused by the database; a late check-out that runs into a day-use refused; the night hold taken and returned; the backfill; concurrency (`pg`).
+- **Done when:** no room can be given to two guests at the same time of day. The gate passes.
+
+### Unit 16.2 — Booking, checking in and billing day use
+- **Depends on:** 16.1, 1.4 (rates), 4.2 (posting) · **Covers:** new FR-29.2
+- **Build:** day-use packages per room type (hours or an end time, price, extra hour price); day use on the walk-in and new reservation screens (date, package, a free room for the slot); the charge at check-in (`DAYUSE` charge code, room revenue) posted once; extra hours at check-out; conversion to an overnight stay.
+- **Tests:** the charge posts once; extra hours; conversion takes the night and the audit posts it; the screens in en and ne.
+- **Done when:** the desk can sell a room from 10:00 to 16:00 on the phone and bill it. The gate passes, plus the design workflow.
+
+### Unit 16.3 — Day use in the night audit, housekeeping, tape chart and reports
+- **Depends on:** 16.2, 3.2 (housekeeping tasks), 4.9, 4.10 (night audit) · **Covers:** new FR-29.3
+- **Build:** the blocking pre-check; the turnover task at check-out; time blocks on the tape chart; day-use stays in the front desk lists; day-use rooms and revenue in the statistics, reports and the night audit report, occupancy and ADR with and without them.
+- **Tests:** the audit refuses with a day-use guest in the house; the turnover task; statistics with and without day use; the screens in en and ne.
+- **Done when:** day use is as visible and as safe as any stay. The gate passes, plus the design workflow.
+
 ---
 
 ## Dependency overview
@@ -1036,6 +1131,10 @@ flowchart LR
   P11 --> P13["P13 reporting at scale"]
   P12 --> P14["P14 guest services and events"]
   P5 --> P14
+  P11 --> P15["P15 money out and stores"]
+  P14 --> P15
+  P2 --> P16["P16 day use"]
+  P15 --> P16
 ```
 
 ## Phase 3 roadmap (epic level; Phase 2 is split into units P9–P14 above)
@@ -1044,7 +1143,7 @@ flowchart LR
 |---|---|---|
 | Full POS (outlets, bar tabs, tables and floor plans, walk-in billing, minibar stock) | 3 | Extends MVP room service (P5). Posts to folios through the posting service. Kitchen printers via the hardware hub. |
 | Spa, concierge & transport | 3 | Banquets and events moved to Phase 2 as P14 (Units 14.2–14.4). |
-| Inventory & procurement | 3 | |
+| Purchase orders; bar and minibar stock | 3 | Vendors, expenses, stores and recipe costing moved to Phase 2 as P15 (Units 15.1–15.6). Bar and minibar stock come with the full POS. |
 | HR, shifts, payroll | 3 | |
 | CRM, loyalty, messaging, upsells, reputation | 3 | |
 | Public API `/api/v1`, webhooks, hardware hub | 3 | Route handlers over the existing services. API keys per org. |
