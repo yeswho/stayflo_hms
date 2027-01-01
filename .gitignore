@@ -70,3 +70,8 @@ build-archive.log
 
 # Vitest browser failure screenshots
 .vitest-attachments
+
+# sales video media (generated or large); only the prompts and scripts are kept
+/docs/sales/video/**
+!/docs/sales/video/**/
+!/docs/sales/video/**/*.md
