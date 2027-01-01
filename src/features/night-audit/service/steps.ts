@@ -6,6 +6,7 @@ import { and, asc, count, eq, inArray, isNotNull, isNull, lte, sql, sum } from '
 import { journalizeBusinessDate } from '@/features/accounting';
 import { postCancellationFee, postRoomNight } from '@/features/folio';
 import { generateTasks } from '@/features/housekeeping';
+import { moneyOutOn } from '@/features/payables';
 import { queueAuditExports } from '@/features/reports';
 import { markNoShow } from '@/features/reservations';
 import { advanceBusinessDay } from '@/features/tenancy';
@@ -98,7 +99,7 @@ async function journal(tx: DbExecutor, { ctx, audit }: StepEnv) {
   return { entryId: entry.entryId, postings: entry.postings, totalMinor: entry.totalMinor.toString() };
 }
 
-/** Step 4: the day's statistics, rewritten when the step runs again. */
+/** Step 4: the day's statistics, money out included (Unit 15.3), rewritten when the step runs again. */
 async function statistics(tx: DbExecutor, { ctx }: StepEnv) {
   const date = ctx.businessDate;
   const [rooms] = await tx
@@ -122,6 +123,10 @@ async function statistics(tx: DbExecutor, { ctx }: StepEnv) {
     .where(and(eq(reservation.orgId, ctx.orgId), eq(reservation.propertyId, ctx.propertyId), inArray(reservation.status, status), eq(column, date)))
     .then(([row]) => row!.n);
 
+  // Money out beside money in (Unit 15.3)
+  const out = await moneyOutOn(tx, ctx, date);
+  const vendorPaidMinor = out.vendorPayments.reduce((total, p) => total + p.amountMinor, 0n);
+
   const roomsAvailable = rooms!.n;
   const roomsSold = sold!.n;
   const revenue = BigInt(sold!.revenue ?? '0');
@@ -138,6 +143,9 @@ async function statistics(tx: DbExecutor, { ctx }: StepEnv) {
     arrivals: await counted(['checked_in', 'checked_out'], reservation.arrival),
     departures: await counted(['checked_out'], reservation.departure),
     noShows: await counted(['no_show'], reservation.arrival),
+    expensesMinor: out.expensesMinor,
+    billsMinor: out.billsMinor,
+    vendorPaidMinor,
   };
   await tx
     .insert(dailyStat)
@@ -150,6 +158,9 @@ async function statistics(tx: DbExecutor, { ctx }: StepEnv) {
     roomRevenueMinor: revenue.toString(),
     adrMinor: row.adrMinor.toString(),
     revparMinor: row.revparMinor.toString(),
+    expensesMinor: out.expensesMinor.toString(),
+    billsMinor: out.billsMinor.toString(),
+    vendorPaidMinor: vendorPaidMinor.toString(),
   };
 }
 

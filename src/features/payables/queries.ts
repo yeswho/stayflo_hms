@@ -8,8 +8,10 @@ import { withTenant } from '@/server/db';
 import { agingOf } from '@/utils/aging';
 import { daysBetween } from '@/utils/BusinessDate';
 import { fromMilli } from './bills';
-import { apAllocation, expense, expenseDecision, expenseReversal, purchaseBillLine, vendor, vendorCredit, vendorPayment } from './schema';
+import { cashNotesOf } from './model';
+import { apAllocation, cashCount, cashTransfer, expense, expenseDecision, expenseReversal, purchaseBillLine, vendor, vendorCredit, vendorPayment } from './schema';
 import { PAYABLES_ACCOUNT_CODES } from './service/accounts';
+import { cashPosition } from './service/cash';
 import { approvalLimitOf } from './service/expenses';
 import { balancesByVendor, billsOf } from './service/ledger';
 import 'server-only';
@@ -417,5 +419,111 @@ export function getExpenseSettings(ctx: TenantContext): Promise<ExpenseSettingsV
       .where(and(eq(account.orgId, ctx.orgId), eq(account.propertyId, ctx.propertyId), eq(account.type, 'expense'), eq(account.isActive, true)))
       .orderBy(asc(account.code));
     return { categories, accounts, limitMinor: (await approvalLimitOf(tx, ctx)).toString() };
+  });
+}
+
+export type CashCountView = {
+  id: string;
+  businessDate: string;
+  opening: boolean;
+  openingMinor: string;
+  inMinor: string;
+  outMinor: string;
+  bankedMinor: string;
+  expectedMinor: string;
+  countedMinor: string;
+  differenceMinor: string;
+  reason: string | null;
+  countedBy: string;
+  countedAt: string;
+};
+
+type CashTransferView = {
+  id: string;
+  direction: 'deposit' | 'withdrawal';
+  amountMinor: string;
+  reference: string | null;
+  note: string | null;
+  businessDate: string;
+  createdBy: string;
+  createdAt: string;
+};
+
+/** Finance → Cash (Unit 15.3): what the drawer should hold and why, today's count, and the recent history. */
+export type CashView = {
+  businessDate: string;
+  /** The last count, the moment the parts below are counted from; null before the first (opening) count. */
+  last: { businessDate: string; countedMinor: string; countedAt: string } | null;
+  parts: Record<'guestPaymentsMinor' | 'companyPaymentsMinor' | 'expensesReversedMinor' | 'refundsMinor' | 'expensesMinor' | 'vendorPaymentsMinor' | 'depositsMinor' | 'withdrawalsMinor', string>;
+  openingMinor: string;
+  inMinor: string;
+  outMinor: string;
+  bankedMinor: string;
+  expectedMinor: string;
+  /** Today's count, once made. */
+  today: CashCountView | null;
+  /** The market's notes, largest first, in minor units; empty: counted as a total. */
+  notes: number[];
+  counts: CashCountView[];
+  transfers: CashTransferView[];
+};
+
+export function getCash(ctx: TenantContext): Promise<CashView> {
+  return withTenant(ctx, async (tx) => {
+    const position = await cashPosition(tx, ctx);
+    const who = sql<string>`coalesce(${orgMember.displayName}, ${orgMember.email})`;
+    const counts = await tx
+      .select({ row: cashCount, who })
+      .from(cashCount)
+      .leftJoin(orgMember, and(eq(orgMember.orgId, cashCount.orgId), eq(orgMember.userId, cashCount.countedBy)))
+      .where(and(eq(cashCount.orgId, ctx.orgId), eq(cashCount.propertyId, ctx.propertyId)))
+      .orderBy(desc(cashCount.countedAt))
+      .limit(14);
+    const transfers = await tx
+      .select({ row: cashTransfer, who })
+      .from(cashTransfer)
+      .leftJoin(orgMember, and(eq(orgMember.orgId, cashTransfer.orgId), eq(orgMember.userId, cashTransfer.createdBy)))
+      .where(and(eq(cashTransfer.orgId, ctx.orgId), eq(cashTransfer.propertyId, ctx.propertyId)))
+      .orderBy(desc(cashTransfer.createdAt))
+      .limit(20);
+    const countViews = counts.map(({ row, who }): CashCountView => ({
+      id: row.id,
+      businessDate: row.businessDate,
+      opening: row.previousCountId === null,
+      openingMinor: row.openingMinor.toString(),
+      inMinor: row.cashInMinor.toString(),
+      outMinor: row.cashOutMinor.toString(),
+      bankedMinor: row.bankedMinor.toString(),
+      expectedMinor: row.expectedMinor.toString(),
+      countedMinor: row.countedMinor.toString(),
+      differenceMinor: row.differenceMinor.toString(),
+      reason: row.reason,
+      countedBy: who ?? row.countedBy,
+      countedAt: row.countedAt.toISOString(),
+    }));
+    const text = (v: bigint) => v.toString();
+    return {
+      businessDate: ctx.businessDate,
+      last: position.last ? { businessDate: position.last.businessDate, countedMinor: text(position.last.countedMinor), countedAt: position.last.at.toISOString() } : null,
+      parts: Object.fromEntries(Object.entries(position.parts).map(([k, v]) => [k, text(v)])) as CashView['parts'],
+      openingMinor: text(position.openingMinor),
+      inMinor: text(position.inMinor),
+      outMinor: text(position.outMinor),
+      bankedMinor: text(position.bankedMinor),
+      expectedMinor: text(position.expectedMinor),
+      today: countViews.find(c => c.businessDate === ctx.businessDate) ?? null,
+      notes: [...cashNotesOf(ctx.country)],
+      counts: countViews,
+      transfers: transfers.map(({ row, who }) => ({
+        id: row.id,
+        direction: row.direction,
+        amountMinor: text(row.amountMinor),
+        reference: row.reference,
+        note: row.note,
+        businessDate: row.businessDate,
+        createdBy: who ?? row.createdBy,
+        createdAt: row.createdAt.toISOString(),
+      })),
+    };
   });
 }

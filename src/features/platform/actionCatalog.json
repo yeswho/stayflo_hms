@@ -3414,7 +3414,7 @@
     "input": [
       {
         "name": "check",
-        "type": "'arrival' | 'departure' | 'payment_intent' | 'house_folio' | 'kitchen_order'",
+        "type": "'arrival' | 'departure' | 'payment_intent' | 'house_folio' | 'kitchen_order' | 'expense_w…",
         "optional": false
       },
       {
@@ -3678,7 +3678,7 @@
     "idempotent": false,
     "exportName": "openReceipt",
     "file": "src/features/payables/actions.ts",
-    "line": 104,
+    "line": 117,
     "input": [
       {
         "name": "propertySlug",
@@ -3702,7 +3702,7 @@
     "idempotent": false,
     "exportName": "requestReceiptUpload",
     "file": "src/features/payables/actions.ts",
-    "line": 90,
+    "line": 103,
     "input": [
       {
         "name": "propertySlug",
@@ -3717,6 +3717,64 @@
     ]
   },
   {
+    "id": "cash.count",
+    "name": "cash.count",
+    "kind": "staff",
+    "feature": "payables",
+    "scope": "property",
+    "permission": "cash.count",
+    "idempotent": true,
+    "exportName": "countCash",
+    "file": "src/features/payables/actions.ts",
+    "line": 65,
+    "input": [
+      {
+        "name": "mode",
+        "type": "'notes' | 'total'",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "cash.transfer",
+    "name": "cash.transfer",
+    "kind": "staff",
+    "feature": "payables",
+    "scope": "property",
+    "permission": "cash.transfer",
+    "idempotent": true,
+    "exportName": "transferCash",
+    "file": "src/features/payables/actions.ts",
+    "line": 70,
+    "input": [
+      {
+        "name": "direction",
+        "type": "'deposit' | 'withdrawal'",
+        "optional": false
+      },
+      {
+        "name": "amount",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reference",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "note",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "expense_category.save",
     "name": "expense_category.save",
     "kind": "staff",
@@ -3726,7 +3784,7 @@
     "idempotent": true,
     "exportName": "saveExpenseCategory",
     "file": "src/features/payables/actions.ts",
-    "line": 63,
+    "line": 76,
     "input": [
       {
         "name": "id",
@@ -3765,7 +3823,7 @@
     "idempotent": true,
     "exportName": "decideExpense",
     "file": "src/features/payables/actions.ts",
-    "line": 51,
+    "line": 52,
     "input": [
       {
         "name": "expenseId",
@@ -3794,7 +3852,7 @@
     "idempotent": true,
     "exportName": "recordExpense",
     "file": "src/features/payables/actions.ts",
-    "line": 46,
+    "line": 47,
     "input": [
       {
         "name": "categoryId",
@@ -3858,7 +3916,7 @@
     "idempotent": true,
     "exportName": "reverseExpense",
     "file": "src/features/payables/actions.ts",
-    "line": 57,
+    "line": 58,
     "input": [
       {
         "name": "expenseId",
@@ -3882,7 +3940,7 @@
     "idempotent": true,
     "exportName": "cancelBill",
     "file": "src/features/payables/actions.ts",
-    "line": 28,
+    "line": 29,
     "input": [
       {
         "name": "billId",
@@ -3906,7 +3964,7 @@
     "idempotent": true,
     "exportName": "recordBill",
     "file": "src/features/payables/actions.ts",
-    "line": 22,
+    "line": 23,
     "input": [
       {
         "name": "vendorId",
@@ -3955,7 +4013,7 @@
     "idempotent": true,
     "exportName": "recordVendorCredit",
     "file": "src/features/payables/actions.ts",
-    "line": 33,
+    "line": 34,
     "input": [
       {
         "name": "billId",
@@ -3999,7 +4057,7 @@
     "idempotent": true,
     "exportName": "recordVendorPayment",
     "file": "src/features/payables/actions.ts",
-    "line": 38,
+    "line": 39,
     "input": [
       {
         "name": "vendorId",
@@ -4043,7 +4101,7 @@
     "idempotent": false,
     "exportName": "updatePayablesSettings",
     "file": "src/features/payables/actions.ts",
-    "line": 68,
+    "line": 81,
     "input": [
       {
         "name": "approvalLimit",
@@ -4062,7 +4120,7 @@
     "idempotent": false,
     "exportName": "saveVendor",
     "file": "src/features/payables/actions.ts",
-    "line": 17,
+    "line": 18,
     "input": [
       {
         "name": "id",

@@ -141,7 +141,7 @@ export const taxRule = pgTable(
  * `city_ledger` (Unit 11.3): a company account's payment or write-off, journaled when it is recorded.
  * `payables` (Unit 15.1): a vendor's bill, payment, credit note or cancellation, the same way.
  */
-export const journalSourceEnum = pgEnum('journal_source', ['folio_postings', 'city_ledger', 'payables', 'expense']);
+export const journalSourceEnum = pgEnum('journal_source', ['folio_postings', 'city_ledger', 'payables', 'expense', 'cash']);
 
 /**
  * What money is spent on, in the staff's words (Unit 15.2, FR-28.2): a name, its Nepali name and the

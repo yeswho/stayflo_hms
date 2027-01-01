@@ -32,6 +32,8 @@ import { issueInvoice } from '@/features/invoicing/actions';
 import { runAuditStep } from '@/features/night-audit';
 import { startAudit } from '@/features/night-audit/actions';
 import { completeSetup, setBaseRate } from '@/features/onboarding/actions';
+import { countCash } from '@/features/payables/actions';
+import { cashPosition } from '@/features/payables/service/cash';
 import { createRatePlan } from '@/features/rates/actions';
 import { assignRoom, createGroupBlock, createReservation, pickUpReservation } from '@/features/reservations/actions';
 import { createMenuCategory, createMenuItem, deliverKitchenOrder, markKitchenOrderReady, placeKitchenOrder, startKitchenOrder } from '@/features/restaurant/actions';
@@ -40,6 +42,7 @@ import { createProperty } from '@/features/tenancy/actions';
 import { db } from '@/libs/DB';
 import { businessDay, chargeCode, event, folio, folioPosting, organization, orgMember, outbox, property, propertyMember, ratePlan, reservation, room, roomType } from '@/models/Schema';
 import { systemTransaction } from '@/server/tx';
+import { toDecimalString } from '@/utils/money';
 import { runJob } from '@/workers/runJob';
 import { ensureDemoClerk, STAFF } from './clerk';
 
@@ -102,6 +105,15 @@ async function drainAudit() {
 
 async function nightAudit() {
   as('bikash');
+  // The drawer is counted before the audit (Unit 15.3): a float of NPR 20,000 the first night, then exactly
+  // what it should hold
+  const position = await system(tx => cashPosition(tx, { orgId: ORG, propertyId }));
+  const expected = position.expectedMinor < 0n ? 0n : position.expectedMinor;
+  await call(countCash, {
+    mode: 'total',
+    total: position.last === null ? '20000' : toDecimalString(expected, 'NPR'),
+    reason: position.expectedMinor < 0n ? 'Float topped up from the safe' : null,
+  }, 'countCash');
   await call(startAudit, {}, 'startAudit');
   await drainAudit();
   const [p] = await system(tx => tx.select({ date: property.currentBusinessDate }).from(property).where(eq(property.id, propertyId)));

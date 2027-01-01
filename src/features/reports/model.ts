@@ -147,6 +147,8 @@ export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: bo
 };
 
 /** Night audit's revenue by charge code for the closed day (once the daily revenue report). */
+/** The night audit report's vendor payments by method (Unit 15.3): settled, TDS withheld, and paid out. */
+export const VENDOR_PAYMENTS_BY_METHOD: ReportColumn[] = [col('method', 'enum'), col('payments', 'count'), col('amount', 'money'), col('tds', 'money'), col('paid_out', 'money')];
 export const REVENUE_BY_CODE: ReportColumn[] = [col('code', 'text'), col('name', 'text'), col('net', 'money'), col('tax', 'money'), col('total', 'money')];
 
 /** The reports a property in this country can see: every market's, and its own market's. */

@@ -5,11 +5,11 @@ import { alias } from 'drizzle-orm/pg-core';
 import { trialBalanceRows } from '@/features/accounting';
 import { agingByAccount } from '@/features/city-ledger';
 import { cbmsDate, invoiceNumber, salesSplit } from '@/features/invoicing';
-import { agingByVendor, expensesBetween, purchasesBetween } from '@/features/payables';
+import { agingByVendor, cashCountOn, expensesBetween, moneyOutOn, purchasesBetween } from '@/features/payables';
 import { auditLog, cbmsSync, channelBooking, channelBookingRoom, chargeCode, companyAccount, dailyStat, event, eventDay, folio, folioPosting, groupBlock, guest, invoice, orgMember, payment, property, ratePlan, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
 import { daysBetween } from '@/utils/BusinessDate';
 import { divRoundHalfUp } from '@/utils/money';
-import { PAGE_ROWS, REPORT_SPEC, REVENUE_BY_CODE } from '../model';
+import { PAGE_ROWS, REPORT_SPEC, REVENUE_BY_CODE, VENDOR_PAYMENTS_BY_METHOD } from '../model';
 import 'server-only';
 
 // The reports (FR-14.5, FR-12.3, Unit 4.11). Each returns rows keyed by its REPORT_SPEC columns, over the
@@ -775,5 +775,80 @@ export async function nightAuditData(tx: DbExecutor, scope: Scope, date: string)
     revenue: { columns: REVENUE_BY_CODE, rows: byCode, totals: byCodeTotals },
     payments: await runReport(tx, scope, { report: 'payments', ...day }),
     tax: await runReport(tx, scope, { report: 'tax', ...day }),
+    moneyOut: await moneyOutData(tx, scope, date, BigInt(byCodeTotals?.net ?? '0')),
+  };
+}
+
+/**
+ * The night audit report's money out (Unit 15.3, FR-28.3): expenses by category, vendor payments by method,
+ * the day's cash count, and an estimated profit: revenue before tax less the day's expenses and bills before
+ * VAT. An estimate, because bills are counted on the day they are recorded, not the day they are used.
+ */
+async function moneyOutData(tx: DbExecutor, scope: Scope, date: string, revenueNetMinor: bigint) {
+  const out = await moneyOutOn(tx, scope, date);
+  const count = await cashCountOn(tx, scope, date);
+  let paid = 0n;
+  let withheld = 0n;
+  let payments = 0;
+  const rows = out.vendorPayments.map((p) => {
+    paid += p.amountMinor;
+    withheld += p.tdsMinor;
+    payments += p.payments;
+    return { method: p.method, payments: p.payments, amount: p.amountMinor.toString(), tds: p.tdsMinor.toString(), paid_out: (p.amountMinor - p.tdsMinor).toString() };
+  });
+  return {
+    expenses: await runReport(tx, scope, { report: 'expenses', from: date, to: date }),
+    vendorPayments: {
+      columns: VENDOR_PAYMENTS_BY_METHOD,
+      rows,
+      totals: rows.length === 0 ? null : { payments, amount: paid.toString(), tds: withheld.toString(), paid_out: (paid - withheld).toString() },
+    },
+    cash: count
+      ? {
+          opening: count.previousCountId === null,
+          openingMinor: count.openingMinor.toString(),
+          inMinor: count.cashInMinor.toString(),
+          outMinor: count.cashOutMinor.toString(),
+          bankedMinor: count.bankedMinor.toString(),
+          expectedMinor: count.expectedMinor.toString(),
+          countedMinor: count.countedMinor.toString(),
+          differenceMinor: count.differenceMinor.toString(),
+          reason: count.reason,
+        }
+      : null,
+    expensesMinor: out.expensesMinor.toString(),
+    billsMinor: out.billsMinor.toString(),
+    vendorPaidMinor: paid.toString(),
+    revenueNetMinor: revenueNetMinor.toString(),
+    expensesNetMinor: out.expensesNetMinor.toString(),
+    billsNetMinor: out.billsNetMinor.toString(),
+    profitMinor: (revenueNetMinor - out.expensesNetMinor - out.billsNetMinor).toString(),
+  };
+}
+
+/** What the night audit page shows of a closed day beside its report (Unit 15.3): money in, money out, profit, cash. */
+export type DayMoney = {
+  paymentsNetMinor: string;
+  expensesMinor: string;
+  vendorPaidMinor: string;
+  billsMinor: string;
+  profitMinor: string;
+  /** The count's difference; null when the drawer wasn't counted, or for the opening count. */
+  cashDifferenceMinor: string | null;
+  cashCounted: boolean;
+};
+
+export async function dayMoney(tx: DbExecutor, scope: Scope, date: string): Promise<DayMoney> {
+  const [, revenue] = await revenueByCode(tx, scope, date);
+  const payments = await runReport(tx, scope, { report: 'payments', from: date, to: date });
+  const out = await moneyOutData(tx, scope, date, BigInt(revenue?.net ?? '0'));
+  return {
+    paymentsNetMinor: String(payments.totals?.net ?? '0'),
+    expensesMinor: out.expensesMinor,
+    vendorPaidMinor: out.vendorPaidMinor,
+    billsMinor: out.billsMinor,
+    profitMinor: out.profitMinor,
+    cashDifferenceMinor: out.cash && !out.cash.opening ? out.cash.differenceMinor : null,
+    cashCounted: out.cash !== null,
   };
 }

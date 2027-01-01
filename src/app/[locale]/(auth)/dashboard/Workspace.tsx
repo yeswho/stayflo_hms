@@ -99,6 +99,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
             ...item(can(ctx, 'folio.read'), `${base}/house-accounts`, t('house_accounts'), 'house-accounts'),
             ...item(can(ctx, 'city_ledger.read'), `${base}/city-ledger`, t('city_ledger'), 'city-ledger'),
             ...item(can(ctx, 'expense.record') || can(ctx, 'expense.approve'), `${base}/expenses`, t('expenses'), 'expenses'),
+            ...item(can(ctx, 'cash.count') || can(ctx, 'cash.transfer'), `${base}/cash`, t('cash'), 'cash'),
             ...item(can(ctx, 'payables.read'), `${base}/vendors`, t('vendors'), 'vendors'),
             ...item(can(ctx, 'night_audit.run'), `${base}/night-audit`, t('night_audit'), 'night-audit'),
             ...item(can(ctx, 'accounting.read'), `${base}/accounting/trial-balance`, t('trial_balance'), 'trial-balance'),

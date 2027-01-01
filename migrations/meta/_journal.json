@@ -953,6 +953,20 @@
       "when": 1798794801960,
       "tag": "0135_expenses-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1798797633983,
+      "tag": "0136_cash-drawer",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1798797638896,
+      "tag": "0137_cash-drawer-rls",
+      "breakpoints": true
     }
   ]
 }

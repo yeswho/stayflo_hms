@@ -32,7 +32,7 @@ type Props = {
 /** One row of a check, as shown: where to resolve it, what it is, and the figures. */
 type Row = { id: string; href: string; title: string; detail: string; figure: string | null; acknowledged: NightAuditView['checks']['arrival'][number]['acknowledged'] };
 
-const CHECKS: readonly PrecheckName[] = ['arrival', 'departure', 'house_folio', 'payment_intent', 'kitchen_order'];
+const CHECKS: readonly PrecheckName[] = ['arrival', 'departure', 'house_folio', 'payment_intent', 'kitchen_order', 'expense_waiting', 'cash_count'];
 
 /**
  * Night audit pre-checks (FR-14.1, Unit 4.9): what is still open on the business date. Each item links to
@@ -97,6 +97,22 @@ export function NightAuditPrechecks(props: Props) {
       detail: `${k.guest} · ${t('room', { number: k.room })}`,
       figure: t(`kitchen_status_${k.status}`),
       acknowledged: k.acknowledged,
+    })),
+    expense_waiting: checks.expense_waiting.map(e => ({
+      id: e.id,
+      href: `${base}/expenses`,
+      title: e.payee ?? e.category,
+      detail: e.payee ? `${e.category} · ${formatAd(e.businessDate, locale)}` : formatAd(e.businessDate, locale),
+      figure: money(e.totalMinor),
+      acknowledged: e.acknowledged,
+    })),
+    cash_count: checks.cash_count.map(c => ({
+      id: c.id,
+      href: `${base}/cash`,
+      title: t('cash_count_item'),
+      detail: formatAd(c.businessDate, locale),
+      figure: null,
+      acknowledged: c.acknowledged,
     })),
   };
 
@@ -192,7 +208,7 @@ export function NightAuditPrechecks(props: Props) {
         </p>
       )}
       {lastRun && props.report && (
-        <NightAuditReport businessDate={lastRun.businessDate} report={lastRun.report} property={props.property} actions={props.report} />
+        <NightAuditReport businessDate={lastRun.businessDate} report={lastRun.report} money={lastRun.money} currency={props.currency} property={props.property} actions={props.report} />
       )}
       {confirming && props.start && dayStatus === 'open' && !ahead && (
         // Closing the day can't be undone: one deliberate second step, inline rather than a modal

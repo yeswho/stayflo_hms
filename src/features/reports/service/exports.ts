@@ -156,6 +156,40 @@ async function nightAuditSheets(tx: DbExecutor, scope: Scope, date: string, curr
     : [[text(m.na_not_closed)]];
   const totals = data.inHouse.totals;
   const sections = (title: string, rows: SheetCell[][]) => [[text(title, true)], ...rows, []];
+  // Money out (Unit 15.3): expenses, vendor payments, the cash count, and the day's estimated profit
+  const moneyOutRows = (out: typeof data.moneyOut): SheetCell[][] => {
+    const cash = out.cash;
+    return [
+      ...sections(m.na_money_out, [
+        figure(m.na_expenses, 'money', out.expensesMinor),
+        figure(m.na_bills, 'money', out.billsMinor),
+        figure(m.na_vendor_paid, 'money', out.vendorPaidMinor),
+      ]),
+      ...sections(m.na_expenses_by_category, out.expenses.rows.length === 0 ? [[text(m.na_expenses_none)]] : sheetRows(out.expenses, currency, locale, true)),
+      ...sections(m.na_vendor_payments, out.vendorPayments.rows.length === 0 ? [[text(m.na_vendor_payments_none)]] : sheetRows(out.vendorPayments, currency, locale, true)),
+      ...sections(m.na_cash, !cash
+        ? [[text(m.na_cash_not_counted)]]
+        : cash.opening
+          ? [[text(m.na_cash_opening)], figure(m.na_cash_counted, 'money', cash.countedMinor)]
+          : [
+              figure(m.na_cash_opening_amount, 'money', cash.openingMinor),
+              figure(m.na_cash_in, 'money', cash.inMinor),
+              figure(m.na_cash_out, 'money', cash.outMinor),
+              figure(m.na_cash_banked, 'money', cash.bankedMinor),
+              figure(m.na_cash_expected, 'money', cash.expectedMinor),
+              figure(m.na_cash_counted, 'money', cash.countedMinor),
+              figure(m.na_cash_difference, 'money', cash.differenceMinor),
+              ...(cash.reason ? [[text(m.na_cash_reason), text(cash.reason)]] : []),
+            ]),
+      ...sections(m.na_profit, [
+        figure(m.na_revenue_net, 'money', out.revenueNetMinor),
+        figure(m.na_expenses_net, 'money', out.expensesNetMinor),
+        figure(m.na_bills_net, 'money', out.billsNetMinor),
+        [text(m.na_profit_estimate, true), cellOf('money', out.profitMinor, currency, locale)],
+        [text(m.na_profit_note)],
+      ]),
+    ];
+  };
   const first: SheetCell[][] = [
     [text(prop!.name, true)],
     [text(m.report_night_audit, true), text(date)],
@@ -168,6 +202,7 @@ async function nightAuditSheets(tx: DbExecutor, scope: Scope, date: string, curr
     ]),
     ...sections(m.na_in_house, data.inHouse.rows.length === 0 ? [[text(m.na_in_house_none)]] : sheetRows(data.inHouse, currency, locale, true)),
     ...sections(m.na_revenue, data.revenue.rows.length === 0 ? [[text(m.na_revenue_none)]] : sheetRows(data.revenue, currency, locale, true)),
+    ...moneyOutRows(data.moneyOut),
   ];
   return {
     sheets: [

@@ -1,6 +1,7 @@
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { DbExecutor } from '@/server/db';
 import { and, asc, eq, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
+import { cashCountOn, waitingExpenses } from '@/features/payables';
 import { folio, folioPosting, guest, kitchenOrder, orgMember, paymentIntent, reservation, room, roomAssignment, roomType } from '@/models/Schema';
 import { nightAuditAck } from '../schema';
 import 'server-only';
@@ -10,8 +11,8 @@ import 'server-only';
 // account) or acknowledged here, which leaves it to the audit: an arrival acknowledged becomes a no-show.
 
 type Scope = { orgId: string; propertyId: string };
-export type PrecheckName = 'arrival' | 'departure' | 'house_folio' | 'payment_intent' | 'kitchen_order';
-export const PRECHECK_NAMES: readonly PrecheckName[] = ['arrival', 'departure', 'house_folio', 'payment_intent', 'kitchen_order'];
+export type PrecheckName = 'arrival' | 'departure' | 'house_folio' | 'payment_intent' | 'kitchen_order' | 'expense_waiting' | 'cash_count';
+export const PRECHECK_NAMES: readonly PrecheckName[] = ['arrival', 'departure', 'house_folio', 'payment_intent', 'kitchen_order', 'expense_waiting', 'cash_count'];
 
 type Acknowledgement = { by: string; at: string; note: string | null };
 type Base = { id: string; acknowledged: Acknowledgement | null };
@@ -21,7 +22,19 @@ type HouseFolioItem = Base & { payee: string; balanceMinor: string };
 type IntentItem = Base & { provider: string; amountMinor: string; createdAt: string; folioId: string; reservationId: string | null; confirmationNo: string | null; payee: string };
 /** A room-service order not yet delivered or cancelled (Unit 5.7): it isn't billed until delivered. */
 type KitchenOrderItem = Base & { kotNo: number; businessDate: string; room: string; guest: string; status: 'placed' | 'preparing' | 'ready'; reservationId: string };
-export type Prechecks = { arrival: ArrivalItem[]; departure: DepartureItem[]; house_folio: HouseFolioItem[]; payment_intent: IntentItem[]; kitchen_order: KitchenOrderItem[] };
+/** An expense above the limit no manager has decided (Unit 15.3): acknowledged, it keeps waiting. */
+type ExpenseWaitingItem = Base & { payee: string | null; category: string; totalMinor: string; businessDate: string };
+/** The drawer not counted today (Unit 15.3): one item, whose id is the property's. */
+type CashCountItem = Base & { businessDate: string };
+export type Prechecks = {
+  arrival: ArrivalItem[];
+  departure: DepartureItem[];
+  house_folio: HouseFolioItem[];
+  payment_intent: IntentItem[];
+  kitchen_order: KitchenOrderItem[];
+  expense_waiting: ExpenseWaitingItem[];
+  cash_count: CashCountItem[];
+};
 
 const guestName = sql<string>`btrim(${guest.firstName} || ' ' || ${guest.lastName})`;
 
@@ -100,6 +113,10 @@ export async function loadPrechecks(tx: DbExecutor, scope: Scope, date: string):
     .where(and(own(kitchenOrder), inArray(kitchenOrder.status, ['placed', 'preparing', 'ready'])))
     .orderBy(asc(kitchenOrder.placedAt), asc(kitchenOrder.kotNo));
 
+  // Money out (Unit 15.3): expenses waiting for a manager, and the day's cash count
+  const expensesWaiting = await waitingExpenses(tx, scope);
+  const counted = await cashCountOn(tx, scope, date);
+
   const acks = await tx
     .select({ check: nightAuditAck.check, itemId: nightAuditAck.itemId, note: nightAuditAck.note, by: sql<string>`coalesce(${orgMember.displayName}, ${nightAuditAck.acknowledgedBy})`, at: nightAuditAck.acknowledgedAt })
     .from(nightAuditAck)
@@ -121,6 +138,8 @@ export async function loadPrechecks(tx: DbExecutor, scope: Scope, date: string):
     house_folio: houseFolios.map(f => ({ ...f, acknowledged: ackOf('house_folio', f.id) })),
     payment_intent: intents.map(i => ({ ...i, createdAt: i.createdAt.toISOString(), acknowledged: ackOf('payment_intent', i.id) })),
     kitchen_order: kitchen.map(k => ({ ...k, status: k.status as KitchenOrderItem['status'], acknowledged: ackOf('kitchen_order', k.id) })),
+    expense_waiting: expensesWaiting.map(e => ({ ...e, acknowledged: ackOf('expense_waiting', e.id) })),
+    cash_count: counted ? [] : [{ id: scope.propertyId, businessDate: date, acknowledged: ackOf('cash_count', scope.propertyId) }],
   };
 }
 

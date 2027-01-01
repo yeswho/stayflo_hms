@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { seedAccounting } from '@/features/accounting';
 import { runAuditStep, runScheduledAudit, tickAudits } from '@/features/night-audit';
 import { retryAudit, startAudit } from '@/features/night-audit/actions';
-import { auditLog, businessDay, chargeCode, dailyStat, folio, folioPosting, guest, hkTask, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, outbox, property, propertyMember, ratePlan, reservation, reservationNight, room, roomAssignment, roomType, roomTypeInventory } from '@/models/Schema';
+import { auditLog, businessDay, cashCount, chargeCode, dailyStat, folio, folioPosting, guest, hkTask, nightAuditAck, nightAuditRun, nightAuditStep, organization, orgMember, outbox, property, propertyMember, ratePlan, reservation, reservationNight, room, roomAssignment, roomType, roomTypeInventory } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
 import { runJob } from '@/workers/runJob';
@@ -108,6 +108,8 @@ describe('night audit run (Unit 4.10)', () => {
       ids.inHouse = await book('R-1', 'checked_in', day(-1), day(1), 5000_00n, '101');
       ids.noShow = await book('R-2', 'confirmed', TODAY, day(2), 4000_00n, null);
       ids.arrived = await book('R-3', 'checked_in', TODAY, day(1), 3000_00n, '102');
+      // The drawer is counted for the day (Unit 15.3 added it to the pre-checks)
+      await tx.insert(cashCount).values({ ...s, businessDate: TODAY, openingMinor: 0n, cashInMinor: 0n, cashOutMinor: 0n, bankedMinor: 0n, expectedMinor: 0n, countedMinor: 0n, differenceMinor: 0n, countedBy: 'user_na' });
     });
     as('user_na');
   });

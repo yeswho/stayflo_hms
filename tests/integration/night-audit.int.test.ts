@@ -100,7 +100,10 @@ describe('night audit pre-checks (Unit 4.9)', () => {
   it('lists what is still open on the business date', async () => {
     const audit = await view();
 
-    expect(audit).toMatchObject({ businessDate: TODAY, dayStatus: 'open', outstanding: 5 });
+    // Five items, and the drawer not counted (Unit 15.3)
+    expect(audit).toMatchObject({ businessDate: TODAY, dayStatus: 'open', outstanding: 6 });
+    expect(audit.checks.cash_count).toEqual([{ id: ids.pokhara, businessDate: TODAY, acknowledged: null }]);
+    expect(audit.checks.expense_waiting).toEqual([]);
     expect(audit.checks.arrival.map(a => a.confirmationNo)).toEqual(['R-1', 'R-2']);
     expect(audit.checks.arrival[0]).toMatchObject({ id: ids.late, guest: 'Asha Gurung', arrival: day(-1), roomType: 'DLX', guarantee: 'none', acknowledged: null });
     expect(audit.checks.departure).toEqual([{ id: ids.out, confirmationNo: 'R-5', guest: 'Asha Gurung', departure: TODAY, room: '204', balanceMinor: '150000', acknowledged: null }]);
@@ -117,7 +120,7 @@ describe('night audit pre-checks (Unit 4.9)', () => {
 
     const audit = await view();
 
-    expect(audit.outstanding).toBe(3);
+    expect(audit.outstanding).toBe(4);
     expect(audit.checks.arrival[0]!.acknowledged).toMatchObject({ by: 'Sita Rai', note: 'Will be a no-show' });
 
     const rows = await db().select().from(nightAuditAck);
@@ -125,7 +128,7 @@ describe('night audit pre-checks (Unit 4.9)', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ businessDate: TODAY, check: 'arrival', acknowledgedBy: 'user_na' });
 
-    for (const [check, id] of [['departure', ids.out], ['house_folio', ids.house], ['payment_intent', ids.intent]] as const) {
+    for (const [check, id] of [['departure', ids.out], ['house_folio', ids.house], ['payment_intent', ids.intent], ['cash_count', ids.pokhara]] as const) {
       expect((await ack(check, [id!])).ok).toBe(true);
     }
 

@@ -4,11 +4,11 @@ import { createTestDb } from '@tests/support/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedAccounting } from '@/features/accounting';
-import { cancelBill, decideExpense, recordBill, recordExpense, recordVendorCredit, recordVendorPayment, reverseExpense, saveVendor, updatePayablesSettings } from '@/features/payables/actions';
-import { account, expenseCategory, organization, orgMember, property, propertyMember } from '@/models/Schema';
+import { cancelBill, countCash, decideExpense, recordBill, recordExpense, recordVendorCredit, recordVendorPayment, reverseExpense, saveVendor, transferCash, updatePayablesSettings } from '@/features/payables/actions';
+import { account, businessDay, expenseCategory, organization, orgMember, property, propertyMember } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 
-// Tenant isolation of the money-out tables (Units 15.1–15.2, rule 2): each org fills every table through
+// Tenant isolation of the money-out tables (Units 15.1–15.3, rule 2): each org fills every table through
 // the real actions, then reads and writes as the other. The pattern of src/server/rls.int.test.ts.
 
 const h = vi.hoisted(() => ({
@@ -25,10 +25,10 @@ vi.mock('@/server/db', () => ({
 
 const ORGS = ['org_a', 'org_b'] as const;
 const TODAY = '2027-01-10';
-const TABLES = ['vendor', 'tds_type', 'purchase_bill', 'purchase_bill_line', 'vendor_payment', 'ap_allocation', 'vendor_credit', 'bill_cancellation', 'expense_category', 'payables_setting', 'expense', 'expense_decision', 'expense_reversal'];
+const TABLES = ['vendor', 'tds_type', 'purchase_bill', 'purchase_bill_line', 'vendor_payment', 'ap_allocation', 'vendor_credit', 'bill_cancellation', 'expense_category', 'payables_setting', 'expense', 'expense_decision', 'expense_reversal', 'cash_count', 'cash_transfer'];
 type Result = { ok: boolean; data?: any; error?: any };
 
-describe('money-out tenant isolation (Units 15.1–15.2)', () => {
+describe('money-out tenant isolation (Units 15.1–15.3)', () => {
   const db = () => h.testDb!.db;
   const ids: Record<string, string> = {};
 
@@ -58,6 +58,9 @@ describe('money-out tenant isolation (Units 15.1–15.2)', () => {
     const waiting = await call(recordExpense, { categoryId: taxi, total: '5000', vat: '0', method: 'cash', vendorId: null, payee: 'Plumber', payeeTaxId: '', reference: '', note: '', receiptKey: null });
     h.session = { userId: `gm_${orgId}`, orgId, orgRole: 'org:member' };
     await call(decideExpense, { expenseId: waiting.id, approved: true, reason: '' });
+    // The cash drawer (Unit 15.3): the opening count, then a deposit
+    await call(countCash, { mode: 'total', total: '20000', reason: null });
+    await call(transferCash, { direction: 'deposit', amount: '500', reference: 'SLIP-1', note: null });
   };
 
   beforeAll(async () => {
@@ -72,6 +75,7 @@ describe('money-out tenant isolation (Units 15.1–15.2)', () => {
         await tx.insert(orgMember).values(['gm', 'fd'].map(who => ({ orgId, userId: `${who}_${orgId}`, clerkRole: 'org:member', clerkMembershipId: `m_${who}_${orgId}`, clerkCreatedAt: 0, clerkUpdatedAt: 0 })));
         const [p] = await tx.insert(property).values({ orgId, slug: 'kathmandu', name: orgId, taxId: '601234567', address: { line1: 'Thamel', city: 'Kathmandu' }, currentBusinessDate: TODAY }).returning({ id: property.id });
         ids[orgId] = p!.id;
+        await tx.insert(businessDay).values({ orgId, propertyId: p!.id, businessDate: TODAY });
         await tx.insert(propertyMember).values([
           { orgId, propertyId: p!.id, userId: `gm_${orgId}`, role: 'general_manager', grantedBy: 'x' },
           { orgId, propertyId: p!.id, userId: `fd_${orgId}`, role: 'front_desk', grantedBy: 'x' },

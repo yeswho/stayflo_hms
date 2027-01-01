@@ -151,3 +151,43 @@ export const SaveExpenseCategoryInput = z.object({
   isActive: z.boolean(),
 });
 export type SaveExpenseCategoryData = z.output<typeof SaveExpenseCategoryInput>;
+
+/**
+ * The notes a drawer is counted by, largest first, in minor units (Unit 15.3, FR-28.3); coins are counted as
+ * one amount. A market without a list is counted as a total.
+ */
+const CASH_NOTES: Record<string, readonly number[]> = {
+  NP: [100000, 50000, 10000, 5000, 2000, 1000, 500],
+  IN: [50000, 20000, 10000, 5000, 2000, 1000],
+};
+export const cashNotesOf = (country: string): readonly number[] => CASH_NOTES[country] ?? [];
+
+/**
+ * The day's cash count: by note (how many of each of the market's notes, and the coins as an amount) or as a
+ * total. A difference from the expected amount needs a reason.
+ */
+export const CountCashInput = z.discriminatedUnion('mode', [
+  z.object({
+    mode: z.literal('notes'),
+    notes: z.array(z.object({ valueMinor: z.number().int().positive(), quantity: z.number().int().min(0).max(100000) })).min(1).max(20),
+    coins: amountOrZero,
+    reason: optionalText(300),
+  }),
+  z.object({
+    mode: z.literal('total'),
+    total: amountOrZero,
+    reason: optionalText(300),
+  }),
+]);
+export type CountCashData = z.output<typeof CountCashInput>;
+
+const CASH_TRANSFER_DIRECTIONS = ['deposit', 'withdrawal'] as const;
+
+/** Cash taken to the bank (a deposit) or brought from it (a withdrawal); a deposit needs its slip number. */
+export const TransferCashInput = z.object({
+  direction: z.enum(CASH_TRANSFER_DIRECTIONS),
+  amount,
+  reference: optionalText(60),
+  note: optionalText(300),
+});
+export type TransferCashData = z.output<typeof TransferCashInput>;

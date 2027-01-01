@@ -131,7 +131,11 @@ describe('reports and exports (Unit 4.11)', () => {
       await pay('payment', 'cash', 2000_00n);
       await pay('payment', 'khalti', 1000_00n);
       await pay('refund', 'cash', 500_00n);
-      await tx.insert(nightAuditAck).values({ ...s, businessDate: TODAY, check: 'arrival', itemId: ids.noShow, acknowledgedBy: 'user_na' });
+      await tx.insert(nightAuditAck).values([
+        { ...s, businessDate: TODAY, check: 'arrival', itemId: ids.noShow, acknowledgedBy: 'user_na' },
+        // Closed without counting the drawer (Unit 15.3)
+        { ...s, businessDate: TODAY, check: 'cash_count', itemId: s.propertyId, acknowledgedBy: 'user_na' },
+      ]);
     });
     as('user_na');
     // Audit the day: no-show and fee, room charges and taxes, journal, statistics; step 6 queues exports
@@ -260,6 +264,28 @@ describe('reports and exports (Unit 4.11)', () => {
       ['CXL', 'Cancellation fee', '8000.00', '1040.00', '9040.00'],
       ['ROOM', 'Room', '8000.00', '1944.00', '9944.00'],
       ['Total', '16000.00', '2984.00', '18984.00'],
+      [],
+      // Money out (Unit 15.3): nothing spent that day, the drawer not counted, profit = revenue before tax
+      ['Money out'],
+      ['Expenses', '0.00'],
+      ['Purchase bills recorded', '0.00'],
+      ['Paid to vendors', '0.00'],
+      [],
+      ['Expenses by category'],
+      ['No expenses on this day.'],
+      [],
+      ['Vendor payments by method'],
+      ['No vendor was paid on this day.'],
+      [],
+      ['Cash drawer'],
+      ['The drawer wasn’t counted on this day.'],
+      [],
+      ['Estimated profit'],
+      ['Revenue before tax', '16000.00'],
+      ['Expenses before VAT', '0.00'],
+      ['Bills before VAT', '0.00'],
+      ['Estimated profit', '16000.00'],
+      ['An estimate: bills count on the day they are recorded, not the day what they bought is used.'],
       [],
     ]);
     expect(sheetCells(files.get('xl/worksheets/sheet2.xml')!)[1]).toEqual(['Cash', '1', '2000.00', '1', '500.00', '1500.00']);

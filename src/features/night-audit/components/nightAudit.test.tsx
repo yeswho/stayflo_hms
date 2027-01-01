@@ -33,10 +33,12 @@ const data = (extra: Partial<NightAuditView> = {}): NightAuditView => ({
     house_folio: [{ id: H1, payee: 'Staff meals', balanceMinor: '80000', acknowledged: { by: 'Sita Rai', at: '2026-12-07T15:55:00Z', note: null } }],
     payment_intent: [{ id: 'i1', provider: 'khalti', amountMinor: '150000', createdAt: '2026-12-07T10:00:00Z', folioId: 'f1', reservationId: R1, confirmationNo: 'PKR-1001', payee: 'Asha Gurung', acknowledged: null }],
     kitchen_order: [{ id: 'k1', kotNo: 12, businessDate: '2026-12-07', room: '204', guest: 'Asha Gurung', status: 'ready', reservationId: R1, acknowledged: null }],
+    expense_waiting: [{ id: 'e1', payee: 'Ram Plumbing', category: 'Repairs and maintenance', totalMinor: '1250000', businessDate: '2026-12-07', acknowledged: null }],
+    cash_count: [{ id: 'p1', businessDate: '2026-12-07', acknowledged: null }],
   },
   ...extra,
 });
-const clear = { arrival: [], departure: [], house_folio: [], payment_intent: [], kitchen_order: [] };
+const clear = { arrival: [], departure: [], house_folio: [], payment_intent: [], kitchen_order: [], expense_waiting: [], cash_count: [] };
 const RUN = '00000000-0000-4000-8000-0000000000c1';
 const run = (extra: Partial<AuditRunView> = {}): AuditRunView => ({
   id: RUN,
@@ -57,11 +59,12 @@ const run = (extra: Partial<AuditRunView> = {}): AuditRunView => ({
     { step: 'exports', status: 'pending', attempts: 0, output: null, error: null },
   ],
   report: null,
+  money: null,
   ...extra,
 });
 const wrap = (node: React.ReactNode) => <NextIntlClientProvider locale="en" messages={messages}>{node}</NextIntlClientProvider>;
 
-describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
+describe('NightAuditPrechecks (Units 4.9, 5.7, 15.3)', () => {
   it('lists each check with links to resolve, and who acknowledged what', async () => {
     await render(wrap(<NightAuditPrechecks data={data()} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={null} retry={null} report={null} />));
 
@@ -79,6 +82,11 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
     await expect.element(page.getByRole('heading', { name: /^Room-service orders not delivered\s*1$/ })).toBeVisible();
     await expect.element(page.getByRole('link', { name: 'KOT 12' })).toHaveAttribute('href', '/dashboard/pokhara/kitchen');
     await expect.element(page.getByText('Ready, not delivered')).toBeVisible();
+    // Money out (Unit 15.3): expenses waiting for a manager, and the drawer not counted
+    await expect.element(page.getByRole('heading', { name: /^Expenses waiting for approval\s*1$/ })).toBeVisible();
+    await expect.element(page.getByRole('link', { name: 'Ram Plumbing' })).toHaveAttribute('href', '/dashboard/pokhara/expenses');
+    await expect.element(page.getByRole('heading', { name: /^Cash drawer not counted\s*1$/ })).toBeVisible();
+    await expect.element(page.getByRole('link', { name: 'Today’s cash count' })).toHaveAttribute('href', '/dashboard/pokhara/cash');
   });
 
   it('acknowledges one item or all of a check', async () => {
@@ -107,7 +115,7 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
   });
 
   it('says when everything is clear', async () => {
-    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: { arrival: [], departure: [], house_folio: [], payment_intent: [], kitchen_order: [] } })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={null} start={null} retry={null} report={null} />));
+    await render(wrap(<NightAuditPrechecks data={data({ outstanding: 0, checks: { arrival: [], departure: [], house_folio: [], payment_intent: [], kitchen_order: [], expense_waiting: [], cash_count: [] } })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={null} start={null} retry={null} report={null} />));
 
     await expect.element(page.getByRole('status')).toHaveTextContent('All pre-checks are resolved or acknowledged.');
     await expect.element(page.getByText('No gateway payment is waiting.')).toBeVisible();
@@ -208,6 +216,21 @@ describe('NightAuditPrechecks (Units 4.9, 5.7)', () => {
 
     await expect.element(page.getByText('The audit of 7 Dec 2026 finished at 23:25.')).toBeVisible();
     await expect.element(page.getByRole('heading', { name: /^Audit of/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the closed day\'s money in and out beside its report: payments, money out, the estimated profit, the cash count', async () => {
+    const money = { paymentsNetMinor: '4500000', expensesMinor: '120000', vendorPaidMinor: '500000', billsMinor: '1130000', profitMinor: '-250000', cashDifferenceMinor: '-30000', cashCounted: true };
+    const finished = run({ status: 'succeeded', error: null, finishedAt: '2026-12-07T17:40:00Z', report: { id: 'x1', status: 'succeeded' }, money });
+    await render(wrap(<NightAuditPrechecks data={data({ businessDate: '2026-12-08', run: finished })} currency="NPR" calendar="nepal" timezone="Asia/Kathmandu" property={property} acknowledge={vi.fn()} start={vi.fn()} retry={null} report={{ download: vi.fn(), remake: vi.fn() }} />));
+
+    const figures = page.getByRole('list', { name: 'The day’s money' }).or(page.getByLabelText('The day’s money'));
+
+    await expect.element(figures.getByText('NPR 45,000.00')).toBeVisible();
+    // Money out: expenses and vendor payments
+    await expect.element(figures.getByText('NPR 6,200.00')).toBeVisible();
+    await expect.element(figures.getByText('Expenses and vendor payments; bills recorded NPR 11,300.00')).toBeVisible();
+    await expect.element(figures.getByText('NPR 2,500.00')).toHaveClass(/text-destructive/);
+    await expect.element(figures.getByText('Short NPR 300.00')).toHaveClass(/text-destructive/);
   });
 
   it('offers the closed day\'s night audit report to download, waits while it is made, and makes it again', async () => {

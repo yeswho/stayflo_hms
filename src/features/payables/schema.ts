@@ -6,10 +6,10 @@
 // or deleted. A bill's open amount is total − Σ allocations − Σ credits − (its total, once cancelled).
 // Every bill, payment, credit and cancellation is journaled when it is recorded.
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, date, foreignKey, index, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, foreignKey, index, jsonb, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { account, expenseCategory, journalEntry, tdsType } from '../accounting/schema';
 import { paymentMethodEnum } from '../folio/schema';
-import { property } from '../tenancy/schema';
+import { businessDay, property } from '../tenancy/schema';
 
 /**
  * Someone the hotel buys from. `vat_registered` decides whether its bills carry input VAT;
@@ -350,5 +350,87 @@ export const expenseReversal = pgTable(
     foreignKey({ name: 'expense_reversal_expense_fk', columns: [t.orgId, t.propertyId, t.expenseId], foreignColumns: [expense.orgId, expense.propertyId, expense.id] }),
     foreignKey({ name: 'expense_reversal_journal_fk', columns: [t.orgId, t.propertyId, t.journalEntryId], foreignColumns: [journalEntry.orgId, journalEntry.propertyId, journalEntry.id] }),
     check('expense_reversal_reason', sql`length(trim(${t.reason})) between 3 and 300`),
+  ],
+);
+
+export const cashTransferDirectionEnum = pgEnum('cash_transfer_direction', ['deposit', 'withdrawal']);
+
+/**
+ * Cash taken from the drawer to the bank (a deposit) or brought from the bank (a withdrawal) (Unit 15.3,
+ * FR-28.3). Journaled when recorded between Cash on hand and Bank. **Append-only.**
+ */
+export const cashTransfer = pgTable(
+  'cash_transfer',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    direction: cashTransferDirectionEnum('direction').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    /** The deposit slip or cheque number. */
+    reference: text('reference'),
+    note: text('note'),
+    businessDate: date('business_date').notNull(),
+    journalEntryId: uuid('journal_entry_id').notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    foreignKey({ name: 'cash_transfer_journal_fk', columns: [t.orgId, t.propertyId, t.journalEntryId], foreignColumns: [journalEntry.orgId, journalEntry.propertyId, journalEntry.id] }),
+    unique('cash_transfer_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
+    index('cash_transfer_property_date_idx').on(t.propertyId, t.businessDate),
+    check('cash_transfer_amount', sql`${t.amountMinor} > 0`),
+  ],
+);
+
+/** One line of a count by note: a note's value in minor units and how many there are. */
+export type CashNoteCount = { valueMinor: string; quantity: number };
+
+/**
+ * The drawer counted, once a business date (Unit 15.3, FR-28.3). It keeps how the expected amount was made:
+ * the last count's counted amount (`opening`), cash in and out and banked since that count, so the night
+ * audit report reads it as it was. The first count of a property is its opening count: it sets the starting
+ * cash, with nothing expected and no difference. A difference needs a reason and is journaled to Cash over
+ * and short. **Append-only.**
+ */
+export const cashCount = pgTable(
+  'cash_count',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    businessDate: date('business_date').notNull(),
+    /** The count before this one; null for the opening count. */
+    previousCountId: uuid('previous_count_id'),
+    openingMinor: bigint('opening_minor', { mode: 'bigint' }).notNull(),
+    cashInMinor: bigint('cash_in_minor', { mode: 'bigint' }).notNull(),
+    cashOutMinor: bigint('cash_out_minor', { mode: 'bigint' }).notNull(),
+    /** Deposits less withdrawals since the last count; negative when more came from the bank. */
+    bankedMinor: bigint('banked_minor', { mode: 'bigint' }).notNull(),
+    expectedMinor: bigint('expected_minor', { mode: 'bigint' }).notNull(),
+    countedMinor: bigint('counted_minor', { mode: 'bigint' }).notNull(),
+    differenceMinor: bigint('difference_minor', { mode: 'bigint' }).notNull(),
+    /** The count by note, when it was counted that way; coins are counted as one amount. */
+    notes: jsonb('notes').$type<CashNoteCount[]>(),
+    coinsMinor: bigint('coins_minor', { mode: 'bigint' }),
+    reason: text('reason'),
+    journalEntryId: uuid('journal_entry_id'),
+    countedBy: text('counted_by').notNull(),
+    countedAt: timestamp('counted_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    foreignKey({ name: 'cash_count_day_fk', columns: [t.propertyId, t.businessDate], foreignColumns: [businessDay.propertyId, businessDay.businessDate] }),
+    foreignKey({ name: 'cash_count_journal_fk', columns: [t.orgId, t.propertyId, t.journalEntryId], foreignColumns: [journalEntry.orgId, journalEntry.propertyId, journalEntry.id] }),
+    foreignKey({ name: 'cash_count_previous_fk', columns: [t.orgId, t.propertyId, t.previousCountId], foreignColumns: [t.orgId, t.propertyId, t.id] }),
+    unique('cash_count_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
+    uniqueIndex('cash_count_one_per_day').on(t.propertyId, t.businessDate),
+    // Each count follows one count at most, so two can't both claim to follow the same one
+    uniqueIndex('cash_count_previous_unique').on(t.previousCountId).where(sql`${t.previousCountId} is not null`),
+    check('cash_count_sums', sql`(${t.previousCountId} is null or ${t.expectedMinor} = ${t.openingMinor} + ${t.cashInMinor} - ${t.cashOutMinor} - ${t.bankedMinor}) and ${t.differenceMinor} = ${t.countedMinor} - ${t.expectedMinor}`),
+    check('cash_count_amounts', sql`${t.countedMinor} >= 0 and ${t.cashInMinor} >= 0 and ${t.cashOutMinor} >= 0 and (${t.coinsMinor} is null or ${t.coinsMinor} >= 0)`),
+    check('cash_count_opening', sql`${t.previousCountId} is not null or (${t.openingMinor} = 0 and ${t.cashInMinor} = 0 and ${t.cashOutMinor} = 0 and ${t.bankedMinor} = 0 and ${t.expectedMinor} = ${t.countedMinor})`),
+    check('cash_count_difference', sql`(${t.differenceMinor} = 0) = (${t.journalEntryId} is null) and (${t.differenceMinor} = 0 or ${t.reason} is not null) and (${t.reason} is null or length(trim(${t.reason})) between 3 and 300)`),
   ],
 );

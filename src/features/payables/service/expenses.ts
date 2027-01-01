@@ -270,3 +270,17 @@ export async function expensesBetween(tx: DbExecutor, scope: Scope, from: string
   const rows = (result as unknown as { rows: { category: string; code: string; expenses: number; net: string; vat: string }[] }).rows;
   return rows.map(r => ({ category: r.category, code: r.code, expenses: Number(r.expenses), netMinor: BigInt(r.net), vatMinor: BigInt(r.vat) }));
 }
+
+/** Expenses still waiting for approval, oldest first, whatever their day (Unit 15.3: a night audit pre-check). */
+export async function waitingExpenses(tx: DbExecutor, scope: Scope) {
+  const result = await tx.execute(sql`
+    select e.id, coalesce(e.payee, v.name) as payee, c.name as category, e.total_minor::text as total, e.business_date::text as business_date
+    from expense e
+    join expense_category c on c.id = e.category_id
+    left join vendor v on v.id = e.vendor_id
+    where e.org_id = ${scope.orgId} and e.property_id = ${scope.propertyId} and e.needs_approval
+      and not exists (select 1 from expense_decision d where d.expense_id = e.id)
+    order by e.created_at
+  `);
+  return (result as unknown as { rows: { id: string; payee: string | null; category: string; total: string; business_date: string }[] }).rows.map(r => ({ id: r.id, payee: r.payee, category: r.category, totalMinor: r.total, businessDate: r.business_date }));
+}

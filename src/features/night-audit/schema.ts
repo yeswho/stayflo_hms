@@ -10,7 +10,7 @@ export const nightAuditRunStatusEnum = pgEnum('night_audit_run_status', ['pendin
 export const nightAuditStepEnum = pgEnum('night_audit_step_name', ['no_shows', 'room_charges', 'journal', 'statistics', 'close_day', 'exports']);
 export const nightAuditStepStatusEnum = pgEnum('night_audit_step_status', ['pending', 'running', 'succeeded', 'failed']);
 /** What a pre-check lists (FR-14.1). */
-export const precheckEnum = pgEnum('night_audit_precheck', ['arrival', 'departure', 'house_folio', 'payment_intent', 'kitchen_order']);
+export const precheckEnum = pgEnum('night_audit_precheck', ['arrival', 'departure', 'house_folio', 'payment_intent', 'kitchen_order', 'expense_waiting', 'cash_count']);
 
 /**
  * One night audit of a business date (Unit 4.10 starts and runs it). At most one pending, running or
@@ -103,6 +103,12 @@ export const dailyStat = pgTable(
     arrivals: integer('arrivals').notNull(),
     departures: integer('departures').notNull(),
     noShows: integer('no_shows').notNull(),
+    /** Money out (Unit 15.3): expenses journaled that day less reversals, with their VAT; 0 for days closed before. */
+    expensesMinor: bigint('expenses_minor', { mode: 'bigint' }).default(sql`0`).notNull(),
+    /** Purchase bills recorded that day (with VAT), less credit notes and cancellations. */
+    billsMinor: bigint('bills_minor', { mode: 'bigint' }).default(sql`0`).notNull(),
+    /** What vendors were paid that day (before TDS withheld). */
+    vendorPaidMinor: bigint('vendor_paid_minor', { mode: 'bigint' }).default(sql`0`).notNull(),
     computedAt: timestamp('computed_at', { withTimezone: true }).defaultNow().notNull(),
   },
   t => [

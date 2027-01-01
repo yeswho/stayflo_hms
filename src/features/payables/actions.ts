@@ -5,7 +5,8 @@ import { action } from '@/server/action';
 import { can } from '@/server/rbac';
 import { isOwnKey, newObjectKey, presignDownload, presignUpload, storageConfigured, UPLOAD_KINDS } from '@/server/storage';
 import { requireTenant } from '@/server/tenant';
-import { CancelBillInput, DecideExpenseInput, PayablesSettingsInput, ReceiptUploadInput, RecordBillInput, RecordExpenseInput, RecordVendorCreditInput, RecordVendorPaymentInput, ReverseExpenseInput, SaveExpenseCategoryInput, SaveVendorInput } from './model';
+import { CancelBillInput, CountCashInput, DecideExpenseInput, PayablesSettingsInput, ReceiptUploadInput, RecordBillInput, RecordExpenseInput, RecordVendorCreditInput, RecordVendorPaymentInput, ReverseExpenseInput, SaveExpenseCategoryInput, SaveVendorInput, TransferCashInput } from './model';
+import * as cash from './service/cash';
 import * as categories from './service/expenseCategories';
 import * as expenses from './service/expenses';
 import * as ledger from './service/ledger';
@@ -57,6 +58,18 @@ export const decideExpense = action(
 export const reverseExpense = action(
   { name: 'expense.reverse', scope: 'property', permission: 'expense.record', idempotent: true, input: ReverseExpenseInput },
   ({ ctx, tx, input, audit }) => expenses.reverseExpense(ctx, tx, input, audit),
+);
+
+// The cash drawer (Unit 15.3, FR-28.3): counted once a business date; cash to and from the bank.
+
+export const countCash = action(
+  { name: 'cash.count', scope: 'property', permission: 'cash.count', idempotent: true, input: CountCashInput },
+  ({ ctx, tx, input, audit }) => cash.countCash(ctx, tx, input, audit),
+);
+
+export const transferCash = action(
+  { name: 'cash.transfer', scope: 'property', permission: 'cash.transfer', idempotent: true, input: TransferCashInput },
+  ({ ctx, tx, input, audit }) => cash.transferCash(ctx, tx, input, audit),
 );
 
 /** Expense categories are chart data: accounting.manage, like the chart of accounts. */

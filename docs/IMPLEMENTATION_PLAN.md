@@ -1063,6 +1063,13 @@ Planned 2027-01-01 with the product owner, after client pitches showed StayFlo t
   - Screens: Finance → Cash (today's expected cash and its parts, count by note, bank deposits).
 - **Tests:** the expected amount from seeded movements in every feature; a difference needs a reason and is journaled; one count per day; the new pre-checks; the report's figures; statistics rewritten on a rerun of the step; RLS; the screens in en and ne.
 - **Done when:** the night auditor counts the drawer and the owner's morning report shows money out beside money in. The gate passes, plus the design workflow.
+- **Built (Unit 15.3):**
+  - Migrations `0136` (generated: `cash_transfer`, `cash_count`, `journal_source` `cash`, the pre-checks `expense_waiting` and `cash_count`, `daily_stat`'s `expenses_minor`, `bills_minor`, `vendor_paid_minor`) and `0137` (RLS, `tenant_isolation`, `partner_scope`, SELECT and INSERT grants; append-only and business-date triggers).
+  - `payables/service/cash.ts` (`cashPosition`, `countCash`, `transferCash`, `cashCountOn`), `service/moneyOut.ts` (`moneyOutOn`), `waitingExpenses`; `folioCashSince` and `cityLedgerCashSince` through the folio and city-ledger `index.ts`.
+  - Actions `cash.count` and `cash.transfer`; 220 actions in the catalogue.
+  - Night audit: the two pre-checks, money out in step 4, the workbook's Money out section with the estimated profit, and the day's money on the night audit page (`dayMoney`).
+  - Finance → Cash; the demo seed counts the drawer before each audit.
+  - **Deviations:** the drawer lives in `payables` rather than a feature of its own. The expected amount counts what was written after the last count (not by business date), so a payment after the count and an uncounted day both land in the next count. The first count is an opening count (nothing expected, no journal); PRD FR-28.3 updated. The reason is enforced by the server only (the sheet asks for it as soon as the amounts differ). Cash in a foreign currency is counted at its property-currency amount. Tests that start an audit now count the drawer (run test) or acknowledge it (reports test), because every audit has the new pre-check.
 
 ### Unit 15.4 — Stores: items, receiving, issues and counts
 - **Depends on:** 15.1 · **Covers:** new FR-28.4
