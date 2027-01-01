@@ -5,7 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { trialBalanceRows } from '@/features/accounting';
 import { agingByAccount } from '@/features/city-ledger';
 import { cbmsDate, invoiceNumber, salesSplit } from '@/features/invoicing';
-import { agingByVendor, purchasesBetween } from '@/features/payables';
+import { agingByVendor, expensesBetween, purchasesBetween } from '@/features/payables';
 import { auditLog, cbmsSync, channelBooking, channelBookingRoom, chargeCode, companyAccount, dailyStat, event, eventDay, folio, folioPosting, groupBlock, guest, invoice, orgMember, payment, property, ratePlan, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
 import { daysBetween } from '@/utils/BusinessDate';
 import { divRoundHalfUp } from '@/utils/money';
@@ -652,6 +652,17 @@ async function purchases(tx: DbExecutor, scope: Scope, from: string, to: string)
   ];
 }
 
+/** Quick expenses by category over the range, on the day each was journaled, less reversals (Unit 15.2, FR-28.2). */
+async function expenses(tx: DbExecutor, scope: Scope, from: string, to: string): Promise<[ReportRow[], Totals]> {
+  const rows = await expensesBetween(tx, scope, from, to);
+  const net = rows.reduce((sum, r) => sum + r.netMinor, 0n);
+  const vat = rows.reduce((sum, r) => sum + r.vatMinor, 0n);
+  return [
+    rows.map(r => ({ category: r.category, code: r.code, expenses: r.expenses, net: r.netMinor.toString(), vat: r.vatMinor.toString(), total: (r.netMinor + r.vatMinor).toString() })),
+    rows.length === 0 ? null : { expenses: rows.reduce((sum, r) => sum + r.expenses, 0), net: net.toString(), vat: vat.toString(), total: (net + vat).toString() },
+  ];
+}
+
 /** Runs one report. An as-of report (in-house, trial balance) uses `to` and reports it as both ends. */
 /**
  * Events by type and status (Unit 14.4, FR-27.4) whose first day is in the range: how many, their days, the
@@ -727,6 +738,7 @@ export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQuery
     ar_aging: () => arAging(tx, scope, to),
     ap_aging: () => apAging(tx, scope, to),
     purchases: () => purchases(tx, scope, from, to),
+    expenses: () => expenses(tx, scope, from, to),
     events: () => events(tx, scope, from, to),
   }[report]();
   const truncated = options.page === true && rows.length > PAGE_ROWS;

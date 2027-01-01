@@ -3669,6 +3669,210 @@
     ]
   },
   {
+    "id": "payables.fn.openReceipt",
+    "name": "openReceipt",
+    "kind": "function",
+    "feature": "payables",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "openReceipt",
+    "file": "src/features/payables/actions.ts",
+    "line": 104,
+    "input": [
+      {
+        "name": "propertySlug",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "key",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "payables.fn.requestReceiptUpload",
+    "name": "requestReceiptUpload",
+    "kind": "function",
+    "feature": "payables",
+    "scope": null,
+    "permission": null,
+    "idempotent": false,
+    "exportName": "requestReceiptUpload",
+    "file": "src/features/payables/actions.ts",
+    "line": 90,
+    "input": [
+      {
+        "name": "propertySlug",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "input",
+        "type": "unknown",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "expense_category.save",
+    "name": "expense_category.save",
+    "kind": "staff",
+    "feature": "payables",
+    "scope": "property",
+    "permission": "accounting.manage",
+    "idempotent": true,
+    "exportName": "saveExpenseCategory",
+    "file": "src/features/payables/actions.ts",
+    "line": 63,
+    "input": [
+      {
+        "name": "id",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nameNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "accountId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "isActive",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "expense.decide",
+    "name": "expense.decide",
+    "kind": "staff",
+    "feature": "payables",
+    "scope": "property",
+    "permission": "expense.approve",
+    "idempotent": true,
+    "exportName": "decideExpense",
+    "file": "src/features/payables/actions.ts",
+    "line": 51,
+    "input": [
+      {
+        "name": "expenseId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "approved",
+        "type": "boolean",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "expense.record",
+    "name": "expense.record",
+    "kind": "staff",
+    "feature": "payables",
+    "scope": "property",
+    "permission": "expense.record",
+    "idempotent": true,
+    "exportName": "recordExpense",
+    "file": "src/features/payables/actions.ts",
+    "line": 46,
+    "input": [
+      {
+        "name": "categoryId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "total",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "vat",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "method",
+        "type": "'cash' | 'bank' | 'other'",
+        "optional": false
+      },
+      {
+        "name": "vendorId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "payee",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "payeeTaxId",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "reference",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "note",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "receiptKey",
+        "type": "string | null",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "expense.reverse",
+    "name": "expense.reverse",
+    "kind": "staff",
+    "feature": "payables",
+    "scope": "property",
+    "permission": "expense.record",
+    "idempotent": true,
+    "exportName": "reverseExpense",
+    "file": "src/features/payables/actions.ts",
+    "line": 57,
+    "input": [
+      {
+        "name": "expenseId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "payables.bill.cancel",
     "name": "payables.bill.cancel",
     "kind": "staff",
@@ -3678,7 +3882,7 @@
     "idempotent": true,
     "exportName": "cancelBill",
     "file": "src/features/payables/actions.ts",
-    "line": 22,
+    "line": 28,
     "input": [
       {
         "name": "billId",
@@ -3702,7 +3906,7 @@
     "idempotent": true,
     "exportName": "recordBill",
     "file": "src/features/payables/actions.ts",
-    "line": 16,
+    "line": 22,
     "input": [
       {
         "name": "vendorId",
@@ -3730,6 +3934,11 @@
         "optional": false
       },
       {
+        "name": "attachmentKey",
+        "type": "string | null",
+        "optional": false
+      },
+      {
         "name": "lines",
         "type": "{ accountId: string; description: string; quantity: string; unitPrice: string; vat: strin…",
         "optional": false
@@ -3746,7 +3955,7 @@
     "idempotent": true,
     "exportName": "recordVendorCredit",
     "file": "src/features/payables/actions.ts",
-    "line": 27,
+    "line": 33,
     "input": [
       {
         "name": "billId",
@@ -3790,7 +3999,7 @@
     "idempotent": true,
     "exportName": "recordVendorPayment",
     "file": "src/features/payables/actions.ts",
-    "line": 32,
+    "line": 38,
     "input": [
       {
         "name": "vendorId",
@@ -3825,6 +4034,25 @@
     ]
   },
   {
+    "id": "payables.settings.update",
+    "name": "payables.settings.update",
+    "kind": "staff",
+    "feature": "payables",
+    "scope": "property",
+    "permission": "accounting.manage",
+    "idempotent": false,
+    "exportName": "updatePayablesSettings",
+    "file": "src/features/payables/actions.ts",
+    "line": 68,
+    "input": [
+      {
+        "name": "approvalLimit",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "payables.vendor.save",
     "name": "payables.vendor.save",
     "kind": "staff",
@@ -3834,7 +4062,7 @@
     "idempotent": false,
     "exportName": "saveVendor",
     "file": "src/features/payables/actions.ts",
-    "line": 11,
+    "line": 17,
     "input": [
       {
         "name": "id",

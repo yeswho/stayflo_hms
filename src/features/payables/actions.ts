@@ -1,7 +1,13 @@
 'use server';
 
+import { z } from 'zod';
 import { action } from '@/server/action';
-import { CancelBillInput, RecordBillInput, RecordVendorCreditInput, RecordVendorPaymentInput, SaveVendorInput } from './model';
+import { can } from '@/server/rbac';
+import { isOwnKey, newObjectKey, presignDownload, presignUpload, storageConfigured, UPLOAD_KINDS } from '@/server/storage';
+import { requireTenant } from '@/server/tenant';
+import { CancelBillInput, DecideExpenseInput, PayablesSettingsInput, ReceiptUploadInput, RecordBillInput, RecordExpenseInput, RecordVendorCreditInput, RecordVendorPaymentInput, ReverseExpenseInput, SaveExpenseCategoryInput, SaveVendorInput } from './model';
+import * as categories from './service/expenseCategories';
+import * as expenses from './service/expenses';
 import * as ledger from './service/ledger';
 import * as vendors from './service/vendors';
 
@@ -33,3 +39,73 @@ export const recordVendorPayment = action(
   { name: 'payables.payment.record', scope: 'property', permission: 'payables.pay', idempotent: true, input: RecordVendorPaymentInput },
   ({ ctx, tx, input, audit }) => ledger.recordVendorPayment(ctx, tx, input, audit),
 );
+
+// Quick expenses (Unit 15.2, FR-28.2): recorded by the desk, journaled at once up to the approval limit,
+// otherwise approved or rejected by a manager; undone by a reversal.
+
+export const recordExpense = action(
+  { name: 'expense.record', scope: 'property', permission: 'expense.record', idempotent: true, input: RecordExpenseInput },
+  ({ ctx, tx, input, audit }) => expenses.recordExpense(ctx, tx, input, audit),
+);
+
+export const decideExpense = action(
+  { name: 'expense.decide', scope: 'property', permission: 'expense.approve', idempotent: true, input: DecideExpenseInput },
+  ({ ctx, tx, input, audit }) => expenses.decideExpense(ctx, tx, input, audit),
+);
+
+/** Reverses a journaled expense: an approver any, whoever recorded it on the same business date (service). */
+export const reverseExpense = action(
+  { name: 'expense.reverse', scope: 'property', permission: 'expense.record', idempotent: true, input: ReverseExpenseInput },
+  ({ ctx, tx, input, audit }) => expenses.reverseExpense(ctx, tx, input, audit),
+);
+
+/** Expense categories are chart data: accounting.manage, like the chart of accounts. */
+export const saveExpenseCategory = action(
+  { name: 'expense_category.save', scope: 'property', permission: 'accounting.manage', idempotent: true, input: SaveExpenseCategoryInput },
+  ({ ctx, tx, input, audit }) => categories.saveExpenseCategory(ctx, tx, input, audit),
+);
+
+export const updatePayablesSettings = action(
+  { name: 'payables.settings.update', scope: 'property', permission: 'accounting.manage', input: PayablesSettingsInput },
+  ({ ctx, tx, input, audit }) => expenses.updatePayablesSettings(ctx, tx, input, audit),
+);
+
+async function tenantOrNull(propertySlug: unknown) {
+  if (typeof propertySlug !== 'string') {
+    return null;
+  }
+  try {
+    return await requireTenant(propertySlug);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where the browser uploads a receipt or a bill's photo: a fresh key under the property's prefix and a
+ * five-minute PUT URL for that type and size. Nothing is stored until an expense or bill names the key, so
+ * not an `action()`. Null without `expense.record` or `payables.manage`, without storage, or for a type or
+ * size that isn't allowed.
+ */
+export async function requestReceiptUpload(propertySlug: string, input: unknown): Promise<{ key: string; url: string } | null> {
+  const parsed = ReceiptUploadInput.safeParse(input);
+  if (!parsed.success || parsed.data.bytes > UPLOAD_KINDS.receipt.maxBytes || !(await storageConfigured())) {
+    return null;
+  }
+  const ctx = await tenantOrNull(propertySlug);
+  if (!ctx || !(can(ctx, 'expense.record') || can(ctx, 'payables.manage'))) {
+    return null;
+  }
+  const key = await newObjectKey(ctx, 'receipt', parsed.data.contentType);
+  return key ? { key, url: await presignUpload(ctx, 'receipt', key, parsed.data.contentType, parsed.data.bytes) } : null;
+}
+
+/** A one-minute link to a receipt or bill photo of this property, for whoever may see expenses or payables. Null otherwise. */
+export async function openReceipt(propertySlug: string, key: unknown): Promise<string | null> {
+  const ctx = await tenantOrNull(propertySlug);
+  const ref = z.string().max(300).safeParse(key);
+  if (!ctx || !ref.success || !(can(ctx, 'expense.record') || can(ctx, 'payables.read')) || !isOwnKey(ctx, 'receipt', ref.data)) {
+    return null;
+  }
+  return presignDownload(ctx, 'receipt', ref.data);
+}

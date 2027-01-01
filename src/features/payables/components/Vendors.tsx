@@ -1,6 +1,7 @@
 'use client';
 
 import type { BillFormOptions, VendorRow } from '../queries';
+import type { RequestReceiptUpload } from './ExpenseForm';
 import type { ActionCall, ActionResult } from '@/server/action';
 import { Truck } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -60,6 +61,7 @@ export function Vendors(props: {
   /** Each null without payables.manage. */
   save: PropertyAction | null;
   record: PropertyAction | null;
+  requestUpload?: RequestReceiptUpload | null;
 }) {
   const t = useTranslations('Payables');
   const taxIdKind = useTaxIdKind();
@@ -241,6 +243,7 @@ export function Vendors(props: {
               currency={props.currency}
               property={props.property}
               record={props.record}
+              requestUpload={props.requestUpload}
               submissionKey={key}
               onDone={(total) => {
                 setSheet(null);

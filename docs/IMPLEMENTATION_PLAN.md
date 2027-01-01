@@ -1040,6 +1040,19 @@ Planned 2027-01-01 with the product owner, after client pitches showed StayFlo t
   - Screens: Finance → Expenses (the day, waiting for approval, filters), a quick add sheet built for the desk (amount first, category chips, method, payee, receipt photo from a phone's camera), the approval sheet; Settings → Accounting gains expense categories and the limit. Report `expenses`.
 - **Tests:** the limit decides recorded or waiting; nothing journaled until approved; approval and rejection permissions; reversal journal; the receipt upload's size and type; RLS; the screens in en and ne.
 - **Done when:** the desk can record a taxi fare in seconds and a manager approves the big ones. The gate passes, plus the design workflow.
+- **Built (Unit 15.2):**
+  - Migrations `0134` (generated: `expense_category`, `payables_setting`, `expense`, `expense_decision`, `expense_reversal`, the bill's `attachment_key` and the line's `expense_category_id`, `journal_source` `expense`, `report_name` `expenses`) and `0135` (RLS, `tenant_isolation`, `partner_scope` and grants for the five tables; append-only and business-date triggers on the three expense tables; the categories backfilled for existing properties, idempotent, with no new enum value).
+  - `service/expenses.ts` (record, decide, reverse, the limit, `expensesBetween`), `service/expenseCategories.ts`; categories seeded with the chart (`EXPENSE_CATEGORIES`, 12 with Nepali names), the limit's default per market (`defaultExpenseApprovalLimit`).
+  - Actions `expense.record`, `expense.reverse` (`expense.record`), `expense.decide` (`expense.approve`), `expense_category.save` and `payables.settings.update` (`accounting.manage`); `requestReceiptUpload` and `openReceipt`. 218 actions in the catalogue.
+  - Screens: Finance → Expenses with its sheets; Settings → Accounting's limit and categories; the bill sheet's categories and photo, the vendor page's bill photo. Report Expenses.
+  - Tests: `tests/integration/expenses.int.test.ts` (12), `tests/integration/payables-rls.int.test.ts` (every 15.1 and 15.2 table, which 15.1 lacked), `expenses.test.tsx` (10, en and ne), the receipt kind in `storage.test.ts`, `vatIncluded` in `bills.test.ts`.
+  - **Deviations:**
+    - No `status` column: approval, rejection and reversal are rows of their own (`expense_decision`, `expense_reversal`), so the append-only expense is never updated, and the status is derived. An approved expense shows as Approved, not Recorded.
+    - Whoever may approve records above the limit without waiting; whoever recorded an expense may reverse it on the same business date, otherwise only an approver.
+    - The category action lives in the payables feature (its client form can't import the accounting feature's model), though the table is chart data in the accounting schema and needs `accounting.manage`.
+    - A bank expense needs its reference, as a bank payment to a vendor does.
+    - A VAT-registered vendor's bill line may carry no VAT (VAT-exempt goods such as vegetables); 15.1 refused it as off rate.
+    - Found, not changed: presigned uploads sign the size but not the content type, for every upload kind, so a browser could PUT another type under a key made for an allowed one.
 
 ### Unit 15.3 — Cash drawer and money out in the night audit
 - **Depends on:** 15.2, 4.9, 4.10 (night audit), 4.11 (reports) · **Covers:** new FR-28.3

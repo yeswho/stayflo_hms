@@ -32,7 +32,28 @@ export type AccountingTemplate = {
    * 15.1); null where purchase tax rates vary (GST), so any amount up to the line is accepted.
    */
   purchaseVatBps: number | null;
+  /** Expenses above this wait for approval unless the property sets its own (Unit 15.2), in minor units. */
+  expenseApprovalLimitMinor: bigint;
 };
+
+/** An expense category seeded with the chart (Unit 15.2): what the desk picks, and the account it goes to. */
+type ExpenseCategoryTemplate = { name: string; nameNe: string; account: string };
+
+/** The same in every market: the expense accounts are the same codes everywhere. In the order the desk sees them. */
+export const EXPENSE_CATEGORIES: readonly ExpenseCategoryTemplate[] = [
+  { name: 'Groceries and vegetables', nameNe: 'किराना र तरकारी', account: '5400' },
+  { name: 'Drinks', nameNe: 'पेय पदार्थ', account: '5410' },
+  { name: 'Guest and cleaning supplies', nameNe: 'पाहुना र सरसफाइ सामग्री', account: '5500' },
+  { name: 'Electricity and water', nameNe: 'बिजुली र पानी', account: '5600' },
+  { name: 'Fuel and gas', nameNe: 'इन्धन र ग्यास', account: '5610' },
+  { name: 'Repairs and maintenance', nameNe: 'मर्मत सम्भार', account: '5700' },
+  { name: 'Salaries and wages', nameNe: 'तलब र ज्याला', account: '5800' },
+  { name: 'Rent', nameNe: 'भाडा', account: '5900' },
+  { name: 'Marketing', nameNe: 'बजारीकरण', account: '5910' },
+  { name: 'Office and stationery', nameNe: 'कार्यालय र मसलन्द', account: '5920' },
+  { name: 'Transport and taxi', nameNe: 'यातायात र ट्याक्सी', account: '5990' },
+  { name: 'Other', nameNe: 'अन्य', account: '5990' },
+];
 
 const accounts = (wallets: string, inputTax: string, taxAccounts: readonly AccountTemplate[]): AccountTemplate[] => [
   { code: '1000', name: 'Cash on hand', type: 'asset', systemKey: 'cash' },
@@ -123,6 +144,7 @@ export const ACCOUNTING_TEMPLATES: Record<Market, AccountingTemplate> = {
       { name: 'House or building rent', rateBps: 1000, account: '2300' },
     ],
     purchaseVatBps: 1300,
+    expenseApprovalLimitMinor: 500000n,
   },
   IN: {
     accounts: accounts('Wallet clearing', 'GST input credit', [
@@ -140,6 +162,7 @@ export const ACCOUNTING_TEMPLATES: Record<Market, AccountingTemplate> = {
     // TDS sections vary by payee and payment; the accountant adds the ones the hotel uses
     tds: [],
     purchaseVatBps: null,
+    expenseApprovalLimitMinor: 300000n,
   },
   OTHER: {
     accounts: accounts('Wallet clearing', 'Input tax', [{ code: '2100', name: 'Tax payable', type: 'liability' }]),
@@ -147,10 +170,16 @@ export const ACCOUNTING_TEMPLATES: Record<Market, AccountingTemplate> = {
     charges: charges({ room: [], fnb: [], service: [], other: [], cancellation: [] }),
     tds: [],
     purchaseVatBps: null,
+    expenseApprovalLimitMinor: 5000n,
   },
 };
 
 /** The VAT rate a purchase bill's input VAT is checked against in this country, or null for none (Unit 15.1). */
 export function purchaseVatBps(country: string | null | undefined): number | null {
   return ACCOUNTING_TEMPLATES[marketOf(country)].purchaseVatBps;
+}
+
+/** The expense approval limit a property has until it sets its own (Unit 15.2), in minor units. */
+export function defaultExpenseApprovalLimit(country: string | null | undefined): bigint {
+  return ACCOUNTING_TEMPLATES[marketOf(country)].expenseApprovalLimitMinor;
 }

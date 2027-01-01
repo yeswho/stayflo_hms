@@ -4,11 +4,12 @@ import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
-import { cancelBill, recordBill, recordVendorCredit, recordVendorPayment, saveVendor } from '@/features/payables/actions';
+import { cancelBill, openReceipt, recordBill, recordVendorCredit, recordVendorPayment, requestReceiptUpload, saveVendor } from '@/features/payables/actions';
 import { VendorDetail } from '@/features/payables/components/VendorDetail';
 import { getVendor } from '@/features/payables/queries';
 import { Link } from '@/libs/I18nNavigation';
 import { can } from '@/server/rbac';
+import { storageConfigured } from '@/server/storage';
 import { requireTenantPage } from '@/server/tenant';
 
 type VendorPageProps = { params: Promise<{ locale: string; propertySlug: string; vendorId: string }> };
@@ -64,6 +65,8 @@ export default async function VendorPage(props: VendorPageProps) {
             credit: manage ? recordVendorCredit : null,
             cancel: manage ? cancelBill : null,
           }}
+          requestUpload={manage && (await storageConfigured()) ? requestReceiptUpload : null}
+          openReceipt={openReceipt}
         />
       </div>
     </>

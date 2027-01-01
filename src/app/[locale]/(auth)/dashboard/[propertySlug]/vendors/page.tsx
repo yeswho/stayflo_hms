@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
-import { recordBill, saveVendor } from '@/features/payables/actions';
+import { recordBill, requestReceiptUpload, saveVendor } from '@/features/payables/actions';
 import { Vendors } from '@/features/payables/components/Vendors';
 import { getVendors } from '@/features/payables/queries';
 import { can } from '@/server/rbac';
+import { storageConfigured } from '@/server/storage';
 import { requireTenantPage } from '@/server/tenant';
 
 type VendorsPageProps = { params: Promise<{ locale: string; propertySlug: string }> };
@@ -41,6 +42,7 @@ export default async function VendorsPage(props: VendorsPageProps) {
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         save={manage ? saveVendor : null}
         record={manage ? recordBill : null}
+        requestUpload={manage && (await storageConfigured()) ? requestReceiptUpload : null}
       />
     </>
   );

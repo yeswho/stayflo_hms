@@ -27,6 +27,7 @@ const options: BillFormOptions = {
   ],
   vatBps: 1300,
   tdsTypes: [{ id: ID(60), name: 'Service fee (VAT-registered payee)', rateBps: 150 }],
+  categories: [],
 };
 const sabji: VendorRow = { id: ID(1), name: 'Sabji Mandi Suppliers', taxId: '600000001', vatRegistered: true, contactName: 'Ram', phone: '9800000000', email: null, address: null, paymentTermsDays: 15, defaultAccountId: ID(50), isActive: true, balanceMinor: '1130000', overdueMinor: '0' };
 const gas: VendorRow = { ...sabji, id: ID(2), name: 'Pokhara Gas Dealer', taxId: null, vatRegistered: false, defaultAccountId: ID(51), balanceMinor: '0', isActive: false };
@@ -45,6 +46,7 @@ const bill: BillView = {
   overdue: false,
   ageDays: 12,
   note: null,
+  attachmentKey: null,
   lines: [{ lineNo: 1, accountId: ID(50), account: 'Food cost', description: 'Vegetables', quantity: '40', unitPriceMinor: '25000', amountMinor: '1000000', vatMinor: '130000' }],
 };
 const detail: Detail = { vendor: sabji, aging, bills: [bill], payments: [], credits: [], options };

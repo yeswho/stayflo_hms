@@ -39,6 +39,8 @@ const BillLineInput = z.object({
   quantity: z.string().trim().regex(/^\d{1,7}(?:\.\d{1,3})?$/).refine(v => !isZero(v), 'Not 0'),
   unitPrice: amountOrZero,
   vat: amountOrZero,
+  /** The expense category it was picked under (Unit 15.2); `accountId` is then that category's account. */
+  expenseCategoryId: z.uuid().nullable().default(null),
 });
 
 /**
@@ -51,6 +53,8 @@ export const RecordBillInput = z.object({
   billDate: z.string().regex(DATE),
   dueDate: z.preprocess(blankToNull, z.string().regex(DATE).nullable()),
   note: optionalText(300),
+  /** A photo or PDF of the paper bill, uploaded first (Unit 15.2). */
+  attachmentKey: z.preprocess(blankToNull, z.string().trim().min(1).max(300).nullable()).default(null),
   lines: z.array(BillLineInput).min(1).max(100),
 });
 export type RecordBillData = z.output<typeof RecordBillInput>;
@@ -89,3 +93,61 @@ export const CancelBillInput = z.object({
   reason: z.string().trim().min(3).max(300),
 });
 export type CancelBillData = z.output<typeof CancelBillInput>;
+
+/** A storage reference (`<target>:<key>` or a bare key); the service checks it is this property's receipt. */
+const storageRef = z.string().trim().min(1).max(300);
+
+/**
+ * Money spent on the spot (Unit 15.2, FR-28.2): the total paid and the VAT in it, a category, how it was
+ * paid and who was paid (a vendor, or typed). VAT needs the payee's tax ID (or a VAT-registered vendor).
+ */
+export const RecordExpenseInput = z.object({
+  categoryId: z.uuid(),
+  total: amount,
+  vat: amountOrZero,
+  method: z.enum(AP_METHODS),
+  vendorId: z.uuid().nullable(),
+  payee: optionalText(120),
+  payeeTaxId: taxId,
+  reference: optionalText(100),
+  note: optionalText(300),
+  receiptKey: z.preprocess(blankToNull, storageRef.nullable()),
+});
+export type RecordExpenseData = z.output<typeof RecordExpenseInput>;
+
+/** Approve a waiting expense, or reject it with a reason. */
+export const DecideExpenseInput = z.object({
+  expenseId: z.uuid(),
+  approved: z.boolean(),
+  reason: optionalText(300),
+}).refine(value => value.approved || (value.reason !== null && value.reason.length >= 3), { path: ['reason'], message: 'required' });
+export type DecideExpenseData = z.output<typeof DecideExpenseInput>;
+
+/** Undo a journaled expense with a reason: its entry is reversed. */
+export const ReverseExpenseInput = z.object({
+  expenseId: z.uuid(),
+  reason: z.string().trim().min(3).max(300),
+});
+export type ReverseExpenseData = z.output<typeof ReverseExpenseInput>;
+
+/** The property's expense approval limit, in its currency (0: every expense waits, unless an approver records it). */
+export const PayablesSettingsInput = z.object({
+  approvalLimit: amountOrZero,
+});
+export type PayablesSettingsData = z.output<typeof PayablesSettingsInput>;
+
+/** What the browser is about to upload as a receipt or a bill's photo. */
+export const ReceiptUploadInput = z.object({
+  contentType: z.string().max(100),
+  bytes: z.number().int().positive(),
+});
+
+/** Create (`id` null) or change an expense category. */
+export const SaveExpenseCategoryInput = z.object({
+  id: z.uuid().nullable(),
+  name: z.string().trim().min(2).max(60),
+  nameNe: optionalText(60),
+  accountId: z.uuid(),
+  isActive: z.boolean(),
+});
+export type SaveExpenseCategoryData = z.output<typeof SaveExpenseCategoryInput>;

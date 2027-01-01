@@ -7,7 +7,7 @@
 // Every bill, payment, credit and cancellation is journaled when it is recorded.
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, foreignKey, index, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { account, journalEntry, tdsType } from '../accounting/schema';
+import { account, expenseCategory, journalEntry, tdsType } from '../accounting/schema';
 import { paymentMethodEnum } from '../folio/schema';
 import { property } from '../tenancy/schema';
 
@@ -50,6 +50,22 @@ export const vendor = pgTable(
   ],
 );
 
+/** The property's payables settings (Unit 15.2). No row: the market's defaults. */
+export const payablesSetting = pgTable(
+  'payables_setting',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').primaryKey(),
+    /** Expenses above this wait for someone with `expense.approve`. */
+    expenseApprovalLimitMinor: bigint('expense_approval_limit_minor', { mode: 'bigint' }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    check('payables_setting_limit', sql`${t.expenseApprovalLimitMinor} >= 0`),
+  ],
+);
+
 /**
  * A vendor's bill, as the paper says: its number (once per vendor), its date, the lines before VAT and the
  * input VAT. Journaled when it is recorded: Dr each line's account and Input VAT, Cr Accounts payable.
@@ -72,6 +88,8 @@ export const purchaseBill = pgTable(
     totalMinor: bigint('total_minor', { mode: 'bigint' }).notNull(),
     currency: text('currency').notNull(),
     note: text('note'),
+    /** A photo or PDF of the paper bill (Unit 15.2): a storage reference of kind `receipt`. */
+    attachmentKey: text('attachment_key'),
     journalEntryId: uuid('journal_entry_id').notNull(),
     createdBy: text('created_by').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -107,9 +125,12 @@ export const purchaseBillLine = pgTable(
     unitPriceMinor: bigint('unit_price_minor', { mode: 'bigint' }).notNull(),
     amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
     vatMinor: bigint('vat_minor', { mode: 'bigint' }).notNull(),
+    /** The expense category the line was entered under (Unit 15.2); its account is `account_id`. */
+    expenseCategoryId: uuid('expense_category_id'),
   },
   t => [
     primaryKey({ columns: [t.billId, t.lineNo] }),
+    foreignKey({ name: 'purchase_bill_line_category_fk', columns: [t.orgId, t.propertyId, t.expenseCategoryId], foreignColumns: [expenseCategory.orgId, expenseCategory.propertyId, expenseCategory.id] }),
     foreignKey({ name: 'purchase_bill_line_bill_fk', columns: [t.orgId, t.propertyId, t.billId], foreignColumns: [purchaseBill.orgId, purchaseBill.propertyId, purchaseBill.id] }),
     foreignKey({ name: 'purchase_bill_line_account_fk', columns: [t.orgId, t.propertyId, t.accountId], foreignColumns: [account.orgId, account.propertyId, account.id] }),
     index('purchase_bill_line_account_idx').on(t.accountId),
@@ -233,5 +254,101 @@ export const billCancellation = pgTable(
     foreignKey({ name: 'bill_cancellation_bill_fk', columns: [t.orgId, t.propertyId, t.billId], foreignColumns: [purchaseBill.orgId, purchaseBill.propertyId, purchaseBill.id] }),
     foreignKey({ name: 'bill_cancellation_journal_fk', columns: [t.orgId, t.propertyId, t.journalEntryId], foreignColumns: [journalEntry.orgId, journalEntry.propertyId, journalEntry.id] }),
     check('bill_cancellation_reason', sql`length(trim(${t.reason})) between 3 and 300`),
+  ],
+);
+
+/**
+ * Money spent on the spot (Unit 15.2, FR-28.2): a total paid, the input VAT in it (a VAT bill with the
+ * payee's tax ID), a category and how it was paid. Up to the property's limit, or recorded by someone who
+ * may approve, it is journaled at once (`journal_entry_id`): Dr the category's account and Input VAT, Cr the
+ * method's account. Above it, it waits (`needs_approval`, no journal) for an `expense_decision`.
+ * **Append-only**: corrected by an `expense_reversal`.
+ */
+export const expense = pgTable(
+  'expense',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    categoryId: uuid('category_id').notNull(),
+    /** The category's account when it was recorded: what it is journaled to. */
+    accountId: uuid('account_id').notNull(),
+    totalMinor: bigint('total_minor', { mode: 'bigint' }).notNull(),
+    vatMinor: bigint('vat_minor', { mode: 'bigint' }).notNull(),
+    currency: text('currency').notNull(),
+    method: paymentMethodEnum('method').notNull(),
+    vendorId: uuid('vendor_id'),
+    payee: text('payee'),
+    payeeTaxId: text('payee_tax_id'),
+    reference: text('reference'),
+    note: text('note'),
+    receiptKey: text('receipt_key'),
+    businessDate: date('business_date').notNull(),
+    needsApproval: boolean('needs_approval').notNull(),
+    journalEntryId: uuid('journal_entry_id'),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ name: 'expense_category_fk', columns: [t.orgId, t.propertyId, t.categoryId], foreignColumns: [expenseCategory.orgId, expenseCategory.propertyId, expenseCategory.id] }),
+    foreignKey({ name: 'expense_account_fk', columns: [t.orgId, t.propertyId, t.accountId], foreignColumns: [account.orgId, account.propertyId, account.id] }),
+    foreignKey({ name: 'expense_vendor_fk', columns: [t.orgId, t.propertyId, t.vendorId], foreignColumns: [vendor.orgId, vendor.propertyId, vendor.id] }),
+    foreignKey({ name: 'expense_journal_fk', columns: [t.orgId, t.propertyId, t.journalEntryId], foreignColumns: [journalEntry.orgId, journalEntry.propertyId, journalEntry.id] }),
+    unique('expense_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
+    index('expense_property_date_idx').on(t.propertyId, t.businessDate),
+    index('expense_pending_idx').on(t.propertyId).where(sql`${t.needsApproval}`),
+    check('expense_amounts', sql`${t.totalMinor} > 0 and ${t.vatMinor} >= 0 and ${t.vatMinor} < ${t.totalMinor}`),
+    check('expense_method', sql`${t.method} in ('cash', 'bank', 'other')`),
+    check('expense_journal', sql`${t.needsApproval} = (${t.journalEntryId} is null)`),
+    check('expense_payee', sql`${t.payee} is null or length(trim(${t.payee})) between 1 and 120`),
+    check('expense_tax_id', sql`${t.payeeTaxId} is null or ${t.payeeTaxId} ~ '^[A-Z0-9][A-Z0-9-]{1,18}[A-Z0-9]$'`),
+    check('expense_vat_payee', sql`${t.vatMinor} = 0 or ${t.payeeTaxId} is not null or ${t.vendorId} is not null`),
+    check('expense_reference', sql`${t.reference} is null or length(trim(${t.reference})) between 1 and 100`),
+    check('expense_note', sql`${t.note} is null or length(trim(${t.note})) between 1 and 300`),
+  ],
+);
+
+/**
+ * Someone with `expense.approve` approved a waiting expense (journaled then, on that business date) or
+ * rejected it with a reason (never journaled). One per expense. **Append-only.**
+ */
+export const expenseDecision = pgTable(
+  'expense_decision',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    expenseId: uuid('expense_id').primaryKey(),
+    approved: boolean('approved').notNull(),
+    reason: text('reason'),
+    businessDate: date('business_date').notNull(),
+    journalEntryId: uuid('journal_entry_id'),
+    decidedBy: text('decided_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ name: 'expense_decision_expense_fk', columns: [t.orgId, t.propertyId, t.expenseId], foreignColumns: [expense.orgId, expense.propertyId, expense.id] }),
+    foreignKey({ name: 'expense_decision_journal_fk', columns: [t.orgId, t.propertyId, t.journalEntryId], foreignColumns: [journalEntry.orgId, journalEntry.propertyId, journalEntry.id] }),
+    check('expense_decision_journal', sql`${t.approved} = (${t.journalEntryId} is not null)`),
+    check('expense_decision_reason', sql`(${t.approved} or ${t.reason} is not null) and (${t.reason} is null or length(trim(${t.reason})) between 3 and 300)`),
+  ],
+);
+
+/** A journaled expense undone with a reason: its entry reversed on the business date. One per expense. **Append-only. */
+export const expenseReversal = pgTable(
+  'expense_reversal',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    expenseId: uuid('expense_id').primaryKey(),
+    reason: text('reason').notNull(),
+    businessDate: date('business_date').notNull(),
+    journalEntryId: uuid('journal_entry_id').notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [
+    foreignKey({ name: 'expense_reversal_expense_fk', columns: [t.orgId, t.propertyId, t.expenseId], foreignColumns: [expense.orgId, expense.propertyId, expense.id] }),
+    foreignKey({ name: 'expense_reversal_journal_fk', columns: [t.orgId, t.propertyId, t.journalEntryId], foreignColumns: [journalEntry.orgId, journalEntry.propertyId, journalEntry.id] }),
+    check('expense_reversal_reason', sql`length(trim(${t.reason})) between 3 and 300`),
   ],
 );

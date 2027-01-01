@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { billJournal, fromMilli, lineAmount, reversed, suggestedVat, tdsOf, toMilli, vatProblem } from './bills';
+import { billJournal, fromMilli, lineAmount, reversed, suggestedVat, tdsOf, toMilli, vatIncluded, vatProblem } from './bills';
 
 // Bill arithmetic (Unit 15.1): quantities in thousandths, amounts rounded half up, VAT checked to one unit
 // of currency, TDS, and a bill's balanced journal.
@@ -24,6 +24,10 @@ describe('bill arithmetic (Unit 15.1)', () => {
 
   it('suggests 13 % VAT and accepts a paper bill within one rupee of it', () => {
     expect(suggestedVat(10_000_00n, 1300)).toBe(1_300_00n);
+    // From a total that includes it: 2,260 holds 260 at 13%; the rest rounds half up
+    expect(vatIncluded(2_260_00n, 1300)).toBe(260_00n);
+    expect(vatIncluded(1_00n, 1300)).toBe(12n);
+    expect(vatIncluded(0n, 1300)).toBe(0n);
 
     const np = { vatRegistered: true, vatBps: 1300, currency: 'NPR' };
 
@@ -31,6 +35,8 @@ describe('bill arithmetic (Unit 15.1)', () => {
     expect(vatProblem({ amountMinor: 10_000_00n, vatMinor: 1_298_99n }, np)).toBe('off_rate');
     expect(vatProblem({ amountMinor: 10_000_00n, vatMinor: 100n }, { ...np, vatRegistered: false })).toBe('not_registered');
     expect(vatProblem({ amountMinor: 10_000_00n, vatMinor: 0n }, { ...np, vatRegistered: false })).toBeNull();
+    // A registered vendor's VAT-exempt line (vegetables) carries none
+    expect(vatProblem({ amountMinor: 10_000_00n, vatMinor: 0n }, np)).toBeNull();
     // Where purchase rates vary (GST), anything up to the line
     expect(vatProblem({ amountMinor: 100_00n, vatMinor: 18_00n }, { vatRegistered: true, vatBps: null, currency: 'INR' })).toBeNull();
     expect(vatProblem({ amountMinor: 100_00n, vatMinor: 101_00n }, { vatRegistered: true, vatBps: null, currency: 'INR' })).toBe('over_amount');

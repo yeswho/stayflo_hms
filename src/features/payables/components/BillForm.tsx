@@ -1,8 +1,9 @@
 'use client';
 
 import type { BillFormOptions, VendorRow } from '../queries';
+import type { RequestReceiptUpload } from './ExpenseForm';
 import type { ActionCall, ActionResult } from '@/server/action';
-import { Plus, X } from 'lucide-react';
+import { Paperclip, Plus, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Field } from '@/components/form/Field';
@@ -20,7 +21,7 @@ import { RecordBillInput } from '../model';
 import { accountsMessage } from './messages';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
-type Line = { key: string; accountId: string; description: string; quantity: string; unitPrice: string; vat: string; vatTouched: boolean };
+type Line = { key: string; accountId: string; categoryId: string; description: string; quantity: string; unitPrice: string; vat: string; vatTouched: boolean };
 type VendorChoice = Pick<VendorRow, 'id' | 'name' | 'vatRegistered' | 'paymentTermsDays' | 'defaultAccountId' | 'isActive'>;
 
 /** Money typed so far, or null while it isn't a valid amount yet (the live totals skip it). */
@@ -55,6 +56,8 @@ export function BillForm(props: {
   currency: string;
   property: { propertySlug: string; propertyId: string };
   record: PropertyAction;
+  /** Null when photos can't be stored (no storage set up). */
+  requestUpload?: RequestReceiptUpload | null;
   submissionKey: string;
   onDone: (totalMinor: string) => void;
 }) {
@@ -64,9 +67,27 @@ export function BillForm(props: {
   const [vendorId, setVendorId] = useState(props.vendorId ?? active[0]?.id ?? '');
   const seller = active.find(v => v.id === vendorId) ?? null;
   const fallbackAccount = seller?.defaultAccountId ?? props.options.accounts[0]?.id ?? '';
-  const blank = (accountId: string): Line => ({ key: crypto.randomUUID(), accountId, description: '', quantity: '1', unitPrice: '', vat: '', vatTouched: false });
+  const blank = (accountId: string, categoryId = ''): Line => ({ key: crypto.randomUUID(), accountId, categoryId, description: '', quantity: '1', unitPrice: '', vat: '', vatTouched: false });
   const [head, setHead] = useState({ billNumber: '', billDate: props.businessDate, dueDate: '', note: '' });
   const [lines, setLines] = useState<Line[]>(() => [blank(fallbackAccount)]);
+  const [attachment, setAttachment] = useState<{ key: string; name: string } | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const upload = async (file: File | undefined) => {
+    if (!file || !props.requestUpload) {
+      return;
+    }
+    setUploadError(null);
+    setUploading(true);
+    const target = await props.requestUpload(props.property.propertySlug, { contentType: file.type, bytes: file.size });
+    const sent = target && (await fetch(target.url, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file }).catch(() => null))?.ok;
+    setUploading(false);
+    if (target && sent) {
+      setAttachment({ key: target.key, name: file.name });
+    } else {
+      setUploadError(t('attachment_failed'));
+    }
+  };
   const vatApplies = seller?.vatRegistered ?? false;
   const money = (minor: bigint) => formatMoney(minor, props.currency, locale);
   const amountOf = (line: Line) => {
@@ -107,6 +128,7 @@ export function BillForm(props: {
         }
         return ({
           vendorId: reason === 'inactive' ? t('error_vendor_inactive') : t('error_vendor'),
+          attachmentKey: t('attachment_failed'),
           billNumber: reason === 'taken' ? t('error_bill_taken') : t('error_bill_number'),
           billDate: reason === 'future' ? t('error_bill_future') : t('error_date'),
           dueDate: reason === 'before_bill' ? t('error_due_before') : t('error_date'),
@@ -128,7 +150,8 @@ export function BillForm(props: {
         form.submit({
           vendorId,
           ...head,
-          lines: lines.map(l => ({ accountId: l.accountId, description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, vat: vatOf(l) })),
+          attachmentKey: attachment?.key ?? null,
+          lines: lines.map(l => ({ accountId: l.accountId, expenseCategoryId: l.categoryId || null, description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, vat: vatOf(l) })),
         });
       }}
     >
@@ -198,8 +221,26 @@ export function BillForm(props: {
                     )}
                   </div>
                   <Field id={id('account')} label={t('line_account')} error={at('accountId')}>
-                    <select id={id('account')} className={selectClass} value={line.accountId} onChange={event => update(line.key, { accountId: event.target.value })} {...describedBy(id('account'), at('accountId'))}>
-                      {props.options.accounts.map(a => <option key={a.id} value={a.id}>{`${a.code} · ${a.name}`}</option>)}
+                    <select
+                      id={id('account')}
+                      className={selectClass}
+                      value={line.categoryId ? `c:${line.categoryId}` : `a:${line.accountId}`}
+                      onChange={(event) => {
+                        // A category sets its account; an account clears the category
+                        const [kind, picked = ''] = event.target.value.split(':');
+                        const category = props.options.categories.find(c => c.id === picked);
+                        update(line.key, kind === 'c' && category ? { categoryId: category.id, accountId: category.accountId } : { categoryId: '', accountId: picked });
+                      }}
+                      {...describedBy(id('account'), at('accountId'))}
+                    >
+                      {props.options.categories.length > 0 && (
+                        <optgroup label={t('line_categories')}>
+                          {props.options.categories.map(c => <option key={c.id} value={`c:${c.id}`}>{locale === 'ne' && c.nameNe ? c.nameNe : c.name}</option>)}
+                        </optgroup>
+                      )}
+                      <optgroup label={t('line_accounts')}>
+                        {props.options.accounts.map(a => <option key={a.id} value={`a:${a.id}`}>{`${a.code} · ${a.name}`}</option>)}
+                      </optgroup>
                     </select>
                   </Field>
                   <div className="grid grid-cols-3 gap-2">
@@ -247,11 +288,56 @@ export function BillForm(props: {
               );
             })}
           </ol>
-          <Button type="button" size="sm" variant="outline" onClick={() => setLines(all => [...all, blank(lines.at(-1)?.accountId ?? fallbackAccount)])}>
+          <Button type="button" size="sm" variant="outline" onClick={() => setLines(all => [...all, blank(lines.at(-1)?.accountId ?? fallbackAccount, lines.at(-1)?.categoryId)])}>
             <Plus aria-hidden="true" />
             {t('add_line')}
           </Button>
         </fieldset>
+
+        {props.requestUpload && (
+          <Field id="b-attachment" label={t('attachment')} hint={uploading ? t('attachment_uploading') : t('attachment_hint')} error={uploadError ?? err.attachmentKey}>
+            {attachment
+              ? (
+                  <div className="
+                    flex items-center justify-between gap-2 rounded-md border
+                    px-3 py-2 text-sm
+                  "
+                  >
+                    <span className="truncate">{attachment.name}</span>
+                    <Button type="button" size="icon" variant="ghost" aria-label={t('attachment_remove', { name: attachment.name })} onClick={() => setAttachment(null)}>
+                      <X aria-hidden="true" />
+                    </Button>
+                  </div>
+                )
+              : (
+                  <label
+                    htmlFor="b-attachment"
+                    className={`
+                      flex min-h-10 cursor-pointer items-center gap-2 rounded-md
+                      border border-dashed px-3 text-sm text-muted-foreground
+                      hover:bg-accent hover:text-foreground
+                      has-focus-visible:ring-2 has-focus-visible:ring-ring
+                    `}
+                  >
+                    <Paperclip aria-hidden="true" className="size-4" />
+                    {t('attachment_add')}
+                    <input
+                      id="b-attachment"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
+                      capture="environment"
+                      className="sr-only"
+                      disabled={uploading}
+                      onChange={(event) => {
+                        void upload(event.target.files?.[0]);
+                        event.target.value = '';
+                      }}
+                      {...describedBy('b-attachment', uploadError ?? err.attachmentKey, true)}
+                    />
+                  </label>
+                )}
+          </Field>
+        )}
 
         <div className="space-y-1.5">
           <Label htmlFor="b-note">{t('note')}</Label>
@@ -272,7 +358,7 @@ export function BillForm(props: {
       </div>
       <SheetFooter className="border-t px-5 py-4">
         {form.message && <p role="alert" className="text-sm text-destructive">{form.message}</p>}
-        <Button type="submit" pending={form.pending} disabled={!seller}>{form.pending ? t('saving') : t('record_bill')}</Button>
+        <Button type="submit" pending={form.pending} disabled={!seller || uploading}>{form.pending ? t('saving') : t('record_bill')}</Button>
       </SheetFooter>
     </form>
   );

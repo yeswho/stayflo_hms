@@ -141,7 +141,36 @@ export const taxRule = pgTable(
  * `city_ledger` (Unit 11.3): a company account's payment or write-off, journaled when it is recorded.
  * `payables` (Unit 15.1): a vendor's bill, payment, credit note or cancellation, the same way.
  */
-export const journalSourceEnum = pgEnum('journal_source', ['folio_postings', 'city_ledger', 'payables']);
+export const journalSourceEnum = pgEnum('journal_source', ['folio_postings', 'city_ledger', 'payables', 'expense']);
+
+/**
+ * What money is spent on, in the staff's words (Unit 15.2, FR-28.2): a name, its Nepali name and the
+ * expense account it is journaled to. Seeded by market; edited by `accounting.manage`; switched off, never
+ * deleted.
+ */
+export const expenseCategory = pgTable(
+  'expense_category',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    name: text('name').notNull(),
+    nameNe: text('name_ne'),
+    accountId: uuid('account_id').notNull(),
+    sortOrder: smallint('sort_order').default(0).notNull(),
+    isActive: boolean('is_active').default(true).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    foreignKey({ name: 'expense_category_account_fk', columns: [t.orgId, t.propertyId, t.accountId], foreignColumns: [account.orgId, account.propertyId, account.id] }),
+    unique('expense_category_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
+    uniqueIndex('expense_category_name_unique').on(t.propertyId, sql`lower(${t.name})`),
+    check('expense_category_name', sql`length(trim(${t.name})) between 2 and 60 and (${t.nameNe} is null or length(trim(${t.nameNe})) between 1 and 60)`),
+    check('expense_category_sort', sql`${t.sortOrder} between 0 and 999`),
+  ],
+);
 
 /**
  * A kind of tax withheld from vendor payments (TDS in Nepal and India): a rate and the liability it is owed

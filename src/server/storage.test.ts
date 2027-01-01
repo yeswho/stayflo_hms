@@ -57,6 +57,19 @@ describe('object storage keys and presigned URLs', () => {
     expect(new URL(await presignDownload(A, 'id_scan', key)).searchParams.get('X-Amz-Expires')).toBe('60');
     await expect(presignDownload(B, 'id_scan', key)).rejects.toThrow();
   });
+
+  it('takes receipts as photos (HEIC from a phone included) or PDFs up to 10 MB (Unit 15.2)', async () => {
+    const key = (await newObjectKey(A, 'receipt', 'image/heic'))!;
+
+    expect(key).toMatch(/\/receipt\/[0-9a-f-]{36}\.heic$/);
+    expect(await newObjectKey(A, 'receipt', 'image/svg+xml')).toBeNull();
+    expect(await newObjectKey(A, 'receipt', 'text/html')).toBeNull();
+    expect(isOwnKey(A, 'receipt', key)).toBe(true);
+    expect(isOwnKey(A, 'id_scan', key)).toBe(false);
+    expect(new URL(await presignUpload(A, 'receipt', key, 'image/heic', 10 * 1024 * 1024)).searchParams.get('X-Amz-SignedHeaders')).toContain('content-length');
+
+    await expect(presignUpload(A, 'receipt', key, 'image/heic', 10 * 1024 * 1024 + 1)).rejects.toThrow();
+  });
 });
 
 describe('storage targets (ADR-027)', () => {

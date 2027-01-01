@@ -1,15 +1,16 @@
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import type { AgingBucket } from '@/utils/aging';
-import { and, asc, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { purchaseVatBps } from '@/features/accounting';
-import { account, property, tdsType } from '@/models/Schema';
+import { account, expenseCategory, orgMember, property, tdsType } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { agingOf } from '@/utils/aging';
 import { daysBetween } from '@/utils/BusinessDate';
 import { fromMilli } from './bills';
-import { apAllocation, purchaseBillLine, vendor, vendorCredit, vendorPayment } from './schema';
+import { apAllocation, expense, expenseDecision, expenseReversal, purchaseBillLine, vendor, vendorCredit, vendorPayment } from './schema';
 import { PAYABLES_ACCOUNT_CODES } from './service/accounts';
+import { approvalLimitOf } from './service/expenses';
 import { balancesByVendor, billsOf } from './service/ledger';
 import 'server-only';
 
@@ -63,13 +64,25 @@ const rowOf = (row: VendorRecord, balance: bigint, overdue: bigint): VendorRow =
 
 /** An account a bill line can go to: active expense accounts, then asset accounts no posting relies on. */
 export type LineAccountOption = { id: string; code: string; name: string; type: 'expense' | 'asset' };
+type CategoryOption = { id: string; name: string; nameNe: string | null; accountId: string };
 type TdsTypeOption = { id: string; name: string; rateBps: number };
 export type BillFormOptions = {
   accounts: LineAccountOption[];
   /** The market's purchase VAT rate, for the suggestion; null where rates vary. */
   vatBps: number | null;
   tdsTypes: TdsTypeOption[];
+  /** Active expense categories (Unit 15.2): a line can be picked by category, which sets its account. */
+  categories: CategoryOption[];
 };
+
+async function categoriesOf(tx: DbExecutor, ctx: TenantContext): Promise<CategoryOption[]> {
+  return tx
+    .select({ id: expenseCategory.id, name: expenseCategory.name, nameNe: expenseCategory.nameNe, accountId: expenseCategory.accountId })
+    .from(expenseCategory)
+    .innerJoin(account, and(eq(account.id, expenseCategory.accountId), eq(account.isActive, true)))
+    .where(and(eq(expenseCategory.orgId, ctx.orgId), eq(expenseCategory.propertyId, ctx.propertyId), eq(expenseCategory.isActive, true)))
+    .orderBy(asc(expenseCategory.sortOrder), asc(expenseCategory.name));
+}
 
 async function formOptions(tx: DbExecutor, ctx: TenantContext): Promise<BillFormOptions> {
   const rows = await tx
@@ -91,7 +104,7 @@ async function formOptions(tx: DbExecutor, ctx: TenantContext): Promise<BillForm
     .orderBy(asc(tdsType.name));
   // Expense accounts first: most bills are spending, a few are stock or prepaid
   const accounts = [...rows.filter(r => r.type === 'expense'), ...rows.filter(r => r.type === 'asset')] as LineAccountOption[];
-  return { accounts, vatBps: purchaseVatBps(ctx.country), tdsTypes: tds };
+  return { accounts, vatBps: purchaseVatBps(ctx.country), tdsTypes: tds, categories: await categoriesOf(tx, ctx) };
 }
 
 /** Every vendor of the property, what each is owed now and how much of it is overdue, with the ageing. */
@@ -135,6 +148,8 @@ export type BillView = {
   overdue: boolean;
   ageDays: number;
   note: string | null;
+  /** The paper bill's photo (Unit 15.2), opened through `openReceipt`. */
+  attachmentKey: string | null;
   lines: BillLineView[];
 };
 type PaymentView = { id: string; businessDate: string; method: 'cash' | 'bank' | 'other' | 'card_terminal' | 'khalti' | 'fonepay' | 'stripe' | 'razorpay'; reference: string | null; amountMinor: string; tdsMinor: string; bills: number };
@@ -209,6 +224,7 @@ export function getVendor(ctx: TenantContext, id: string): Promise<VendorDetail 
         overdue: bill.openMinor > 0n && bill.dueDate < ctx.businessDate,
         ageDays: daysBetween(bill.billDate, ctx.businessDate),
         note: bill.note,
+        attachmentKey: bill.attachmentKey,
         lines: lines.filter(line => line.billId === bill.id).map(line => ({
           lineNo: line.lineNo,
           accountId: line.accountId,
@@ -261,5 +277,145 @@ export function getVendorStatement(ctx: TenantContext, id: string): Promise<Vend
       })),
       aging: asStrings(agingOf(byBillDate(open), ctx.businessDate)),
     };
+  });
+}
+
+export type ExpenseStatus = 'recorded' | 'waiting' | 'approved' | 'rejected' | 'reversed';
+export type ExpenseView = {
+  id: string;
+  businessDate: string;
+  categoryId: string;
+  category: string;
+  categoryNe: string | null;
+  totalMinor: string;
+  vatMinor: string;
+  method: 'cash' | 'bank' | 'other';
+  /** The vendor's name, or what was typed. */
+  payee: string | null;
+  payeeTaxId: string | null;
+  reference: string | null;
+  note: string | null;
+  receiptKey: string | null;
+  recordedById: string;
+  recordedBy: string;
+  createdAt: string;
+  status: ExpenseStatus;
+  /** Why it was rejected or reversed. */
+  reason: string | null;
+};
+export type ExpensesView = {
+  date: string;
+  /** The chosen day's expenses, newest first. */
+  day: ExpenseView[];
+  /** Every expense waiting for approval, oldest first, whatever its day. */
+  waiting: ExpenseView[];
+  categories: CategoryOption[];
+  vendors: Array<{ id: string; name: string; vatRegistered: boolean; taxId: string | null }>;
+  limitMinor: string;
+  vatBps: number | null;
+};
+
+async function expenseViews(tx: DbExecutor, ctx: TenantContext, where: ReturnType<typeof and>, newestFirst: boolean): Promise<ExpenseView[]> {
+  const rows = await tx
+    .select({
+      id: expense.id,
+      businessDate: expense.businessDate,
+      categoryId: expense.categoryId,
+      category: expenseCategory.name,
+      categoryNe: expenseCategory.nameNe,
+      totalMinor: expense.totalMinor,
+      vatMinor: expense.vatMinor,
+      method: expense.method,
+      vendorName: vendor.name,
+      payee: expense.payee,
+      payeeTaxId: expense.payeeTaxId,
+      reference: expense.reference,
+      note: expense.note,
+      receiptKey: expense.receiptKey,
+      createdBy: expense.createdBy,
+      recordedBy: sql<string | null>`coalesce(${orgMember.displayName}, ${orgMember.email})`,
+      createdAt: expense.createdAt,
+      needsApproval: expense.needsApproval,
+      approved: expenseDecision.approved,
+      decisionReason: expenseDecision.reason,
+      reversalReason: expenseReversal.reason,
+    })
+    .from(expense)
+    .innerJoin(expenseCategory, eq(expenseCategory.id, expense.categoryId))
+    .leftJoin(vendor, eq(vendor.id, expense.vendorId))
+    .leftJoin(orgMember, and(eq(orgMember.orgId, expense.orgId), eq(orgMember.userId, expense.createdBy)))
+    .leftJoin(expenseDecision, eq(expenseDecision.expenseId, expense.id))
+    .leftJoin(expenseReversal, eq(expenseReversal.expenseId, expense.id))
+    .where(and(eq(expense.orgId, ctx.orgId), eq(expense.propertyId, ctx.propertyId), where))
+    .orderBy(newestFirst ? desc(expense.createdAt) : asc(expense.createdAt));
+  return rows.map((r) => {
+    const status: ExpenseStatus = r.reversalReason !== null
+      ? 'reversed'
+      : r.approved === false ? 'rejected' : r.approved === true ? 'approved' : r.needsApproval ? 'waiting' : 'recorded';
+    return {
+      id: r.id,
+      businessDate: r.businessDate,
+      categoryId: r.categoryId,
+      category: r.category,
+      categoryNe: r.categoryNe,
+      totalMinor: r.totalMinor.toString(),
+      vatMinor: r.vatMinor.toString(),
+      method: r.method as ExpenseView['method'],
+      payee: r.vendorName ?? r.payee,
+      payeeTaxId: r.payeeTaxId,
+      reference: r.reference,
+      note: r.note,
+      receiptKey: r.receiptKey,
+      recordedById: r.createdBy,
+      recordedBy: r.recordedBy ?? r.createdBy,
+      createdAt: r.createdAt.toISOString(),
+      status,
+      reason: status === 'reversed' ? r.reversalReason : status === 'rejected' ? r.decisionReason : null,
+    };
+  });
+}
+
+/** Finance → Expenses (Unit 15.2): one business day's expenses, those waiting for approval, and the sheet's choices. */
+export function getExpenses(ctx: TenantContext, date: string): Promise<ExpensesView> {
+  return withTenant(ctx, async (tx) => {
+    const vendors = await tx
+      .select({ id: vendor.id, name: vendor.name, vatRegistered: vendor.vatRegistered, taxId: vendor.taxId })
+      .from(vendor)
+      .where(and(eq(vendor.orgId, ctx.orgId), eq(vendor.propertyId, ctx.propertyId), eq(vendor.isActive, true)))
+      .orderBy(asc(vendor.name));
+    return {
+      date,
+      day: await expenseViews(tx, ctx, eq(expense.businessDate, date), true),
+      waiting: await expenseViews(tx, ctx, and(eq(expense.needsApproval, true), isNull(expenseDecision.expenseId)), false),
+      categories: await categoriesOf(tx, ctx),
+      vendors,
+      limitMinor: (await approvalLimitOf(tx, ctx)).toString(),
+      vatBps: purchaseVatBps(ctx.country),
+    };
+  });
+}
+
+export type ExpenseSettingsView = {
+  categories: Array<{ id: string; name: string; nameNe: string | null; accountId: string; account: string; code: string; isActive: boolean }>;
+  /** Active expense accounts a category can go to. */
+  accounts: Array<{ id: string; code: string; name: string }>;
+  limitMinor: string;
+};
+
+/** Settings → Accounting's expense categories and approval limit (Unit 15.2). */
+export function getExpenseSettings(ctx: TenantContext): Promise<ExpenseSettingsView> {
+  return withTenant(ctx, async (tx) => {
+    const categories = await tx
+      .select({ id: expenseCategory.id, name: expenseCategory.name, nameNe: expenseCategory.nameNe, accountId: expenseCategory.accountId, account: account.name, code: account.code, isActive: expenseCategory.isActive })
+      .from(expenseCategory)
+      .innerJoin(account, eq(account.id, expenseCategory.accountId))
+      .where(and(eq(expenseCategory.orgId, ctx.orgId), eq(expenseCategory.propertyId, ctx.propertyId)))
+      .orderBy(desc(expenseCategory.isActive), asc(expenseCategory.sortOrder), asc(expenseCategory.name));
+    const accounts = await tx
+      .select({ id: account.id, code: account.code, name: account.name })
+      .from(account)
+      .where(and(eq(account.orgId, ctx.orgId), eq(account.propertyId, ctx.propertyId), eq(account.type, 'expense'), eq(account.isActive, true)))
+      .orderBy(asc(account.code));
+    return { categories, accounts, limitMinor: (await approvalLimitOf(tx, ctx)).toString() };
   });
 }

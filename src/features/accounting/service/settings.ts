@@ -6,7 +6,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import { DomainError } from '@/server/errors';
 import { toMinor } from '@/utils/money';
 import { percentToBps } from '../model';
-import { account, chargeCode, taxCode, taxRule } from '../schema';
+import { account, chargeCode, expenseCategory, taxCode, taxRule } from '../schema';
 import { seedAccounting } from './seed';
 import 'server-only';
 
@@ -66,6 +66,11 @@ export async function updateAccount(ctx: TenantContext, tx: DbExecutor, input: U
     const [tax] = await tx.select({ code: taxCode.code }).from(taxCode).where(and(eq(taxCode.propertyId, ctx.propertyId), eq(taxCode.accountId, input.id), or(isNull(taxCode.validTo), gt(taxCode.validTo, ctx.businessDate)))).limit(1);
     if (charge || tax) {
       throw new DomainError('CONFLICT', 'A charge code or tax still posts to this account.', { fieldErrors: { isActive: ['in_use'], usedBy: [charge?.code ?? tax!.code] } });
+    }
+    // An expense category journals to it (Unit 15.2): move or switch off the category first
+    const [category] = await tx.select({ name: expenseCategory.name }).from(expenseCategory).where(and(eq(expenseCategory.propertyId, ctx.propertyId), eq(expenseCategory.accountId, input.id), eq(expenseCategory.isActive, true))).limit(1);
+    if (category) {
+      throw new DomainError('CONFLICT', 'An expense category still posts to this account.', { fieldErrors: { isActive: ['in_use'], usedBy: [category.name] } });
     }
   }
   await tx.update(account).set({ name: input.name, isActive: input.isActive }).where(eq(account.id, input.id));

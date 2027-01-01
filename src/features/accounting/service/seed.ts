@@ -2,8 +2,8 @@ import type { DbExecutor } from '@/server/db';
 import { and, eq } from 'drizzle-orm';
 import { property } from '@/models/Schema';
 import { marketOf } from '@/utils/markets';
-import { account, chargeCode, taxCode, taxRule, tdsType } from '../schema';
-import { ACCOUNTING_TEMPLATES } from '../template';
+import { account, chargeCode, expenseCategory, taxCode, taxRule, tdsType } from '../schema';
+import { ACCOUNTING_TEMPLATES, EXPENSE_CATEGORIES } from '../template';
 import 'server-only';
 
 type Scope = { orgId: string; propertyId: string };
@@ -53,5 +53,6 @@ export async function seedAccounting(tx: DbExecutor, scope: Scope): Promise<{ se
   if (template.tds.length > 0) {
     await tx.insert(tdsType).values(template.tds.map(tds => ({ ...scope, name: tds.name, rateBps: tds.rateBps, accountId: accountId.get(tds.account)! })));
   }
+  await tx.insert(expenseCategory).values(EXPENSE_CATEGORIES.map((category, index) => ({ ...scope, name: category.name, nameNe: category.nameNe, accountId: accountId.get(category.account)!, sortOrder: (index + 1) * 10 })));
   return { seeded: true };
 }

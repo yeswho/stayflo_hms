@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { seedAccounting } from '@/features/accounting';
 import { cancelBill, recordBill, recordVendorCredit, recordVendorPayment, saveVendor } from '@/features/payables/actions';
 import { runReport } from '@/features/reports/service/reports';
-import { account, apAllocation, journalEntry, journalLine, organization, orgMember, property, propertyMember, purchaseBill, tdsType, vendorPayment } from '@/models/Schema';
+import { account, apAllocation, expenseCategory, journalEntry, journalLine, organization, orgMember, property, propertyMember, purchaseBill, tdsType, vendorPayment } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 
 // Accounts payable (Unit 15.1, ADR-043, FR-28.1): vendors, bills with input VAT, payments to the oldest bills
@@ -93,6 +93,8 @@ describe('accounts payable (Unit 15.1)', () => {
   it('backfills a property set up before Unit 15.1 (migration 0133), and running it again changes nothing', async () => {
     const added = ['1200', '1300', '2300', '5110', '5400', '5410', '5500', '5600', '5610', '5700', '5800', '5900', '5910', '5920', '5990'];
     await systemTransaction(db(), async (tx) => {
+      // A property from before Unit 15.1 had no expense categories (Unit 15.2) either
+      await tx.delete(expenseCategory);
       await tx.delete(tdsType);
       await tx.delete(account).where(and(eq(account.propertyId, ids.pokhara), inArray(account.code, added)));
     });

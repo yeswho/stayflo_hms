@@ -1,6 +1,8 @@
 'use client';
 
 import type { BillView, VendorDetail as Detail } from '../queries';
+import type { RequestReceiptUpload } from './ExpenseForm';
+import type { OpenReceipt } from './ReceiptButton';
 import type { ActionCall, ActionResult } from '@/server/action';
 import { ChevronRight } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -21,6 +23,7 @@ import { suggestedVat, tdsOf } from '../bills';
 import { AP_METHODS, CancelBillInput, RecordVendorCreditInput, RecordVendorPaymentInput } from '../model';
 import { BillForm } from './BillForm';
 import { accountsMessage, billMessage } from './messages';
+import { ReceiptButton } from './ReceiptButton';
 import { VendorForm } from './VendorForm';
 import { OwedStrip } from './Vendors';
 
@@ -66,6 +69,9 @@ export function VendorDetail(props: {
   property: PropertyRef;
   /** Each null without its permission. */
   actions: { save: PropertyAction | null; record: PropertyAction | null; pay: PropertyAction | null; credit: PropertyAction | null; cancel: PropertyAction | null };
+  /** Attaching a bill's photo (null without storage) and opening one (Unit 15.2). */
+  requestUpload?: RequestReceiptUpload | null;
+  openReceipt?: OpenReceipt;
 }) {
   const t = useTranslations('Payables');
   const taxIdKind = useTaxIdKind();
@@ -339,6 +345,11 @@ export function VendorDetail(props: {
                                     ))}
                                   </tbody>
                                 </table>
+                                {b.attachmentKey && props.openReceipt && (
+                                  <div className="mt-2">
+                                    <ReceiptButton propertySlug={props.property.propertySlug} storageKey={b.attachmentKey} open={props.openReceipt} label={t('attachment_view')} />
+                                  </div>
+                                )}
                                 {(b.note || b.paidMinor !== '0' || b.creditedMinor !== '0') && (
                                   <p className="
                                     mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs
@@ -506,6 +517,7 @@ export function VendorDetail(props: {
               currency={props.currency}
               property={props.property}
               record={props.actions.record}
+              requestUpload={props.requestUpload}
               submissionKey={key}
               onDone={total => done(t('bill_recorded', { amount: money(total) }))}
             />

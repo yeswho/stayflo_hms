@@ -24,6 +24,8 @@ export const UPLOAD_KINDS = {
   report_export: { types: { 'text/csv': 'csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' }, maxBytes: 20 * 1024 * 1024 },
   /** Data migration files (FR-15.1, Unit 6.1): uploaded by the browser, read by the import worker. */
   import_file: { types: { 'text/csv': 'csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' }, maxBytes: 20 * 1024 * 1024 },
+  /** A photo or PDF of a receipt or a vendor's bill (Unit 15.2), taken on a phone at the desk. HEIC is what iPhones take. */
+  receipt: { types: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'application/pdf': 'pdf' }, maxBytes: 10 * 1024 * 1024 },
   /** The group's logo (Unit 7.4): printed on invoices and registration cards and shown in the app header. No SVG: it could carry script. */
   org_logo: { types: { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }, maxBytes: 1024 * 1024 },
   /** A photograph for the property's website as the browser sent it (Unit 10.1); deleted once resized. No SVG. */

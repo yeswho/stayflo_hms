@@ -30,6 +30,16 @@ export function suggestedVat(amountMinor: bigint, vatBps: number): bigint {
   return percentOf(amountMinor, vatBps);
 }
 
+/**
+ * The VAT inside a total that includes it (a quick expense's receipt): the total less the amount before VAT,
+ * that amount rounded half up, so the VAT and the rest always add up to the total.
+ */
+export function vatIncluded(totalMinor: bigint, vatBps: number): bigint {
+  const base = 10_000n + BigInt(vatBps);
+  const net = (totalMinor * 10_000n * 2n + base) / (base * 2n);
+  return totalMinor - net;
+}
+
 /** One unit of the currency in minor units (NPR 1 = 100 paisa): how far a line's VAT may differ. */
 function vatTolerance(currency: string): bigint {
   return 10n ** BigInt(minorDigits(currency));
@@ -41,8 +51,12 @@ function vatTolerance(currency: string): bigint {
  * way); elsewhere it is at most the line's amount.
  */
 export function vatProblem(line: { amountMinor: bigint; vatMinor: bigint }, options: { vatRegistered: boolean; vatBps: number | null; currency: string }): 'not_registered' | 'off_rate' | 'over_amount' | null {
+  // No VAT is always possible: a registered vendor sells VAT-exempt goods too (vegetables in Nepal)
+  if (line.vatMinor === 0n) {
+    return null;
+  }
   if (!options.vatRegistered) {
-    return line.vatMinor === 0n ? null : 'not_registered';
+    return 'not_registered';
   }
   if (options.vatBps === null) {
     return line.vatMinor <= line.amountMinor ? null : 'over_amount';

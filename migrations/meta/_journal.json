@@ -939,6 +939,20 @@
       "when": 1798792659143,
       "tag": "0133_payables-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1798794768380,
+      "tag": "0134_expenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1798794801960,
+      "tag": "0135_expenses-rls",
+      "breakpoints": true
     }
   ]
 }

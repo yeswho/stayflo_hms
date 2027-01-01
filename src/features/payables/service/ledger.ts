@@ -4,8 +4,9 @@ import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { postJournalEntry, purchaseVatBps } from '@/features/accounting';
-import { account, journalLine, tdsType } from '@/models/Schema';
+import { account, expenseCategory, journalLine, tdsType } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
+import { isOwnKey } from '@/server/storage';
 import { agingOf, allocateOldestFirst } from '@/utils/aging';
 import { addDays } from '@/utils/BusinessDate';
 import { minorDigits, toDecimalString, toMinor } from '@/utils/money';
@@ -63,6 +64,7 @@ export type OpenBill = {
   openMinor: bigint;
   cancelled: boolean;
   note: string | null;
+  attachmentKey: string | null;
 };
 
 /**
@@ -82,6 +84,7 @@ export async function billsOf(tx: DbExecutor, scope: Scope, vendorId: string, op
       vatMinor: purchaseBill.vatMinor,
       totalMinor: purchaseBill.totalMinor,
       note: purchaseBill.note,
+      attachmentKey: purchaseBill.attachmentKey,
       paid: sql<string>`${paid}::text`,
       credited: sql<string>`${credited}::text`,
       cancelled,
@@ -144,10 +147,22 @@ export async function recordBill(ctx: TenantContext, tx: DbExecutor, input: Reco
   if (taken) {
     throw field('billNumber', 'taken', 'This vendor\'s bill with that number is already recorded.', 'CONFLICT');
   }
+  if (input.attachmentKey && !isOwnKey(ctx, 'receipt', input.attachmentKey)) {
+    throw field('attachmentKey', 'invalid', 'The bill\'s photo didn\'t upload to this property.');
+  }
   const vatBps = purchaseVatBps(ctx.country);
   const lines = [];
   for (const [index, line] of input.lines.entries()) {
     await lineAccount(tx, ctx, line.accountId, `lines.${index}.accountId`);
+    if (line.expenseCategoryId) {
+      const [category] = await tx
+        .select({ accountId: expenseCategory.accountId, isActive: expenseCategory.isActive })
+        .from(expenseCategory)
+        .where(and(eq(expenseCategory.orgId, ctx.orgId), eq(expenseCategory.propertyId, ctx.propertyId), eq(expenseCategory.id, line.expenseCategoryId)));
+      if (!category || !category.isActive || category.accountId !== line.accountId) {
+        throw field(`lines.${index}.accountId`, 'category', 'This category isn\'t active or goes to another account.');
+      }
+    }
     const quantityMilli = toMilli(line.quantity);
     const unitPriceMinor = minorOf(line.unitPrice, ctx.currency, `lines.${index}.unitPrice`);
     const amountMinor = lineAmount(quantityMilli, unitPriceMinor);
@@ -160,7 +175,7 @@ export async function recordBill(ctx: TenantContext, tx: DbExecutor, input: Reco
       const message = problem === 'not_registered' ? 'This vendor isn\'t VAT registered, so its bills carry no VAT.' : problem === 'off_rate' ? 'The VAT doesn\'t match the VAT rate on this line.' : 'The VAT can\'t be more than the line.';
       throw field(`lines.${index}.vat`, problem, message);
     }
-    lines.push({ lineNo: index + 1, accountId: line.accountId, description: line.description, quantityMilli, unitPriceMinor, amountMinor, vatMinor });
+    lines.push({ lineNo: index + 1, accountId: line.accountId, expenseCategoryId: line.expenseCategoryId, description: line.description, quantityMilli, unitPriceMinor, amountMinor, vatMinor });
   }
   const subtotalMinor = lines.reduce((sum, line) => sum + line.amountMinor, 0n);
   const vatMinor = lines.reduce((sum, line) => sum + line.vatMinor, 0n);
@@ -187,6 +202,7 @@ export async function recordBill(ctx: TenantContext, tx: DbExecutor, input: Reco
       totalMinor: subtotalMinor + vatMinor,
       currency: ctx.currency,
       note: input.note,
+      attachmentKey: input.attachmentKey,
       journalEntryId: entryId,
       createdBy: ctx.userId,
     })
