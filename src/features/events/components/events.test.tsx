@@ -46,6 +46,9 @@ const options: EventFormOptions = {
   terms: { discountLimitBps: 1000, freeCancelDays: 7, cancelFee: { kind: 'percent', value: '25' } },
   hallCode: ID(0),
   taxes: { [ID(0)]: NEPAL_TAXES, [ID(7)]: NEPAL_TAXES, [ID(8)]: NEPAL_TAXES },
+  equipment: [],
+  bookings: [],
+  timezone: 'Asia/Kathmandu',
 };
 const block = (n: number, extra: Partial<Calendar['blocks'][number]>): Calendar['blocks'][number] => ({
   sessionId: ID(n),
@@ -637,7 +640,7 @@ describe('estimate, closing and cancelling (Unit 14.3)', () => {
 });
 
 describe('guest list, group block and paperwork (Unit 14.4)', () => {
-  const day = { date: '2026-12-09', expected: 55, guaranteed: 50, actual: null, sessions: [{ venueId: everest.id, slot: 'full_day' as const, start: '09:00', end: '17:00', layout: 'classroom' as const, price: '20000.00' }], meals: [{ id: ID(1), menuItemId: lunch.id, name: 'Veg lunch buffet', price: '850.00', time: '12:30', plates: 50, served: null, note: '10 without onion', status: 'pending' as const }] };
+  const day = { date: '2026-12-09', expected: 55, guaranteed: 50, actual: null, sessions: [{ venueId: everest.id, slot: 'full_day' as const, start: '09:00', end: '17:00', layout: 'classroom' as const, price: '20000.00', equipment: [] }], meals: [{ id: ID(1), menuItemId: lunch.id, name: 'Veg lunch buffet', price: '850.00', time: '12:30', plates: 50, served: null, note: '10 without onion', status: 'pending' as const }] };
   const event: EventDetail = {
     id: ID(3),
     eventNo: 14,

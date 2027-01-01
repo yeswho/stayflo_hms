@@ -4,10 +4,10 @@ import type { AgingBucket } from '@/utils/aging';
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { purchaseVatBps } from '@/features/accounting';
 import { stockChoices } from '@/features/stores';
-import { account, expenseCategory, orgMember, property, tdsType } from '@/models/Schema';
+import { account, event, eventDay, expenseCategory, orgMember, property, tdsType } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { agingOf } from '@/utils/aging';
-import { daysBetween } from '@/utils/BusinessDate';
+import { addDays, daysBetween } from '@/utils/BusinessDate';
 import { fromMilli } from './bills';
 import { cashNotesOf } from './model';
 import { apAllocation, cashCount, cashTransfer, expense, expenseDecision, expenseReversal, purchaseBillLine, vendor, vendorCredit, vendorPayment } from './schema';
@@ -81,7 +81,26 @@ export type BillFormOptions = {
   stores: Array<{ id: string; name: string; nameNe: string | null }>;
   /** Inventory (1300), the account a stock line is charged to; null without one. */
   inventoryAccountId: string | null;
+  /** Events a line's cost can belong to (Unit 15.6). */
+  events: EventChoice[];
 };
+
+/** An event a cost can be recorded for (Unit 15.6): open ones, and those whose last day was in the last 60 days. */
+type EventChoice = { id: string; eventNo: number; name: string; firstDay: string };
+
+async function eventChoices(tx: DbExecutor, ctx: TenantContext): Promise<EventChoice[]> {
+  const rows = await tx
+    .select({ id: event.id, eventNo: event.eventNo, name: event.name, firstDay: sql<string>`min(${eventDay.date})`, lastDay: sql<string>`max(${eventDay.date})`, status: event.status })
+    .from(event)
+    .innerJoin(eventDay, eq(eventDay.eventId, event.id))
+    .where(and(eq(event.orgId, ctx.orgId), eq(event.propertyId, ctx.propertyId), ne(event.status, 'lost')))
+    .groupBy(event.id)
+    .orderBy(sql`min(${eventDay.date}) desc`);
+  const since = addDays(ctx.businessDate, -60);
+  return rows
+    .filter(r => r.status === 'enquiry' || r.status === 'tentative' || r.status === 'confirmed' || r.lastDay >= since)
+    .map(r => ({ id: r.id, eventNo: r.eventNo, name: r.name, firstDay: r.firstDay }));
+}
 
 async function categoriesOf(tx: DbExecutor, ctx: TenantContext): Promise<CategoryOption[]> {
   return tx
@@ -122,6 +141,7 @@ async function formOptions(tx: DbExecutor, ctx: TenantContext): Promise<BillForm
     stockItems: inventoryAccountId ? stock.items : [],
     stores: inventoryAccountId ? stock.stores : [],
     inventoryAccountId,
+    events: await eventChoices(tx, ctx),
   };
 }
 
@@ -331,6 +351,8 @@ export type ExpensesView = {
   vendors: Array<{ id: string; name: string; vatRegistered: boolean; taxId: string | null }>;
   limitMinor: string;
   vatBps: number | null;
+  /** Events an expense can belong to (Unit 15.6). */
+  events: EventChoice[];
 };
 
 async function expenseViews(tx: DbExecutor, ctx: TenantContext, where: ReturnType<typeof and>, newestFirst: boolean): Promise<ExpenseView[]> {
@@ -409,6 +431,7 @@ export function getExpenses(ctx: TenantContext, date: string): Promise<ExpensesV
       vendors,
       limitMinor: (await approvalLimitOf(tx, ctx)).toString(),
       vatBps: purchaseVatBps(ctx.country),
+      events: await eventChoices(tx, ctx),
     };
   });
 }

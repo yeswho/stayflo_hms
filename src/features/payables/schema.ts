@@ -8,6 +8,7 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, foreignKey, index, jsonb, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { account, expenseCategory, journalEntry, tdsType } from '../accounting/schema';
+import { event } from '../events/schema';
 import { paymentMethodEnum } from '../folio/schema';
 import { stockItem, store } from '../stores/schema';
 import { businessDay, property } from '../tenancy/schema';
@@ -131,12 +132,17 @@ export const purchaseBillLine = pgTable(
     /** A stock item received into a store (Unit 15.4): its account is then Inventory. */
     stockItemId: uuid('stock_item_id'),
     storeId: uuid('store_id'),
+    /** The event the cost belongs to (Unit 15.6): decoration, flowers, hired equipment. Not a stock line. */
+    eventId: uuid('event_id'),
   },
   t => [
     primaryKey({ columns: [t.billId, t.lineNo] }),
     foreignKey({ name: 'purchase_bill_line_item_fk', columns: [t.orgId, t.propertyId, t.stockItemId], foreignColumns: [stockItem.orgId, stockItem.propertyId, stockItem.id] }),
     foreignKey({ name: 'purchase_bill_line_store_fk', columns: [t.orgId, t.propertyId, t.storeId], foreignColumns: [store.orgId, store.propertyId, store.id] }),
     check('purchase_bill_line_stock', sql`(${t.stockItemId} is null) = (${t.storeId} is null) and (${t.stockItemId} is null or ${t.expenseCategoryId} is null)`),
+    foreignKey({ name: 'purchase_bill_line_event_fk', columns: [t.orgId, t.propertyId, t.eventId], foreignColumns: [event.orgId, event.propertyId, event.id] }),
+    index('purchase_bill_line_event_idx').on(t.eventId).where(sql`${t.eventId} is not null`),
+    check('purchase_bill_line_event', sql`${t.eventId} is null or ${t.stockItemId} is null`),
     foreignKey({ name: 'purchase_bill_line_category_fk', columns: [t.orgId, t.propertyId, t.expenseCategoryId], foreignColumns: [expenseCategory.orgId, expenseCategory.propertyId, expenseCategory.id] }),
     foreignKey({ name: 'purchase_bill_line_bill_fk', columns: [t.orgId, t.propertyId, t.billId], foreignColumns: [purchaseBill.orgId, purchaseBill.propertyId, purchaseBill.id] }),
     foreignKey({ name: 'purchase_bill_line_account_fk', columns: [t.orgId, t.propertyId, t.accountId], foreignColumns: [account.orgId, account.propertyId, account.id] }),
@@ -290,6 +296,8 @@ export const expense = pgTable(
     reference: text('reference'),
     note: text('note'),
     receiptKey: text('receipt_key'),
+    /** The event the cost belongs to (Unit 15.6). */
+    eventId: uuid('event_id'),
     businessDate: date('business_date').notNull(),
     needsApproval: boolean('needs_approval').notNull(),
     journalEntryId: uuid('journal_entry_id'),
@@ -300,6 +308,8 @@ export const expense = pgTable(
     foreignKey({ name: 'expense_category_fk', columns: [t.orgId, t.propertyId, t.categoryId], foreignColumns: [expenseCategory.orgId, expenseCategory.propertyId, expenseCategory.id] }),
     foreignKey({ name: 'expense_account_fk', columns: [t.orgId, t.propertyId, t.accountId], foreignColumns: [account.orgId, account.propertyId, account.id] }),
     foreignKey({ name: 'expense_vendor_fk', columns: [t.orgId, t.propertyId, t.vendorId], foreignColumns: [vendor.orgId, vendor.propertyId, vendor.id] }),
+    foreignKey({ name: 'expense_event_fk', columns: [t.orgId, t.propertyId, t.eventId], foreignColumns: [event.orgId, event.propertyId, event.id] }),
+    index('expense_event_idx').on(t.eventId).where(sql`${t.eventId} is not null`),
     foreignKey({ name: 'expense_journal_fk', columns: [t.orgId, t.propertyId, t.journalEntryId], foreignColumns: [journalEntry.orgId, journalEntry.propertyId, journalEntry.id] }),
     unique('expense_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
     index('expense_property_date_idx').on(t.propertyId, t.businessDate),

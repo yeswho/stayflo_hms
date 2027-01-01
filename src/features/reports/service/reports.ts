@@ -714,7 +714,8 @@ async function foodCostRows(tx: DbExecutor, scope: Scope, from: string, to: stri
 /**
  * Events by type and status (Unit 14.4, FR-27.4) whose first day is in the range: how many, their days, the
  * guaranteed people and the people billed (each day at the higher of guaranteed and actual), and revenue:
- * the charges before tax on their accounts from closing or a cancellation fee, less any reversals of them.
+ * the charges before tax on their accounts from closing or a cancellation fee, less any reversals of them;
+ * and (Unit 15.6) their costs before VAT and the margin: revenue less costs.
  */
 async function events(tx: DbExecutor, scope: Scope, from: string, to: string): Promise<[ReportRow[], Totals]> {
   const perEvent = tx
@@ -739,6 +740,14 @@ async function events(tx: DbExecutor, scope: Scope, from: string, to: string): P
     left join folio_posting o on o.id = p.reverses_posting_id
     where p.folio_id = ${perEvent.folioId} and p.kind = 'charge' and (p.source = 'event' or o.source = 'event')
   ), 0)`;
+  // Unit 15.6: costs recorded for the event before VAT (expenses journaled and not undone, lines of bills not cancelled)
+  const costs = sql<string>`(coalesce((
+    select sum(e.total_minor - e.vat_minor) from expense e left join expense_reversal r on r.expense_id = e.id
+    where e.event_id = ${perEvent.id} and e.journal_entry_id is not null and r.expense_id is null
+  ), 0) + coalesce((
+    select sum(l.amount_minor) from purchase_bill_line l left join bill_cancellation c on c.bill_id = l.bill_id
+    where l.event_id = ${perEvent.id} and c.bill_id is null
+  ), 0))`;
   const rows = await tx
     .select({
       type: perEvent.type,
@@ -748,20 +757,24 @@ async function events(tx: DbExecutor, scope: Scope, from: string, to: string): P
       guaranteed: sql<number>`sum(${perEvent.guaranteed})::int`.mapWith(Number),
       headcount: sql<number>`sum(${perEvent.headcount})::int`.mapWith(Number),
       revenue: sql<string>`sum(${revenue})::text`,
+      costs: sql<string>`sum(${costs})::text`,
+      margin: sql<string>`sum(${revenue} - ${costs})::text`,
     })
     .from(perEvent)
     .where(between(perEvent.first, from, to))
     .groupBy(perEvent.type, perEvent.status)
     .orderBy(asc(perEvent.type), asc(perEvent.status));
-  const sum = { events: 0, event_days: 0, guaranteed: 0, headcount: 0, revenue: 0n };
+  const sum = { events: 0, event_days: 0, guaranteed: 0, headcount: 0, revenue: 0n, costs: 0n, margin: 0n };
   for (const r of rows) {
     sum.events += r.events;
     sum.event_days += r.event_days;
     sum.guaranteed += r.guaranteed;
     sum.headcount += r.headcount;
     sum.revenue += big(r.revenue);
+    sum.costs += big(r.costs);
+    sum.margin += big(r.margin);
   }
-  return [rows, { ...sum, revenue: sum.revenue.toString() }];
+  return [rows, { ...sum, revenue: sum.revenue.toString(), costs: sum.costs.toString(), margin: sum.margin.toString() }];
 }
 
 export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQueryData, options: { page?: boolean } = {}): Promise<ReportTable> {

@@ -7,7 +7,8 @@ import { formatAd } from '@/utils/nepali-date';
 
 /**
  * What staff should know about a saved event (FR-27.1): another event still on in the same venue and time,
- * and a guaranteed headcount above the layout's seats. Neither blocks the event; a clash between two
+ * a guaranteed headcount above the layout's seats, and (Unit 15.6) more of a shared item booked at once than
+ * the hotel owns. Neither blocks the event; a clash between two
  * confirmed events is refused instead, so it never shows here.
  */
 export function EventWarnings(props: { warnings: EventWarning[] }) {
@@ -31,13 +32,24 @@ export function EventWarnings(props: { warnings: EventWarning[] }) {
         {t('warnings_title', { count: props.warnings.length })}
       </h2>
       <ul className="mt-2 space-y-1 text-sm">
-        {props.warnings.map(w => (
-          <li key={w.kind === 'clash' ? `c-${w.eventNo}-${w.venue}-${w.date}` : `k-${w.venue}-${w.date}-${w.layout}`}>
-            {w.kind === 'clash'
-              ? t('warning_clash', { venue: w.venue, date: formatAd(w.date, locale), no: w.eventNo, name: w.eventName, status: t(`status_${w.status}`) })
-              : t('warning_capacity', { venue: w.venue, date: formatAd(w.date, locale), layout: t(`layout_${w.layout}`), seats: w.seats, guaranteed: w.guaranteed })}
-          </li>
-        ))}
+        {props.warnings.map((w) => {
+          const date = formatAd(w.date, locale);
+          if (w.kind === 'clash') {
+            return <li key={`c-${w.eventNo}-${w.venue}-${w.date}`}>{t('warning_clash', { venue: w.venue, date, no: w.eventNo, name: w.eventName, status: t(`status_${w.status}`) })}</li>;
+          }
+          if (w.kind === 'capacity') {
+            return <li key={`k-${w.venue}-${w.date}-${w.layout}`}>{t('warning_capacity', { venue: w.venue, date, layout: t(`layout_${w.layout}`), seats: w.seats, guaranteed: w.guaranteed })}</li>;
+          }
+          const item = locale === 'ne' && w.itemNe ? w.itemNe : w.item;
+          const events = w.events.map(e => t('warning_equipment_event', { no: e.eventNo, name: e.eventName })).join(', ');
+          return (
+            <li key={`e-${w.item}-${w.date}`}>
+              {w.events.length > 0
+                ? t('warning_equipment', { item, date, booked: w.booked, owned: w.owned, events })
+                : t('warning_equipment_own', { item, date, booked: w.booked, owned: w.owned })}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

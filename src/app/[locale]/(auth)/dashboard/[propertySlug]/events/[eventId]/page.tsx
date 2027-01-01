@@ -6,13 +6,14 @@ import { PageHeader } from '@/components/PageHeader';
 import { buttonVariants } from '@/components/ui/buttonVariants';
 import { closeEvent, createEvent, importEventAttendees, linkEventGroup, saveEventAttendees, setEventStatus, updateEvent } from '@/features/events/actions';
 import { AttendeesSection } from '@/features/events/components/AttendeesSection';
+import { EventCosts } from '@/features/events/components/EventCosts';
 import { EventEstimate } from '@/features/events/components/EventEstimate';
 import { EventForm } from '@/features/events/components/EventForm';
 import { EventStatusBar } from '@/features/events/components/EventStatusBar';
 import { EventWarnings } from '@/features/events/components/EventWarnings';
 import { GroupLinkSection } from '@/features/events/components/GroupLinkSection';
 import { OPEN_STATUSES } from '@/features/events/model';
-import { getEvent, getEventFormOptions, getLinkableGroups } from '@/features/events/queries';
+import { getEvent, getEventCosts, getEventFormOptions, getLinkableGroups } from '@/features/events/queries';
 import { Link } from '@/libs/I18nNavigation';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
@@ -27,8 +28,8 @@ export async function generateMetadata(props: EventPageProps): Promise<Metadata>
 }
 
 /**
- * The one event screen (Units 14.2–14.4, FR-27.1–27.4): status, warnings, the estimate and the event's
- * account, every field, the guest list, the group block of its overnight guests and its printed sheets.
+ * The one event screen (Units 14.2–14.4 and 15.6, FR-27.1–27.4, FR-28.6): status, warnings, the estimate and the event's
+ * account, its costs and margin (payables.read), every field, the guest list, the group block of its overnight guests and its printed sheets.
  * Needs event.read; editing, cancelling, closing, the guest list and the group link need event.manage.
  */
 export default async function EventPage(props: EventPageProps) {
@@ -39,7 +40,7 @@ export default async function EventPage(props: EventPageProps) {
   if (!can(ctx, 'event.read') || !z.uuid().safeParse(eventId).success) {
     notFound();
   }
-  const [event, options] = await Promise.all([getEvent(ctx, eventId), getEventFormOptions(ctx)]);
+  const [event, options] = await Promise.all([getEvent(ctx, eventId), getEventFormOptions(ctx, eventId)]);
   if (!event) {
     notFound();
   }
@@ -49,6 +50,8 @@ export default async function EventPage(props: EventPageProps) {
   const property = { propertySlug: ctx.propertySlug, propertyId: ctx.propertyId };
   const linkable = manage && !ended && !event.group && can(ctx, 'group_block.read') ? await getLinkableGroups(ctx, event.id) : [];
   const base = `/dashboard/${ctx.propertySlug}/events/${event.id}`;
+  // Unit 15.6: what the event cost and its margin, for those who read payables
+  const costs = can(ctx, 'payables.read') ? await getEventCosts(ctx, event.id) : null;
 
   return (
     <>
@@ -80,6 +83,7 @@ export default async function EventPage(props: EventPageProps) {
       />
       <EventWarnings warnings={event.warnings} />
       <EventEstimate event={event} propertySlug={ctx.propertySlug} currency={ctx.currency} canOpenAccount={can(ctx, 'folio.read')} />
+      {costs && <EventCosts costs={costs} currency={ctx.currency} />}
       <EventForm
         key={event.version}
         property={property}

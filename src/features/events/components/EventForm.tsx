@@ -15,18 +15,21 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTaxIdKind } from '@/hooks/useTaxIdKind';
 import { useRouter } from '@/libs/I18nNavigation';
-import { addDays } from '@/utils/BusinessDate';
+import { addDays, localInstant } from '@/utils/BusinessDate';
 import { cn } from '@/utils/Helpers';
 import { formatAd } from '@/utils/nepali-date';
+import { peakUse } from '../equipmentUse';
 import { bill } from '../eventBilling';
 import { EVENT_SLOTS, EVENT_TYPES, EventFields, EXTRAS_OPEN_FOR, MAX_DAY_SESSIONS, MAX_EVENT_DAYS, SLOT_TIMES, VENUE_LAYOUTS } from '../model';
 import { ChargesSection } from './ChargesSection';
 import { discountDraft, discountInput, lineDrafts, lineInput, mealDrafts, mealInput, NO_DISCOUNT, previewInput } from './drafts';
 import { EventBreakdown } from './EventBreakdown';
 import { MealsTable } from './MealsTable';
+import { SessionEquipment } from './SessionEquipment';
 import { TermsSection } from './TermsSection';
 
-type SessionDraft = { venueId: string; slot: EventSlot; start: string; end: string; layout: VenueLayout | ''; price: string };
+type EquipmentDraft = { itemId: string; quantity: string };
+type SessionDraft = { venueId: string; slot: EventSlot; start: string; end: string; layout: VenueLayout | ''; price: string; equipment: EquipmentDraft[] };
 type DayDraft = { date: string; expected: string; guaranteed: string; actual: string; sessions: SessionDraft[]; meals: MealDraft[] };
 type Venue = EventFormOptions['venues'][number];
 
@@ -43,7 +46,7 @@ function slotPrice(venue: Venue | undefined, slot: EventSlot, typed: string) {
 function newSession(venues: Venue[]): SessionDraft {
   const venue = venues.find(v => v.isActive);
   const layout = VENUE_LAYOUTS.find(l => venue?.capacities[l]) ?? '';
-  return { venueId: venue?.id ?? '', slot: 'full_day', ...SLOT_TIMES.full_day, layout, price: slotPrice(venue, 'full_day', '') };
+  return { venueId: venue?.id ?? '', slot: 'full_day', ...SLOT_TIMES.full_day, layout, price: slotPrice(venue, 'full_day', ''), equipment: [] };
 }
 
 const toNumber = (value: string) => (value.trim() === '' ? Number.NaN : Number(value));
@@ -85,7 +88,7 @@ export function EventForm(props: {
     specialRequests: initial?.specialRequests ?? '',
   });
   const [days, setDays] = useState<DayDraft[]>(() => (initial
-    ? initial.days.map(d => ({ date: d.date, expected: String(d.expected), guaranteed: String(d.guaranteed), actual: d.actual === null ? '' : String(d.actual), sessions: d.sessions, meals: mealDrafts(d.meals) }))
+    ? initial.days.map(d => ({ date: d.date, expected: String(d.expected), guaranteed: String(d.guaranteed), actual: d.actual === null ? '' : String(d.actual), sessions: d.sessions.map(s => ({ ...s, equipment: s.equipment.map(e => ({ itemId: e.itemId, quantity: String(e.quantity) })) })), meals: mealDrafts(d.meals) }))
     : [{ date: props.businessDate, expected: '', guaranteed: '', actual: '', sessions: [newSession(venues)], meals: [] }]));
   const [lines, setLines] = useState<LineDraft[]>(() => (initial ? lineDrafts(initial.lines) : []));
   const [chargesOpen, setChargesOpen] = useState(() => (initial?.lines.length ?? 0) > 0 || EXTRAS_OPEN_FOR.includes(initial?.type ?? 'training'));
@@ -109,7 +112,7 @@ export function EventForm(props: {
     }
     props.onSaved?.();
   }, {
-    detailKeys: ['eventNo', 'eventName', 'venue', 'date', 'businessDate', 'limit'],
+    detailKeys: ['eventNo', 'eventName', 'venue', 'date', 'businessDate', 'limit', 'item', 'owned'],
     explain: (field, reason) => {
       const leaf = field.split('.').at(-1)!;
       if (/^days\.\d+\.meals\./.test(field)) {
@@ -127,6 +130,12 @@ export function EventForm(props: {
       }
       if (field === 'freeCancelUntil') {
         return t('error_day');
+      }
+      if (/^days\.\d+\.sessions\.\d+\.equipment\./.test(field)) {
+        if (leaf === 'itemId') {
+          return t(reason === 'inactive' ? 'error_equipment_inactive' : 'error_equipment_item');
+        }
+        return t(reason === 'short' ? 'error_equipment_short_line' : 'error_equipment_quantity');
       }
       if (field.startsWith('days.')) {
         if (leaf === 'date') {
@@ -163,6 +172,11 @@ export function EventForm(props: {
           ? t('error_taken_by', { venue: errors.venue?.[0] ?? '', no: errors.eventNo[0] ?? '', name: errors.eventName?.[0] ?? '', date: errors.date?.[0] ? formatAd(errors.date[0], locale) : '' })
           : t('error_taken');
       }
+      if (errors.equipment?.[0] === 'short') {
+        return errors.item
+          ? t(errors.eventNo ? 'error_equipment_short_by' : 'error_equipment_short', { item: errors.item[0] ?? '', owned: errors.owned?.[0] ?? '', no: errors.eventNo?.[0] ?? '', name: errors.eventName?.[0] ?? '', date: errors.date?.[0] ? formatAd(errors.date[0], locale) : '' })
+          : t('error_equipment_taken');
+      }
       if (errors.status) {
         return t('error_over');
       }
@@ -183,6 +197,27 @@ export function EventForm(props: {
     setDays(current => current.map((day, i) => (i === d ? { ...day, ...patch } : day)));
   };
   const setSession = (d: number, s: number, patch: Partial<SessionDraft>) => setDay(d, { sessions: days[d]!.sessions.map((session, j) => (j === s ? { ...session, ...patch } : session)) });
+  const setEquipment = (d: number, s: number, equipment: EquipmentDraft[]) => setSession(d, s, { equipment });
+  // What is free of an item during a session: owned, less the most that other events' sessions and this
+  // event's other sessions book at one moment during it (the arithmetic the service refuses with)
+  const sessionTimes = (date: string, session: SessionDraft) => {
+    const startsAt = localInstant(date, session.start, props.options.timezone);
+    const endsAt = localInstant(session.end > session.start ? date : addDays(date, 1), session.end, props.options.timezone);
+    return { startsAt, endsAt };
+  };
+  const freeOf = (d: number, s: number, itemId: string) => {
+    const item = props.options.equipment.find(i => i.id === itemId);
+    if (!item) {
+      return null;
+    }
+    const at = sessionTimes(days[d]!.date, days[d]!.sessions[s]!);
+    const mine = days.flatMap((day, dd) => day.sessions.flatMap((other, ss) => (dd === d && ss === s
+      ? []
+      : other.equipment.filter(e => e.itemId === itemId).map(e => ({ ...sessionTimes(day.date, other), quantity: Number(e.quantity) || 0 })))));
+    const theirs = props.options.bookings.filter(b => b.itemId === itemId).map(b => ({ startsAt: new Date(b.startsAt), endsAt: new Date(b.endsAt), quantity: b.quantity }));
+    const overlapping = props.options.bookings.filter(b => b.itemId === itemId && new Date(b.startsAt) < at.endsAt && at.startsAt < new Date(b.endsAt));
+    return { owned: item.quantity, free: Math.max(0, item.quantity - peakUse({ ...at, quantity: 0 }, [...mine, ...theirs])), others: [...new Map(overlapping.map(b => [b.eventNo, b])).values()] };
+  };
   const chooseVenue = (d: number, s: number, venueId: string) => {
     const venue = venues.find(v => v.id === venueId);
     const session = days[d]!.sessions[s]!;
@@ -198,7 +233,7 @@ export function EventForm(props: {
   const addDay = () => {
     const last = days.at(-1)!;
     const date = addDays(last.date, 1);
-    setDays([...days, { ...last, date, actual: '', sessions: last.sessions.map(s => ({ ...s })), meals: last.meals.map(m => ({ ...m })) }]);
+    setDays([...days, { ...last, date, actual: '', sessions: last.sessions.map(s => ({ ...s, equipment: s.equipment.map(e => ({ ...e })) })), meals: last.meals.map(m => ({ ...m })) }]);
     // A package that covers every day so far covers the new one too
     setLines(lines.map(l => (l.kind === 'package' && l.dates.length === days.length ? { ...l, dates: [...l.dates, date] } : l)));
     focusLater(`e-day-${days.length}-date`);
@@ -218,7 +253,7 @@ export function EventForm(props: {
         expected: toNumber(d.expected),
         guaranteed: toNumber(d.guaranteed),
         actual: d.actual.trim() === '' ? null : toNumber(d.actual),
-        sessions: d.sessions,
+        sessions: d.sessions.map(s => ({ ...s, equipment: s.equipment.map(e => ({ itemId: e.itemId, quantity: toNumber(e.quantity) })) })),
         meals: d.meals.map(mealInput),
       })),
       lines: lines.map(lineInput),
@@ -541,7 +576,26 @@ export function EventForm(props: {
                               )}
                             </tr>
                           );
-                        })}
+                        }).flatMap((row, s) => (props.options.equipment.length === 0 && day.sessions[s]!.equipment.length === 0
+                          ? [row]
+                          : [
+                              row,
+                              // eslint-disable-next-line react/no-array-index-key
+                              <tr key={`${s}-equipment`}>
+                                <td colSpan={readOnly ? 6 : 7} className="pb-3">
+                                  <SessionEquipment
+                                    id={`${id}-s${s}`}
+                                    path={`days.${d}.sessions.${s}.equipment`}
+                                    items={props.options.equipment}
+                                    lines={day.sessions[s]!.equipment}
+                                    errors={err}
+                                    readOnly={readOnly}
+                                    freeOf={itemId => freeOf(d, s, itemId)}
+                                    onChange={equipment => setEquipment(d, s, equipment)}
+                                  />
+                                </td>
+                              </tr>,
+                            ]))}
                       </tbody>
                     </table>
                   </div>

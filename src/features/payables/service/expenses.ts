@@ -12,7 +12,7 @@ import { checkTaxId } from '@/server/taxId';
 import { minorDigits, toDecimalString, toMinor } from '@/utils/money';
 import { reversed, vatProblem } from '../bills';
 import { expense, expenseDecision, expenseReversal, payablesSetting, vendor } from '../schema';
-import { lineAccount, methodAccount, payablesAccounts } from './accounts';
+import { checkEvent, lineAccount, methodAccount, payablesAccounts } from './accounts';
 import 'server-only';
 
 // Quick expenses (Unit 15.2, FR-28.2, ADR-043): money spent on the spot. Up to the property's approval limit,
@@ -110,6 +110,7 @@ export async function recordExpense(ctx: TenantContext, tx: DbExecutor, input: R
   if (input.receiptKey && !isOwnKey(ctx, 'receipt', input.receiptKey)) {
     throw field('receiptKey', 'invalid', 'The receipt photo didn\'t upload to this property.');
   }
+  await checkEvent(tx, ctx, input.eventId, 'eventId');
   const limit = await approvalLimitOf(tx, ctx);
   const needsApproval = totalMinor > limit && !can(ctx, 'expense.approve');
   const values = {
@@ -127,6 +128,7 @@ export async function recordExpense(ctx: TenantContext, tx: DbExecutor, input: R
     reference: input.reference,
     note: input.note,
     receiptKey: input.receiptKey,
+    eventId: input.eventId,
     businessDate: ctx.businessDate,
     needsApproval,
     createdBy: ctx.userId,

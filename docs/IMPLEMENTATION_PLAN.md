@@ -1111,6 +1111,12 @@ Planned 2027-01-01 with the product owner, after client pitches showed StayFlo t
   - Screens: Settings → Venues gains Shared equipment; the event form's sessions pick equipment with what is free shown.
 - **Tests:** the overlap sum refused for confirmed and warned for tentative; concurrent confirms never exceed what is owned (`pg`); costs and margin from seeded expenses; the screens in en and ne.
 - **Done when:** two trainings on the same day can't both be promised the hotel's only projector, and each event shows what it earned after costs. The gate passes, plus the design workflow.
+- **Built (Unit 15.6):** as planned (ARCHITECTURE §7.20, migrations 0142–0143). Deviations and decisions:
+  - Use is the peak at any instant, not the sum of every overlap; the same rule in the trigger, the service and the form.
+  - Owning fewer than is already booked is allowed: confirmed events then show the warning rather than blocking the change.
+  - A switched-off item stays on events that already book it and can't be added anew.
+  - Costs and margin are shown only with `payables.read`; revenue is the estimate until the event is closed, then the posted charges.
+  - Events offered on an expense or bill line: open ones and those that ended within 60 days, lost excluded. A stock line can't belong to an event (it is costed when issued).
 
 ## Phase P16 — Day use (daycation)
 

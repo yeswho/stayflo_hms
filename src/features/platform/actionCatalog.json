@@ -1005,7 +1005,7 @@
     "idempotent": true,
     "exportName": "importEventAttendees",
     "file": "src/features/events/actions.ts",
-    "line": 68,
+    "line": 85,
     "input": [
       {
         "name": "eventId",
@@ -1039,7 +1039,7 @@
     "idempotent": true,
     "exportName": "saveEventAttendees",
     "file": "src/features/events/actions.ts",
-    "line": 63,
+    "line": 80,
     "input": [
       {
         "name": "eventId",
@@ -1063,7 +1063,7 @@
     "idempotent": true,
     "exportName": "closeEvent",
     "file": "src/features/events/actions.ts",
-    "line": 48,
+    "line": 65,
     "input": [
       {
         "name": "id",
@@ -1097,7 +1097,7 @@
     "idempotent": true,
     "exportName": "createEvent",
     "file": "src/features/events/actions.ts",
-    "line": 33,
+    "line": 50,
     "input": [
       {
         "name": "name",
@@ -1177,6 +1177,93 @@
     ]
   },
   {
+    "id": "event.equipment.create",
+    "name": "event.equipment.create",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": true,
+    "exportName": "createEquipmentItem",
+    "file": "src/features/events/actions.ts",
+    "line": 35,
+    "input": [
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nameNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "quantity",
+        "type": "number",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "event.equipment.set_active",
+    "name": "event.equipment.set_active",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": true,
+    "exportName": "setEquipmentItemActive",
+    "file": "src/features/events/actions.ts",
+    "line": 45,
+    "input": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "active",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "event.equipment.update",
+    "name": "event.equipment.update",
+    "kind": "staff",
+    "feature": "events",
+    "scope": "property",
+    "permission": "inventory.manage",
+    "idempotent": true,
+    "exportName": "updateEquipmentItem",
+    "file": "src/features/events/actions.ts",
+    "line": 40,
+    "input": [
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nameNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "quantity",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "event.link_group",
     "name": "event.link_group",
     "kind": "staff",
@@ -1186,7 +1273,7 @@
     "idempotent": true,
     "exportName": "linkEventGroup",
     "file": "src/features/events/actions.ts",
-    "line": 73,
+    "line": 90,
     "input": [
       {
         "name": "id",
@@ -1210,7 +1297,7 @@
     "idempotent": true,
     "exportName": "moveEventMeal",
     "file": "src/features/events/actions.ts",
-    "line": 58,
+    "line": 75,
     "input": [
       {
         "name": "id",
@@ -1234,7 +1321,7 @@
     "idempotent": true,
     "exportName": "setEventStatus",
     "file": "src/features/events/actions.ts",
-    "line": 43,
+    "line": 60,
     "input": [
       {
         "name": "id",
@@ -1263,7 +1350,7 @@
     "idempotent": true,
     "exportName": "updateEventSettings",
     "file": "src/features/events/actions.ts",
-    "line": 53,
+    "line": 70,
     "input": [
       {
         "name": "discountLimit",
@@ -1292,7 +1379,7 @@
     "idempotent": true,
     "exportName": "updateEvent",
     "file": "src/features/events/actions.ts",
-    "line": 38,
+    "line": 55,
     "input": [
       {
         "name": "id",
@@ -1321,7 +1408,7 @@
     "idempotent": true,
     "exportName": "createVenue",
     "file": "src/features/events/actions.ts",
-    "line": 18,
+    "line": 20,
     "input": [
       {
         "name": "category",
@@ -1380,7 +1467,7 @@
     "idempotent": true,
     "exportName": "setVenueActive",
     "file": "src/features/events/actions.ts",
-    "line": 28,
+    "line": 30,
     "input": [
       {
         "name": "id",
@@ -1404,7 +1491,7 @@
     "idempotent": true,
     "exportName": "updateVenue",
     "file": "src/features/events/actions.ts",
-    "line": 23,
+    "line": 25,
     "input": [
       {
         "name": "category",
@@ -3901,6 +3988,11 @@
       },
       {
         "name": "receiptKey",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "eventId",
         "type": "string | null",
         "optional": false
       }

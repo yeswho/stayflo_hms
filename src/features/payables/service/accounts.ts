@@ -1,7 +1,7 @@
 import type { DbExecutor } from '@/server/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import { METHOD_ACCOUNT_ROLE, roleAccounts } from '@/features/accounting';
-import { account } from '@/models/Schema';
+import { account, event } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import 'server-only';
 
@@ -63,4 +63,15 @@ export async function lineAccount(tx: DbExecutor, scope: Scope, id: string, name
     throw new DomainError('VALIDATION_ERROR', 'Choose an active expense or stock account.', { fieldErrors: { [name]: ['not_an_expense_account'] } });
   }
   return row;
+}
+
+/** The event a cost belongs to (Unit 15.6): it must be one of this property's. */
+export async function checkEvent(tx: DbExecutor, scope: Scope, eventId: string | null, path: string) {
+  if (!eventId) {
+    return;
+  }
+  const [row] = await tx.select({ id: event.id }).from(event).where(and(eq(event.orgId, scope.orgId), eq(event.propertyId, scope.propertyId), eq(event.id, eventId)));
+  if (!row) {
+    throw new DomainError('NOT_FOUND', 'This event does not exist at this property.', { fieldErrors: { [path]: ['not_found'] } });
+  }
 }

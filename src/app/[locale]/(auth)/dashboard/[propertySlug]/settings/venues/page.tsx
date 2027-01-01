@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
-import { createVenue, setVenueActive, updateEventSettings, updateVenue } from '@/features/events/actions';
+import { createEquipmentItem, createVenue, setEquipmentItemActive, setVenueActive, updateEquipmentItem, updateEventSettings, updateVenue } from '@/features/events/actions';
+import { EquipmentManager } from '@/features/events/components/EquipmentManager';
 import { EventTermsForm } from '@/features/events/components/EventTermsForm';
 import { VenuesManager } from '@/features/events/components/VenuesManager';
-import { getEventTerms, getVenueSetup } from '@/features/events/queries';
+import { getEquipmentItems, getEventTerms, getVenueSetup } from '@/features/events/queries';
 import { createTicket } from '@/features/maintenance/actions';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
@@ -20,8 +21,8 @@ export async function generateMetadata(props: VenuesPageProps): Promise<Metadata
 }
 
 /**
- * Settings → Venues (Units 14.2–14.3, FR-27.1, FR-27.3): the venues with their equipment and open faults, and the
- * property's event terms. Anyone who books or sees events can read them; inventory.manage edits venues,
+ * Settings → Venues (Units 14.2–14.3 and 15.6, FR-27.1, FR-27.3, FR-28.6): the venues with their equipment and
+ * open faults, the equipment shared between venues, and the property's event terms. Anyone who books or sees events can read them; inventory.manage edits venues,
  * maintenance.create reports a fault in one, property.settings.manage edits the terms.
  */
 export default async function VenuesPage(props: VenuesPageProps) {
@@ -43,6 +44,11 @@ export default async function VenuesPage(props: VenuesPageProps) {
         currency={ctx.currency}
         actions={edit ? { create: createVenue, update: updateVenue, setActive: setVenueActive } : null}
         reportFault={can(ctx, 'maintenance.create') ? createTicket : null}
+      />
+      <EquipmentManager
+        property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
+        items={await getEquipmentItems(ctx)}
+        actions={edit ? { create: createEquipmentItem, update: updateEquipmentItem, setActive: setEquipmentItemActive } : null}
       />
       <EventTermsForm
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}

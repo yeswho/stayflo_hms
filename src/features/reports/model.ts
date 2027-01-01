@@ -160,10 +160,10 @@ export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: bo
     columns: [col('item', 'text'), extra('unit', 'enum'), extra('expected', 'quantity'), col('expected_value', 'money'), extra('issued', 'quantity'), col('issued_value', 'money'), extra('difference', 'quantity'), col('difference_value', 'money')],
   },
   // Unit 14.4: events by type and status whose first day falls in the range, their people (each day at the
-  // higher of guaranteed and actual) and what their accounts were charged before tax
+  // higher of guaranteed and actual), what their accounts were charged before tax and (Unit 15.6) their costs and margin
   events: {
     asOf: false,
-    columns: [col('type', 'enum'), col('status', 'enum'), col('events', 'count'), extra('event_days', 'count'), extra('guaranteed', 'count'), col('headcount', 'count'), col('revenue', 'money')],
+    columns: [col('type', 'enum'), col('status', 'enum'), col('events', 'count'), extra('event_days', 'count'), extra('guaranteed', 'count'), col('headcount', 'count'), col('revenue', 'money'), col('costs', 'money'), col('margin', 'money')],
   },
 };
 

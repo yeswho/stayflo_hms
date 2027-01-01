@@ -44,7 +44,11 @@ const BillLineInput = z.object({
   /** A stock item received into a store (Unit 15.4); the line is then charged to Inventory, whatever `accountId` says. */
   stockItemId: z.uuid().nullable().default(null),
   storeId: z.uuid().nullable().default(null),
-}).refine(line => (line.stockItemId === null) === (line.storeId === null), { path: ['storeId'], message: 'Store and item together' });
+  /** The event the cost belongs to (Unit 15.6); not on a stock line, which goes into a store. */
+  eventId: z.uuid().nullable().default(null),
+})
+  .refine(line => (line.stockItemId === null) === (line.storeId === null), { path: ['storeId'], message: 'Store and item together' })
+  .refine(line => line.eventId === null || line.stockItemId === null, { path: ['eventId'], message: 'Stock goes into a store, not to an event' });
 
 /**
  * A vendor's bill as the paper says: its number, its date (not after the business date) and its lines.
@@ -115,6 +119,8 @@ export const RecordExpenseInput = z.object({
   reference: optionalText(100),
   note: optionalText(300),
   receiptKey: z.preprocess(blankToNull, storageRef.nullable()),
+  /** The event the cost belongs to (Unit 15.6). */
+  eventId: z.preprocess(blankToNull, z.uuid().nullable()).default(null),
 });
 export type RecordExpenseData = z.output<typeof RecordExpenseInput>;
 

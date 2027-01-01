@@ -1,7 +1,7 @@
 // Halls and events (ARCHITECTURE §6.3 "Events", §7.14, ADR-042, PRD FR-27). Imported by drizzle-kit through
 // src/models/Schema.ts, so only relative or package imports here.
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, customType, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, customType, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { chargeCode } from '../accounting/schema';
 import { companyAccount } from '../city-ledger/schema';
 import { folio } from '../folio/schema';
@@ -217,6 +217,7 @@ export const eventSession = pgTable(
     foreignKey({ name: 'event_session_day_fk', columns: [t.orgId, t.propertyId, t.eventDayId], foreignColumns: [eventDay.orgId, eventDay.propertyId, eventDay.id] }).onDelete('cascade'),
     foreignKey({ name: 'event_session_event_fk', columns: [t.orgId, t.propertyId, t.eventId], foreignColumns: [event.orgId, event.propertyId, event.id] }).onDelete('cascade'),
     foreignKey({ name: 'event_session_venue_fk', columns: [t.orgId, t.propertyId, t.venueId], foreignColumns: [venue.orgId, venue.propertyId, venue.id] }),
+    unique('event_session_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
     index('event_session_event_idx').on(t.eventId),
     check('event_session_times', sql`${t.endsAt} > ${t.startsAt} and ${t.endsAt} - ${t.startsAt} <= interval '24 hours'`),
     check('event_session_price', sql`${t.priceMinor} >= 0`),
@@ -344,5 +345,55 @@ export const eventAttendee = pgTable(
     foreignKey({ name: 'event_attendee_event_fk', columns: [t.orgId, t.propertyId, t.eventId], foreignColumns: [event.orgId, event.propertyId, event.id] }).onDelete('cascade'),
     index('event_attendee_event_idx').on(t.eventId, t.sort),
     check('event_attendee_text', sql`length(trim(${t.name})) between 1 and 120 and (${t.organisation} is null or length(${t.organisation}) <= 120) and (${t.phone} is null or length(${t.phone}) <= 40) and (${t.email} is null or length(${t.email}) <= 254)`),
+  ],
+);
+
+/**
+ * Equipment the property shares between its venues (Unit 15.6, FR-28.6): projectors, microphones, chairs,
+ * round tables… with how many it owns. Deactivated, never deleted.
+ */
+export const equipmentItem = pgTable(
+  'equipment_item',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    name: text('name').notNull(),
+    nameNe: text('name_ne'),
+    quantity: integer('quantity').notNull(),
+    isActive: boolean('is_active').default(true).notNull(),
+    sort: integer('sort').default(0).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+  },
+  t => [
+    foreignKey({ columns: [t.orgId, t.propertyId], foreignColumns: [property.orgId, property.id] }),
+    unique('equipment_item_org_property_id_unique').on(t.orgId, t.propertyId, t.id),
+    uniqueIndex('equipment_item_property_name_unique').on(t.propertyId, sql`lower(${t.name})`),
+    check('equipment_item_name', sql`length(trim(${t.name})) between 2 and 60 and (${t.nameNe} is null or length(trim(${t.nameNe})) between 1 and 60)`),
+    check('equipment_item_quantity', sql`${t.quantity} between 1 and 9999`),
+  ],
+);
+
+/**
+ * Shared equipment an event session books (Unit 15.6): replaced with the event's sessions. A trigger in a
+ * custom migration locks the item and refuses sessions that hold their venue (confirmed events) and
+ * overlap in time when together they book more than the property owns.
+ */
+export const eventSessionEquipment = pgTable(
+  'event_session_equipment',
+  {
+    orgId: text('org_id').notNull(),
+    propertyId: uuid('property_id').notNull(),
+    sessionId: uuid('session_id').notNull(),
+    itemId: uuid('item_id').notNull(),
+    quantity: integer('quantity').notNull(),
+  },
+  t => [
+    primaryKey({ columns: [t.sessionId, t.itemId] }),
+    foreignKey({ name: 'event_session_equipment_session_fk', columns: [t.orgId, t.propertyId, t.sessionId], foreignColumns: [eventSession.orgId, eventSession.propertyId, eventSession.id] }).onDelete('cascade'),
+    foreignKey({ name: 'event_session_equipment_item_fk', columns: [t.orgId, t.propertyId, t.itemId], foreignColumns: [equipmentItem.orgId, equipmentItem.propertyId, equipmentItem.id] }),
+    index('event_session_equipment_item_idx').on(t.itemId),
+    check('event_session_equipment_quantity', sql`${t.quantity} between 1 and 9999`),
   ],
 );

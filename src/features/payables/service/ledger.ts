@@ -13,7 +13,7 @@ import { addDays } from '@/utils/BusinessDate';
 import { minorDigits, toDecimalString, toMinor } from '@/utils/money';
 import { billJournal, lineAmount, reversed, tdsOf, toMilli, vatProblem } from '../bills';
 import { apAllocation, billCancellation, purchaseBill, purchaseBillLine, vendor, vendorCredit, vendorPayment } from '../schema';
-import { lineAccount, methodAccount, payablesAccounts } from './accounts';
+import { checkEvent, lineAccount, methodAccount, payablesAccounts } from './accounts';
 import { lockVendor } from './vendors';
 import 'server-only';
 
@@ -162,6 +162,7 @@ export async function recordBill(ctx: TenantContext, tx: DbExecutor, input: Reco
     } else {
       await lineAccount(tx, ctx, line.accountId, `lines.${index}.accountId`);
     }
+    await checkEvent(tx, ctx, line.eventId, `lines.${index}.eventId`);
     if (line.expenseCategoryId && !stock) {
       const [category] = await tx
         .select({ accountId: expenseCategory.accountId, isActive: expenseCategory.isActive })
@@ -189,6 +190,7 @@ export async function recordBill(ctx: TenantContext, tx: DbExecutor, input: Reco
       expenseCategoryId: stock ? null : line.expenseCategoryId,
       stockItemId: stock?.stockItemId ?? null,
       storeId: stock?.storeId ?? null,
+      eventId: stock ? null : line.eventId,
       description: line.description,
       quantityMilli,
       unitPriceMinor,

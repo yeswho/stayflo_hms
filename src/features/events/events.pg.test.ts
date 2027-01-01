@@ -9,12 +9,14 @@ import { seedAccounting } from '@/features/accounting';
 import * as schema from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 import { addDays } from '@/utils/BusinessDate';
-import { closeEvent, createEvent, createVenue, setEventStatus } from './actions';
+import { closeEvent, createEquipmentItem, createEvent, createVenue, setEventStatus } from './actions';
 
 // Units 14.2–14.3 on real Postgres (ADR-042): 6 events booked in one hall at the same time are all confirmed
 // at once. Each confirm's own check sees no confirmed rival, so only the exclusion constraint on
 // `event_session` can keep them apart: exactly one may succeed. And an event closed twice at the same time
-// posts its charges once. PGlite can't run this (one connection).
+// posts its charges once. Unit 15.6: 5 events in 5 halls at the same time, each booking one of the hotel's 2
+// projectors, all confirmed at once: the trigger locks the item, so exactly 2 may succeed. PGlite can't run
+// this (one connection).
 const h = vi.hoisted(() => ({
   db: undefined as unknown as NodePgDatabase<typeof schema>,
   session: {} as Record<string, unknown>,
@@ -118,5 +120,39 @@ describe.skipIf(!TEST_PG_URL)('concurrent event confirms (real Postgres)', () =>
     const posted = await h.db.select().from(schema.folioPosting).where(and(like(schema.folioPosting.sourceRef, `event:${booked.data.id}:%`), eq(schema.folioPosting.kind, 'charge')));
 
     expect(posted.map(p => p.amountMinor).sort()).toEqual([2000_00n, 5000_00n]);
+  });
+
+  it('confirms at most as many events as there are projectors when they race for them (Unit 15.6)', async () => {
+    const date = addDays(TODAY, 25);
+    const projector = (await call(createEquipmentItem, { name: 'Projector', nameNe: '', quantity: 2 })).data.id as string;
+    const halls = await Promise.all(Array.from({ length: 5 }, async (_, i) => (await call(createVenue, { category: 'meeting_room', equipment: [], name: `Room ${i + 1}`, nameNe: '', capacities: { boardroom: 20 }, halfDay: '', fullDay: '5000', evening: '', sort: i + 1 })).data.id as string));
+    const booked = await Promise.all(halls.map((venueId, i) => call(createEvent, {
+      name: `Workshop ${i + 1}`,
+      type: 'meeting',
+      companyAccountId: null,
+      organiserName: `NGO ${i + 1}`,
+      organiserPan: '',
+      contactName: 'Sita Sharma',
+      contactPhone: '',
+      contactEmail: '',
+      notes: '',
+      specialRequests: '',
+      days: [{ date, expected: 10, guaranteed: 10, actual: null, sessions: [{ venueId, slot: 'custom', start: '10:00', end: '12:00', layout: 'boardroom', price: '5000', equipment: [{ itemId: projector, quantity: 1 }] }] }],
+    })));
+
+    expect(booked.every(r => r.ok)).toBe(true);
+
+    const confirms = await Promise.all(booked.map(r => call(setEventStatus, { id: r.data.id, version: r.data.version, status: 'confirmed' })));
+
+    expect(confirms.filter(r => r.ok)).toHaveLength(2);
+    expect(confirms.filter(r => !r.ok).map(r => [r.error.code, r.error.fieldErrors?.equipment?.[0]])).toEqual(Array.from({ length: 3 }, () => ['CONFLICT', 'short']));
+
+    const held = await h.db
+      .select({ quantity: schema.eventSessionEquipment.quantity })
+      .from(schema.eventSessionEquipment)
+      .innerJoin(schema.eventSession, eq(schema.eventSession.id, schema.eventSessionEquipment.sessionId))
+      .where(and(eq(schema.eventSessionEquipment.itemId, projector), eq(schema.eventSession.blocksVenue, true)));
+
+    expect(held).toHaveLength(2);
   });
 });

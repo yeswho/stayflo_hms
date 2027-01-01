@@ -995,6 +995,20 @@
       "when": 1798802464304,
       "tag": "0141_kitchen-stock-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1798804318198,
+      "tag": "0142_event-equipment",
+      "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1798804350851,
+      "tag": "0143_event-equipment-rls",
+      "breakpoints": true
     }
   ]
 }

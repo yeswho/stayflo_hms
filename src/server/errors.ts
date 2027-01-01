@@ -80,6 +80,10 @@ export function translatePgError(error: unknown): DomainError | undefined {
   if (pg?.code === '23P01' && pg.constraint === 'event_session_no_overlap') {
     return new DomainError('CONFLICT', 'Another confirmed event has this venue at that time.', { fieldErrors: { venueId: ['taken'] }, cause: error });
   }
+  // More of a shared item than the hotel owns, at once, for confirmed events (Unit 15.6): another confirm got there first
+  if (pg?.code === '23514' && pg.constraint === 'event_equipment_owned') {
+    return new DomainError('CONFLICT', 'Confirmed events already have all of this equipment at that time.', { fieldErrors: { equipment: ['short'] }, cause: error });
+  }
   // A website address another hotel already has (Unit 10.2): unique across every tenant, so RLS can't pre-check it
   if (pg?.code === '23505' && pg.constraint === 'website_slug_unique') {
     return new DomainError('CONFLICT', 'Another hotel already uses this address. Choose another one.', { fieldErrors: { slug: ['taken'] }, cause: error });

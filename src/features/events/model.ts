@@ -64,6 +64,8 @@ export const MAX_EVENT_DAYS = 30;
 export const MAX_DAY_SESSIONS = 6;
 export const MAX_DAY_MEALS = 8;
 export const MAX_EVENT_LINES = 40;
+export const MAX_SESSION_EQUIPMENT = 12;
+const MAX_EQUIPMENT_QUANTITY = 9999;
 export const LINE_KINDS = ['package', 'extra', 'other'] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
 const AMOUNT_KINDS = ['percent', 'amount'] as const;
@@ -140,6 +142,32 @@ export type VenueData = z.output<typeof VenueInput>;
 export const UpdateVenueInput = VenueInput.extend({ id: z.uuid() });
 export const SetVenueActiveInput = z.object({ id: z.uuid(), active: z.boolean() });
 
+/**
+ * Shared equipment (Unit 15.6, FR-28.6): what the property owns that moves between venues, and how many. Its
+ * Nepali name is optional.
+ */
+export const EquipmentItemInput = z.object({
+  name: z.string().trim().min(2).max(60),
+  nameNe: optionalText(60),
+  quantity: z.number().int().min(1).max(MAX_EQUIPMENT_QUANTITY),
+});
+export type EquipmentItemData = z.output<typeof EquipmentItemInput>;
+export const UpdateEquipmentItemInput = EquipmentItemInput.extend({ id: z.uuid() });
+export const SetEquipmentItemActiveInput = z.object({ id: z.uuid(), active: z.boolean() });
+
+/** Shared equipment a session books: each item once. */
+const SessionEquipmentInput = z.array(z.object({ itemId: z.uuid(), quantity: z.number().int().min(1).max(MAX_EQUIPMENT_QUANTITY) }))
+  .max(MAX_SESSION_EQUIPMENT)
+  .superRefine((items, ctx) => {
+    const seen = new Set<string>();
+    items.forEach((item, i) => {
+      if (seen.has(item.itemId)) {
+        ctx.addIssue({ code: 'custom', path: [i, 'itemId'], message: 'Each item once' });
+      }
+      seen.add(item.itemId);
+    });
+  });
+
 /** A venue booked for part of a day. An end at or before the start means it ends the next day. */
 const SessionInput = z.object({
   venueId: z.uuid(),
@@ -148,6 +176,7 @@ const SessionInput = z.object({
   end: time,
   layout: z.enum(VENUE_LAYOUTS),
   price: money,
+  equipment: SessionEquipmentInput.default([]),
 });
 
 /** A meal of the day (FR-27.2): a catering item, when it is served (local time) and the plates planned. */
@@ -267,7 +296,9 @@ export type EventSettingsData = z.output<typeof EventSettingsInput>;
 /** Something staff should know after a save that still went through. */
 export type EventWarning
   = | { kind: 'clash'; date: string; venue: string; eventNo: number; eventName: string; status: EventStatus }
-    | { kind: 'capacity'; date: string; venue: string; layout: VenueLayout; seats: number; guaranteed: number };
+    | { kind: 'capacity'; date: string; venue: string; layout: VenueLayout; seats: number; guaranteed: number }
+    /** Sessions overlapping in time book more of a shared item than the property owns (Unit 15.6). */
+    | { kind: 'equipment'; date: string; item: string; itemNe: string | null; owned: number; booked: number; events: { eventNo: number; eventName: string; status: EventStatus }[] };
 
 // Unit 14.4 (FR-27.4): the kitchen's catering side, the guest list and the group block link.
 

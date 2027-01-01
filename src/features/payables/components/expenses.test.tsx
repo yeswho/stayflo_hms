@@ -58,6 +58,7 @@ const view = (extra: Partial<ExpensesView> = {}): ExpensesView => ({
   vendors: [{ id: ID(30), name: 'Sabji Mandi', vatRegistered: false, taxId: null }],
   limitMinor: '500000',
   vatBps: 1300,
+  events: [],
   ...extra,
 });
 const props = (extra: object = {}) => ({
@@ -110,6 +111,22 @@ describe('expenses (Unit 15.2)', () => {
     });
 
     await expect.element(page.getByText('Recorded NPR 1,200.00.')).toBeVisible();
+  });
+
+  it('puts an expense against an event (Unit 15.6)', async () => {
+    const record = ok({ totalMinor: '150000', needsApproval: false });
+    await render(wrap(<Expenses {...props({ record, view: view({ events: [{ id: ID(40), eventNo: 12, name: 'Sharma wedding', firstDay: '2026-12-09' }] }) })} />));
+
+    await page.getByRole('button', { name: 'Record expense' }).click();
+    await page.getByLabelText('Amount paid (NPR)').fill('1500');
+    await page.getByRole('dialog').getByText('Transport and taxi', { exact: true }).click();
+    await page.getByLabelText('Who was paid').fill('Phool Bazar');
+    await page.getByRole('combobox', { name: 'For an event' }).selectOptions(ID(40));
+    await page.getByRole('button', { name: 'Record expense' }).last().click();
+
+    await vi.waitFor(() => expect(record).toHaveBeenCalledOnce());
+
+    expect(record.mock.calls[0]![0].input).toMatchObject({ total: '1500', eventId: ID(40) });
   });
 
   it('says an amount above the limit waits for a manager, and works out the VAT in a total', async () => {
@@ -256,6 +273,7 @@ describe('a bill line by category (Unit 15.2)', () => {
       stockItems: [],
       stores: [],
       inventoryAccountId: null,
+      events: [],
     };
     const seller: VendorRow = { id: ID(30), name: 'Sabji Mandi', taxId: '600000004', vatRegistered: true, contactName: null, phone: null, email: null, address: null, paymentTermsDays: 15, defaultAccountId: ID(50), isActive: true, balanceMinor: '0', overdueMinor: '0' };
     const record = ok({ totalMinor: '113000' });

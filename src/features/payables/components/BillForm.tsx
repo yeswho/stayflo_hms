@@ -22,7 +22,7 @@ import { accountsMessage } from './messages';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 /** `stockItemId` set: the line is stock received into `storeId` (Unit 15.4), charged to Inventory. */
-type Line = { key: string; accountId: string; categoryId: string; stockItemId: string; storeId: string; description: string; quantity: string; unitPrice: string; vat: string; vatTouched: boolean };
+type Line = { key: string; accountId: string; categoryId: string; stockItemId: string; storeId: string; eventId: string; description: string; quantity: string; unitPrice: string; vat: string; vatTouched: boolean };
 type VendorChoice = Pick<VendorRow, 'id' | 'name' | 'vatRegistered' | 'paymentTermsDays' | 'defaultAccountId' | 'isActive'>;
 
 /** Money typed so far, or null while it isn't a valid amount yet (the live totals skip it). */
@@ -70,7 +70,7 @@ export function BillForm(props: {
   const [vendorId, setVendorId] = useState(props.vendorId ?? active[0]?.id ?? '');
   const seller = active.find(v => v.id === vendorId) ?? null;
   const fallbackAccount = seller?.defaultAccountId ?? props.options.accounts[0]?.id ?? '';
-  const blank = (accountId: string, categoryId = ''): Line => ({ key: crypto.randomUUID(), accountId, categoryId, stockItemId: '', storeId: '', description: '', quantity: '1', unitPrice: '', vat: '', vatTouched: false });
+  const blank = (accountId: string, categoryId = ''): Line => ({ key: crypto.randomUUID(), accountId, categoryId, stockItemId: '', storeId: '', eventId: '', description: '', quantity: '1', unitPrice: '', vat: '', vatTouched: false });
   const [head, setHead] = useState({ billNumber: '', billDate: props.businessDate, dueDate: '', note: '' });
   const [lines, setLines] = useState<Line[]>(() => [blank(fallbackAccount)]);
   const [attachment, setAttachment] = useState<{ key: string; name: string } | null>(null);
@@ -129,6 +129,9 @@ export function BillForm(props: {
         if (field.endsWith('.accountId')) {
           return t('error_account');
         }
+        if (field.endsWith('.eventId')) {
+          return t('error_line_event');
+        }
         if (field.endsWith('.storeId') || field.endsWith('.stockItemId')) {
           return field.endsWith('.storeId') ? t('error_store') : t('error_stock_item');
         }
@@ -160,7 +163,7 @@ export function BillForm(props: {
           vendorId,
           ...head,
           attachmentKey: attachment?.key ?? null,
-          lines: lines.map(l => ({ accountId: l.accountId, expenseCategoryId: l.categoryId || null, stockItemId: l.stockItemId || null, storeId: l.stockItemId ? l.storeId : null, description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, vat: vatOf(l) })),
+          lines: lines.map(l => ({ accountId: l.accountId, expenseCategoryId: l.categoryId || null, stockItemId: l.stockItemId || null, storeId: l.stockItemId ? l.storeId : null, eventId: l.stockItemId ? null : l.eventId || null, description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, vat: vatOf(l) })),
         });
       }}
     >
@@ -243,6 +246,7 @@ export function BillForm(props: {
                           update(line.key, {
                             stockItemId: item.id,
                             storeId: line.storeId || props.options.stores[0]?.id || '',
+                            eventId: '',
                             categoryId: '',
                             accountId: props.options.inventoryAccountId,
                             description: line.description || (locale === 'ne' && item.nameNe ? item.nameNe : item.name),
@@ -272,6 +276,14 @@ export function BillForm(props: {
                     <Field id={id('store')} label={t('line_store')} hint={t('line_store_hint')} error={at('storeId') ?? at('stockItemId')}>
                       <select id={id('store')} className={selectClass} value={line.storeId} onChange={event => update(line.key, { storeId: event.target.value })} {...describedBy(id('store'), at('storeId') ?? at('stockItemId'), true)}>
                         {props.options.stores.map(o => <option key={o.id} value={o.id}>{locale === 'ne' && o.nameNe ? o.nameNe : o.name}</option>)}
+                      </select>
+                    </Field>
+                  )}
+                  {!line.stockItemId && props.options.events.length > 0 && (
+                    <Field id={id('event')} label={t('line_event')} error={at('eventId')}>
+                      <select id={id('event')} className={selectClass} value={line.eventId} onChange={event => update(line.key, { eventId: event.target.value })} {...describedBy(id('event'), at('eventId'))}>
+                        <option value="">{t('line_no_event')}</option>
+                        {props.options.events.map(e => <option key={e.id} value={e.id}>{t('line_event_option', { no: e.eventNo, name: e.name, date: formatAd(e.firstDay, locale) })}</option>)}
                       </select>
                     </Field>
                   )}

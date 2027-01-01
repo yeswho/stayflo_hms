@@ -1,5 +1,6 @@
 import type { BillingLine } from '../eventBilling';
 import type { CloseEventData, DiscountData, EventFieldsData, EventStatus, EventWarning, SetEventStatusData, VenueLayout } from '../model';
+import type { Shortfall } from './equipment';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
@@ -15,6 +16,7 @@ import { bill, overDiscountLimit } from '../eventBilling';
 import { OPEN_STATUSES } from '../model';
 import { event, eventDay, eventLine, eventMeal, eventSequence, eventSession, venue } from '../schema';
 import { cancellationDue, closeLocked, ensureFolio, eventCodesOf, postCancellation } from './billing';
+import { equipmentOf, itemsOf, refuseShort, shortfallsOf, storedBookings, writeBookings } from './equipment';
 import { eventTermsOf, storedAmount } from './settings';
 import 'server-only';
 
@@ -36,6 +38,8 @@ type Planned = {
   layout: VenueLayout;
   slot: EventFieldsData['days'][number]['sessions'][number]['slot'];
   priceMinor: bigint;
+  /** Shared equipment it books (Unit 15.6). */
+  equipment: { itemId: string; quantity: number }[];
 };
 /** The kitchen's progress on a meal (Unit 14.4), carried over when the event is saved again. */
 type MealProgress = Pick<typeof eventMeal.$inferSelect, 'id' | 'status' | 'preparingAt' | 'readyAt' | 'servedAt' | 'servedBy' | 'servedPlates'>;
@@ -143,7 +147,7 @@ async function planOf(tx: DbExecutor, ctx: TenantContext, fields: EventFieldsDat
       if (mine) {
         throw new DomainError('VALIDATION_ERROR', 'This session overlaps another of the event\'s in the same venue.', { fieldErrors: { [sessionPath(at, 'start')]: ['overlap'] } });
       }
-      planned.push({ ...at, date: day.date, venueId: session.venueId, startsAt, endsAt, layout: session.layout, slot: session.slot, priceMinor: toMinor(session.price, ctx.currency) });
+      planned.push({ ...at, date: day.date, venueId: session.venueId, startsAt, endsAt, layout: session.layout, slot: session.slot, priceMinor: toMinor(session.price, ctx.currency), equipment: session.equipment });
     });
   });
   return { planned, venues };
@@ -324,7 +328,7 @@ function refuseBlocked(planned: Planned[], clashes: Clash[]) {
   }
 }
 
-function warningsOf(fields: EventFieldsData, planned: Planned[], venues: Map<string, VenueRow>, clashes: Clash[]): EventWarning[] {
+function warningsOf(fields: EventFieldsData, planned: Planned[], venues: Map<string, VenueRow>, clashes: Clash[], short: Shortfall[]): EventWarning[] {
   const warnings: EventWarning[] = [];
   const named = new Set<string>();
   for (const clash of clashes) {
@@ -342,7 +346,21 @@ function warningsOf(fields: EventFieldsData, planned: Planned[], venues: Map<str
       warnings.push({ kind: 'capacity', date: p.date, venue: venues.get(p.venueId)!.name, layout: p.layout, seats, guaranteed });
     }
   }
+  warnings.push(...equipmentWarnings(short));
   return warnings;
+}
+
+/** One warning per item and day where sessions overlapping in time book more than is owned (Unit 15.6). */
+function equipmentWarnings(short: Shortfall[]): EventWarning[] {
+  const seen = new Map<string, EventWarning & { kind: 'equipment' }>();
+  for (const f of short) {
+    const key = `${f.itemId}|${f.date}`;
+    const known = seen.get(key);
+    if (!known || known.booked < f.booked) {
+      seen.set(key, { kind: 'equipment', date: f.date, item: f.item, itemNe: f.itemNe, owned: f.owned, booked: f.booked, events: f.events });
+    }
+  }
+  return [...seen.values()];
 }
 
 /**
@@ -372,7 +390,7 @@ async function writeDays(tx: DbExecutor, ctx: TenantContext, eventId: string, fi
     }
   }
   if (planned.length > 0) {
-    await tx.insert(eventSession).values(planned.map(p => ({
+    const inserted = await tx.insert(eventSession).values(planned.map(p => ({
       orgId: ctx.orgId,
       propertyId: ctx.propertyId,
       eventDayId: dayIds.get(p.date)!,
@@ -385,7 +403,8 @@ async function writeDays(tx: DbExecutor, ctx: TenantContext, eventId: string, fi
       priceMinor: p.priceMinor,
       blocksVenue: blocks,
       sort: p.index,
-    })));
+    }))).returning({ id: eventSession.id });
+    await writeBookings(tx, ctx, inserted.map(r => r.id), planned);
   }
   if (plan.meals.length > 0) {
     await tx.insert(eventMeal).values(plan.meals.map(m => ({ orgId: ctx.orgId, propertyId: ctx.propertyId, eventDayId: dayIds.get(m.date)!, eventId, ...m })));
@@ -451,6 +470,7 @@ export async function createEvent(ctx: TenantContext, tx: DbExecutor, fields: Ev
   const plan = { sessions: planned, meals: await mealsOf(tx, ctx, fields, null), lines: await linesOf(tx, ctx, fields), discount: discountColumns(ctx, fields.discount, 'discount.value') };
   await checkDiscountLimit(tx, ctx, fields, plan, null);
   const clashes = await clashesWith(tx, ctx, null, planned);
+  const short = await shortfallsOf(tx, ctx, null, planned, await equipmentOf(tx, ctx, planned, null), false);
   const eventNo = await nextEventNo(tx, ctx);
   // Every event has its own account (FR-27.3): advances are payments on it, and closing posts to it
   const account = await createHouseAccount(ctx, tx, { payeeName: organiser.organiserName, payeePan: organiser.organiserPan }, audit);
@@ -460,7 +480,7 @@ export async function createEvent(ctx: TenantContext, tx: DbExecutor, fields: Ev
     .returning({ id: event.id, version: event.version });
   await writeDays(tx, ctx, row!.id, fields, plan, false);
   await audit({ action: 'event.create', entityType: 'event', entityId: row!.id, after: { eventNo, folioId: account.id, ...snapshot(ctx, fields, organiser) } });
-  return { id: row!.id, eventNo, version: row!.version, warnings: warningsOf(fields, planned, venues, clashes) };
+  return { id: row!.id, eventNo, version: row!.version, warnings: warningsOf(fields, planned, venues, clashes, short) };
 }
 
 /** Saves an open event's fields, days and sessions. A confirmed event's sessions must stay clear of other confirmed ones. */
@@ -479,9 +499,12 @@ export async function updateEvent(ctx: TenantContext, tx: DbExecutor, input: { i
   await checkDiscountLimit(tx, ctx, fields, plan, discountKey(before, storedLines));
   const clashes = await clashesWith(tx, ctx, before.id, planned);
   const holds = blocking(before.status);
+  const items = await equipmentOf(tx, ctx, planned, before.id);
   if (holds) {
     refuseBlocked(planned, clashes);
+    refuseShort(await shortfallsOf(tx, ctx, before.id, planned, items, true));
   }
+  const short = await shortfallsOf(tx, ctx, before.id, planned, items, false);
   const [row] = await tx
     .update(event)
     .set({ ...columnsOf(ctx, fields, organiser), ...feeColumns(ctx, fields, before), version: sql`${event.version} + 1` })
@@ -499,7 +522,7 @@ export async function updateEvent(ctx: TenantContext, tx: DbExecutor, input: { i
     before: { name: before.name, type: before.type, organiserName: before.organiserName, days: storedDays.map(d => d.date), discountKind: before.discountKind, discountValue: before.discountValue?.toString() ?? null, discountReason: before.discountReason },
     after: snapshot(ctx, fields, organiser),
   });
-  return { id: before.id, eventNo: before.eventNo, version: row!.version, warnings: warningsOf(fields, planned, venues, clashes).filter(w => !holds || w.kind !== 'clash' || !blocking(w.status)) };
+  return { id: before.id, eventNo: before.eventNo, version: row!.version, warnings: warningsOf(fields, planned, venues, clashes, short).filter(w => !holds || w.kind !== 'clash' || !blocking(w.status)) };
 }
 
 /** From which statuses each change may be made (FR-27.1). Tentative to tentative extends the option. */
@@ -532,8 +555,11 @@ export async function setEventStatus(ctx: TenantContext, tx: DbExecutor, input: 
     .for('update', { of: eventSession });
   const holds = blocking(input.status);
   if (holds) {
-    const planned = sessions.map((s, index) => ({ ...s, day: 0, index, layout: 'theatre' as const, slot: 'custom' as const, priceMinor: 0n }));
+    const planned = sessions.map((s, index) => ({ ...s, day: 0, index, layout: 'theatre' as const, slot: 'custom' as const, priceMinor: 0n, equipment: [] }));
     refuseBlocked(planned, await clashesWith(tx, ctx, before.id, planned));
+    // Confirming is refused while other confirmed events already have the shared equipment it books
+    const booked = await storedBookings(tx, ctx, before.id);
+    refuseShort(await shortfallsOf(tx, ctx, before.id, booked, await itemsOf(tx, ctx, booked), true));
   }
   if (holds !== blocking(before.status) && sessions.length > 0) {
     await tx.update(eventSession).set({ blocksVenue: holds }).where(and(eq(eventSession.orgId, ctx.orgId), eq(eventSession.eventId, before.id)));
@@ -592,7 +618,7 @@ export async function warningsFor(tx: DbExecutor, ctx: TenantContext, eventId: s
     .innerJoin(venue, eq(venue.id, eventSession.venueId))
     .where(and(eq(eventSession.orgId, ctx.orgId), eq(eventSession.eventId, eventId)))
     .orderBy(eventSession.startsAt);
-  const planned = rows.map((r, index) => ({ day: 0, index, date: r.date, venueId: r.venueId, startsAt: r.startsAt, endsAt: r.endsAt, layout: r.layout, slot: 'custom' as const, priceMinor: 0n }));
+  const planned = rows.map((r, index) => ({ day: 0, index, date: r.date, venueId: r.venueId, startsAt: r.startsAt, endsAt: r.endsAt, layout: r.layout, slot: 'custom' as const, priceMinor: 0n, equipment: [] }));
   const warnings: EventWarning[] = [];
   const named = new Set<string>();
   for (const clash of await clashesWith(tx, ctx, eventId, planned)) {
@@ -609,5 +635,7 @@ export async function warningsFor(tx: DbExecutor, ctx: TenantContext, eventId: s
       warnings.push({ kind: 'capacity', date: r.date, venue: r.venue, layout: r.layout, seats, guaranteed: r.guaranteed });
     }
   }
+  const booked = await storedBookings(tx, ctx, eventId);
+  warnings.push(...equipmentWarnings(await shortfallsOf(tx, ctx, eventId, booked, await itemsOf(tx, ctx, booked), false)));
   return warnings;
 }

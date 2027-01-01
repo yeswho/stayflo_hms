@@ -33,6 +33,7 @@ const options: BillFormOptions = {
   stockItems: [],
   stores: [],
   inventoryAccountId: ID(52),
+  events: [],
 };
 const sabji: VendorRow = { id: ID(1), name: 'Sabji Mandi Suppliers', taxId: '600000001', vatRegistered: true, contactName: 'Ram', phone: '9800000000', email: null, address: null, paymentTermsDays: 15, defaultAccountId: ID(50), isActive: true, balanceMinor: '1130000', overdueMinor: '0' };
 const gas: VendorRow = { ...sabji, id: ID(2), name: 'Pokhara Gas Dealer', taxId: null, vatRegistered: false, defaultAccountId: ID(51), balanceMinor: '0', isActive: false };
@@ -198,6 +199,7 @@ describe('a bill line received into a store (Unit 15.4)', () => {
       stockItems: [{ id: ID(10), name: 'Rice', nameNe: null, unit: 'kg' }],
       stores: [{ id: ID(1), name: 'Main store', nameNe: null }, { id: ID(2), name: 'Bar', nameNe: null }],
       inventoryAccountId: ID(52),
+      events: [],
     };
     const seller: VendorRow = { id: ID(30), name: 'Annapurna Traders', taxId: null, vatRegistered: false, contactName: null, phone: null, email: null, address: null, paymentTermsDays: 30, defaultAccountId: ID(50), isActive: true, balanceMinor: '0', overdueMinor: '0' };
     const record = vi.fn().mockResolvedValue({ ok: true, data: { totalMinor: '600000' } });

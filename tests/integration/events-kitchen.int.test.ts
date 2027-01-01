@@ -282,9 +282,9 @@ describe('event kitchen, guest list, groups and report (Unit 14.4)', () => {
 
     // In the order types are listed. Billed 55 + 50; hall 40,000 + lunch 100 plates 120,000 + tea breaks 105 × 300 + projector 2,000
     expect(report.table.rows).toEqual([
-      { type: 'training', status: 'completed', events: 1, event_days: 2, guaranteed: 100, headcount: 105, revenue: '19350000' },
-      { type: 'meeting', status: 'lost', events: 1, event_days: 1, guaranteed: 10, headcount: 10, revenue: '0' },
+      { type: 'training', status: 'completed', events: 1, event_days: 2, guaranteed: 100, headcount: 105, revenue: '19350000', costs: '0', margin: '19350000' },
+      { type: 'meeting', status: 'lost', events: 1, event_days: 1, guaranteed: 10, headcount: 10, revenue: '0', costs: '0', margin: '0' },
     ]);
-    expect(report.table.totals).toMatchObject({ events: 2, headcount: 115, revenue: '19350000' });
+    expect(report.table.totals).toMatchObject({ events: 2, headcount: 115, revenue: '19350000', costs: '0', margin: '19350000' });
   });
 });

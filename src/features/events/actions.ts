@@ -1,8 +1,9 @@
 'use server';
 
 import { action } from '@/server/action';
-import { CloseEventInput, EventFields, EventSettingsInput, ImportAttendeesInput, LinkGroupInput, MoveMealInput, SaveAttendeesInput, SetEventStatusInput, SetVenueActiveInput, UpdateEventInput, UpdateVenueInput, VenueInput } from './model';
+import { CloseEventInput, EquipmentItemInput, EventFields, EventSettingsInput, ImportAttendeesInput, LinkGroupInput, MoveMealInput, SaveAttendeesInput, SetEquipmentItemActiveInput, SetEventStatusInput, SetVenueActiveInput, UpdateEquipmentItemInput, UpdateEventInput, UpdateVenueInput, VenueInput } from './model';
 import * as attendees from './service/attendees';
+import * as equipment from './service/equipment';
 import * as events from './service/events';
 import * as groups from './service/groups';
 import * as kitchen from './service/kitchen';
@@ -13,7 +14,8 @@ import * as venues from './service/venues';
 // and closed by the front desk with `event.manage`, which also keeps the guest list and the group block
 // link; a discount above the front desk limit, or waiving a late cancellation's fee, also needs
 // `event.discount` (checked in the service); the property's event terms need `property.settings.manage`.
-// The kitchen moves event meals on with `kot.prepare`, as it does room-service tickets.
+// The kitchen moves event meals on with `kot.prepare`, as it does room-service tickets. Shared equipment
+// (Unit 15.6) is set up with the venues, with `inventory.manage`.
 
 export const createVenue = action(
   { name: 'venue.create', scope: 'property', permission: 'inventory.manage', input: VenueInput, idempotent: true },
@@ -28,6 +30,21 @@ export const updateVenue = action(
 export const setVenueActive = action(
   { name: 'venue.set_active', scope: 'property', permission: 'inventory.manage', input: SetVenueActiveInput, idempotent: true },
   ({ ctx, tx, input, audit }) => venues.setVenueActive(ctx, tx, input, audit),
+);
+
+export const createEquipmentItem = action(
+  { name: 'event.equipment.create', scope: 'property', permission: 'inventory.manage', input: EquipmentItemInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => equipment.createEquipmentItem(ctx, tx, input, audit),
+);
+
+export const updateEquipmentItem = action(
+  { name: 'event.equipment.update', scope: 'property', permission: 'inventory.manage', input: UpdateEquipmentItemInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => equipment.updateEquipmentItem(ctx, tx, input, audit),
+);
+
+export const setEquipmentItemActive = action(
+  { name: 'event.equipment.set_active', scope: 'property', permission: 'inventory.manage', input: SetEquipmentItemActiveInput, idempotent: true },
+  ({ ctx, tx, input, audit }) => equipment.setEquipmentItemActive(ctx, tx, input, audit),
 );
 
 export const createEvent = action(

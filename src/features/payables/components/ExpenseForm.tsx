@@ -14,6 +14,7 @@ import { SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/compon
 import { useTaxIdKind } from '@/hooks/useTaxIdKind';
 import { cn } from '@/utils/Helpers';
 import { formatMoney, minorDigits, toDecimalString, toMinor } from '@/utils/money';
+import { formatAd } from '@/utils/nepali-date';
 import { vatIncluded } from '../bills';
 import { RecordExpenseInput } from '../model';
 import { accountsMessage } from './messages';
@@ -50,7 +51,7 @@ const chip = `
  * photo of the receipt from the phone's camera). Above the approval limit it says so before it's sent.
  */
 export function ExpenseForm(props: {
-  view: Pick<ExpensesView, 'categories' | 'vendors' | 'limitMinor' | 'vatBps'>;
+  view: Pick<ExpensesView, 'categories' | 'vendors' | 'limitMinor' | 'vatBps' | 'events'>;
   currency: string;
   /** Whoever may approve records above the limit without waiting. */
   canApprove: boolean;
@@ -65,7 +66,7 @@ export function ExpenseForm(props: {
   const tp = useTranslations('Payables');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const taxIdKind = useTaxIdKind();
-  const [values, setValues] = useState({ total: '', categoryId: '', method: 'cash' as (typeof METHODS)[number], vendorId: '', payee: '', payeeTaxId: '', reference: '', note: '' });
+  const [values, setValues] = useState({ total: '', categoryId: '', method: 'cash' as (typeof METHODS)[number], vendorId: '', payee: '', payeeTaxId: '', reference: '', note: '', eventId: '' });
   const [vat, setVat] = useState({ on: false, value: '', touched: false });
   const [receipt, setReceipt] = useState<{ key: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -94,6 +95,7 @@ export function ExpenseForm(props: {
         receiptKey: t('error_receipt'),
         payee: t('error_payee'),
         note: t('error_note'),
+        eventId: t('error_event'),
       } as Record<string, string>)[field],
       detailKeys: ['accounts'],
       summary: fieldErrors => accountsMessage(fieldErrors.accounts, tp),
@@ -138,6 +140,7 @@ export function ExpenseForm(props: {
           reference: values.reference,
           note: values.note,
           receiptKey: receipt?.key ?? null,
+          eventId: values.eventId || null,
         });
       }}
     >
@@ -309,6 +312,14 @@ export function ExpenseForm(props: {
           <Field id="x-note" label={tp('note')} error={err.note}>
             <Input id="x-note" value={values.note} onChange={event => set({ note: event.target.value })} {...describedBy('x-note', err.note)} />
           </Field>
+          {props.view.events.length > 0 && (
+            <Field id="x-event" label={t('field_event')} hint={t('event_hint')} error={err.eventId}>
+              <select id="x-event" className={selectClass} value={values.eventId} onChange={event => set({ eventId: event.target.value })} {...describedBy('x-event', err.eventId, true)}>
+                <option value="">{t('no_event')}</option>
+                {props.view.events.map(e => <option key={e.id} value={e.id}>{t('event_option', { no: e.eventNo, name: e.name, date: formatAd(e.firstDay, locale) })}</option>)}
+              </select>
+            </Field>
+          )}
         </div>
       </div>
       <SheetFooter className="border-t px-5 py-4">

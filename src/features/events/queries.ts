@@ -6,12 +6,12 @@ import type { ChargeTax } from '@/utils/tax';
 import { and, asc, desc, eq, gte, inArray, isNull, lt, max, min, ne, notInArray, or, sql } from 'drizzle-orm';
 import { chargeTaxesIn } from '@/features/accounting';
 import { loadPrintBranding } from '@/features/tenancy';
-import { chargeCode, companyAccount, groupBlock, maintenanceTicket, menuCategory, menuItem, property } from '@/models/Schema';
+import { billCancellation, chargeCode, companyAccount, expense, expenseCategory, expenseReversal, groupBlock, maintenanceTicket, menuCategory, menuItem, property, purchaseBill, purchaseBillLine, vendor } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { addDays, timeInTimeZone } from '@/utils/BusinessDate';
 import { marketOf, MARKETS } from '@/utils/markets';
 import { toDecimalString } from '@/utils/money';
-import { event, eventAttendee, eventDay, eventLine, eventMeal, eventSession, venue, venueEquipment } from './schema';
+import { equipmentItem, event, eventAttendee, eventDay, eventLine, eventMeal, eventSession, eventSessionEquipment, venue, venueEquipment } from './schema';
 import { accountOf, cancellationDue, estimateOf, eventCodesOf, freeCancelUntilOf } from './service/billing';
 import { warningsFor } from './service/events';
 import { amountText, eventTermsOf } from './service/settings';
@@ -80,7 +80,7 @@ export type EventListRow = {
   venues: string[];
 };
 
-type EventSessionValues = { venueId: string; slot: EventSlot; start: string; end: string; layout: VenueLayout; price: string };
+type EventSessionValues = { venueId: string; slot: EventSlot; start: string; end: string; layout: VenueLayout; price: string; equipment: { itemId: string; quantity: number }[] };
 /** A meal as the form edits it; `id`, `name`, `price`, `served` and the kitchen's `status` are what is stored. */
 type EventMealValues = { id: string; menuItemId: string; name: string; price: string; time: string; plates: number; served: number | null; note: string | null; status: MealStatus };
 type EventDayValues = { date: string; expected: number; guaranteed: number; actual: number | null; sessions: EventSessionValues[]; meals: EventMealValues[] };
@@ -165,7 +165,16 @@ export type EventFormOptions = {
   hallCode: string | null;
   /** The taxes of every charge code above, by id, for the form's live total with service charge and VAT. */
   taxes: Record<string, ChargeTax[]>;
+  /** Shared equipment (Unit 15.6): active items, and switched-off ones the event already books. */
+  equipment: EquipmentItemView[];
+  /** Other events' bookings of shared equipment from the day before the business date on, to show what is free. */
+  bookings: EquipmentBookingView[];
+  /** The property's time zone, to place the form's sessions in time as the service does. */
+  timezone: string;
 };
+
+export type EquipmentItemView = { id: string; name: string; nameNe: string | null; quantity: number; isActive: boolean };
+export type EquipmentBookingView = { itemId: string; startsAt: string; endsAt: string; quantity: number; held: boolean; eventNo: number; eventName: string };
 
 const expired = (ctx: TenantContext, status: EventStatus, optionDate: string | null) => status === 'tentative' && optionDate !== null && optionDate < ctx.businessDate;
 const price = (ctx: TenantContext, minor: bigint | null) => (minor === null ? null : toDecimalString(minor, ctx.currency));
@@ -340,6 +349,14 @@ export function getEvent(ctx: TenantContext, id: string): Promise<EventDetail | 
     }
     const days = await tx.select().from(eventDay).where(and(eq(eventDay.orgId, ctx.orgId), eq(eventDay.eventId, id))).orderBy(asc(eventDay.date));
     const sessions = await tx.select().from(eventSession).where(and(eq(eventSession.orgId, ctx.orgId), eq(eventSession.eventId, id))).orderBy(asc(eventSession.startsAt), asc(eventSession.sort));
+    const booked = sessions.length === 0
+      ? []
+      : await tx
+          .select({ sessionId: eventSessionEquipment.sessionId, itemId: eventSessionEquipment.itemId, quantity: eventSessionEquipment.quantity })
+          .from(eventSessionEquipment)
+          .innerJoin(equipmentItem, eq(equipmentItem.id, eventSessionEquipment.itemId))
+          .where(and(eq(eventSessionEquipment.orgId, ctx.orgId), inArray(eventSessionEquipment.sessionId, sessions.map(x => x.id))))
+          .orderBy(asc(equipmentItem.sort), asc(equipmentItem.name));
     const meals = await tx.select().from(eventMeal).where(and(eq(eventMeal.orgId, ctx.orgId), eq(eventMeal.eventId, id))).orderBy(asc(eventMeal.serveAt), asc(eventMeal.sort));
     const lines = await tx.select().from(eventLine).where(and(eq(eventLine.orgId, ctx.orgId), eq(eventLine.eventId, id))).orderBy(asc(eventLine.sort));
     const attendees = await tx
@@ -422,6 +439,7 @@ export function getEvent(ctx: TenantContext, id: string): Promise<EventDetail | 
             end: timeInTimeZone(s.endsAt, ctx.timezone),
             layout: s.layout,
             price: toDecimalString(s.priceMinor, ctx.currency),
+            equipment: booked.filter(b => b.sessionId === s.id).map(b => ({ itemId: b.itemId, quantity: b.quantity })),
           })),
           meals: meals.filter(m => m.eventDayId === d.id).map(m => ({
             id: m.id,
@@ -465,7 +483,7 @@ export function getEventTerms(ctx: TenantContext): Promise<EventFormOptions['ter
  * What the event screen chooses from: the venues, the active company accounts (no OTAs), the active
  * catering items, the charge codes other charges can use and the property's event terms.
  */
-export async function getEventFormOptions(ctx: TenantContext): Promise<EventFormOptions> {
+export async function getEventFormOptions(ctx: TenantContext, eventId: string | null = null): Promise<EventFormOptions> {
   const venues = await getVenues(ctx);
   const terms = await getEventTerms(ctx);
   return withTenant(ctx, async (tx) => {
@@ -492,7 +510,37 @@ export async function getEventFormOptions(ctx: TenantContext): Promise<EventForm
     for (const id of new Set([...usable.map(c => c.id), ...catering.map(c => c.chargeCodeId), ...(hall ? [hall] : [])])) {
       taxes[id] = await chargeTaxesIn(tx, ctx, { id });
     }
+    const own = eventId
+      ? (await tx
+          .selectDistinct({ itemId: eventSessionEquipment.itemId })
+          .from(eventSessionEquipment)
+          .innerJoin(eventSession, eq(eventSession.id, eventSessionEquipment.sessionId))
+          .where(and(eq(eventSessionEquipment.orgId, ctx.orgId), eq(eventSession.eventId, eventId)))).map(r => r.itemId)
+      : [];
+    const equipment = await tx
+      .select({ id: equipmentItem.id, name: equipmentItem.name, nameNe: equipmentItem.nameNe, quantity: equipmentItem.quantity, isActive: equipmentItem.isActive })
+      .from(equipmentItem)
+      .where(and(eq(equipmentItem.orgId, ctx.orgId), eq(equipmentItem.propertyId, ctx.propertyId), own.length > 0 ? or(eq(equipmentItem.isActive, true), inArray(equipmentItem.id, own)) : eq(equipmentItem.isActive, true)))
+      .orderBy(asc(equipmentItem.sort), asc(equipmentItem.name));
+    const bookings = equipment.length === 0
+      ? []
+      : await tx
+          .select({ itemId: eventSessionEquipment.itemId, startsAt: eventSession.startsAt, endsAt: eventSession.endsAt, quantity: eventSessionEquipment.quantity, held: eventSession.blocksVenue, eventNo: event.eventNo, eventName: event.name })
+          .from(eventSessionEquipment)
+          .innerJoin(eventSession, eq(eventSession.id, eventSessionEquipment.sessionId))
+          .innerJoin(event, eq(event.id, eventSession.eventId))
+          .where(and(
+            eq(eventSessionEquipment.orgId, ctx.orgId),
+            eq(eventSessionEquipment.propertyId, ctx.propertyId),
+            eventId ? ne(eventSession.eventId, eventId) : undefined,
+            notInArray(event.status, ['cancelled', 'lost', 'completed']),
+            sql`${eventSession.endsAt} > (${addDays(ctx.businessDate, -1)}::date)::timestamptz`,
+          ))
+          .orderBy(asc(eventSession.startsAt));
     return {
+      equipment,
+      bookings: bookings.map(b => ({ ...b, startsAt: b.startsAt.toISOString(), endsAt: b.endsAt.toISOString() })),
+      timezone: ctx.timezone,
       venues,
       companies,
       catering: catering.map(({ priceMinor, ...item }) => ({ ...item, price: toDecimalString(priceMinor, ctx.currency) })),
@@ -643,5 +691,93 @@ export function getGroupPrefill(ctx: TenantContext, eventId: string): Promise<{ 
       return null;
     }
     return { eventId: row.id, eventNo: row.eventNo, name: row.name, arrival: row.first, departure: addDays(row.last, 1), contactName: row.contactName, contactEmail: row.contactEmail, contactPhone: row.contactPhone };
+  });
+}
+
+/** Settings → Venues → Shared equipment (Unit 15.6): every item, active first, with how many upcoming sessions book it. */
+export function getEquipmentItems(ctx: TenantContext): Promise<(EquipmentItemView & { upcoming: number })[]> {
+  return withTenant(ctx, async (tx) => {
+    const upcoming = tx
+      .select({ itemId: eventSessionEquipment.itemId, count: sql<number>`count(*)::int`.as('count') })
+      .from(eventSessionEquipment)
+      .innerJoin(eventSession, eq(eventSession.id, eventSessionEquipment.sessionId))
+      .innerJoin(event, eq(event.id, eventSession.eventId))
+      .where(and(eq(eventSessionEquipment.orgId, ctx.orgId), notInArray(event.status, ['cancelled', 'lost', 'completed']), sql`${eventSession.endsAt} >= (${ctx.businessDate}::date)::timestamptz`))
+      .groupBy(eventSessionEquipment.itemId)
+      .as('upcoming');
+    const rows = await tx
+      .select({ id: equipmentItem.id, name: equipmentItem.name, nameNe: equipmentItem.nameNe, quantity: equipmentItem.quantity, isActive: equipmentItem.isActive, upcoming: sql<number>`coalesce(${upcoming.count}, 0)`.mapWith(Number) })
+      .from(equipmentItem)
+      .leftJoin(upcoming, eq(upcoming.itemId, equipmentItem.id))
+      .where(and(eq(equipmentItem.orgId, ctx.orgId), eq(equipmentItem.propertyId, ctx.propertyId)))
+      .orderBy(desc(equipmentItem.isActive), asc(equipmentItem.sort), asc(equipmentItem.name));
+    return rows;
+  });
+}
+
+type EventCostRow = { source: 'expense' | 'bill'; id: string; date: string; description: string; payee: string | null; amount: string };
+export type EventCostsView = {
+  items: EventCostRow[];
+  total: string;
+  /** Charges before tax: posted once closed or cancelled with a fee, else the estimate. */
+  revenue: string;
+  estimated: boolean;
+  margin: string;
+  /** Margin over revenue in basis points; null without revenue. */
+  marginBps: number | null;
+};
+
+/**
+ * What an event cost (Unit 15.6, FR-28.6): expenses recorded for it (journaled and not undone) and purchase bill
+ * lines for it (bill not cancelled), before VAT; and its margin: charges before tax less those costs.
+ */
+export function getEventCosts(ctx: TenantContext, eventId: string): Promise<EventCostsView | null> {
+  return withTenant(ctx, async (tx) => {
+    const [row] = await tx.select().from(event).where(and(eq(event.orgId, ctx.orgId), eq(event.propertyId, ctx.propertyId), eq(event.id, eventId)));
+    if (!row) {
+      return null;
+    }
+    const expenses = await tx
+      .select({ id: expense.id, date: expense.businessDate, category: expenseCategory.name, note: expense.note, payee: sql<string | null>`coalesce(${vendor.name}, ${expense.payee})`, totalMinor: expense.totalMinor, vatMinor: expense.vatMinor })
+      .from(expense)
+      .innerJoin(expenseCategory, eq(expenseCategory.id, expense.categoryId))
+      .leftJoin(vendor, eq(vendor.id, expense.vendorId))
+      .leftJoin(expenseReversal, eq(expenseReversal.expenseId, expense.id))
+      .where(and(eq(expense.orgId, ctx.orgId), eq(expense.eventId, eventId), sql`${expense.journalEntryId} is not null`, isNull(expenseReversal.expenseId)))
+      .orderBy(asc(expense.businessDate), asc(expense.createdAt));
+    const billLines = await tx
+      .select({ billId: purchaseBill.id, lineNo: purchaseBillLine.lineNo, date: purchaseBill.billDate, billNumber: purchaseBill.billNumber, description: purchaseBillLine.description, payee: vendor.name, amountMinor: purchaseBillLine.amountMinor })
+      .from(purchaseBillLine)
+      .innerJoin(purchaseBill, eq(purchaseBill.id, purchaseBillLine.billId))
+      .innerJoin(vendor, eq(vendor.id, purchaseBill.vendorId))
+      .leftJoin(billCancellation, eq(billCancellation.billId, purchaseBill.id))
+      .where(and(eq(purchaseBillLine.orgId, ctx.orgId), eq(purchaseBillLine.eventId, eventId), isNull(billCancellation.billId)))
+      .orderBy(asc(purchaseBill.billDate), asc(purchaseBillLine.lineNo));
+    const money = (minor: bigint) => toDecimalString(minor, ctx.currency);
+    const items: (EventCostRow & { minor: bigint })[] = [
+      ...expenses.map(e => ({ source: 'expense' as const, id: e.id, date: e.date, description: e.note ?? e.category, payee: e.payee, minor: e.totalMinor - e.vatMinor, amount: money(e.totalMinor - e.vatMinor) })),
+      ...billLines.map(l => ({ source: 'bill' as const, id: `${l.billId}:${l.lineNo}`, date: l.date, description: l.description, payee: l.payee, minor: l.amountMinor, amount: money(l.amountMinor) })),
+    ].sort((a, b) => a.date.localeCompare(b.date));
+    const total = items.reduce((sum, i) => sum + i.minor, 0n);
+    const closed = row.status === 'completed' || row.status === 'cancelled' || row.status === 'lost';
+    let revenue: bigint;
+    if (closed) {
+      const result = await tx.execute(sql`select coalesce(sum(p.amount_minor), 0)::text as revenue from folio_posting p
+        left join folio_posting o on o.id = p.reverses_posting_id
+        where p.folio_id = ${row.folioId} and p.kind = 'charge' and (p.source = 'event' or o.source = 'event')`);
+      const [posted] = (result as unknown as { rows: { revenue: string }[] }).rows;
+      revenue = BigInt(posted?.revenue ?? '0');
+    } else {
+      revenue = (await estimateOf(tx, ctx, row, await eventCodesOf(tx, ctx))).billed.netMinor;
+    }
+    const margin = revenue - total;
+    return {
+      items: items.map(({ minor: _minor, ...item }) => item),
+      total: money(total),
+      revenue: money(revenue),
+      estimated: !closed,
+      margin: money(margin),
+      marginBps: revenue > 0n ? Number((margin * 10_000n) / revenue) : null,
+    };
   });
 }
