@@ -6,6 +6,7 @@ import { trialBalanceRows } from '@/features/accounting';
 import { agingByAccount } from '@/features/city-ledger';
 import { cbmsDate, invoiceNumber, salesSplit } from '@/features/invoicing';
 import { agingByVendor, cashCountOn, expensesBetween, moneyOutOn, purchasesBetween } from '@/features/payables';
+import { consumptionBetween, stockMovementsBetween, stockOnHand } from '@/features/stores';
 import { auditLog, cbmsSync, channelBooking, channelBookingRoom, chargeCode, companyAccount, dailyStat, event, eventDay, folio, folioPosting, groupBlock, guest, invoice, orgMember, payment, property, ratePlan, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
 import { daysBetween } from '@/utils/BusinessDate';
 import { divRoundHalfUp } from '@/utils/money';
@@ -663,6 +664,32 @@ async function expenses(tx: DbExecutor, scope: Scope, from: string, to: string):
   ];
 }
 
+/** Stock on hand at the end of a date (Unit 15.4), with each line's average cost of one unit. */
+async function stockOnHandRows(tx: DbExecutor, scope: Scope, asOf: string): Promise<[ReportRow[], Totals]> {
+  const rows = await stockOnHand(tx, scope, asOf);
+  const value = rows.reduce((sum, r) => sum + r.valueMinor, 0n);
+  return [
+    rows.map(r => ({ store: r.store, item: r.item, unit: r.unit, quantity: r.quantity, average_cost: divRoundHalfUp(r.valueMinor * 1000n, r.quantityMilli).toString(), value: r.value })),
+    rows.length === 0 ? null : { value: value.toString() },
+  ];
+}
+
+/** Every stock movement in the range (Unit 15.4); a long list, cut when paged. */
+async function stockMovementRows(tx: DbExecutor, scope: Scope, from: string, to: string, limit: number | null): Promise<[ReportRow[], Totals]> {
+  const rows = await stockMovementsBetween(tx, scope, from, to, limit);
+  return [rows.map(r => ({ date: r.date, store: r.store, item: r.item, movement: r.kind, department: r.department, quantity: r.quantity, unit: r.unit, value: r.value, reason: r.reason })), null];
+}
+
+/** Stock issued in the range by department and item (Unit 15.4). */
+async function consumptionRows(tx: DbExecutor, scope: Scope, from: string, to: string): Promise<[ReportRow[], Totals]> {
+  const rows = await consumptionBetween(tx, scope, from, to);
+  const value = rows.reduce((sum, r) => sum + r.valueMinor, 0n);
+  return [
+    rows.map(r => ({ department: r.department, item: r.item, quantity: r.quantity, unit: r.unit, value: r.value })),
+    rows.length === 0 ? null : { value: value.toString() },
+  ];
+}
+
 /** Runs one report. An as-of report (in-house, trial balance) uses `to` and reports it as both ends. */
 /**
  * Events by type and status (Unit 14.4, FR-27.4) whose first day is in the range: how many, their days, the
@@ -740,6 +767,9 @@ export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQuery
     purchases: () => purchases(tx, scope, from, to),
     expenses: () => expenses(tx, scope, from, to),
     events: () => events(tx, scope, from, to),
+    stock_on_hand: () => stockOnHandRows(tx, scope, to),
+    stock_movements: () => stockMovementRows(tx, scope, from, to, limit),
+    consumption: () => consumptionRows(tx, scope, from, to),
   }[report]();
   const truncated = options.page === true && rows.length > PAGE_ROWS;
   // A cut list's totals would add up only what is shown, so they go with the cut

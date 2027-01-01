@@ -7,7 +7,7 @@ import { marketOf } from '@/utils/markets';
 // A report is a table of typed columns; values cross as JSON: money as minor-unit digit strings, counts and
 // basis points as numbers, dates as `YYYY-MM-DD`, and `enum` values as keys translated as `Reports.value_<key>`.
 
-export const REPORTS = ['in_house', 'occupancy', 'movements', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging', 'ap_aging', 'purchases', 'expenses', 'events'] as const;
+export const REPORTS = ['in_house', 'occupancy', 'movements', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging', 'ap_aging', 'purchases', 'expenses', 'events', 'stock_on_hand', 'stock_movements', 'consumption'] as const;
 export type ReportName = (typeof REPORTS)[number];
 
 /**
@@ -17,7 +17,7 @@ export type ReportName = (typeof REPORTS)[number];
  */
 export type ExportName = ReportName | 'night_audit' | 'revenue';
 
-type ColumnKind = 'text' | 'date' | 'money' | 'count' | 'bps' | 'enum';
+type ColumnKind = 'text' | 'date' | 'money' | 'count' | 'bps' | 'enum' | 'quantity';
 /** `secondary`: hidden on phones (the page drops columns rather than reflowing the table); files keep them. */
 export type ReportColumn = { key: string; kind: ColumnKind; secondary?: true };
 export type ReportValue = string | number | null;
@@ -137,6 +137,21 @@ export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: bo
   expenses: {
     asOf: false,
     columns: [col('category', 'text'), extra('code', 'text'), extra('expenses', 'count'), col('net', 'money'), extra('vat', 'money'), col('total', 'money')],
+  },
+  // Unit 15.4: what each store held of each item at the end of the date, at average cost
+  stock_on_hand: {
+    asOf: true,
+    columns: [col('store', 'text'), col('item', 'text'), extra('unit', 'enum'), col('quantity', 'quantity'), extra('average_cost', 'money'), col('value', 'money')],
+  },
+  // Unit 15.4: every stock movement in the range, oldest first; out is negative
+  stock_movements: {
+    asOf: false,
+    columns: [col('date', 'date'), col('store', 'text'), col('item', 'text'), col('movement', 'enum'), extra('department', 'enum'), col('quantity', 'quantity'), extra('unit', 'enum'), col('value', 'money'), extra('reason', 'text')],
+  },
+  // Unit 15.4: stock issued in the range by department and item, at what it cost
+  consumption: {
+    asOf: false,
+    columns: [col('department', 'enum'), col('item', 'text'), col('quantity', 'quantity'), extra('unit', 'enum'), col('value', 'money')],
   },
   // Unit 14.4: events by type and status whose first day falls in the range, their people (each day at the
   // higher of guaranteed and actual) and what their accounts were charged before tax

@@ -13,6 +13,7 @@ import { toCsv, toWorkbook, toXlsx } from '@/server/spreadsheet';
 import { keyPrefix, objectRef, presignDownload, putObject, storageConfigured } from '@/server/storage';
 import { marketOf } from '@/utils/markets';
 import { toDecimalString } from '@/utils/money';
+import { fromMilli } from '@/utils/quantity';
 import { REPORT_SPEC } from '../model';
 import { reportExport } from '../schema';
 import { nightAuditData, runReport } from './reports';
@@ -106,6 +107,8 @@ function cellOf(kind: Kind, value: ReportValue, currency: string, locale: 'en' |
       return { kind: 'number', value: toDecimalString(BigInt(value), currency), format: 'money' };
     case 'count':
       return { kind: 'number', value: String(value), format: 'integer' };
+    case 'quantity':
+      return { kind: 'number', value: fromMilli(BigInt(value)), format: 'quantity' };
     case 'bps':
       return { kind: 'number', value: bpsFraction(typeof value === 'number' ? value : 0), format: 'percent' };
     case 'enum':

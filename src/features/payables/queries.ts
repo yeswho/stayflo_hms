@@ -3,6 +3,7 @@ import type { TenantContext } from '@/server/tenant';
 import type { AgingBucket } from '@/utils/aging';
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { purchaseVatBps } from '@/features/accounting';
+import { stockChoices } from '@/features/stores';
 import { account, expenseCategory, orgMember, property, tdsType } from '@/models/Schema';
 import { withTenant } from '@/server/db';
 import { agingOf } from '@/utils/aging';
@@ -75,6 +76,11 @@ export type BillFormOptions = {
   tdsTypes: TdsTypeOption[];
   /** Active expense categories (Unit 15.2): a line can be picked by category, which sets its account. */
   categories: CategoryOption[];
+  /** Stock items and the stores they can be received into (Unit 15.4); empty without a store. */
+  stockItems: Array<{ id: string; name: string; nameNe: string | null; unit: string }>;
+  stores: Array<{ id: string; name: string; nameNe: string | null }>;
+  /** Inventory (1300), the account a stock line is charged to; null without one. */
+  inventoryAccountId: string | null;
 };
 
 async function categoriesOf(tx: DbExecutor, ctx: TenantContext): Promise<CategoryOption[]> {
@@ -106,7 +112,17 @@ async function formOptions(tx: DbExecutor, ctx: TenantContext): Promise<BillForm
     .orderBy(asc(tdsType.name));
   // Expense accounts first: most bills are spending, a few are stock or prepaid
   const accounts = [...rows.filter(r => r.type === 'expense'), ...rows.filter(r => r.type === 'asset')] as LineAccountOption[];
-  return { accounts, vatBps: purchaseVatBps(ctx.country), tdsTypes: tds, categories: await categoriesOf(tx, ctx) };
+  const stock = await stockChoices(tx, ctx);
+  const inventoryAccountId = accounts.find(a => a.code === '1300' && a.type === 'asset')?.id ?? null;
+  return {
+    accounts,
+    vatBps: purchaseVatBps(ctx.country),
+    tdsTypes: tds,
+    categories: await categoriesOf(tx, ctx),
+    stockItems: inventoryAccountId ? stock.items : [],
+    stores: inventoryAccountId ? stock.stores : [],
+    inventoryAccountId,
+  };
 }
 
 /** Every vendor of the property, what each is owed now and how much of it is overdue, with the ageing. */

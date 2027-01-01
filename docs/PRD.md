@@ -30,76 +30,81 @@ StayFlo is a cloud Hotel Management System for **hotel groups and independent ho
 
 ## 3. Roles & permission matrix
 
-Clerk **org admin (OA)** has every permission on every property in the group. Every other role is granted **per property** (`property_member`). Abbreviations: OA org admin, GM general manager, FOM front office manager, FD front desk, HKS HK supervisor, HKA HK attendant, ACC accountant, NA night auditor, RM revenue manager, RO read-only, KIT kitchen staff, WTR waiter. "own" means only records assigned to the user.
+Clerk **org admin (OA)** has every permission on every property in the group. Every other role is granted **per property** (`property_member`). Abbreviations: OA org admin, GM general manager, FOM front office manager, FD front desk, HKS HK supervisor, HKA HK attendant, ACC accountant, NA night auditor, RM revenue manager, RO read-only, KIT kitchen staff, WTR waiter, STK storekeeper (Unit 15.4). "own" means only records assigned to the user.
 
-| Permission | OA | GM | FOM | FD | HKS | HKA | ACC | NA | RM | RO | KIT | WTR |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `org.billing.manage` | ✓ | | | | | | | | | | | |
-| `org.branding.manage` (logo, colour, invoice footer) | ✓ | | | | | | | | | | | |
-| `group.reports.read` (consolidated reports across properties) | ✓ | | | | | | | | | | | |
-| `group.fx.manage` (reporting currency, exchange rates) | ✓ | | | | | | | | | | | |
-| `property.settings.manage` | ✓ | ✓ | | | | | | | | | | |
-| `staff.manage` (grants below GM) | ✓ | ✓ | | | | | | | | | | |
-| `import.manage` | ✓ | ✓ | | | | | | | | | | |
-| `inventory.manage` (room types, rooms, event venues) | ✓ | ✓ | | | | | | | | | | |
-| `rates.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ | | |
-| `rates.manage` (grid, restrictions, overbooking) | ✓ | ✓ | | | | | | | ✓ | | | |
-| `guest.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ | | |
-| `guest.manage` | ✓ | ✓ | ✓ | ✓ | | | | | | | | |
-| `guest.pii.read` (ID, passport, visa) | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | |
-| `reservation.read` | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ | | |
-| `reservation.create` / `.modify` / `.cancel` | ✓ | ✓ | ✓ | ✓ | | | | | | | | |
-| `reservation.override_rate` | ✓ | ✓ | ✓ | | | | | | | | | |
-| `reservation.overbook` (book an OTA booking past capacity) | ✓ | ✓ | ✓ | | | | | | | | | |
-| `reservation.no_show` | ✓ | ✓ | ✓ | | | | | ✓ | | | | |
-| `group_block.read` (group blocks, their pick-up and deposits) | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ | | |
-| `group_block.manage` (hold and release a group's rooms, its deposit schedule) | ✓ | ✓ | ✓ | | | | | | ✓ | | | |
-| `event.read` (venues calendar, events, their bills and paperwork) | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ | | |
-| `event.manage` (book, change, confirm, close and cancel events; discounts up to the property's limit) | ✓ | ✓ | ✓ | ✓ | | | | | | | | |
-| `event.discount` (discounts over the limit, waiving a cancellation fee) | ✓ | ✓ | ✓ | | | | | | | | | |
-| `room.assign` (tape chart moves) | ✓ | ✓ | ✓ | ✓ | | | | | | | | |
-| `frontdesk.checkin` / `.checkout` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | |
-| `hk.read` | ✓ | ✓ | ✓ | ✓ | ✓ | own | | ✓ | | ✓ | | |
-| `hk.update_status` | ✓ | ✓ | ✓ | | ✓ | own | | | | | | |
-| `hk.assign` | ✓ | ✓ | | | ✓ | | | | | | | |
-| `room.block` (out of order/service) | ✓ | ✓ | ✓ | | ✓ | | | | | | | |
-| `maintenance.create` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | | | | |
-| `maintenance.manage` | ✓ | ✓ | | | ✓ | | | | | | | |
-| `folio.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | ✓ | | |
-| `folio.post` / `.transfer` / routing | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | |
-| `folio.reverse` | ✓ | ✓ | ✓ | | | | ✓ | | | | | |
-| `folio.settle_with_balance` | ✓ | ✓ | ✓ | | | | | | | | | |
-| `payment.collect` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | |
-| `payment.refund` | ✓ | ✓ | | | | | ✓ | | | | | |
-| `invoice.issue` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | | | |
-| `invoice.credit_note` | ✓ | ✓ | | | | | ✓ | | | | | |
-| `accounting.read` | ✓ | ✓ | | | | | ✓ | ✓ | | ✓ | | |
-| `accounting.manage` (COA, charge codes, taxes) | ✓ | ✓ | | | | | ✓ | | | | | |
-| `payment_provider.manage` | ✓ | ✓ | | | | | ✓ | | | | | |
-| `city_ledger.read` (company accounts, what they owe) | ✓ | ✓ | ✓ | | | | ✓ | ✓ | | ✓ | | |
-| `city_ledger.transfer` (bill a window to a company account) | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | |
-| `city_ledger.manage` (accounts, credit limits, statements) | ✓ | ✓ | | | | | ✓ | | | | | |
-| `city_ledger.payment` | ✓ | ✓ | | | | | ✓ | | | | | |
-| `city_ledger.write_off` | ✓ | ✓ | | | | | ✓ | | | | | |
-| `payables.read` (vendors, bills, what the hotel owes) | ✓ | ✓ | | | | | ✓ | ✓ | | ✓ | | |
-| `payables.manage` (vendors, purchase bills, credit notes) | ✓ | ✓ | | | | | ✓ | | | | | |
-| `payables.pay` (vendor payments, TDS) | ✓ | ✓ | | | | | ✓ | | | | | |
-| `expense.record` (quick expenses up to the approval limit) | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | | | |
-| `expense.approve` (expenses over the limit, any reversal; the recorder reverses their own on the same business date) | ✓ | ✓ | | | | | ✓ | | | | | |
-| `cash.count` (the day's cash count) | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | | | |
-| `cash.transfer` (cash to and from the bank) | ✓ | ✓ | | | | | ✓ | | | | | |
-| `channel.manage` (OTA channel connection, mapping, sync) | ✓ | ✓ | | | | | | | | | | |
-| `night_audit.run` | ✓ | ✓ | | | | | ✓ | ✓ | | | | |
-| `reports.read` | ✓ | ✓ | ✓ | | | | ✓ | ✓ | ✓ | ✓ | | |
-| `menu.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | ✓ | ✓ | ✓ |
-| `menu.manage` (categories, items, prices) | ✓ | ✓ | | | | | | | | | | |
-| `menu.availability` (mark sold out) | ✓ | ✓ | ✓ | | | | | | | | ✓ | |
-| `room_qr.manage` (view, print, rotate) | ✓ | ✓ | ✓ | | | | | | | | | |
-| `kot.read` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | ✓ | ✓ | ✓ |
-| `kot.order` (room-service order for a guest) | ✓ | ✓ | ✓ | ✓ | | | | | | | | ✓ |
-| `kot.prepare` (placed → preparing → ready) | ✓ | ✓ | | | | | | | | | ✓ | |
-| `kot.cancel` (with reason) | ✓ | ✓ | ✓ | | | | | | | | ✓ | |
-| `kot.deliver` (ready → delivered; posts to folio) | ✓ | ✓ | ✓ | | | | | | | | | ✓ |
+| Permission | OA | GM | FOM | FD | HKS | HKA | ACC | NA | RM | RO | KIT | WTR | STK |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `org.billing.manage` | ✓ | | | | | | | | | | | | |
+| `org.branding.manage` (logo, colour, invoice footer) | ✓ | | | | | | | | | | | | |
+| `group.reports.read` (consolidated reports across properties) | ✓ | | | | | | | | | | | | |
+| `group.fx.manage` (reporting currency, exchange rates) | ✓ | | | | | | | | | | | | |
+| `property.settings.manage` | ✓ | ✓ | | | | | | | | | | | |
+| `staff.manage` (grants below GM) | ✓ | ✓ | | | | | | | | | | | |
+| `import.manage` | ✓ | ✓ | | | | | | | | | | | |
+| `inventory.manage` (room types, rooms, event venues) | ✓ | ✓ | | | | | | | | | | | |
+| `rates.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ | | | |
+| `rates.manage` (grid, restrictions, overbooking) | ✓ | ✓ | | | | | | | ✓ | | | | |
+| `guest.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ | | | |
+| `guest.manage` | ✓ | ✓ | ✓ | ✓ | | | | | | | | | |
+| `guest.pii.read` (ID, passport, visa) | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | | |
+| `reservation.read` | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ | | | |
+| `reservation.create` / `.modify` / `.cancel` | ✓ | ✓ | ✓ | ✓ | | | | | | | | | |
+| `reservation.override_rate` | ✓ | ✓ | ✓ | | | | | | | | | | |
+| `reservation.overbook` (book an OTA booking past capacity) | ✓ | ✓ | ✓ | | | | | | | | | | |
+| `reservation.no_show` | ✓ | ✓ | ✓ | | | | | ✓ | | | | | |
+| `group_block.read` (group blocks, their pick-up and deposits) | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ | | | |
+| `group_block.manage` (hold and release a group's rooms, its deposit schedule) | ✓ | ✓ | ✓ | | | | | | ✓ | | | | |
+| `event.read` (venues calendar, events, their bills and paperwork) | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | ✓ | | | |
+| `event.manage` (book, change, confirm, close and cancel events; discounts up to the property's limit) | ✓ | ✓ | ✓ | ✓ | | | | | | | | | |
+| `event.discount` (discounts over the limit, waiving a cancellation fee) | ✓ | ✓ | ✓ | | | | | | | | | | |
+| `room.assign` (tape chart moves) | ✓ | ✓ | ✓ | ✓ | | | | | | | | | |
+| `frontdesk.checkin` / `.checkout` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | | |
+| `hk.read` | ✓ | ✓ | ✓ | ✓ | ✓ | own | | ✓ | | ✓ | | | |
+| `hk.update_status` | ✓ | ✓ | ✓ | | ✓ | own | | | | | | | |
+| `hk.assign` | ✓ | ✓ | | | ✓ | | | | | | | | |
+| `room.block` (out of order/service) | ✓ | ✓ | ✓ | | ✓ | | | | | | | | |
+| `maintenance.create` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | | | | | |
+| `maintenance.manage` | ✓ | ✓ | | | ✓ | | | | | | | | |
+| `folio.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | ✓ | | | |
+| `folio.post` / `.transfer` / routing | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | | |
+| `folio.reverse` | ✓ | ✓ | ✓ | | | | ✓ | | | | | | |
+| `folio.settle_with_balance` | ✓ | ✓ | ✓ | | | | | | | | | | |
+| `payment.collect` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | | |
+| `payment.refund` | ✓ | ✓ | | | | | ✓ | | | | | | |
+| `invoice.issue` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | | | | |
+| `invoice.credit_note` | ✓ | ✓ | | | | | ✓ | | | | | | |
+| `accounting.read` | ✓ | ✓ | | | | | ✓ | ✓ | | ✓ | | | |
+| `accounting.manage` (COA, charge codes, taxes) | ✓ | ✓ | | | | | ✓ | | | | | | |
+| `payment_provider.manage` | ✓ | ✓ | | | | | ✓ | | | | | | |
+| `city_ledger.read` (company accounts, what they owe) | ✓ | ✓ | ✓ | | | | ✓ | ✓ | | ✓ | | | |
+| `city_ledger.transfer` (bill a window to a company account) | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | | | | |
+| `city_ledger.manage` (accounts, credit limits, statements) | ✓ | ✓ | | | | | ✓ | | | | | | |
+| `city_ledger.payment` | ✓ | ✓ | | | | | ✓ | | | | | | |
+| `city_ledger.write_off` | ✓ | ✓ | | | | | ✓ | | | | | | |
+| `payables.read` (vendors, bills, what the hotel owes) | ✓ | ✓ | | | | | ✓ | ✓ | | ✓ | | | ✓ |
+| `payables.manage` (vendors, purchase bills, credit notes) | ✓ | ✓ | | | | | ✓ | | | | | | ✓ |
+| `payables.pay` (vendor payments, TDS) | ✓ | ✓ | | | | | ✓ | | | | | | |
+| `expense.record` (quick expenses up to the approval limit) | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | | | | |
+| `expense.approve` (expenses over the limit, any reversal; the recorder reverses their own on the same business date) | ✓ | ✓ | | | | | ✓ | | | | | | |
+| `cash.count` (the day's cash count) | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | | | | |
+| `cash.transfer` (cash to and from the bank) | ✓ | ✓ | | | | | ✓ | | | | | | |
+| `stores.read` (stock on hand, movements) | ✓ | ✓ | | | | | ✓ | | | ✓ | | | ✓ |
+| `stores.manage` (stores, stock items, opening stock) | ✓ | ✓ | | | | | ✓ | | | | | | ✓ |
+| `stores.issue` (issues, transfers, waste) | ✓ | ✓ | | | | | | | | | | | ✓ |
+| `stores.count` (stock counts) | ✓ | ✓ | | | | | ✓ | | | | | | ✓ |
+| `stores.request` (the kitchen asks the stores; Unit 15.5) | ✓ | ✓ | | | | | | | | | ✓ | | |
+| `channel.manage` (OTA channel connection, mapping, sync) | ✓ | ✓ | | | | | | | | | | | |
+| `night_audit.run` | ✓ | ✓ | | | | | ✓ | ✓ | | | | | |
+| `reports.read` | ✓ | ✓ | ✓ | | | | ✓ | ✓ | ✓ | ✓ | | | |
+| `menu.read` | ✓ | ✓ | ✓ | ✓ | | | ✓ | ✓ | | ✓ | ✓ | ✓ | |
+| `menu.manage` (categories, items, prices) | ✓ | ✓ | | | | | | | | | | | |
+| `menu.availability` (mark sold out) | ✓ | ✓ | ✓ | | | | | | | | ✓ | | |
+| `room_qr.manage` (view, print, rotate) | ✓ | ✓ | ✓ | | | | | | | | | | |
+| `kot.read` | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | ✓ | ✓ | ✓ | |
+| `kot.order` (room-service order for a guest) | ✓ | ✓ | ✓ | ✓ | | | | | | | | ✓ | |
+| `kot.prepare` (placed → preparing → ready) | ✓ | ✓ | | | | | | | | | ✓ | | |
+| `kot.cancel` (with reason) | ✓ | ✓ | ✓ | | | | | | | | ✓ | | |
+| `kot.deliver` (ready → delivered; posts to folio) | ✓ | ✓ | ✓ | | | | | | | | | ✓ | |
 
 **Platform roles** (StayFlo staff, Clerk `publicMetadata.platformRole`):
 
@@ -352,7 +357,7 @@ In-room dining for the MVP: a menu per property, ordering by the guest from a QR
   - **FR-28.1** Vendors and what the hotel owes them. A property keeps vendors (name, PAN or VAT number in the market's format, VAT registered or not, contact person, phone, email, address, payment terms in days, a default expense category), switched off, never deleted. A purchase bill records a vendor's bill: the vendor's bill number (unique per vendor), its date (shown in AD and BS), the due date from the terms, and lines, each an expense category with a description, quantity and price. A VAT-registered vendor's bill carries its input VAT, suggested from the property's VAT rate and editable to match the paper bill within 1 unit of currency per line; a bill from a vendor who is not registered carries none. A photo or PDF of the bill can be attached. Recording a bill journals it on the business date: Dr each line's expense account and Input VAT, Cr Accounts payable. Payments to a vendor (cash, bank transfer, cheque as bank, or other, with a reference) go to its oldest open bills first, never more than it is owed; a payment can withhold TDS of a type the property keeps (a name, a rate and a liability account, seeded for Nepal and marked for the accountant to confirm), journaled Dr Accounts payable, Cr the method's account and TDS payable. A bill with nothing paid can be cancelled with a reason, which journals the reversal; anything else is corrected by a vendor credit note (an amount against a bill, with a reason), never by editing. Each vendor shows what it is owed by age (0–30, 31–60, 61–90, over 90 days) and what is overdue, and prints a statement; report `ap_aging` gives the ageing on any date, and `purchases` the bills by vendor and category over a period. Reading needs `payables.read`, vendors and bills `payables.manage`, payments `payables.pay`; every change is audited. *(Unit 15.1)*
   - **FR-28.2** Quick expenses. Staff record money spent on the spot (electricity, fuel, a plumber, a taxi, salaries paid in cash): the amount, an expense category, how it was paid (cash from the drawer, bank, other), who was paid (typed, or a vendor), a note and a photo of the receipt; a VAT bill with the payee's PAN records its input VAT as a purchase bill would. The property sets an approval limit (default NPR 5,000 or the market's equivalent). With `expense.record`, an expense up to the limit is recorded and journaled at once on the business date (Dr the category's account and Input VAT, Cr the method's account); above it, it waits for someone with `expense.approve`, who approves it (journaled then) or rejects it with a reason. An expense is corrected by reversing it with a reason, never by editing: by someone with `expense.approve`, or by whoever recorded it on the same business date. Expense categories (a name, a Nepali name, an expense account, active) are seeded by market from the chart of accounts and edited by `accounting.manage`. Finance → Expenses lists a day's expenses and those waiting for approval, filtered by category, method and who recorded them; report `expenses` gives them by category over a period. *(Unit 15.2)*
   - **FR-28.3** The cash drawer and money out in the night audit. The property counts its cash once a business date; its first count is an opening count that sets the starting cash. After it, the expected amount is the last count's counted amount plus cash taken (guest, city-ledger and event payments) minus cash refunded, cash expenses and cash vendor payments, plus or minus cash moved to or from the bank (a bank deposit or withdrawal is recorded and journaled between Cash on hand and Bank), all as recorded since the last count. The count is entered by note (1,000, 500, 100, 50, 20, 10, 5 and coins in Nepal; the market's notes elsewhere) or as a total; a difference needs a reason and is journaled to Cash over and short. Night audit pre-checks add expenses waiting for approval and a drawer not counted for the day, both acknowledged with a reason like the others. The night audit report gains Money out: expenses by category, vendor payments by method, the cash position (opening, in, out, banked, expected, counted, difference) and the day's estimated profit (revenue before tax minus the day's expenses and bills), labelled as an estimate. The day's statistics keep money out beside money in. Counting needs `cash.count`, bank deposits `cash.transfer`. *(Unit 15.3)*
-  - **FR-28.4** Stores. A property keeps stores (places that hold stock: a main store, a bar, a housekeeping store) and stock items (a name, a Nepali name, a unit such as kg, litre, piece, packet or bottle, an expense category for what it costs when used, a reorder level, active). Quantities are kept to three decimals and values in minor units; each item is valued at its moving average cost per store. A purchase bill line can be a stock item received into a store, which raises its quantity and value (at the price before claimable VAT) and journals Dr Inventory instead of an expense. Stock is issued to a department (kitchen, housekeeping, rooms, engineering, events, other) at average cost, journaled Dr the item's expense account, Cr Inventory; moved between stores (no journal); or written off as waste with a reason. A store never goes below zero: an issue of more than is there is refused and says how much there is. A stock count records what is actually there; finishing it posts each difference as an adjustment, valued at average cost and journaled, with a reason. Every movement is kept, never edited or deleted; a mistake is a new movement. Stores shows stock on hand and its value, items at or below their reorder level, and each item's movements; reports `stock_on_hand`, `stock_movements` and `consumption` (by department over a period). A new role, storekeeper, manages the stores; reading needs `stores.read`, items and stores `stores.manage`, issues, transfers and waste `stores.issue`, counts `stores.count`. *(Unit 15.4)*
+  - **FR-28.4** Stores. A property keeps stores (places that hold stock: a main store, a bar, a housekeeping store) and stock items (a name, a Nepali name, a unit such as kg, litre, piece, packet or bottle, an expense category for what it costs when used, a reorder level, active). Quantities are kept to three decimals and values in minor units; each item is valued at its moving average cost per store. A purchase bill line can be a stock item received into a store, which raises its quantity and value (at the price before claimable VAT) and journals Dr Inventory instead of an expense. Stock already there without a vendor's bill (what a store held before StayFlo, or stock given) is taken in as opening stock at a unit cost, journaled Dr Inventory, Cr Owner's equity; cancelling a bill that brought stock in takes it back out at today's average cost, refused once the store holds less than the bill brought. Stock is issued to a department (kitchen, housekeeping, rooms, engineering, events, other) at average cost, journaled Dr the item's expense account, Cr Inventory; moved between stores (no journal); or written off as waste with a reason. A store never goes below zero: an issue of more than is there is refused and says how much there is. A stock count records what is actually there; finishing it posts each difference as an adjustment, valued at average cost and journaled, with a reason. Every movement is kept, never edited or deleted; a mistake is a new movement. Stores shows stock on hand and its value, items at or below their reorder level, and each item's movements; reports `stock_on_hand`, `stock_movements` and `consumption` (by department over a period). A new role, storekeeper, manages the stores; reading needs `stores.read`, items and stores `stores.manage`, issues, transfers and waste `stores.issue`, counts `stores.count`. *(Unit 15.4)*
   - **FR-28.5** Kitchen stock and food cost. The kitchen asks the store for what it needs (a requisition: items and quantities, with `stores.request`); the storekeeper issues it in full or in part, which issues the stock to the kitchen, and the kitchen sees what is waiting and what came. A menu item can have a recipe: the stock items and quantities in one portion (or a batch and the portions it makes). Its cost is worked out at today's average costs and shown against its price before tax as a food cost percentage on the menu. For a period, expected use is the recipes times what was sold (room-service items delivered and event plates served) and actual use is what was issued to the kitchen; the food cost report shows both per item and the difference. A sale never moves stock by itself. The night audit report gains the day's food cost (issued to the kitchen) against food revenue. *(Unit 15.5)*
   - **FR-28.6** Event equipment and event costs. Besides the fixed equipment of each venue (FR-27.1), a property keeps pooled equipment that moves between venues (projectors, microphones, chairs, round tables, chafing dishes…), each with the quantity it owns. An event session books pooled equipment by quantity. Sessions at overlapping times that together ask for more than the hotel owns warn while an event is open, and are refused, by the database, once they are confirmed; the refusal names the item, how many are owned and which events have them. An expense or a purchase bill line can belong to an event (decoration, flowers, hired equipment); the event page shows its costs and its margin (charges before tax minus costs), and the events report gains costs and margin. *(Unit 15.6)*
   - AC:

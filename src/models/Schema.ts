@@ -25,6 +25,7 @@ export * from '../features/rates/schema';
 export * from '../features/reports/schema';
 export * from '../features/reservations/schema';
 export * from '../features/restaurant/schema';
+export * from '../features/stores/schema';
 export * from '../features/tenancy/schema';
 export * from '../features/website/schema';
 export * from '../server/schema';

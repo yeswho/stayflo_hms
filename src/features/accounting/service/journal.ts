@@ -144,7 +144,7 @@ export async function postJournalEntry(
   scope: Scope,
   entry: {
     businessDate: string;
-    source: 'city_ledger' | 'payables' | 'expense' | 'cash';
+    source: 'city_ledger' | 'payables' | 'expense' | 'cash' | 'stores';
     memo: string;
     createdBy: string;
     /** The entry this one reverses (Unit 15.1: a cancelled bill); each entry is reversed at most once. */

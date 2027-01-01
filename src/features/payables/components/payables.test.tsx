@@ -3,7 +3,9 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
+import { Sheet, SheetContent } from '@/components/ui/sheet';
 import messages from '@/locales/en.json';
+import { BillForm } from './BillForm';
 import { VendorDetail } from './VendorDetail';
 import { Vendors } from './Vendors';
 import '@/styles/global.css';
@@ -28,6 +30,9 @@ const options: BillFormOptions = {
   vatBps: 1300,
   tdsTypes: [{ id: ID(60), name: 'Service fee (VAT-registered payee)', rateBps: 150 }],
   categories: [],
+  stockItems: [],
+  stores: [],
+  inventoryAccountId: ID(52),
 };
 const sabji: VendorRow = { id: ID(1), name: 'Sabji Mandi Suppliers', taxId: '600000001', vatRegistered: true, contactName: 'Ram', phone: '9800000000', email: null, address: null, paymentTermsDays: 15, defaultAccountId: ID(50), isActive: true, balanceMinor: '1130000', overdueMinor: '0' };
 const gas: VendorRow = { ...sabji, id: ID(2), name: 'Pokhara Gas Dealer', taxId: null, vatRegistered: false, defaultAccountId: ID(51), balanceMinor: '0', isActive: false };
@@ -180,5 +185,42 @@ describe('a vendor (Unit 15.1)', () => {
     expect(cancel.mock.calls[0]![0]).toMatchObject({ input: { billId: ID(10), reason: 'Entered twice' } });
 
     await expect.element(page.getByText(/has payments or credit notes now/)).toBeVisible();
+  });
+});
+
+describe('a bill line received into a store (Unit 15.4)', () => {
+  it('charges a stock item to Inventory and sends its store', async () => {
+    const options: BillFormOptions = {
+      accounts: [{ id: ID(50), code: '5400', name: 'Food cost', type: 'expense' }, { id: ID(52), code: '1300', name: 'Inventory', type: 'asset' }],
+      vatBps: 1300,
+      tdsTypes: [],
+      categories: [],
+      stockItems: [{ id: ID(10), name: 'Rice', nameNe: null, unit: 'kg' }],
+      stores: [{ id: ID(1), name: 'Main store', nameNe: null }, { id: ID(2), name: 'Bar', nameNe: null }],
+      inventoryAccountId: ID(52),
+    };
+    const seller: VendorRow = { id: ID(30), name: 'Annapurna Traders', taxId: null, vatRegistered: false, contactName: null, phone: null, email: null, address: null, paymentTermsDays: 30, defaultAccountId: ID(50), isActive: true, balanceMinor: '0', overdueMinor: '0' };
+    const record = vi.fn().mockResolvedValue({ ok: true, data: { totalMinor: '600000' } });
+    await render(wrap(
+      <Sheet open>
+        <SheetContent className="w-full overflow-y-auto">
+          <BillForm vendors={[seller]} vendorId={ID(30)} options={options} businessDate="2027-01-10" currency="NPR" property={property} record={record} submissionKey="k" onDone={() => {}} />
+        </SheetContent>
+      </Sheet>,
+    ));
+
+    await page.getByLabelText('Bill number').fill('AT-1');
+    await page.getByLabelText('Account').selectOptions(`s:${ID(10)}`);
+
+    await expect.element(page.getByLabelText('Description')).toHaveValue('Rice');
+
+    await page.getByLabelText('Received into').selectOptions(ID(2));
+    await page.getByLabelText('Quantity (kg)').fill('50');
+    await page.getByLabelText('Price').fill('120');
+    await page.getByRole('button', { name: 'Record bill' }).click();
+
+    await vi.waitFor(() => expect(record).toHaveBeenCalledOnce());
+
+    expect(record.mock.calls[0]![0].input.lines[0]).toMatchObject({ accountId: ID(52), expenseCategoryId: null, stockItemId: ID(10), storeId: ID(2), quantity: '50', unitPrice: '120' });
   });
 });

@@ -28,6 +28,7 @@ const COLUMN_ROLES: Record<string, PropertyRole | 'org_admin'> = {
   RO: 'read_only',
   KIT: 'kitchen_staff',
   WTR: 'waiter',
+  STK: 'storekeeper',
 };
 
 /** Expands a permission cell such as "`reservation.create` / `.modify` / `.cancel`" or "`folio.post` / `.transfer` / routing". */

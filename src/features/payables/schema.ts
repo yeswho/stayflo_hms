@@ -9,6 +9,7 @@ import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, foreignKey, index, jsonb, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { account, expenseCategory, journalEntry, tdsType } from '../accounting/schema';
 import { paymentMethodEnum } from '../folio/schema';
+import { stockItem, store } from '../stores/schema';
 import { businessDay, property } from '../tenancy/schema';
 
 /**
@@ -127,9 +128,15 @@ export const purchaseBillLine = pgTable(
     vatMinor: bigint('vat_minor', { mode: 'bigint' }).notNull(),
     /** The expense category the line was entered under (Unit 15.2); its account is `account_id`. */
     expenseCategoryId: uuid('expense_category_id'),
+    /** A stock item received into a store (Unit 15.4): its account is then Inventory. */
+    stockItemId: uuid('stock_item_id'),
+    storeId: uuid('store_id'),
   },
   t => [
     primaryKey({ columns: [t.billId, t.lineNo] }),
+    foreignKey({ name: 'purchase_bill_line_item_fk', columns: [t.orgId, t.propertyId, t.stockItemId], foreignColumns: [stockItem.orgId, stockItem.propertyId, stockItem.id] }),
+    foreignKey({ name: 'purchase_bill_line_store_fk', columns: [t.orgId, t.propertyId, t.storeId], foreignColumns: [store.orgId, store.propertyId, store.id] }),
+    check('purchase_bill_line_stock', sql`(${t.stockItemId} is null) = (${t.storeId} is null) and (${t.stockItemId} is null or ${t.expenseCategoryId} is null)`),
     foreignKey({ name: 'purchase_bill_line_category_fk', columns: [t.orgId, t.propertyId, t.expenseCategoryId], foreignColumns: [expenseCategory.orgId, expenseCategory.propertyId, expenseCategory.id] }),
     foreignKey({ name: 'purchase_bill_line_bill_fk', columns: [t.orgId, t.propertyId, t.billId], foreignColumns: [purchaseBill.orgId, purchaseBill.propertyId, purchaseBill.id] }),
     foreignKey({ name: 'purchase_bill_line_account_fk', columns: [t.orgId, t.propertyId, t.accountId], foreignColumns: [account.orgId, account.propertyId, account.id] }),

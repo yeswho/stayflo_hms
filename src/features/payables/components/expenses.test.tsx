@@ -253,6 +253,9 @@ describe('a bill line by category (Unit 15.2)', () => {
       vatBps: 1300,
       tdsTypes: [],
       categories: [{ id: ID(2), name: 'Guest and cleaning supplies', nameNe: null, accountId: ID(51) }],
+      stockItems: [],
+      stores: [],
+      inventoryAccountId: null,
     };
     const seller: VendorRow = { id: ID(30), name: 'Sabji Mandi', taxId: '600000004', vatRegistered: true, contactName: null, phone: null, email: null, address: null, paymentTermsDays: 15, defaultAccountId: ID(50), isActive: true, balanceMinor: '0', overdueMinor: '0' };
     const record = ok({ totalMinor: '113000' });

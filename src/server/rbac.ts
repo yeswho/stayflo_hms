@@ -10,7 +10,7 @@ export const ORG_ROLE = {
 
 export type OrgRole = (typeof ORG_ROLE)[keyof typeof ORG_ROLE];
 
-/** Per-property roles stored in property_member (PRD §3 columns GM … WTR). */
+/** Per-property roles stored in property_member (PRD §3 columns GM … STK). */
 export const PROPERTY_ROLES = [
   'general_manager',
   'front_office_manager',
@@ -23,6 +23,8 @@ export const PROPERTY_ROLES = [
   'read_only',
   'kitchen_staff',
   'waiter',
+  // Keeps the stores (Unit 15.4): receives stock on vendors' bills, issues it, counts it
+  'storekeeper',
 ] as const;
 
 export type PropertyRole = (typeof PROPERTY_ROLES)[number];
@@ -93,6 +95,13 @@ export const PERMISSIONS = [
   'expense.approve',
   'cash.count',
   'cash.transfer',
+  // Stores (Unit 15.4, FR-28.4): stock on hand, items and stores, issues, counts; requests from the kitchen
+  // are Unit 15.5's, granted now so the matrix matches PRD §3
+  'stores.read',
+  'stores.manage',
+  'stores.issue',
+  'stores.count',
+  'stores.request',
   // OTA channel manager (Unit 9.1): connect the property to the partner, later mapping and sync
   'channel.manage',
   'night_audit.run',
@@ -228,6 +237,9 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
     'night_audit.run',
     'reports.read',
     'menu.read',
+    'stores.read',
+    'stores.manage',
+    'stores.count',
   ]),
   night_auditor: new Set<Permission>([
     'group_block.read',
@@ -270,10 +282,14 @@ export const ROLE_PERMISSIONS: Record<PropertyRole, ReadonlySet<Permission>> = {
     'reports.read',
     'menu.read',
     'kot.read',
+    'stores.read',
   ]),
-  // Kitchen and service staff see orders and the menu only: the order carries the room and guest name
-  kitchen_staff: new Set<Permission>(['menu.read', 'menu.availability', 'kot.read', 'kot.prepare', 'kot.cancel']),
+  // Kitchen and service staff see orders and the menu only (the order carries the room and guest name); the
+  // kitchen asks the stores for stock (Unit 15.5)
+  kitchen_staff: new Set<Permission>(['menu.read', 'menu.availability', 'kot.read', 'kot.prepare', 'kot.cancel', 'stores.request']),
   waiter: new Set<Permission>(['menu.read', 'kot.read', 'kot.order', 'kot.deliver']),
+  // The storekeeper receives stock on vendors' bills (so records bills, but doesn't pay them), issues and counts it
+  storekeeper: new Set<Permission>(['stores.read', 'stores.manage', 'stores.issue', 'stores.count', 'payables.read', 'payables.manage']),
 };
 
 /** Permissions a role holds only for records assigned to the user ("own" in PRD §3). Services filter by owner. */

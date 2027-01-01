@@ -4,6 +4,7 @@ import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
 import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { postJournalEntry, purchaseVatBps } from '@/features/accounting';
+import { checkStockLine, inventoryAccount, receiveOnBill, returnBillStock } from '@/features/stores';
 import { account, expenseCategory, journalLine, tdsType } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
 import { isOwnKey } from '@/server/storage';
@@ -152,9 +153,16 @@ export async function recordBill(ctx: TenantContext, tx: DbExecutor, input: Reco
   }
   const vatBps = purchaseVatBps(ctx.country);
   const lines = [];
+  // Stock lines (Unit 15.4) are charged to Inventory and received into their store once the bill is written
+  const inventory = input.lines.some(line => line.stockItemId) ? await inventoryAccount(tx, ctx) : null;
   for (const [index, line] of input.lines.entries()) {
-    await lineAccount(tx, ctx, line.accountId, `lines.${index}.accountId`);
-    if (line.expenseCategoryId) {
+    const stock = line.stockItemId && line.storeId ? { stockItemId: line.stockItemId, storeId: line.storeId } : null;
+    if (stock) {
+      await checkStockLine(tx, ctx, stock, index);
+    } else {
+      await lineAccount(tx, ctx, line.accountId, `lines.${index}.accountId`);
+    }
+    if (line.expenseCategoryId && !stock) {
       const [category] = await tx
         .select({ accountId: expenseCategory.accountId, isActive: expenseCategory.isActive })
         .from(expenseCategory)
@@ -175,7 +183,18 @@ export async function recordBill(ctx: TenantContext, tx: DbExecutor, input: Reco
       const message = problem === 'not_registered' ? 'This vendor isn\'t VAT registered, so its bills carry no VAT.' : problem === 'off_rate' ? 'The VAT doesn\'t match the VAT rate on this line.' : 'The VAT can\'t be more than the line.';
       throw field(`lines.${index}.vat`, problem, message);
     }
-    lines.push({ lineNo: index + 1, accountId: line.accountId, expenseCategoryId: line.expenseCategoryId, description: line.description, quantityMilli, unitPriceMinor, amountMinor, vatMinor });
+    lines.push({
+      lineNo: index + 1,
+      accountId: stock ? inventory! : line.accountId,
+      expenseCategoryId: stock ? null : line.expenseCategoryId,
+      stockItemId: stock?.stockItemId ?? null,
+      storeId: stock?.storeId ?? null,
+      description: line.description,
+      quantityMilli,
+      unitPriceMinor,
+      amountMinor,
+      vatMinor,
+    });
   }
   const subtotalMinor = lines.reduce((sum, line) => sum + line.amountMinor, 0n);
   const vatMinor = lines.reduce((sum, line) => sum + line.vatMinor, 0n);
@@ -208,6 +227,7 @@ export async function recordBill(ctx: TenantContext, tx: DbExecutor, input: Reco
     })
     .returning({ id: purchaseBill.id });
   await tx.insert(purchaseBillLine).values(lines.map(line => ({ orgId: ctx.orgId, propertyId: ctx.propertyId, billId: bill!.id, ...line })));
+  await receiveOnBill(ctx, tx, { id: bill!.id, journalEntryId: entryId }, lines.flatMap(line => (line.stockItemId && line.storeId ? [{ storeId: line.storeId, itemId: line.stockItemId, quantityMilli: line.quantityMilli, valueMinor: line.amountMinor }] : [])));
   await audit({
     action: 'payables.bill.record',
     entityType: 'purchase_bill',
@@ -220,6 +240,7 @@ export async function recordBill(ctx: TenantContext, tx: DbExecutor, input: Reco
       subtotal: toDecimalString(subtotalMinor, ctx.currency),
       vat: toDecimalString(vatMinor, ctx.currency),
       lines: lines.length,
+      stockLines: lines.filter(line => line.stockItemId).length,
     },
   });
   return { id: bill!.id, totalMinor: (subtotalMinor + vatMinor).toString(), dueDate };
@@ -379,6 +400,8 @@ export async function cancelBill(ctx: TenantContext, tx: DbExecutor, input: Canc
   if (bill.paidMinor > 0n || bill.creditedMinor > 0n) {
     throw field('billId', 'settled', 'A bill with payments or credit notes on it can\'t be cancelled: record a credit note instead.', 'CONFLICT');
   }
+  // Stock it brought in goes back out first, refused if a store no longer holds it (Unit 15.4)
+  const returned = await returnBillStock(ctx, tx, { id: bill.id, billNumber: bill.billNumber });
   const [original] = await tx.select({ journalEntryId: purchaseBill.journalEntryId }).from(purchaseBill).where(eq(purchaseBill.id, bill.id));
   const lines = await tx
     .select({ accountId: journalLine.accountId, debitMinor: journalLine.debitMinor, creditMinor: journalLine.creditMinor })
@@ -394,7 +417,7 @@ export async function cancelBill(ctx: TenantContext, tx: DbExecutor, input: Canc
     lines: reversed(lines),
   });
   await tx.insert(billCancellation).values({ orgId: ctx.orgId, propertyId: ctx.propertyId, billId: bill.id, reason: input.reason, businessDate: ctx.businessDate, journalEntryId: entryId, createdBy: ctx.userId });
-  await audit({ action: 'payables.bill.cancel', entityType: 'purchase_bill', entityId: bill.id, after: { billNumber: bill.billNumber, total: toDecimalString(bill.totalMinor, ctx.currency), reason: input.reason } });
+  await audit({ action: 'payables.bill.cancel', entityType: 'purchase_bill', entityId: bill.id, after: { billNumber: bill.billNumber, total: toDecimalString(bill.totalMinor, ctx.currency), reason: input.reason, stockReturned: returned } });
   return { id: bill.id };
 }
 

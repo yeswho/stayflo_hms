@@ -5,6 +5,10 @@ type Translate = ReturnType<typeof useTranslations<'Payables'>>;
 /** A refusal about the bill itself (it changed since the page loaded): said at the foot of the sheet. */
 export function billMessage(reasons: string[] | undefined, t: Translate) {
   const reason = reasons?.[0];
+  if (reason === 'over_balance') {
+    // Its stock was issued or moved since (Unit 15.4): the store holds less than the bill brought in
+    return t('error_bill_stock_used', { held: reasons?.[1] ?? '0' });
+  }
   return reason === 'cancelled' ? t('error_bill_cancelled') : reason === 'settled' ? t('error_bill_settled') : reason === 'not_found' ? t('error_bill_gone') : undefined;
 }
 

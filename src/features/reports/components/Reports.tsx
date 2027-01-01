@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Link, useRouter } from '@/libs/I18nNavigation';
 import { formatMoney } from '@/utils/money';
 import { formatAd, toDevanagariDigits } from '@/utils/nepali-date';
+import { fromMilli } from '@/utils/quantity';
 import { PAGE_ROWS, REPORT_SPEC } from '../model';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
@@ -73,6 +74,8 @@ export function Reports(props: Props) {
         return formatMoney(BigInt(String(value)), props.currency, locale, { symbol: false });
       case 'count':
         return digits(String(value));
+      case 'quantity':
+        return digits(fromMilli(BigInt(String(value))));
       case 'bps':
         return digits(new Intl.NumberFormat('en', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format((typeof value === 'number' ? value : 0) / 10000));
       case 'date':

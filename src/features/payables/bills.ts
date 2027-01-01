@@ -1,29 +1,10 @@
-import { divRoundHalfUp, minorDigits, percentOf } from '@/utils/money';
+import { minorDigits, percentOf } from '@/utils/money';
 
 // Bill arithmetic (Unit 15.1, FR-28.1). Pure, so the bill form shows the same figures the service saves:
 // a line's amount from its quantity and price, the VAT a line is checked against, TDS on a payment, and the
 // journal lines of a bill. Quantities are thousandths (2.5 kg is 2500); money is minor units.
 
-/** A quantity as thousandths: `2.5` → 2500n. Refuses more than 3 decimals. */
-export function toMilli(quantity: string): bigint {
-  const match = /^(\d+)(?:\.(\d{1,3}))?$/.exec(quantity.trim());
-  if (!match) {
-    throw new Error(`Not a quantity: ${quantity}`);
-  }
-  return BigInt(match[1]!) * 1000n + BigInt((match[2] ?? '').padEnd(3, '0'));
-}
-
-/** Thousandths as a short decimal: 2500n → `2.5`, 3000n → `3`. */
-export function fromMilli(milli: bigint): string {
-  const whole = milli / 1000n;
-  const part = (milli % 1000n).toString().padStart(3, '0').replace(/0+$/, '');
-  return part ? `${whole}.${part}` : whole.toString();
-}
-
-/** A line's amount before VAT: quantity × unit price, rounded half up to the minor unit. */
-export function lineAmount(quantityMilli: bigint, unitPriceMinor: bigint): bigint {
-  return divRoundHalfUp(quantityMilli * unitPriceMinor, 1000n);
-}
+export { fromMilli, lineAmount, toMilli } from '@/utils/quantity';
 
 /** The VAT a line would carry at the market's purchase rate, rounded half up. */
 export function suggestedVat(amountMinor: bigint, vatBps: number): bigint {

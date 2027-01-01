@@ -41,7 +41,10 @@ const BillLineInput = z.object({
   vat: amountOrZero,
   /** The expense category it was picked under (Unit 15.2); `accountId` is then that category's account. */
   expenseCategoryId: z.uuid().nullable().default(null),
-});
+  /** A stock item received into a store (Unit 15.4); the line is then charged to Inventory, whatever `accountId` says. */
+  stockItemId: z.uuid().nullable().default(null),
+  storeId: z.uuid().nullable().default(null),
+}).refine(line => (line.stockItemId === null) === (line.storeId === null), { path: ['storeId'], message: 'Store and item together' });
 
 /**
  * A vendor's bill as the paper says: its number, its date (not after the business date) and its lines.

@@ -967,6 +967,20 @@
       "when": 1798797638896,
       "tag": "0137_cash-drawer-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1798800171412,
+      "tag": "0138_stores",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1798800172097,
+      "tag": "0139_stores-rls",
+      "breakpoints": true
     }
   ]
 }

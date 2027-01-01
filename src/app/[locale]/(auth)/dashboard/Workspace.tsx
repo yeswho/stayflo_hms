@@ -58,6 +58,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
             ...item(can(ctx, 'event.read'), `${base}/events`, t('events'), 'events'),
             ...item(can(ctx, 'frontdesk.checkin') && can(ctx, 'reservation.create') && can(ctx, 'room.assign'), `${base}/walk-in`, t('walk_in'), 'walk-in'),
             ...guests,
+            ...item(can(ctx, 'stores.read'), `${base}/stores`, t('stores'), 'stores'),
           ],
         },
         {

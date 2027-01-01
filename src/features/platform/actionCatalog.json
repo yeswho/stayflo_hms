@@ -6487,6 +6487,244 @@
     ]
   },
   {
+    "id": "stores.count",
+    "name": "stores.count",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "stores.count",
+    "idempotent": true,
+    "exportName": "countStock",
+    "file": "src/features/stores/actions.ts",
+    "line": 42,
+    "input": [
+      {
+        "name": "storeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "lines",
+        "type": "{ itemId: string; counted: string; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "stores.issue",
+    "name": "stores.issue",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "stores.issue",
+    "idempotent": true,
+    "exportName": "issueStock",
+    "file": "src/features/stores/actions.ts",
+    "line": 27,
+    "input": [
+      {
+        "name": "storeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "department",
+        "type": "'other' | 'rooms' | 'events' | 'kitchen' | 'housekeeping' | 'engineering'",
+        "optional": false
+      },
+      {
+        "name": "note",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "lines",
+        "type": "{ itemId: string; quantity: string; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "stores.item.save",
+    "name": "stores.item.save",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "stores.manage",
+    "idempotent": false,
+    "exportName": "saveStockItem",
+    "file": "src/features/stores/actions.ts",
+    "line": 16,
+    "input": [
+      {
+        "name": "id",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nameNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "unit",
+        "type": "'kg' | 'litre' | 'piece' | 'packet' | 'bottle' | 'box' | 'can' | 'dozen'",
+        "optional": false
+      },
+      {
+        "name": "expenseCategoryId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reorderLevel",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "isActive",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "stores.opening",
+    "name": "stores.opening",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "stores.manage",
+    "idempotent": true,
+    "exportName": "receiveOpeningStock",
+    "file": "src/features/stores/actions.ts",
+    "line": 22,
+    "input": [
+      {
+        "name": "storeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "note",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "lines",
+        "type": "{ itemId: string; quantity: string; unitCost: string; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "stores.store.save",
+    "name": "stores.store.save",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "stores.manage",
+    "idempotent": false,
+    "exportName": "saveStore",
+    "file": "src/features/stores/actions.ts",
+    "line": 11,
+    "input": [
+      {
+        "name": "id",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "nameNe",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "isActive",
+        "type": "boolean",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "stores.transfer",
+    "name": "stores.transfer",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "stores.issue",
+    "idempotent": true,
+    "exportName": "transferStock",
+    "file": "src/features/stores/actions.ts",
+    "line": 32,
+    "input": [
+      {
+        "name": "fromStoreId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "toStoreId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "note",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "lines",
+        "type": "{ itemId: string; quantity: string; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "stores.waste",
+    "name": "stores.waste",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "stores.issue",
+    "idempotent": true,
+    "exportName": "wasteStock",
+    "file": "src/features/stores/actions.ts",
+    "line": 37,
+    "input": [
+      {
+        "name": "storeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "lines",
+        "type": "{ itemId: string; quantity: string; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "tenancy.fn.requestLogoUpload",
     "name": "requestLogoUpload",
     "kind": "function",
