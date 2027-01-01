@@ -25,3 +25,9 @@ export type GuestAction = (call: { token: string; input: unknown; idempotencyKey
 
 /** What the room page gives a guest: verify the stay, order, and cancel an order still waiting. */
 export type GuestActions = { verify: GuestAction; place: GuestAction; cancel: GuestAction };
+
+/** Food cost on the menu (Unit 15.5): each dish with a recipe, a portion's cost and its share of the price. */
+export type MenuFoodCost = {
+  costs: Record<string, { costMinor: string; foodCostBps: number | null; incomplete: boolean }>;
+  recipesHref: string;
+};

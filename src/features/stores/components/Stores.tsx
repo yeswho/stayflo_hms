@@ -21,6 +21,7 @@ import { formatMoney, minorDigits } from '@/utils/money';
 import { formatAd, formatCount, toDevanagariDigits } from '@/utils/nepali-date';
 import { averageCost, fromMilli, toMilli } from '@/utils/quantity';
 import { IssueStockInput, OpeningStockInput, SaveStockItemInput, SaveStoreInput, STOCK_DEPARTMENTS, STOCK_UNITS, TransferStockInput, WasteStockInput } from '../model';
+import { QuantityInput } from './QuantityInput';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
 type Move = 'issue' | 'transfer' | 'waste' | 'opening';
@@ -59,6 +60,8 @@ export function Stores(props: {
   transfer: PropertyAction | null;
   waste: PropertyAction | null;
   canCount: boolean;
+  /** Whether the kitchen's stock requests page is open to the viewer (Unit 15.5). */
+  canRequests: boolean;
 }) {
   const t = useTranslations('Stores');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
@@ -138,6 +141,35 @@ export function Stores(props: {
             <Button type="button" variant="ghost" onClick={() => open('stores')}>{t('stores_manage')}</Button>
           </div>
         )}
+        <nav
+          aria-label={t('more_label')}
+          className={cn('flex flex-wrap gap-x-4 text-sm', !manage && `
+            sm:ml-auto
+          `)}
+        >
+          {props.canRequests && (
+            <Link
+              href={`${props.base}/requests`}
+              className="
+                text-muted-foreground underline-offset-4
+                hover:text-foreground hover:underline
+                focus-visible:underline
+              "
+            >
+              {t('requests_link')}
+            </Link>
+          )}
+          <Link
+            href={`${props.base}/recipes`}
+            className="
+              text-muted-foreground underline-offset-4
+              hover:text-foreground hover:underline
+              focus-visible:underline
+            "
+          >
+            {t('recipes_link')}
+          </Link>
+        </nav>
         {notice && (
           <p
             role="status"
@@ -809,7 +841,7 @@ function MoveForm(props: {
                   return (
                     <li key={line.key} className="space-y-1">
                       <div className={cn('grid items-end gap-2', kind === 'opening'
-                        ? `grid-cols-[1fr_6rem_6rem_auto]`
+                        ? `grid-cols-[1fr_7rem_6rem_auto]`
                         : `grid-cols-[1fr_7rem_auto]`)}
                       >
                         <div className="space-y-1">
@@ -835,16 +867,16 @@ function MoveForm(props: {
                             htmlFor={`m-${index}-qty`}
                             className={cn(index > 0 && `sr-only`)}
                           >
-                            {item ? t('quantity_in', { unit: t(`unit_${item.unit}`) }) : t('quantity')}
+                            {t('quantity')}
                           </Label>
-                          <Input
+                          <QuantityInput
                             id={`m-${index}-qty`}
-                            inputMode="decimal"
-                            className="num"
+                            label={item ? t('quantity_in', { unit: t(`unit_${item.unit}`) }) : t('quantity')}
+                            unit={item ? t(`unit_${item.unit}`) : null}
                             value={line.quantity}
-                            aria-invalid={at('quantity') ? true : undefined}
-                            aria-describedby={lineError ? `m-${index}-error` : item && kind !== 'opening' ? `m-${index}-held` : undefined}
-                            onChange={e => update(line.key, { quantity: e.target.value })}
+                            invalid={Boolean(at('quantity'))}
+                            describedBy={lineError ? `m-${index}-error` : item && kind !== 'opening' ? `m-${index}-held` : undefined}
+                            onChange={quantity => update(line.key, { quantity })}
                           />
                         </div>
                         {kind === 'opening' && (

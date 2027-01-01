@@ -89,6 +89,7 @@ export async function Workspace(props: { org: OrgContext; property: TenantContex
           items: [
             ...item(can(ctx, 'kot.read'), `${base}/kitchen`, t('kitchen'), 'kitchen'),
             ...item(can(ctx, 'kot.deliver'), `${base}/waiter`, t('waiter'), 'waiter'),
+            ...item(can(ctx, 'stores.request') || can(ctx, 'stores.issue'), `${base}/stores/requests`, t('stock_requests'), 'stock-requests'),
             ...item(can(ctx, 'menu.read'), `${base}/settings/menu`, t('menu'), 'menu'),
             ...item(can(ctx, 'room_qr.manage'), `${base}/settings/room-qr`, t('room_qr'), 'room-qr'),
           ],

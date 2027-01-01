@@ -6,7 +6,7 @@ import { trialBalanceRows } from '@/features/accounting';
 import { agingByAccount } from '@/features/city-ledger';
 import { cbmsDate, invoiceNumber, salesSplit } from '@/features/invoicing';
 import { agingByVendor, cashCountOn, expensesBetween, moneyOutOn, purchasesBetween } from '@/features/payables';
-import { consumptionBetween, stockMovementsBetween, stockOnHand } from '@/features/stores';
+import { consumptionBetween, foodCostBetween, kitchenIssuedOn, stockMovementsBetween, stockOnHand } from '@/features/stores';
 import { auditLog, cbmsSync, channelBooking, channelBookingRoom, chargeCode, companyAccount, dailyStat, event, eventDay, folio, folioPosting, groupBlock, guest, invoice, orgMember, payment, property, ratePlan, reservation, reservationNight, room, roomAssignment, roomType, taxCode } from '@/models/Schema';
 import { daysBetween } from '@/utils/BusinessDate';
 import { divRoundHalfUp } from '@/utils/money';
@@ -690,6 +690,26 @@ async function consumptionRows(tx: DbExecutor, scope: Scope, from: string, to: s
   ];
 }
 
+/** The kitchen's expected use against what it was issued, per item (Unit 15.5, FR-28.5). */
+async function foodCostRows(tx: DbExecutor, scope: Scope, from: string, to: string): Promise<[ReportRow[], Totals]> {
+  const rows = await foodCostBetween(tx, scope, from, to);
+  const sum = (pick: (r: (typeof rows)[number]) => bigint) => rows.reduce((total, r) => total + pick(r), 0n).toString();
+  return [
+    rows.map(r => ({
+      item: r.item,
+      unit: r.unit,
+      // Quantity columns carry thousandths, like the other stock reports
+      expected: r.expectedMilli.toString(),
+      expected_value: r.expectedMinor.toString(),
+      issued: r.issuedMilli.toString(),
+      issued_value: r.issuedMinor.toString(),
+      difference: r.differenceMilli.toString(),
+      difference_value: r.differenceMinor.toString(),
+    })),
+    rows.length === 0 ? null : { expected_value: sum(r => r.expectedMinor), issued_value: sum(r => r.issuedMinor), difference_value: sum(r => r.differenceMinor) },
+  ];
+}
+
 /** Runs one report. An as-of report (in-house, trial balance) uses `to` and reports it as both ends. */
 /**
  * Events by type and status (Unit 14.4, FR-27.4) whose first day is in the range: how many, their days, the
@@ -770,6 +790,7 @@ export async function runReport(tx: DbExecutor, scope: Scope, query: ReportQuery
     stock_on_hand: () => stockOnHandRows(tx, scope, to),
     stock_movements: () => stockMovementRows(tx, scope, from, to, limit),
     consumption: () => consumptionRows(tx, scope, from, to),
+    food_cost: () => foodCostRows(tx, scope, from, to),
   }[report]();
   const truncated = options.page === true && rows.length > PAGE_ROWS;
   // A cut list's totals would add up only what is shown, so they go with the cut
@@ -853,6 +874,33 @@ async function moneyOutData(tx: DbExecutor, scope: Scope, date: string, revenueN
     expensesNetMinor: out.expensesNetMinor.toString(),
     billsNetMinor: out.billsNetMinor.toString(),
     profitMinor: (revenueNetMinor - out.expensesNetMinor - out.billsNetMinor).toString(),
+    food: await foodCostOn(tx, scope, date),
+  };
+}
+
+/**
+ * The day's food cost (Unit 15.5, FR-28.5): stock issued to the kitchen at cost, against food and drink
+ * revenue before tax (charges under `fnb` codes), and the share it is. What the kitchen used may have been
+ * issued on another day, so a single day's share swings; the food cost report over a period is steadier.
+ */
+async function foodCostOn(tx: DbExecutor, scope: Scope, date: string) {
+  const issuedMinor = await kitchenIssuedOn(tx, scope, date);
+  const [row] = await tx
+    .select({ net: sql<string>`coalesce(sum(${folioPosting.amountMinor}), 0)::text` })
+    .from(folioPosting)
+    .innerJoin(chargeCode, eq(chargeCode.id, folioPosting.chargeCodeId))
+    .where(and(
+      eq(folioPosting.orgId, scope.orgId),
+      eq(folioPosting.propertyId, scope.propertyId),
+      eq(folioPosting.businessDate, date),
+      eq(folioPosting.kind, 'charge'),
+      eq(chargeCode.category, 'fnb'),
+    ));
+  const revenueMinor = big(row?.net ?? '0');
+  return {
+    issuedMinor: issuedMinor.toString(),
+    revenueMinor: revenueMinor.toString(),
+    bps: revenueMinor > 0n ? Number(divRoundHalfUp(issuedMinor * 10000n, revenueMinor)) : null,
   };
 }
 

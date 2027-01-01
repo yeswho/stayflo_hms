@@ -7,7 +7,10 @@ import messages from '@/locales/en.json';
 import { MenuWorkspace } from './MenuWorkspace';
 import '@/styles/global.css';
 
-vi.mock('@/libs/I18nNavigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock('@/libs/I18nNavigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  Link: (props: { 'href': string; 'children': React.ReactNode; 'className'?: string; 'aria-label'?: string }) => <a href={props.href} className={props.className} aria-label={props['aria-label']}>{props.children}</a>,
+}));
 
 const property = { propertySlug: 'pokhara', propertyId: '00000000-0000-4000-8000-000000000001' };
 const MAINS = '00000000-0000-4000-8000-0000000000c1';
@@ -133,5 +136,15 @@ describe('MenuWorkspace (Unit 5.2)', () => {
 
     await expect.element(page.getByText('Start with a category such as Breakfast, Mains or Drinks, then add its dishes.')).toBeVisible();
     await expect.element(page.getByRole('heading', { name: /Items/ })).not.toBeInTheDocument();
+  });
+
+  it('shows each dish\'s food cost by its recipe, linking to it, and offers a recipe where there is none (Unit 15.5)', async () => {
+    await page.viewport(1280, 800);
+    renderMenu({ foodCost: { costs: { [MOMO]: { costMinor: '9000', foodCostBps: 2000, incomplete: false } }, recipesHref: '/stores/recipes' } });
+
+    await expect.element(page.getByRole('columnheader', { name: 'Food cost' })).toBeVisible();
+    await expect.element(page.getByRole('link', { name: 'Chicken momo: food cost, portion costs NPR 90.00. Open the recipe' })).toHaveAttribute('href', `/stores/recipes?item=${MOMO}`);
+    await expect.element(page.getByRole('link', { name: 'Chicken momo: food cost, portion costs NPR 90.00. Open the recipe' })).toHaveTextContent('20%');
+    await expect.element(page.getByRole('link', { name: 'Add recipe' }).first()).toBeVisible();
   });
 });

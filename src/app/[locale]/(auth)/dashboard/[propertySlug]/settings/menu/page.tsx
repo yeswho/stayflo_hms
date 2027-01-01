@@ -13,6 +13,7 @@ import {
 } from '@/features/restaurant/actions';
 import { MenuManager } from '@/features/restaurant/components/MenuWorkspace';
 import { getMenuSetup } from '@/features/restaurant/queries';
+import { getDishCosts } from '@/features/stores/queries';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
 
@@ -36,6 +37,8 @@ export default async function MenuPage(props: MenuPageProps) {
   }
   const canEdit = can(ctx, 'menu.manage');
   const setup = await getMenuSetup(ctx);
+  // Food cost by recipe (Unit 15.5): for whoever writes recipes or reads the stores
+  const costs = canEdit || can(ctx, 'stores.read') ? await getDishCosts(ctx) : null;
 
   return (
     <>
@@ -51,6 +54,7 @@ export default async function MenuPage(props: MenuPageProps) {
           ? { createCategory: createMenuCategory, updateCategory: updateMenuCategory, setCategoryActive: setMenuCategoryActive, createItem: createMenuItem, updateItem: updateMenuItem, setItemActive: setMenuItemActive }
           : undefined}
         setAvailability={can(ctx, 'menu.availability') ? setMenuItemAvailability : undefined}
+        foodCost={costs ? { costs, recipesHref: `/dashboard/${ctx.propertySlug}/stores/recipes` } : undefined}
       />
     </>
   );

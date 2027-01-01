@@ -53,7 +53,7 @@ const view = (extra: Partial<StoresView> = {}): StoresView => ({
 
 const show = (props: Partial<Parameters<typeof Stores>[0]> = {}, locale: 'en' | 'ne' = 'en') =>
   render(wrap(
-    <Stores view={view()} currency="NPR" base={base} property={property} saveStore={ok()} saveItem={ok()} opening={ok()} issue={ok()} transfer={ok()} waste={ok()} canCount {...props} />,
+    <Stores view={view()} currency="NPR" base={base} property={property} saveStore={ok()} saveItem={ok()} opening={ok()} issue={ok()} transfer={ok()} waste={ok()} canCount canRequests {...props} />,
     locale,
   ));
 

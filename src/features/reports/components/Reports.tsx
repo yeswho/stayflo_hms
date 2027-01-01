@@ -33,7 +33,7 @@ type Props = {
 const cell = 'px-3 py-2 sm:px-4';
 /** Secondary columns: phones drop them rather than reflowing the table. The first column never is. */
 const wide = 'hidden sm:table-cell';
-const NUMERIC = new Set<ReportColumn['kind']>(['money', 'count', 'bps']);
+const NUMERIC = new Set<ReportColumn['kind']>(['money', 'count', 'bps', 'quantity']);
 /** Short names that read better on one line (a guest, an agency, "BAR · CP"); long text such as reasons wraps. */
 const ONE_LINE = new Set(['guest', 'booked_by', 'plan', 'source']);
 

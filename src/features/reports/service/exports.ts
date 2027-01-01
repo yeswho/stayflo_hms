@@ -184,6 +184,12 @@ async function nightAuditSheets(tx: DbExecutor, scope: Scope, date: string, curr
               figure(m.na_cash_difference, 'money', cash.differenceMinor),
               ...(cash.reason ? [[text(m.na_cash_reason), text(cash.reason)]] : []),
             ]),
+      ...sections(m.na_food_cost, [
+        figure(m.na_food_revenue, 'money', out.food.revenueMinor),
+        figure(m.na_food_issued, 'money', out.food.issuedMinor),
+        ...(out.food.bps === null ? [] : [figure(m.na_food_share, 'bps', out.food.bps)]),
+        [text(m.na_food_note)],
+      ]),
       ...sections(m.na_profit, [
         figure(m.na_revenue_net, 'money', out.revenueNetMinor),
         figure(m.na_expenses_net, 'money', out.expensesNetMinor),

@@ -7,7 +7,7 @@ import { marketOf } from '@/utils/markets';
 // A report is a table of typed columns; values cross as JSON: money as minor-unit digit strings, counts and
 // basis points as numbers, dates as `YYYY-MM-DD`, and `enum` values as keys translated as `Reports.value_<key>`.
 
-export const REPORTS = ['in_house', 'occupancy', 'movements', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging', 'ap_aging', 'purchases', 'expenses', 'events', 'stock_on_hand', 'stock_movements', 'consumption'] as const;
+export const REPORTS = ['in_house', 'occupancy', 'movements', 'payments', 'tax', 'trial_balance', 'channel_production', 'channel_reconciliation', 'sales_register', 'materialized_view', 'audit_trail', 'cbms_unsynced', 'ar_aging', 'ap_aging', 'purchases', 'expenses', 'events', 'stock_on_hand', 'stock_movements', 'consumption', 'food_cost'] as const;
 export type ReportName = (typeof REPORTS)[number];
 
 /**
@@ -152,6 +152,12 @@ export const REPORT_SPEC: Record<ReportName, { columns: ReportColumn[]; asOf: bo
   consumption: {
     asOf: false,
     columns: [col('department', 'enum'), col('item', 'text'), col('quantity', 'quantity'), extra('unit', 'enum'), col('value', 'money')],
+  },
+  // Unit 15.5: per stock item, the kitchen's expected use (today's recipes times what was sold: room-service
+  // items delivered, event plates served) against what was issued to it, and the difference
+  food_cost: {
+    asOf: false,
+    columns: [col('item', 'text'), extra('unit', 'enum'), extra('expected', 'quantity'), col('expected_value', 'money'), extra('issued', 'quantity'), col('issued_value', 'money'), extra('difference', 'quantity'), col('difference_value', 'money')],
   },
   // Unit 14.4: events by type and status whose first day falls in the range, their people (each day at the
   // higher of guaranteed and actual) and what their accounts were charged before tax

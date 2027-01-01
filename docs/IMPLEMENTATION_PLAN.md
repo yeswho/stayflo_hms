@@ -1096,6 +1096,12 @@ Planned 2027-01-01 with the product owner, after client pitches showed StayFlo t
   - Screens: the kitchen's requests (a side on the kitchen screen or its own page), the storekeeper's queue, a recipe sheet on the menu item.
 - **Tests:** part issues and their balances; recipe cost at current average cost; expected use from seeded orders and plates; a sale moves no stock; permissions; the screens in en and ne.
 - **Done when:** the chef asks for stock from the kitchen and the owner sees each dish's cost and the kitchen's waste. The gate passes, plus the design workflow.
+- **Built (Unit 15.5):**
+  - Migrations `0140` (generated: `stock_requisition`, `stock_requisition_line`, `recipe`, `recipe_line`, `stock_requisition_status`, `stock_movement.requisition_id`, `report_name` `food_cost`) and `0141` (RLS, `tenant_isolation`, `partner_scope`; SELECT, INSERT, UPDATE on requisitions, and DELETE too on recipes).
+  - `stores/service/requisitions.ts` (ask, issue in part or full, close, withdraw) over the movement engine's shared `issueLines`; `service/recipes.ts` (save, unit costs, recipe costs, the food cost report's query, the day's kitchen issues).
+  - Actions `stores.requisition.create`, `.withdraw`, `.issue`, `.close` and `stores.recipe.save`; 232 actions in the catalogue.
+  - Restaurant & kitchen → Stock requests; Stores → Recipes and food cost; the menu's Food cost column; report `food_cost`; the night audit workbook's Food cost section.
+  - **Deviations:** the kitchen's requests have their own page (in the Restaurant & kitchen group, and linked from Stores) rather than a side of the kitchen display, which is a live ticket board. Recipes are written with `menu.manage`, the permission that already edits the menu, and read with `stores.read`; dish costs and the recipe sheet live on a Stores page the menu's Food cost column links to. A requisition is always the kitchen's. Whoever asked may withdraw it only while nothing is issued; after that the storekeeper closes it. The food cost report applies today's recipes to the whole range, and values expected use at what the period's kitchen issues cost. The night audit's food cost is what was issued to the kitchen that day, not what was used.
 
 ### Unit 15.6 — Pooled event equipment and event costs
 - **Depends on:** 14.2, 15.2 · **Covers:** new FR-28.6

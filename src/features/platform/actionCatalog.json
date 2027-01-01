@@ -6496,7 +6496,7 @@
     "idempotent": true,
     "exportName": "countStock",
     "file": "src/features/stores/actions.ts",
-    "line": 42,
+    "line": 44,
     "input": [
       {
         "name": "storeId",
@@ -6525,7 +6525,7 @@
     "idempotent": true,
     "exportName": "issueStock",
     "file": "src/features/stores/actions.ts",
-    "line": 27,
+    "line": 29,
     "input": [
       {
         "name": "storeId",
@@ -6559,7 +6559,7 @@
     "idempotent": false,
     "exportName": "saveStockItem",
     "file": "src/features/stores/actions.ts",
-    "line": 16,
+    "line": 18,
     "input": [
       {
         "name": "id",
@@ -6608,7 +6608,7 @@
     "idempotent": true,
     "exportName": "receiveOpeningStock",
     "file": "src/features/stores/actions.ts",
-    "line": 22,
+    "line": 24,
     "input": [
       {
         "name": "storeId",
@@ -6628,6 +6628,136 @@
     ]
   },
   {
+    "id": "stores.recipe.save",
+    "name": "stores.recipe.save",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "menu.manage",
+    "idempotent": false,
+    "exportName": "saveRecipe",
+    "file": "src/features/stores/actions.ts",
+    "line": 76,
+    "input": [
+      {
+        "name": "menuItemId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "portions",
+        "type": "number",
+        "optional": false
+      },
+      {
+        "name": "lines",
+        "type": "{ itemId: string; quantity: string; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "stores.requisition.close",
+    "name": "stores.requisition.close",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "stores.issue",
+    "idempotent": false,
+    "exportName": "closeRequisition",
+    "file": "src/features/stores/actions.ts",
+    "line": 70,
+    "input": [
+      {
+        "name": "requisitionId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "stores.requisition.create",
+    "name": "stores.requisition.create",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "stores.request",
+    "idempotent": true,
+    "exportName": "requestStock",
+    "file": "src/features/stores/actions.ts",
+    "line": 52,
+    "input": [
+      {
+        "name": "storeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "note",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "lines",
+        "type": "{ itemId: string; quantity: string; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "stores.requisition.issue",
+    "name": "stores.requisition.issue",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "stores.issue",
+    "idempotent": true,
+    "exportName": "issueRequisition",
+    "file": "src/features/stores/actions.ts",
+    "line": 64,
+    "input": [
+      {
+        "name": "requisitionId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "lines",
+        "type": "{ itemId: string; quantity: string; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "stores.requisition.withdraw",
+    "name": "stores.requisition.withdraw",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "stores.request",
+    "idempotent": false,
+    "exportName": "withdrawRequisition",
+    "file": "src/features/stores/actions.ts",
+    "line": 58,
+    "input": [
+      {
+        "name": "requisitionId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "optional": false
+      }
+    ]
+  },
+  {
     "id": "stores.store.save",
     "name": "stores.store.save",
     "kind": "staff",
@@ -6637,7 +6767,7 @@
     "idempotent": false,
     "exportName": "saveStore",
     "file": "src/features/stores/actions.ts",
-    "line": 11,
+    "line": 13,
     "input": [
       {
         "name": "id",
@@ -6671,7 +6801,7 @@
     "idempotent": true,
     "exportName": "transferStock",
     "file": "src/features/stores/actions.ts",
-    "line": 32,
+    "line": 34,
     "input": [
       {
         "name": "fromStoreId",
@@ -6705,7 +6835,7 @@
     "idempotent": true,
     "exportName": "wasteStock",
     "file": "src/features/stores/actions.ts",
-    "line": 37,
+    "line": 39,
     "input": [
       {
         "name": "storeId",

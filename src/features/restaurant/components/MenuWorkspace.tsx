@@ -1,6 +1,6 @@
 'use client';
 
-import type { MenuActions, MenuCategoryView, MenuChargeCodeView, MenuItemView, PropertyAction, PropertyRef } from './types';
+import type { MenuActions, MenuCategoryView, MenuChargeCodeView, MenuFoodCost, MenuItemView, PropertyAction, PropertyRef } from './types';
 import { BookOpenText } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
@@ -23,6 +23,8 @@ type Props = {
   actions?: MenuActions;
   /** The kitchen's sold-out switch (menu.availability). */
   setAvailability?: PropertyAction;
+  /** Food cost by recipe (Unit 15.5), for menu.manage and stores.read. */
+  foodCost?: MenuFoodCost;
 };
 
 /**
@@ -164,6 +166,7 @@ export function MenuWorkspace(props: Props & { onChanged: () => void }) {
                     busy={busy}
                     onEdit={actions && (item => open({ kind: 'item', item }))}
                     onAvailability={props.setAvailability && setAvailability}
+                    foodCost={props.foodCost}
                   />
                 )}
           </section>

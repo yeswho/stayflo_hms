@@ -981,6 +981,20 @@
       "when": 1798800172097,
       "tag": "0139_stores-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1798802453792,
+      "tag": "0140_kitchen-stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1798802464304,
+      "tag": "0141_kitchen-stock-rls",
+      "breakpoints": true
     }
   ]
 }

@@ -110,6 +110,7 @@ type Move = {
   countId?: string | null;
   billId?: string | null;
   journalEntryId?: string | null;
+  requisitionId?: string | null;
 };
 
 /** Applies one movement to its (already locked) balance and writes it with the balance after it. */
@@ -142,6 +143,7 @@ async function writeMove(tx: DbExecutor, ctx: TenantContext, move: Move) {
     countId: move.countId ?? null,
     billId: move.billId ?? null,
     journalEntryId: move.journalEntryId ?? null,
+    requisitionId: move.requisitionId ?? null,
     businessDate: ctx.businessDate,
     createdBy: ctx.userId,
   });
@@ -155,16 +157,34 @@ async function journal(tx: DbExecutor, ctx: TenantContext, memo: string, pairs: 
 const logged = (items: Map<string, Item>, currency: string, lines: ReadonlyArray<{ itemId: string; quantityMilli: bigint; valueMinor: bigint }>) =>
   lines.map(line => ({ item: items.get(line.itemId)!.name, quantity: fromMilli(line.quantityMilli), value: toDecimalString(line.valueMinor, currency) }));
 
-/** Takes a list of lines out of one store at average cost: the shared half of issues and waste. */
-async function takeLines(tx: DbExecutor, ctx: TenantContext, storeId: string, lines: ReadonlyArray<{ itemId: string; quantity: string }>) {
+/**
+ * Takes a list of lines out of one store at average cost: the shared half of issues and waste. A line's
+ * `index` names it in a refusal when the list was filtered from a longer one.
+ */
+async function takeLines(tx: DbExecutor, ctx: TenantContext, storeId: string, lines: ReadonlyArray<{ itemId: string; quantity: string; index?: number }>) {
   const from = await activeStore(tx, ctx, storeId, 'storeId');
   const items = await itemsOf(tx, ctx, lines);
   const balances = await lockAll(tx, ctx, lines.map(line => ({ storeId, itemId: line.itemId })));
   const out = lines.map((line, index) => {
     const quantityMilli = toMilli(line.quantity);
-    return { itemId: line.itemId, quantityMilli, valueMinor: takeFrom(balances, storeId, items.get(line.itemId)!, quantityMilli, `lines.${index}.quantity`, from.name) };
+    return { itemId: line.itemId, quantityMilli, valueMinor: takeFrom(balances, storeId, items.get(line.itemId)!, quantityMilli, `lines.${line.index ?? index}.quantity`, from.name) };
   });
   return { from, items, out };
+}
+
+/**
+ * Issues lines from a store to a department at average cost, journaled Dr each item's expense account, Cr
+ * Inventory: the shared half of a plain issue and a requisition's (which names itself on the movements).
+ */
+export async function issueLines(ctx: TenantContext, tx: DbExecutor, input: { storeId: string; department: StockDepartment; note: string | null; requisitionId?: string; lines: ReadonlyArray<{ itemId: string; quantity: string; index?: number }> }) {
+  const { from, items, out } = await takeLines(tx, ctx, input.storeId, input.lines);
+  const { inventory } = await storesAccounts(tx, ctx);
+  const journalEntryId = await journal(tx, ctx, `Issue to ${input.department} · ${from.name}`, out.map(line => ({ debit: items.get(line.itemId)!.accountId, credit: inventory, amountMinor: line.valueMinor })));
+  for (const line of out) {
+    await writeMove(tx, ctx, { storeId: from.id, itemId: line.itemId, kind: 'issue', quantityMilli: -line.quantityMilli, valueMinor: -line.valueMinor, department: input.department, reason: input.note, journalEntryId, requisitionId: input.requisitionId ?? null });
+  }
+  const valueMinor = out.reduce((sum, line) => sum + line.valueMinor, 0n);
+  return { from, valueMinor, out, logged: logged(items, ctx.currency, out) };
 }
 
 /**
@@ -172,15 +192,9 @@ async function takeLines(tx: DbExecutor, ctx: TenantContext, storeId: string, li
  * Cr Inventory.
  */
 export async function issueStock(ctx: TenantContext, tx: DbExecutor, input: IssueStockData, audit: Audit) {
-  const { from, items, out } = await takeLines(tx, ctx, input.storeId, input.lines);
-  const { inventory } = await storesAccounts(tx, ctx);
-  const journalEntryId = await journal(tx, ctx, `Issue to ${input.department} · ${from.name}`, out.map(line => ({ debit: items.get(line.itemId)!.accountId, credit: inventory, amountMinor: line.valueMinor })));
-  for (const line of out) {
-    await writeMove(tx, ctx, { storeId: from.id, itemId: line.itemId, kind: 'issue', quantityMilli: -line.quantityMilli, valueMinor: -line.valueMinor, department: input.department, reason: input.note, journalEntryId });
-  }
-  const valueMinor = out.reduce((sum, line) => sum + line.valueMinor, 0n);
-  await audit({ action: 'stores.issue', entityType: 'store', entityId: from.id, after: { department: input.department, note: input.note, value: toDecimalString(valueMinor, ctx.currency), lines: logged(items, ctx.currency, out) } });
-  return { valueMinor: valueMinor.toString(), lines: out.length };
+  const issued = await issueLines(ctx, tx, input);
+  await audit({ action: 'stores.issue', entityType: 'store', entityId: issued.from.id, after: { department: input.department, note: input.note, value: toDecimalString(issued.valueMinor, ctx.currency), lines: issued.logged } });
+  return { valueMinor: issued.valueMinor.toString(), lines: issued.out.length };
 }
 
 /** Writes stock off with a reason (spoiled, broken, expired), journaled like an issue. */

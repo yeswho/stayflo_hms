@@ -51,6 +51,7 @@ export default async function StoresPage(props: StoresPageProps) {
         transfer={issuer ? transferStock : null}
         waste={issuer ? wasteStock : null}
         canCount={can(ctx, 'stores.count')}
+        canRequests={issuer || can(ctx, 'stores.request')}
       />
     </>
   );

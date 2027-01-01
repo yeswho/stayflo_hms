@@ -1,9 +1,11 @@
 'use server';
 
 import { action } from '@/server/action';
-import { CountStockInput, IssueStockInput, OpeningStockInput, SaveStockItemInput, SaveStoreInput, TransferStockInput, WasteStockInput } from './model';
+import { CloseRequisitionInput, CountStockInput, IssueRequisitionInput, IssueStockInput, OpeningStockInput, RequestStockInput, SaveRecipeInput, SaveStockItemInput, SaveStoreInput, TransferStockInput, WasteStockInput } from './model';
 import * as catalog from './service/catalog';
 import * as movements from './service/movements';
+import * as recipes from './service/recipes';
+import * as requisitions from './service/requisitions';
 
 // Stores (Unit 15.4, FR-28.4): stores and stock items, opening stock, issues to departments, transfers between
 // stores, waste and counts. Stock comes in on vendors' bills through payables. Every movement is kept.
@@ -42,4 +44,36 @@ export const wasteStock = action(
 export const countStock = action(
   { name: 'stores.count', scope: 'property', permission: 'stores.count', idempotent: true, input: CountStockInput },
   ({ ctx, tx, input, audit }) => movements.countStock(ctx, tx, input, audit),
+);
+
+// Kitchen requisitions and recipes (Unit 15.5, FR-28.5)
+
+/** The kitchen asks a store for stock. */
+export const requestStock = action(
+  { name: 'stores.requisition.create', scope: 'property', permission: 'stores.request', idempotent: true, input: RequestStockInput },
+  ({ ctx, tx, input, audit }) => requisitions.requestStock(ctx, tx, input, audit),
+);
+
+/** Whoever asked withdraws their request before anything is issued. */
+export const withdrawRequisition = action(
+  { name: 'stores.requisition.withdraw', scope: 'property', permission: 'stores.request', input: CloseRequisitionInput },
+  ({ ctx, tx, input, audit }) => requisitions.closeRequisition(ctx, tx, input, audit, 'own'),
+);
+
+/** The storekeeper issues a request in full or in part: an issue to its department. */
+export const issueRequisition = action(
+  { name: 'stores.requisition.issue', scope: 'property', permission: 'stores.issue', idempotent: true, input: IssueRequisitionInput },
+  ({ ctx, tx, input, audit }) => requisitions.issueRequisition(ctx, tx, input, audit),
+);
+
+/** The storekeeper closes a request that won't be (fully) given, with a reason. */
+export const closeRequisition = action(
+  { name: 'stores.requisition.close', scope: 'property', permission: 'stores.issue', input: CloseRequisitionInput },
+  ({ ctx, tx, input, audit }) => requisitions.closeRequisition(ctx, tx, input, audit, 'close'),
+);
+
+/** A menu item's recipe, for its cost; no lines removes it. */
+export const saveRecipe = action(
+  { name: 'stores.recipe.save', scope: 'property', permission: 'menu.manage', input: SaveRecipeInput },
+  ({ ctx, tx, input, audit }) => recipes.saveRecipe(ctx, tx, input, audit),
 );

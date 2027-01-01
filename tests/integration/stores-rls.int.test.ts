@@ -5,11 +5,11 @@ import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedAccounting } from '@/features/accounting';
 import { recordBill, saveVendor } from '@/features/payables/actions';
-import { countStock, issueStock, receiveOpeningStock, saveStockItem, saveStore, transferStock, wasteStock } from '@/features/stores/actions';
-import { account, businessDay, expenseCategory, organization, orgMember, property, propertyMember, stockItem } from '@/models/Schema';
+import { countStock, issueRequisition, issueStock, receiveOpeningStock, requestStock, saveRecipe, saveStockItem, saveStore, transferStock, wasteStock } from '@/features/stores/actions';
+import { account, businessDay, chargeCode, expenseCategory, menuCategory, menuItem, organization, orgMember, property, propertyMember, stockItem } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
 
-// Tenant isolation of the stores tables (Unit 15.4, rule 2): each org fills every table through the real
+// Tenant isolation of the stores tables (Units 15.4–15.5, rule 2): each org fills every table through the real
 // actions (a storekeeper's), then reads and writes as the other. The pattern of src/server/rls.int.test.ts.
 
 const h = vi.hoisted(() => ({
@@ -26,7 +26,7 @@ vi.mock('@/server/db', () => ({
 
 const ORGS = ['org_a', 'org_b'] as const;
 const TODAY = '2027-01-10';
-const TABLES = ['store', 'stock_item', 'stock_balance', 'stock_movement', 'stock_count', 'stock_count_line'];
+const TABLES = ['store', 'stock_item', 'stock_balance', 'stock_movement', 'stock_count', 'stock_count_line', 'stock_requisition', 'stock_requisition_line', 'recipe', 'recipe_line'];
 type Result = { ok: boolean; data?: any; error?: any };
 
 describe('stores tenant isolation (Unit 15.4)', () => {
@@ -55,6 +55,11 @@ describe('stores tenant isolation (Unit 15.4)', () => {
     await call(transferStock, { fromStoreId: main.id, toStoreId: bar.id, note: '', lines: [{ itemId: rice.id, quantity: '1' }] });
     await call(wasteStock, { storeId: bar.id, reason: 'Spoiled', lines: [{ itemId: rice.id, quantity: '0.5' }] });
     await call(countStock, { storeId: main.id, reason: 'Month end', lines: [{ itemId: rice.id, counted: '13' }] });
+    // Unit 15.5: a kitchen request issued in part, and a recipe (as the general manager)
+    h.session = { userId: `gm_${orgId}`, orgId, orgRole: 'org:member' };
+    const asked = await call(requestStock, { storeId: main.id, note: '', lines: [{ itemId: rice.id, quantity: '3' }] });
+    await call(issueRequisition, { requisitionId: asked.id, lines: [{ itemId: rice.id, quantity: '1' }] });
+    await call(saveRecipe, { menuItemId: ids[`dish_${orgId}`], portions: 4, lines: [{ itemId: rice.id, quantity: '0.6' }] });
   };
 
   beforeAll(async () => {
@@ -66,12 +71,19 @@ describe('stores tenant isolation (Unit 15.4)', () => {
     await systemTransaction(db(), async (tx) => {
       for (const orgId of ORGS) {
         await tx.insert(organization).values({ id: orgId, name: orgId, clerkUpdatedAt: 1 });
-        await tx.insert(orgMember).values({ orgId, userId: `sk_${orgId}`, clerkRole: 'org:member', clerkMembershipId: `m_sk_${orgId}`, clerkCreatedAt: 0, clerkUpdatedAt: 0 });
+        await tx.insert(orgMember).values(['sk', 'gm'].map(who => ({ orgId, userId: `${who}_${orgId}`, clerkRole: 'org:member', clerkMembershipId: `m_${who}_${orgId}`, clerkCreatedAt: 0, clerkUpdatedAt: 0 })));
         const [p] = await tx.insert(property).values({ orgId, slug: 'kathmandu', name: orgId, taxId: '601234567', address: { line1: 'Thamel', city: 'Kathmandu' }, currentBusinessDate: TODAY }).returning({ id: property.id });
         ids[orgId] = p!.id;
         await tx.insert(businessDay).values({ orgId, propertyId: p!.id, businessDate: TODAY });
-        await tx.insert(propertyMember).values({ orgId, propertyId: p!.id, userId: `sk_${orgId}`, role: 'storekeeper', grantedBy: 'x' });
+        await tx.insert(propertyMember).values([
+          { orgId, propertyId: p!.id, userId: `sk_${orgId}`, role: 'storekeeper', grantedBy: 'x' },
+          { orgId, propertyId: p!.id, userId: `gm_${orgId}`, role: 'general_manager', grantedBy: 'x' },
+        ]);
         await seedAccounting(tx, { orgId, propertyId: p!.id });
+        const [food] = await tx.select({ id: chargeCode.id }).from(chargeCode).where(and(eq(chargeCode.propertyId, p!.id), eq(chargeCode.code, 'FOOD')));
+        const [mains] = await tx.insert(menuCategory).values({ orgId, propertyId: p!.id, name: 'Mains' }).returning({ id: menuCategory.id });
+        const [dish] = await tx.insert(menuItem).values({ orgId, propertyId: p!.id, categoryId: mains!.id, name: 'Dal bhat', chargeCodeId: food!.id, priceMinor: 65000n, currency: 'NPR' }).returning({ id: menuItem.id });
+        ids[`dish_${orgId}`] = dish!.id;
       }
     });
     for (const orgId of ORGS) {

@@ -108,3 +108,53 @@ export const CountStockInput = z.object({
     .refine(lines => new Set(lines.map(line => line.itemId)).size === lines.length, 'Each item once'),
 });
 export type CountStockData = z.output<typeof CountStockInput>;
+
+// Kitchen requisitions and recipes (Unit 15.5, FR-28.5)
+
+/** open: nothing issued yet; part_issued: some issued, more to come; issued: all of it; closed: ended with a reason. */
+export const REQUISITION_STATUSES = ['open', 'part_issued', 'issued', 'closed'] as const;
+export type RequisitionStatus = (typeof REQUISITION_STATUSES)[number];
+
+/** The kitchen asks a store for stock (`stores.request`). */
+export const RequestStockInput = z.object({
+  storeId: z.uuid(),
+  note: optionalText(300),
+  lines: itemLines,
+});
+export type RequestStockData = z.output<typeof RequestStockInput>;
+
+/**
+ * The storekeeper issues a requisition, in full or in part (`stores.issue`): for each item, how much goes
+ * now (0 for nothing yet). It is issued to the requisition's department like any issue.
+ */
+export const IssueRequisitionInput = z.object({
+  requisitionId: z.uuid(),
+  lines: z
+    .array(z.object({ itemId: z.uuid(), quantity: quantityOrZero }))
+    .min(1)
+    .max(50)
+    .refine(lines => new Set(lines.map(line => line.itemId)).size === lines.length, 'Each item once')
+    .refine(lines => lines.some(line => !isZero(line.quantity)), 'Something to issue'),
+});
+export type IssueRequisitionData = z.output<typeof IssueRequisitionInput>;
+
+/** Ends a requisition that won't be issued (further), with a reason. */
+export const CloseRequisitionInput = z.object({
+  requisitionId: z.uuid(),
+  reason: z.string().trim().min(2).max(200),
+});
+export type CloseRequisitionData = z.output<typeof CloseRequisitionInput>;
+
+/**
+ * A menu item's recipe (`menu.manage`): the stock in a batch and the portions it makes (1 for one
+ * portion). No lines removes the recipe. For costing only: a sale never moves stock.
+ */
+export const SaveRecipeInput = z.object({
+  menuItemId: z.uuid(),
+  portions: z.coerce.number().int().min(1).max(1000),
+  lines: z
+    .array(z.object({ itemId: z.uuid(), quantity }))
+    .max(40)
+    .refine(lines => new Set(lines.map(line => line.itemId)).size === lines.length, 'Each item once'),
+});
+export type SaveRecipeData = z.output<typeof SaveRecipeInput>;
