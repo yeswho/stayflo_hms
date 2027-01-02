@@ -33,7 +33,7 @@ const data = (extra: Partial<NightAuditView> = {}): NightAuditView => ({
     house_folio: [{ id: H1, payee: 'Staff meals', balanceMinor: '80000', acknowledged: { by: 'Sita Rai', at: '2026-12-07T15:55:00Z', note: null } }],
     payment_intent: [{ id: 'i1', provider: 'khalti', amountMinor: '150000', createdAt: '2026-12-07T10:00:00Z', folioId: 'f1', reservationId: R1, confirmationNo: 'PKR-1001', payee: 'Asha Gurung', acknowledged: null }],
     kitchen_order: [{ id: 'k1', kotNo: 12, businessDate: '2026-12-07', room: '204', guest: 'Asha Gurung', status: 'ready', reservationId: R1, acknowledged: null }],
-    expense_waiting: [{ id: 'e1', payee: 'Ram Plumbing', category: 'Repairs and maintenance', totalMinor: '1250000', businessDate: '2026-12-07', acknowledged: null }],
+    expense_waiting: [{ id: 'e1', description: null, payee: 'Ram Plumbing', category: 'Repairs and maintenance', totalMinor: '1250000', businessDate: '2026-12-07', acknowledged: null }],
     cash_count: [{ id: 'p1', businessDate: '2026-12-07', acknowledged: null }],
   },
   ...extra,

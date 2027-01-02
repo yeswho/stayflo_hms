@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { AvailabilityQuery } from '@/features/rates/components/AvailabilityPanel';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { createGuest, lookupGuests, openGuestIdScan, requestGuestIdScanUpload, revealGuestPii } from '@/features/guests/actions';
 import { horizonEnd } from '@/features/inventory';
@@ -50,7 +51,7 @@ export default async function NewBookingPage(props: NewBookingPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="newBooking" />} title={t('title_bar')} description={t('title_bar_description')} />
       <BookingWorkspace
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         country={ctx.country}

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { PageMessage } from '@/features/dashboard/PageMessage';
 import { requestLogoUpload, updateBranding } from '@/features/tenancy/actions';
@@ -26,7 +27,7 @@ export default async function BrandingPage(props: BrandingPageProps) {
   const t = await getTranslations({ locale, namespace: 'BrandingPage' });
   const ctx = await requireOrgContext();
 
-  const titleBar = <PageHeader title={t('title')} description={t('description')} />;
+  const titleBar = <PageHeader help={<PageGuide page="branding" />} title={t('title')} description={t('description')} />;
 
   if (!can(ctx, 'org.branding.manage')) {
     return (

@@ -23,7 +23,7 @@ type IntentItem = Base & { provider: string; amountMinor: string; createdAt: str
 /** A room-service order not yet delivered or cancelled (Unit 5.7): it isn't billed until delivered. */
 type KitchenOrderItem = Base & { kotNo: number; businessDate: string; room: string; guest: string; status: 'placed' | 'preparing' | 'ready'; reservationId: string };
 /** An expense above the limit no manager has decided (Unit 15.3): acknowledged, it keeps waiting. */
-type ExpenseWaitingItem = Base & { payee: string | null; category: string; totalMinor: string; businessDate: string };
+type ExpenseWaitingItem = Base & { description: string | null; payee: string | null; category: string; totalMinor: string; businessDate: string };
 /** The drawer not counted today (Unit 15.3): one item, whose id is the property's. */
 type CashCountItem = Base & { businessDate: string };
 export type Prechecks = {

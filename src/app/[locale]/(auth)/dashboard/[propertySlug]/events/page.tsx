@@ -4,6 +4,7 @@ import type { EventStatus, EventType } from '@/features/events/model';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { buttonVariants } from '@/components/ui/buttonVariants';
 import { EventList } from '@/features/events/components/EventList';
@@ -55,6 +56,7 @@ export default async function EventsPage(props: EventsPageProps) {
   return (
     <>
       <PageHeader
+        help={<PageGuide page="events" />}
         title={t('title_bar')}
         description={t('title_bar_description')}
         actions={can(ctx, 'event.manage') && (

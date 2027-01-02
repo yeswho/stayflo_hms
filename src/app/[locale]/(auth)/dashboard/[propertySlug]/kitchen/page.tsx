@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { moveEventMeal } from '@/features/events/actions';
 import { getCateringBoard } from '@/features/events/queries';
@@ -38,7 +39,7 @@ export default async function KitchenPage(props: KitchenPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="kitchen" />} title={t('title_bar')} description={t('title_bar_description')} />
       <KitchenSides
         waiting={{ room_service: board.tickets.length, catering: catering.tickets.filter(m => m.status !== 'served').length }}
         roomService={(

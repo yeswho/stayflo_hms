@@ -1,0 +1,2 @@
+ALTER TABLE "expense" ADD COLUMN "description" text;--> statement-breakpoint
+ALTER TABLE "expense" ADD CONSTRAINT "expense_description" CHECK ("expense"."description" is null or length(trim("expense"."description")) between 1 and 120);

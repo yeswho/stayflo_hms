@@ -3942,6 +3942,11 @@
     "line": 47,
     "input": [
       {
+        "name": "description",
+        "type": "string",
+        "optional": false
+      },
+      {
         "name": "categoryId",
         "type": "string",
         "optional": false

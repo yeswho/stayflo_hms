@@ -38,6 +38,7 @@ const expense = (extra: Partial<ExpenseView> = {}): ExpenseView => ({
   totalMinor: '120000',
   vatMinor: '0',
   method: 'cash',
+  description: null,
   payee: 'Taxi to the bank',
   payeeTaxId: null,
   reference: null,
@@ -90,6 +91,18 @@ describe('expenses (Unit 15.2)', () => {
     await expect.element(page.getByRole('button', { name: 'Approve', exact: true })).not.toBeInTheDocument();
   });
 
+  it('names each expense by what it was for, with the category and who was paid beneath', async () => {
+    await render(wrap(<Expenses {...props({ view: view({ day: [expense({ description: 'Meat for dinner', category: 'Groceries and vegetables', payee: 'Ram Meat Shop' }), expense({ id: ID(23) })] }) })} />));
+
+    await expect.element(page.getByRole('button', { name: /^Meat for dinner/ })).toHaveTextContent('Groceries and vegetables · Ram Meat Shop');
+    // One recorded before it was asked keeps its old name
+    await expect.element(page.getByRole('button', { name: /^Taxi to the bank/ })).toBeVisible();
+
+    await page.getByRole('button', { name: /^Meat for dinner/ }).click();
+
+    await expect.element(page.getByRole('dialog').getByRole('heading', { name: 'Meat for dinner' })).toBeVisible();
+  });
+
   it('records a taxi fare amount first, with a category chip and the method', async () => {
     const record = ok({ totalMinor: '120000', needsApproval: false });
     await render(wrap(<Expenses {...props({ record })} />));
@@ -100,14 +113,25 @@ describe('expenses (Unit 15.2)', () => {
 
     await page.getByLabelText('Amount paid (NPR)').fill('1200');
     await page.getByRole('dialog').getByText('Transport and taxi', { exact: true }).click();
-    await page.getByLabelText('Who was paid').fill('Taxi to the bank');
+    await page.getByLabelText('Who was paid').fill('Sagar Taxi');
+
+    // What it was for is needed: nothing is sent without it
+    await page.getByRole('button', { name: 'Record expense' }).last().click();
+
+    await expect.element(page.getByText('Say what it was for, in under 120 characters.')).toBeVisible();
+    // Said by the button, and the cursor taken to the field
+    await expect.element(page.getByRole('dialog').getByRole('alert')).toHaveTextContent('Some fields need attention.');
+    await expect.element(page.getByLabelText(/^What for/)).toHaveFocus();
+    expect(record).not.toHaveBeenCalled();
+
+    await page.getByLabelText(/^What for/).fill('Taxi to the bank');
     await page.getByRole('button', { name: 'Record expense' }).last().click();
 
     await vi.waitFor(() => expect(record).toHaveBeenCalledOnce());
 
     expect(record.mock.calls[0]![0]).toMatchObject({
       propertySlug: 'pokhara',
-      input: { categoryId: ID(1), total: '1200', vat: '0', method: 'cash', vendorId: null, payee: 'Taxi to the bank', payeeTaxId: null, receiptKey: null },
+      input: { description: 'Taxi to the bank', categoryId: ID(1), total: '1200', vat: '0', method: 'cash', vendorId: null, payee: 'Sagar Taxi', payeeTaxId: null, receiptKey: null },
     });
 
     await expect.element(page.getByText('Recorded NPR 1,200.00.')).toBeVisible();
@@ -119,6 +143,7 @@ describe('expenses (Unit 15.2)', () => {
 
     await page.getByRole('button', { name: 'Record expense' }).click();
     await page.getByLabelText('Amount paid (NPR)').fill('1500');
+    await page.getByLabelText(/^What for/).fill('Flowers for the stage');
     await page.getByRole('dialog').getByText('Transport and taxi', { exact: true }).click();
     await page.getByLabelText('Who was paid').fill('Phool Bazar');
     await page.getByRole('combobox', { name: 'For an event' }).selectOptions(ID(40));
@@ -135,6 +160,7 @@ describe('expenses (Unit 15.2)', () => {
 
     await page.getByRole('button', { name: 'Record expense' }).click();
     await page.getByLabelText('Amount paid (NPR)').fill('9040');
+    await page.getByLabelText(/^What for/).fill('Soap and shampoo');
     await page.getByRole('dialog').getByText('Guest and cleaning supplies', { exact: true }).click();
 
     await expect.element(page.getByText('Above NPR 5,000.00: this waits for a manager\'s approval.')).toBeVisible();
@@ -157,13 +183,13 @@ describe('expenses (Unit 15.2)', () => {
     const decide = ok({ approved: true });
     await render(wrap(<Expenses {...props({ canApprove: true, decide })} />));
 
-    await page.getByRole('button', { name: 'Approve NPR 7,000.00 to Plumber' }).click();
+    await page.getByRole('button', { name: 'Approve NPR 7,000.00: Plumber' }).click();
 
     await vi.waitFor(() => expect(decide).toHaveBeenCalledOnce());
 
     expect(decide.mock.calls[0]![0].input).toEqual({ expenseId: ID(22), approved: true, reason: '' });
 
-    await page.getByRole('button', { name: 'Reject NPR 7,000.00 to Plumber' }).click();
+    await page.getByRole('button', { name: 'Reject NPR 7,000.00: Plumber' }).click();
     await page.getByRole('button', { name: 'Reject', exact: true }).click();
 
     await expect.element(page.getByText('Give a reason (3 to 300 characters).')).toBeVisible();

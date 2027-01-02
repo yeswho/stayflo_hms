@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBoard } from '@/features/housekeeping/components/StatusBoard';
 import { getHousekeepers, getRoomStatusBoard } from '@/features/housekeeping/queries';
@@ -34,7 +35,7 @@ export default async function HousekeepingPage(props: HousekeepingPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="roomBoard" />} title={t('title_bar')} description={t('title_bar_description')} />
       <StatusBoard
         rooms={await getRoomStatusBoard(ctx)}
         housekeepers={await getHousekeepers(ctx)}

@@ -290,6 +290,8 @@ export const expense = pgTable(
     vatMinor: bigint('vat_minor', { mode: 'bigint' }).notNull(),
     currency: text('currency').notNull(),
     method: paymentMethodEnum('method').notNull(),
+    /** What it was for ("Meat for dinner"): required on new expenses, absent on those recorded before it. */
+    description: text('description'),
     vendorId: uuid('vendor_id'),
     payee: text('payee'),
     payeeTaxId: text('payee_tax_id'),
@@ -318,6 +320,7 @@ export const expense = pgTable(
     check('expense_method', sql`${t.method} in ('cash', 'bank', 'other')`),
     check('expense_journal', sql`${t.needsApproval} = (${t.journalEntryId} is null)`),
     check('expense_payee', sql`${t.payee} is null or length(trim(${t.payee})) between 1 and 120`),
+    check('expense_description', sql`${t.description} is null or length(trim(${t.description})) between 1 and 120`),
     check('expense_tax_id', sql`${t.payeeTaxId} is null or ${t.payeeTaxId} ~ '^[A-Z0-9][A-Z0-9-]{1,18}[A-Z0-9]$'`),
     check('expense_vat_payee', sql`${t.vatMinor} = 0 or ${t.payeeTaxId} is not null or ${t.vendorId} is not null`),
     check('expense_reference', sql`${t.reference} is null or length(trim(${t.reference})) between 1 and 100`),

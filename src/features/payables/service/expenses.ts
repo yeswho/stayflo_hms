@@ -61,7 +61,7 @@ async function journalExpense(tx: DbExecutor, ctx: TenantContext, row: Journaled
   return postJournalEntry(tx, ctx, { businessDate: ctx.businessDate, source: 'expense', memo, createdBy: ctx.userId, lines });
 }
 
-const memoOf = (category: string, payee: string | null) => ['Expense', category, payee].filter(Boolean).join(' · ');
+const memoOf = (category: string, payee: string | null, description: string | null) => ['Expense', description, category, payee].filter(Boolean).join(' · ');
 
 /**
  * Records money spent (FR-28.2). Checks the category (active, on an expense account), the vendor or typed
@@ -122,6 +122,7 @@ export async function recordExpense(ctx: TenantContext, tx: DbExecutor, input: R
     vatMinor,
     currency: ctx.currency,
     method: input.method,
+    description: input.description,
     vendorId: input.vendorId,
     payee,
     payeeTaxId: input.vendorId ? null : input.payeeTaxId,
@@ -133,13 +134,13 @@ export async function recordExpense(ctx: TenantContext, tx: DbExecutor, input: R
     needsApproval,
     createdBy: ctx.userId,
   };
-  const journalEntryId = needsApproval ? null : await journalExpense(tx, ctx, values, memoOf(category.name, payee));
+  const journalEntryId = needsApproval ? null : await journalExpense(tx, ctx, values, memoOf(category.name, payee, input.description));
   const [row] = await tx.insert(expense).values({ ...values, journalEntryId }).returning({ id: expense.id });
   await audit({
     action: 'expense.record',
     entityType: 'expense',
     entityId: row!.id,
-    after: { category: category.name, total: toDecimalString(totalMinor, ctx.currency), vat: toDecimalString(vatMinor, ctx.currency), method: input.method, vendorId: input.vendorId, payee, needsApproval },
+    after: { description: input.description, category: category.name, total: toDecimalString(totalMinor, ctx.currency), vat: toDecimalString(vatMinor, ctx.currency), method: input.method, vendorId: input.vendorId, payee, needsApproval },
   });
   return { id: row!.id, totalMinor: totalMinor.toString(), needsApproval };
 }
@@ -163,7 +164,7 @@ export async function decideExpense(ctx: TenantContext, tx: DbExecutor, input: D
   if (!row.needsApproval) {
     throw field('expenseId', 'not_waiting', 'This expense doesn\'t need approval.', 'CONFLICT');
   }
-  const journalEntryId = input.approved ? await journalExpense(tx, ctx, row, `${memoOf(await categoryName(tx, row.categoryId), row.payee)} (approved)`) : null;
+  const journalEntryId = input.approved ? await journalExpense(tx, ctx, row, `${memoOf(await categoryName(tx, row.categoryId), row.payee, row.description)} (approved)`) : null;
   const [decided] = await tx
     .insert(expenseDecision)
     .values({ orgId: ctx.orgId, propertyId: ctx.propertyId, expenseId: row.id, approved: input.approved, reason: input.reason, businessDate: ctx.businessDate, journalEntryId, decidedBy: ctx.userId })
@@ -202,7 +203,7 @@ export async function reverseExpense(ctx: TenantContext, tx: DbExecutor, input: 
   const journalEntryId = await postJournalEntry(tx, ctx, {
     businessDate: ctx.businessDate,
     source: 'expense',
-    memo: `${memoOf(await categoryName(tx, row.categoryId), row.payee)} reversed`,
+    memo: `${memoOf(await categoryName(tx, row.categoryId), row.payee, row.description)} reversed`,
     createdBy: ctx.userId,
     reversesEntryId: original,
     lines: reversed(lines),
@@ -276,7 +277,7 @@ export async function expensesBetween(tx: DbExecutor, scope: Scope, from: string
 /** Expenses still waiting for approval, oldest first, whatever their day (Unit 15.3: a night audit pre-check). */
 export async function waitingExpenses(tx: DbExecutor, scope: Scope) {
   const result = await tx.execute(sql`
-    select e.id, coalesce(e.payee, v.name) as payee, c.name as category, e.total_minor::text as total, e.business_date::text as business_date
+    select e.id, e.description, coalesce(e.payee, v.name) as payee, c.name as category, e.total_minor::text as total, e.business_date::text as business_date
     from expense e
     join expense_category c on c.id = e.category_id
     left join vendor v on v.id = e.vendor_id
@@ -284,5 +285,5 @@ export async function waitingExpenses(tx: DbExecutor, scope: Scope) {
       and not exists (select 1 from expense_decision d where d.expense_id = e.id)
     order by e.created_at
   `);
-  return (result as unknown as { rows: { id: string; payee: string | null; category: string; total: string; business_date: string }[] }).rows.map(r => ({ id: r.id, payee: r.payee, category: r.category, totalMinor: r.total, businessDate: r.business_date }));
+  return (result as unknown as { rows: { id: string; description: string | null; payee: string | null; category: string; total: string; business_date: string }[] }).rows.map(r => ({ id: r.id, description: r.description, payee: r.payee, category: r.category, totalMinor: r.total, businessDate: r.business_date }));
 }

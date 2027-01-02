@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { finishTask, reportIssue, startTask } from '@/features/housekeeping/actions';
 import { MyTasks } from '@/features/housekeeping/components/MyTasks';
@@ -32,7 +33,7 @@ export default async function MyTasksPage(props: MyTasksPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="myTasks" />} title={t('title_bar')} description={t('title_bar_description')} />
       <MyTasks
         tasks={await getMyTasks(ctx)}
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}

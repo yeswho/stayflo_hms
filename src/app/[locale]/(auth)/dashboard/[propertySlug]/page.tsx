@@ -1,4 +1,5 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { ChannelAttentionBanner } from '@/features/channels/components/ChannelAttentionBanner';
 import { getChannelAlerts, getChannelAttentionCount } from '@/features/channels/queries';
@@ -42,7 +43,7 @@ export default async function PropertyOverviewPage(props: {
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('description')} />
+      <PageHeader help={<PageGuide page="frontDesk" />} title={t('title')} description={t('description')} />
       {setupStep && <SetupBanner propertySlug={ctx.propertySlug} next={setupStep} />}
       <ChannelAttentionBanner propertySlug={ctx.propertySlug} timezone={ctx.timezone} count={waitingOta} alerts={channelAlerts} />
       {board && (

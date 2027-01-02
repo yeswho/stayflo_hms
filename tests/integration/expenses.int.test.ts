@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { seedAccounting } from '@/features/accounting';
 import { updateAccount } from '@/features/accounting/actions';
 import { decideExpense, recordBill, recordExpense, reverseExpense, saveExpenseCategory, saveVendor, updatePayablesSettings } from '@/features/payables/actions';
+import { getVendor } from '@/features/payables/queries';
 import { runReport } from '@/features/reports/service/reports';
 import { account, expense, expenseCategory, journalEntry, journalLine, organization, orgMember, property, propertyMember } from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
@@ -46,7 +47,7 @@ describe('quick expenses (Unit 15.2)', () => {
     BigInt((await db().select({ net: sql<string>`coalesce(sum(${journalLine.debitMinor} - ${journalLine.creditMinor}), 0)::text` }).from(journalLine).where(eq(journalLine.accountId, accountId)))[0]!.net);
   const entries = async () => (await db().select({ n: sql<number>`count(*)::int` }).from(journalEntry).where(eq(journalEntry.propertyId, ids.pokhara)))[0]!.n;
   const spend = async (extra: object = {}) =>
-    call(recordExpense, { categoryId: await category('Transport and taxi'), total: '1200', vat: '0', method: 'cash', vendorId: null, payee: 'Taxi to the bank', payeeTaxId: '', reference: '', note: '', receiptKey: null, ...extra });
+    call(recordExpense, { description: 'Taxi to the bank', categoryId: await category('Transport and taxi'), total: '1200', vat: '0', method: 'cash', vendorId: null, payee: 'Taxi to the bank', payeeTaxId: '', reference: '', note: '', receiptKey: null, ...extra });
 
   beforeAll(async () => {
     h.testDb = await createTestDb();
@@ -135,6 +136,39 @@ describe('quick expenses (Unit 15.2)', () => {
     expect(await entries()).toBe(before);
     expect(await spend({ total: '9000' })).toMatchObject({ ok: true, data: { needsApproval: false } });
     expect(await entries()).toBe(before + 1);
+  });
+
+  it('keeps what it was for, and lists a vendor\'s on-the-spot expenses on its page apart from what it is owed', async () => {
+    // Nothing is recorded without what it was for
+    expect(await spend({ description: '  ' })).toMatchObject({ ok: false, error: { fieldErrors: { description: expect.anything() } } });
+
+    as('user_gm');
+    const shop = (await call(saveVendor, { id: null, name: 'Ram Meat Shop', taxId: '', vatRegistered: false, contactName: '', phone: '', email: '', address: '', paymentTermsDays: 0, defaultAccountId: null, isActive: true })).data.id;
+    as('user_fd');
+    const groceries = await category('Groceries and vegetables');
+    const meat = await spend({ description: 'Meat for dinner', categoryId: groceries, total: '300', vendorId: shop, payee: '' });
+    const [row] = await db().select({ description: expense.description, journalEntryId: expense.journalEntryId }).from(expense).where(eq(expense.id, meat.data.id));
+    const [entry] = await db().select({ memo: journalEntry.memo }).from(journalEntry).where(eq(journalEntry.id, row!.journalEntryId!));
+
+    expect(row!.description).toBe('Meat for dinner');
+    expect(entry!.memo).toBe('Expense · Meat for dinner · Groceries and vegetables');
+
+    // A large one approved, one rejected, one reversed: only the first two were spent
+    const party = await spend({ description: 'Goat for the party', categoryId: groceries, total: '7000', vendorId: shop, payee: '' });
+    const refused = await spend({ description: 'Mutton, twice', categoryId: groceries, total: '9000', vendorId: shop, payee: '' });
+    const typo = await spend({ description: 'Chicken', categoryId: groceries, total: '400', vendorId: shop, payee: '' });
+
+    expect((await call(reverseExpense, { expenseId: typo.data.id, reason: 'Typed twice' })).ok).toBe(true);
+
+    as('user_gm');
+    await call(decideExpense, { expenseId: party.data.id, approved: true, reason: '' });
+    await call(decideExpense, { expenseId: refused.data.id, approved: false, reason: 'Not ordered' });
+    const detail = await getVendor({ ...scope(), userId: 'user_gm', businessDate: TODAY, currency: 'NPR' } as never, shop);
+
+    expect(detail!.spot).toMatchObject({ count: 2, totalMinor: '730000', more: false });
+    expect(detail!.spot.rows.map(e => [e.description, e.status])).toEqual([['Chicken', 'reversed'], ['Mutton, twice', 'rejected'], ['Goat for the party', 'approved'], ['Meat for dinner', 'recorded']]);
+    // Paid already: the vendor is owed nothing
+    expect(detail!.vendor.balanceMinor).toBe('0');
   });
 
   it('follows the property\'s own limit once set by accounting.manage', async () => {

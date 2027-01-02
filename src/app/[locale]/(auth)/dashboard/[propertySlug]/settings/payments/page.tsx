@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { saveGateway } from '@/features/payments/actions';
 import { GatewaySettings } from '@/features/payments/components/GatewaySettings';
@@ -38,7 +39,7 @@ export default async function PaymentsSettingsPage(props: PaymentsPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="payments" />} title={t('title_bar')} description={t('title_bar_description')} />
       {gateways.length === 0
         ? (
             <section className="max-w-2xl rounded-md border bg-card p-5">

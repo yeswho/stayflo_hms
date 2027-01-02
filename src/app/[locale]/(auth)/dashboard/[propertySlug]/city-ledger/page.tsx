@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { saveCompanyAccount } from '@/features/city-ledger/actions';
 import { CompanyAccounts } from '@/features/city-ledger/components/CompanyAccounts';
@@ -30,7 +31,7 @@ export default async function CityLedgerPage(props: CityLedgerPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="cityLedger" />} title={t('title_bar')} description={t('title_bar_description')} />
       <CompanyAccounts
         accounts={accounts}
         aging={aging}

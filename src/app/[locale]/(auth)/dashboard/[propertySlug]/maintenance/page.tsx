@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { blockTicketRoom, createTicket, openTicketForBlock, setTicketStatus, updateTicket } from '@/features/maintenance/actions';
 import { MaintenanceDesk } from '@/features/maintenance/components/MaintenanceDesk';
@@ -30,7 +31,7 @@ export default async function MaintenancePage(props: MaintenancePageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="maintenance" />} title={t('title_bar')} description={t('title_bar_description')} />
       <MaintenanceDesk
         tickets={tickets}
         untracked={untracked}

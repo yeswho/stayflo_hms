@@ -52,10 +52,10 @@ describe('money-out tenant isolation (Units 15.1–15.3)', () => {
     await call(recordVendorCredit, { billId: kept.id, accountId: await code('5400'), creditNumber: 'CN-1', amount: '1000', vat: '130', reason: 'Spoiled' });
     await call(recordVendorPayment, { vendorId: seller.id, method: 'bank', amount: '5000', reference: 'CHQ 1', tdsTypeId: null, tdsBase: '' });
     await call(updatePayablesSettings, { approvalLimit: '1000' });
-    const spent = await call(recordExpense, { categoryId: taxi, total: '500', vat: '0', method: 'cash', vendorId: null, payee: 'Taxi', payeeTaxId: '', reference: '', note: '', receiptKey: null });
+    const spent = await call(recordExpense, { description: 'Taxi fare', categoryId: taxi, total: '500', vat: '0', method: 'cash', vendorId: null, payee: 'Taxi', payeeTaxId: '', reference: '', note: '', receiptKey: null });
     await call(reverseExpense, { expenseId: spent.id, reason: 'Typed twice' });
     h.session = { userId: `fd_${orgId}`, orgId, orgRole: 'org:member' };
-    const waiting = await call(recordExpense, { categoryId: taxi, total: '5000', vat: '0', method: 'cash', vendorId: null, payee: 'Plumber', payeeTaxId: '', reference: '', note: '', receiptKey: null });
+    const waiting = await call(recordExpense, { description: 'Leaking tap', categoryId: taxi, total: '5000', vat: '0', method: 'cash', vendorId: null, payee: 'Plumber', payeeTaxId: '', reference: '', note: '', receiptKey: null });
     h.session = { userId: `gm_${orgId}`, orgId, orgRole: 'org:member' };
     await call(decideExpense, { expenseId: waiting.id, approved: true, reason: '' });
     // The cash drawer (Unit 15.3): the opening count, then a deposit

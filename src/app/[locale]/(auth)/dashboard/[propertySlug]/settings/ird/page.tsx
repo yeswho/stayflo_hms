@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { retryCbms, saveCbmsLogin } from '@/features/invoicing/actions';
 import { CbmsSettings } from '@/features/invoicing/components/CbmsSettings';
@@ -30,7 +31,7 @@ export default async function IrdSettingsPage(props: IrdPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="ird" />} title={t('title_bar')} description={t('title_bar_description')} />
       <CbmsSettings
         overview={await getCbmsOverview(ctx)}
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}

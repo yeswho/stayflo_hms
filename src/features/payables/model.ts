@@ -109,6 +109,8 @@ const storageRef = z.string().trim().min(1).max(300);
  * paid and who was paid (a vendor, or typed). VAT needs the payee's tax ID (or a VAT-registered vendor).
  */
 export const RecordExpenseInput = z.object({
+  /** What it was for: the expense's name in the list. */
+  description: z.string().trim().min(1).max(120),
   categoryId: z.uuid(),
   total: amount,
   vat: amountOrZero,

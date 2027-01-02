@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import * as z from 'zod';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { decideExpense, openReceipt, recordExpense, requestReceiptUpload, reverseExpense } from '@/features/payables/actions';
 import { Expenses } from '@/features/payables/components/Expenses';
@@ -39,7 +40,7 @@ export default async function ExpensesPage(props: ExpensesPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('title_description')} />
+      <PageHeader help={<PageGuide page="expenses" />} title={t('title')} description={t('title_description')} />
       <Expenses
         view={await getExpenses(ctx, date)}
         businessDate={ctx.businessDate}

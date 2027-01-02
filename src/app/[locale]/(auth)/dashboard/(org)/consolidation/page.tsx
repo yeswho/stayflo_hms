@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import * as z from 'zod';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { GroupReport } from '@/features/consolidation/components/GroupReport';
 import { getConsolidation } from '@/features/consolidation/queries';
@@ -39,7 +40,7 @@ export default async function GroupReportPage(props: GroupReportPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description', { currency: report.reportingCurrency })} />
+      <PageHeader help={<PageGuide page="groupReports" />} title={t('title_bar')} description={t('title_bar_description', { currency: report.reportingCurrency })} />
       <GroupReport report={report} canManageRates={can(ctx, 'group.fx.manage')} rangeError={both && from > to ? 'order' : null} />
     </>
   );

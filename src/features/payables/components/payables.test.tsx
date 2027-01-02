@@ -1,4 +1,4 @@
-import type { BillFormOptions, BillView, VendorDetail as Detail, VendorRow } from '../queries';
+import type { BillFormOptions, BillView, VendorDetail as Detail, ExpenseView, VendorRow } from '../queries';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -55,7 +55,7 @@ const bill: BillView = {
   attachmentKey: null,
   lines: [{ lineNo: 1, accountId: ID(50), account: 'Food cost', description: 'Vegetables', quantity: '40', unitPriceMinor: '25000', amountMinor: '1000000', vatMinor: '130000' }],
 };
-const detail: Detail = { vendor: sabji, aging, bills: [bill], payments: [], credits: [], options };
+const detail: Detail = { vendor: sabji, aging, bills: [bill], payments: [], credits: [], spot: { rows: [], more: false, count: 0, totalMinor: '0' }, options };
 const none = { save: null, record: null, pay: null, credit: null, cancel: null };
 
 describe('vendors list (Unit 15.1)', () => {
@@ -159,6 +159,23 @@ describe('a vendor (Unit 15.1)', () => {
     await vi.waitFor(() => expect(pay).toHaveBeenCalledOnce());
 
     expect(pay.mock.calls[0]![0]).toMatchObject({ input: { vendorId: ID(1), method: 'bank', amount: '11300.00', reference: 'NIC-7781', tdsTypeId: ID(60), tdsBase: '10000.00' } });
+  });
+
+  it('lists what was paid to the vendor on the spot, apart from what it is owed', async () => {
+    const spent = (extra: Partial<ExpenseView>): ExpenseView => ({ id: ID(70), businessDate: '2026-12-30', categoryId: ID(50), category: 'Groceries and vegetables', categoryNe: null, totalMinor: '30000', vatMinor: '0', method: 'cash', description: 'Meat for dinner', payee: 'Sabji Mandi', payeeTaxId: null, reference: null, note: null, receiptKey: null, recordedById: 'user_fd', recordedBy: 'Sita', createdAt: '2026-12-30T10:00:00Z', status: 'recorded', reason: null, ...extra });
+    await render(wrap(<VendorDetail detail={{ ...detail, spot: { rows: [spent({}), spent({ id: ID(71), description: 'Chicken', status: 'reversed', totalMinor: '40000' })], more: false, count: 1, totalMinor: '30000' } }} businessDate="2027-01-01" currency="NPR" property={property} actions={none} />));
+    const section = page.getByRole('region', { name: 'Paid on the spot' });
+
+    // The total leaves out the reversed one
+    await expect.element(section.getByText(/spent in 1 expense/)).toHaveTextContent('NPR 300.00 spent in 1 expense');
+    await expect.element(section.getByRole('row').filter({ hasText: 'Chicken' })).toHaveTextContent('Reversed');
+    await expect.element(section.getByRole('link', { name: '30 Dec 2026' }).first()).toHaveAttribute('href', '/dashboard/pokhara/expenses?date=2026-12-30');
+  });
+
+  it('says when nothing was paid to the vendor on the spot', async () => {
+    await render(wrap(<VendorDetail detail={detail} businessDate="2027-01-01" currency="NPR" property={property} actions={none} />));
+
+    await expect.element(page.getByText('Nothing paid to this vendor on the spot yet.')).toBeVisible();
   });
 
   it('opens a bill to its lines, and offers a credit note or a cancel only with permission', async () => {

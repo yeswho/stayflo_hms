@@ -111,7 +111,7 @@ export function Expenses(props: {
     const result = await props.decide({ ...props.property, input: { expenseId: e.id, approved: true, reason: '' }, idempotencyKey: crypto.randomUUID() });
     setDeciding(null);
     if (result.ok) {
-      done(t('approved_notice', { amount: money(e.totalMinor), payee: e.payee ?? categoryOf(e) }));
+      done(t('approved_notice', { amount: money(e.totalMinor), name: e.description ?? e.payee ?? categoryOf(e) }));
     } else {
       setDecideError(result.error.fieldErrors?.expenseId?.[0] === 'decided' ? t('error_decided') : accountsMessage(result.error.fieldErrors?.accounts, tp) ?? t('error_generic'));
     }
@@ -207,7 +207,7 @@ export function Expenses(props: {
                           sm:flex-row sm:justify-end
                         "
                         >
-                          <Button type="button" size="sm" variant="outline" pending={deciding === e.id} disabled={deciding !== null} aria-label={t('approve_label', { amount: money(e.totalMinor), payee: e.payee ?? categoryOf(e) })} onClick={() => approve(e)}>
+                          <Button type="button" size="sm" variant="outline" pending={deciding === e.id} disabled={deciding !== null} aria-label={t('approve_label', { amount: money(e.totalMinor), name: e.description ?? e.payee ?? categoryOf(e) })} onClick={() => approve(e)}>
                             {t('approve')}
                           </Button>
                           <Button
@@ -215,7 +215,7 @@ export function Expenses(props: {
                             size="sm"
                             variant="ghost"
                             disabled={deciding !== null}
-                            aria-label={t('reject_label', { amount: money(e.totalMinor), payee: e.payee ?? categoryOf(e) })}
+                            aria-label={t('reject_label', { amount: money(e.totalMinor), name: e.description ?? e.payee ?? categoryOf(e) })}
                             onClick={() => open({ mode: 'reject', id: e.id })}
                           >
                             {t('reject')}
@@ -403,8 +403,13 @@ function ExpenseName(props: { e: ExpenseView; category: string; onOpen: () => vo
         focus-visible:outline-ring
       "
     >
-      <span className="block font-medium">{props.e.payee ?? props.category}</span>
-      {props.e.payee && <span className="block text-xs text-muted-foreground">{props.category}</span>}
+      {/* What it was for; older expenses without one fall back to who was paid, then the category */}
+      <span className="block font-medium">{props.e.description ?? props.e.payee ?? props.category}</span>
+      {(props.e.description || props.e.payee) && (
+        <span className="block text-xs text-muted-foreground">
+          {(props.e.description ? [props.category, props.e.payee] : [props.category]).filter(Boolean).join(' · ')}
+        </span>
+      )}
     </button>
   );
 }
@@ -443,6 +448,7 @@ function Facts(props: { e: ExpenseView; category: string; currency: string }) {
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
       {row(tp('total'), <span className="font-medium">{money(props.e.totalMinor)}</span>, true)}
       {props.e.vatMinor !== '0' && row(tp('vat'), money(props.e.vatMinor), true)}
+      {props.e.description && row(t('description'), props.e.description)}
       {row(t('category'), props.category)}
       {row(t('method'), tp(`method_${props.e.method}`))}
       {props.e.payee && row(t('payee'), props.e.payee)}
@@ -490,7 +496,7 @@ function ExpenseDetail(props: {
       }}
     >
       <SheetHeader className="px-5 pt-5">
-        <SheetTitle>{props.e.payee ?? props.category}</SheetTitle>
+        <SheetTitle>{props.e.description ?? props.e.payee ?? props.category}</SheetTitle>
         <SheetDescription>
           <StatusBadge tone={TONE[props.e.status]}>{t(`status_${props.e.status}`)}</StatusBadge>
           {props.e.reason && <span className="mt-2 block">{t('reason_was', { reason: props.e.reason })}</span>}

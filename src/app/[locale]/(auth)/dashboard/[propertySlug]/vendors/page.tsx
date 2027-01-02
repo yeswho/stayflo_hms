@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { recordBill, requestReceiptUpload, saveVendor } from '@/features/payables/actions';
 import { Vendors } from '@/features/payables/components/Vendors';
@@ -32,7 +33,7 @@ export default async function VendorsPage(props: VendorsPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('title_description')} />
+      <PageHeader help={<PageGuide page="vendors" />} title={t('title')} description={t('title_description')} />
       <Vendors
         vendors={vendors}
         aging={aging}

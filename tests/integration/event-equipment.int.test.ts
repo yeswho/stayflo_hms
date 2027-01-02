@@ -197,7 +197,7 @@ describe('shared event equipment and event costs (Unit 15.6)', () => {
     const code = async (c: string) => (await db().select({ id: account.id }).from(account).where(and(eq(account.propertyId, ids.pokhara), eq(account.code, c))))[0]!.id;
     const category = (await db().select({ id: expenseCategory.id }).from(expenseCategory).where(and(eq(expenseCategory.propertyId, ids.pokhara), eq(expenseCategory.name, 'Transport and taxi'))))[0]!.id;
     const seller = (await call(saveVendor, { id: null, name: 'Phool Bazar', taxId: '600000002', vatRegistered: true, contactName: '', phone: '', email: '', address: '', paymentTermsDays: 30, defaultAccountId: null, isActive: true })).data;
-    const expense = (over: object = {}) => ({ categoryId: category, total: '1130', vat: '130', method: 'cash', vendorId: seller.id, payee: '', payeeTaxId: '', reference: '', note: 'Flowers for the stage', receiptKey: null, eventId: training.id, ...over });
+    const expense = (over: object = {}) => ({ description: 'Flowers for the stage', categoryId: category, total: '1130', vat: '130', method: 'cash', vendorId: seller.id, payee: '', payeeTaxId: '', reference: '', note: 'Flowers for the stage', receiptKey: null, eventId: training.id, ...over });
 
     expect(await call(recordExpense, expense())).toMatchObject({ ok: true });
 

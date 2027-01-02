@@ -22,7 +22,7 @@
     "check:types": "tsc --noEmit --pretty",
     "check:deps": "knip",
     "gen:actions": "tsx scripts/gen-action-catalog.ts",
-    "check:i18n": "i18n-check -l src/locales -s en -u src -f next-intl -i \"InvoiceDocument.*\" \"AdminActionDocs.*\"",
+    "check:i18n": "i18n-check -l src/locales -s en -u src -f next-intl -i \"InvoiceDocument.*\" \"AdminActionDocs.*\" \"PageGuide.*\"",
     "commit": "commit",
     "test": "vitest run",
     "test:e2e": "playwright test",

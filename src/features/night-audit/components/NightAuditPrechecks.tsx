@@ -101,8 +101,8 @@ export function NightAuditPrechecks(props: Props) {
     expense_waiting: checks.expense_waiting.map(e => ({
       id: e.id,
       href: `${base}/expenses`,
-      title: e.payee ?? e.category,
-      detail: e.payee ? `${e.category} · ${formatAd(e.businessDate, locale)}` : formatAd(e.businessDate, locale),
+      title: e.description ?? e.payee ?? e.category,
+      detail: [e.description ? e.category : null, e.description ? e.payee : e.payee ? e.category : null, formatAd(e.businessDate, locale)].filter(Boolean).join(' · '),
       figure: money(e.totalMinor),
       acknowledged: e.acknowledged,
     })),

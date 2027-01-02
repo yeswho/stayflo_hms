@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { deliverKitchenOrder } from '@/features/restaurant/actions';
 import { WaiterList } from '@/features/restaurant/components/WaiterList';
@@ -35,7 +36,7 @@ export default async function WaiterPage(props: WaiterPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="waiter" />} title={t('title_bar')} description={t('title_bar_description')} />
       <WaiterList
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         board={{ now: board.now, tickets: ready }}

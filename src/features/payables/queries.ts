@@ -198,8 +198,16 @@ export type VendorDetail = {
   bills: BillView[];
   payments: PaymentView[];
   credits: CreditView[];
+  /**
+   * Expenses paid to it on the spot (Finance → Expenses): nothing owed, so apart from its balance. The
+   * newest, and what was spent in all (recorded or approved, not reversed).
+   */
+  spot: { rows: ExpenseView[]; more: boolean; count: number; totalMinor: string };
   options: BillFormOptions;
 };
+
+/** How many of a vendor's on-the-spot expenses its page lists. */
+const SPOT_SHOWN = 20;
 
 /** One vendor: its bills newest first (open ones with what they still owe), its payments and credit notes. */
 export function getVendor(ctx: TenantContext, id: string): Promise<VendorDetail | null> {
@@ -276,9 +284,30 @@ export function getVendor(ctx: TenantContext, id: string): Promise<VendorDetail 
       })),
       payments: [...paymentViews.values()],
       credits: credits.map(c => ({ id: c.id, businessDate: c.businessDate, billNumber: numberOf.get(c.billId) ?? '', creditNumber: c.creditNumber, account: c.account, amountMinor: c.amountMinor.toString(), vatMinor: c.vatMinor.toString(), reason: c.reason })),
+      spot: await spotExpenses(tx, ctx, row.id),
       options: await formOptions(tx, ctx),
     };
   });
+}
+
+async function spotExpenses(tx: DbExecutor, ctx: TenantContext, vendorId: string): Promise<VendorDetail['spot']> {
+  const [spent] = await tx
+    .select({
+      count: sql<number>`count(*)::int`.mapWith(Number),
+      totalMinor: sql<string>`coalesce(sum(${expense.totalMinor}), 0)::text`,
+    })
+    .from(expense)
+    .leftJoin(expenseDecision, eq(expenseDecision.expenseId, expense.id))
+    .where(and(
+      eq(expense.orgId, ctx.orgId),
+      eq(expense.propertyId, ctx.propertyId),
+      eq(expense.vendorId, vendorId),
+      sql`(${expense.journalEntryId} is not null or ${expenseDecision.approved})`,
+      sql`not exists (select 1 from expense_reversal r where r.expense_id = ${expense.id})`,
+    ));
+  // One more than is shown, to know there are more
+  const rows = await expenseViews(tx, ctx, eq(expense.vendorId, vendorId), true, SPOT_SHOWN + 1);
+  return { rows: rows.slice(0, SPOT_SHOWN), more: rows.length > SPOT_SHOWN, count: spent?.count ?? 0, totalMinor: spent?.totalMinor ?? '0' };
 }
 
 export type VendorStatement = {
@@ -328,6 +357,8 @@ export type ExpenseView = {
   totalMinor: string;
   vatMinor: string;
   method: 'cash' | 'bank' | 'other';
+  /** What it was for; null on expenses recorded before it was asked. */
+  description: string | null;
   /** The vendor's name, or what was typed. */
   payee: string | null;
   payeeTaxId: string | null;
@@ -355,7 +386,7 @@ export type ExpensesView = {
   events: EventChoice[];
 };
 
-async function expenseViews(tx: DbExecutor, ctx: TenantContext, where: ReturnType<typeof and>, newestFirst: boolean): Promise<ExpenseView[]> {
+async function expenseViews(tx: DbExecutor, ctx: TenantContext, where: ReturnType<typeof and>, newestFirst: boolean, limit?: number): Promise<ExpenseView[]> {
   const rows = await tx
     .select({
       id: expense.id,
@@ -366,6 +397,7 @@ async function expenseViews(tx: DbExecutor, ctx: TenantContext, where: ReturnTyp
       totalMinor: expense.totalMinor,
       vatMinor: expense.vatMinor,
       method: expense.method,
+      description: expense.description,
       vendorName: vendor.name,
       payee: expense.payee,
       payeeTaxId: expense.payeeTaxId,
@@ -387,7 +419,8 @@ async function expenseViews(tx: DbExecutor, ctx: TenantContext, where: ReturnTyp
     .leftJoin(expenseDecision, eq(expenseDecision.expenseId, expense.id))
     .leftJoin(expenseReversal, eq(expenseReversal.expenseId, expense.id))
     .where(and(eq(expense.orgId, ctx.orgId), eq(expense.propertyId, ctx.propertyId), where))
-    .orderBy(newestFirst ? desc(expense.createdAt) : asc(expense.createdAt));
+    .orderBy(newestFirst ? desc(expense.createdAt) : asc(expense.createdAt))
+    .limit(limit ?? Number.MAX_SAFE_INTEGER);
   return rows.map((r) => {
     const status: ExpenseStatus = r.reversalReason !== null
       ? 'reversed'
@@ -401,6 +434,7 @@ async function expenseViews(tx: DbExecutor, ctx: TenantContext, where: ReturnTyp
       totalMinor: r.totalMinor.toString(),
       vatMinor: r.vatMinor.toString(),
       method: r.method as ExpenseView['method'],
+      description: r.description,
       payee: r.vendorName ?? r.payee,
       payeeTaxId: r.payeeTaxId,
       reference: r.reference,

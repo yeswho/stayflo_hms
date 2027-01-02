@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { bookChannelBookingAs, overbookChannelBooking, rejectChannelBooking, retryChannelBooking, revealChannelGuest } from '@/features/channels/actions';
 import { ChannelBookings } from '@/features/channels/components/ChannelBookings';
@@ -29,7 +30,7 @@ export default async function ChannelBookingsPage(props: ChannelBookingsPageProp
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('description')} />
+      <PageHeader help={<PageGuide page="otaBookings" />} title={t('title')} description={t('description')} />
       <ChannelBookings
         queue={await getChannelBookingQueue(ctx)}
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}

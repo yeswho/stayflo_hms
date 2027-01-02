@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { rotateRoomQr } from '@/features/restaurant/actions';
 import { RoomQrManager } from '@/features/restaurant/components/RoomQrSheet';
@@ -37,7 +38,7 @@ export default async function RoomQrPage(props: RoomQrPageProps) {
   return (
     <>
       <div className="print:hidden">
-        <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+        <PageHeader help={<PageGuide page="roomQr" />} title={t('title_bar')} description={t('title_bar_description')} />
       </div>
       <RoomQrManager
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}

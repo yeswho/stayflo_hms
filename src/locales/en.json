@@ -6473,7 +6473,7 @@
   "Payables": {
     "title": "Vendors",
     "title_description": "Suppliers the hotel buys from, their bills and what is still owed.",
-    "detail_description": "Bills, payments and credit notes from this vendor.",
+    "detail_description": "Bills, payments and credit notes from this vendor, and what was paid to it on the spot.",
     "back": "← All vendors",
     "caption": "Vendors and what the hotel owes each",
     "aging_label": "What the hotel owes vendors, by age",
@@ -6675,7 +6675,12 @@
     "attachment_uploading": "Uploading…",
     "attachment_remove": "Remove {name}",
     "attachment_failed": "The photo didn't upload. Try again, or record the bill without it.",
-    "attachment_view": "View bill photo"
+    "attachment_view": "View bill photo",
+    "spot": "Paid on the spot",
+    "spot_hint": "Expenses paid to this vendor from the desk. They're already paid, so they aren't part of what you owe.",
+    "spot_none": "Nothing paid to this vendor on the spot yet.",
+    "spot_total": "{n, plural, one {<b>{total}</b> spent in {count} expense} other {<b>{total}</b> spent in {count} expenses}}",
+    "spot_more": "Showing the newest {count}."
   },
   "Expenses": {
     "title": "Expenses",
@@ -6747,10 +6752,10 @@
     "recorded_notice": "Recorded {amount}.",
     "sent_notice": "{amount} sent for a manager's approval.",
     "approve": "Approve",
-    "approve_label": "Approve {amount} to {payee}",
-    "approved_notice": "Approved {amount} to {payee}.",
+    "approve_label": "Approve {amount}: {name}",
+    "approved_notice": "Approved {amount}: {name}.",
     "reject": "Reject",
-    "reject_label": "Reject {amount} to {payee}",
+    "reject_label": "Reject {amount}: {name}",
     "reject_title": "Reject this expense",
     "reject_description": "It stays on the list as rejected and never reaches the books.",
     "reject_reason_hint": "The person who recorded it sees this.",
@@ -6808,7 +6813,10 @@
     "inactive": "Inactive",
     "edit": "Edit",
     "save": "Save",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "description": "What for",
+    "description_hint": "What was bought or paid for, such as \"Meat for dinner\" or \"Taxi to the airport\".",
+    "error_description": "Say what it was for, in under 120 characters."
   },
   "Cash": {
     "title": "Cash",
@@ -7138,11 +7146,11 @@
   },
   "Requisitions": {
     "title": "Stock requests",
-    "description_asker": "Ask the store for what the kitchen needs, and see what is waiting and what came.",
+    "description_asker": "Request what the kitchen needs from the store, and see what is waiting and what came.",
     "description_issuer": "What the kitchen has asked for. Issue each request in full or in part; it leaves the store at average cost.",
     "empty_stores_title": "No stores yet",
     "empty_stores_body": "A manager or storekeeper sets up the stores and their items first.",
-    "request": "Ask the store",
+    "request": "Request stock",
     "waiting_heading": "Waiting",
     "waiting_none": "Nothing is waiting.",
     "recent_heading": "Issued and closed",
@@ -7162,7 +7170,7 @@
     "col_held": "In store",
     "col_now": "Issue now",
     "issued_amount": "{quantity} came",
-    "request_title": "Ask the store",
+    "request_title": "Request stock",
     "request_description": "The storekeeper issues it to the kitchen, all at once or in parts.",
     "request_save": "Send request",
     "request_done": "Request sent.",
@@ -7262,5 +7270,1435 @@
     "unit_box": "box",
     "unit_can": "can",
     "unit_dozen": "dozen"
+  },
+  "PageGuideParts": {
+    "steps": "Step by step",
+    "terms": "Words you'll see",
+    "notes": "Good to know"
+  },
+  "PageGuide": {
+    "frontDesk": {
+      "title": "How the front desk works",
+      "description": "Today at a glance for the business date: who arrives, who leaves, who is in the house, and how many rooms are free.",
+      "steps": {
+        "a": {
+          "title": "Check the day",
+          "text": "The counts at the top show occupancy and the rooms vacant and occupied. The lists below are today's <b>Arrivals</b>, <b>Departures</b> and guests <b>In house</b>."
+        },
+        "b": {
+          "title": "Check guests in",
+          "text": "Press <b>Check in</b> on an arrival. Confirm the guest's details and ID, choose a clean room, take a deposit if you need one and print the <b>Registration card</b>."
+        },
+        "c": {
+          "title": "Check guests out",
+          "text": "Press <b>Check out</b> on a departure. Settle the folio balance and issue the invoice; the room turns dirty and housekeeping gets a cleaning task."
+        },
+        "d": {
+          "title": "Take new guests",
+          "text": "<b>New booking</b> books a future stay. <b>Walk-in</b> books and checks in a guest who came without a booking, in one go."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Business date",
+          "text": "The hotel's working day, shown at the top of every page. It moves on only when the night audit closes the day, not at midnight."
+        },
+        "b": {
+          "term": "In house",
+          "text": "Guests checked in and staying tonight."
+        },
+        "c": {
+          "term": "Folio",
+          "text": "The guest's bill: every charge and payment for the stay."
+        }
+      },
+      "notes": {
+        "a": "Type 3 or more characters of a number plate in the vehicle search to find whose car it is.",
+        "b": "<b>Room service</b> takes a food order for a guest in the house and sends it to the kitchen.",
+        "c": "A room must be clean or inspected to check a guest into it; a manager can check in anyway with a reason."
+      }
+    },
+    "tapeChart": {
+      "title": "How the tape chart works",
+      "description": "Every room down the side and the nights across: who sleeps where, and which stays still need a room.",
+      "steps": {
+        "a": {
+          "title": "Read the chart",
+          "text": "Each bar is a stay, from arrival to departure. Rooms are grouped by room type; the <b>No room</b> row of each type holds stays that don't have a room yet. The <b>Key</b> explains the colours."
+        },
+        "b": {
+          "title": "Give stays a room",
+          "text": "Drag a bar from <b>No room</b> onto a free room. Or press <b>Auto-assign arrivals</b> (with the date) to give the day's arrivals rooms, clean and inspected rooms first."
+        },
+        "c": {
+          "title": "Move or change a stay",
+          "text": "Drag a bar to another room to move it, or drag its end to change the dates. New dates are priced again before you <b>Save new dates</b>."
+        },
+        "d": {
+          "title": "Look further",
+          "text": "Move the dates with <b>Window</b> and choose how many <b>Nights shown</b>. <b>List</b> shows the same stays as a table, which also works with the keyboard."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Out of order",
+          "text": "A room taken off sale for repairs. It can't be booked."
+        },
+        "b": {
+          "term": "Out of service",
+          "text": "A room with a small problem. It can still be sold, but it is flagged."
+        }
+      },
+      "notes": {
+        "a": "Two stays can never share a room on the same night: the chart refuses the move and puts the bar back.",
+        "b": "Click a bar to see the stay and open the reservation."
+      }
+    },
+    "newBooking": {
+      "title": "How a new booking works",
+      "description": "Book a future stay: find a room, choose the guest and confirm.",
+      "steps": {
+        "a": {
+          "title": "Choose the stay",
+          "text": "Enter the arrival and departure dates and the number of guests. You see each room type with the rooms left and the price on each rate plan."
+        },
+        "b": {
+          "title": "Pick a room and price",
+          "text": "Choose a room type and a rate plan. Plans that can't be sold on these dates say why, such as a minimum stay."
+        },
+        "c": {
+          "title": "Choose the guest",
+          "text": "<b>Find a guest</b> by name, phone or email, or add a <b>New guest</b>. A first name, a phone and a nationality are enough."
+        },
+        "d": {
+          "title": "Finish and book",
+          "text": "Set the <b>Source</b> (phone, email, walk-in…), the <b>Guarantee</b> and any <b>Special requests</b>, then press <b>Book</b>. The booking gets a confirmation number."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Rate plan",
+          "text": "A way a room is sold: its price, meals and cancellation policy."
+        },
+        "b": {
+          "term": "Guarantee",
+          "text": "What secures the booking: a card, a deposit or a company."
+        },
+        "c": {
+          "term": "Rate override",
+          "text": "A different nightly price for this booking. It needs permission and a reason."
+        }
+      },
+      "notes": {
+        "a": "One booking is one room. Book again for more rooms.",
+        "b": "The room itself can be given now or later, on the tape chart or at check-in."
+      }
+    },
+    "otaBookings": {
+      "title": "How OTA bookings work",
+      "description": "Bookings from Booking.com, Expedia, Agoda and other sites, through the channel manager.",
+      "steps": {
+        "a": {
+          "title": "Most book themselves",
+          "text": "New, changed and cancelled OTA bookings arrive on their own and become reservations. <b>Latest from the OTAs</b> lists them."
+        },
+        "b": {
+          "title": "Some wait for you",
+          "text": "A booking that doesn't fit (sold out, too many guests, a switched-off plan) is never forced in. It waits under <b>Needs attention</b> with the reason."
+        },
+        "c": {
+          "title": "Resolve it",
+          "text": "Press <b>Resolve</b> and choose: <b>Try again</b>, <b>Book as another room type</b> at the OTA's price, <b>Overbook</b> on purpose with a reason, or <b>Decline</b> it and contact the OTA."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "OTA",
+          "text": "An online travel agency: a booking site that sells your rooms."
+        },
+        "b": {
+          "term": "Channel manager",
+          "text": "The service that connects your rooms and prices to the OTAs. Set it up in Settings → Channels."
+        }
+      },
+      "notes": {
+        "a": "The front desk shows how many OTA bookings are waiting. Resolve them quickly: the guest thinks they are booked.",
+        "b": "The guest's contact details show only to staff allowed to see them."
+      }
+    },
+    "groups": {
+      "title": "How groups work",
+      "description": "Hold rooms for a wedding, a tour or a conference, then fill them with the guests' names.",
+      "steps": {
+        "a": {
+          "title": "Hold the rooms",
+          "text": "Press <b>New group</b>. Give it a name, a rate plan, the dates, a <b>Cut-off date</b> and the contact, then the rooms of each type held each night and the group's price. <b>Hold rooms</b> takes them off sale at once."
+        },
+        "b": {
+          "title": "Add the guests",
+          "text": "Open the group and press <b>Add guest</b> for each room. The guests make up the <b>Rooming list</b>, at the group's price."
+        },
+        "c": {
+          "title": "Track deposits",
+          "text": "Under <b>Deposits</b>, set the amounts and due dates. Payments on the group's account count against them, earliest first, and the contact gets a reminder 3 days before each one is due."
+        },
+        "d": {
+          "title": "Let go of unused rooms",
+          "text": "The day after the cut-off date, rooms nobody used go back on sale. Press <b>Release rooms</b> to do it earlier."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Cut-off date",
+          "text": "The last day to add guests. Unused rooms are released after it."
+        },
+        "b": {
+          "term": "Rooming list",
+          "text": "The named reservations in the group."
+        },
+        "c": {
+          "term": "Room nights",
+          "text": "Rooms times nights: 5 rooms for 2 nights is 10 room nights."
+        }
+      },
+      "notes": {
+        "a": "A group can never add more guests on a night than it holds.",
+        "b": "Cancelling a guest's stay gives its nights back to the group."
+      }
+    },
+    "events": {
+      "title": "How events work",
+      "description": "Trainings, meetings, weddings and parties in the hotel's halls: booking, food, charges and the bill.",
+      "steps": {
+        "a": {
+          "title": "Take the enquiry",
+          "text": "Press <b>New event</b>. Enter the name, type, organiser and contact, then each day with its headcount and sessions (venue, time and seating layout)."
+        },
+        "b": {
+          "title": "Add food and charges",
+          "text": "Add meals from the catering menu, then <b>Add packages and extras</b>: a per-person package, a projector, decoration. The <b>Estimate</b> shows the total with taxes as you go."
+        },
+        "c": {
+          "title": "Confirm it",
+          "text": "An event moves from <b>Enquiry</b> to <b>Tentative</b> (<b>Hold</b> until a date) to <b>Confirmed</b>. A confirmed event keeps its venue: nothing else can be booked there at the same time."
+        },
+        "d": {
+          "title": "Take advances",
+          "text": "Each event has its own account. Advances are payments on it, shown against the estimate."
+        },
+        "e": {
+          "title": "Close and bill",
+          "text": "After the last day, press <b>Close event</b>. Confirm the actual headcount and plates served; every charge posts to the account, ready to invoice."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Guaranteed",
+          "text": "The headcount the organiser pays for even if fewer come. More people are charged as they come."
+        },
+        "b": {
+          "term": "Catering item",
+          "text": "A dish or buffet priced per plate, kept in the menu for events only."
+        },
+        "c": {
+          "term": "Margin",
+          "text": "The event's charges before tax minus what it cost (expenses and bills linked to it)."
+        }
+      },
+      "notes": {
+        "a": "<b>Print</b> gives the kitchen an <b>Event order sheet</b> and, with a guest list, an <b>Attendance sheet</b>.",
+        "b": "Discounts above the front desk limit need a manager.",
+        "c": "Cancelling after the free cancellation date charges the cancellation fee."
+      }
+    },
+    "walkIn": {
+      "title": "How a walk-in works",
+      "description": "A guest at the desk without a booking: book and check in, in one flow.",
+      "steps": {
+        "a": {
+          "title": "Choose the stay",
+          "text": "Today is the arrival. Enter the departure and the number of guests, then pick a room type and a rate plan."
+        },
+        "b": {
+          "title": "Find or add the guest",
+          "text": "Search the guest by name or phone, or add them. A returning guest's details are already there."
+        },
+        "c": {
+          "title": "Check in",
+          "text": "Press <b>Choose a room and check in</b>. Pick a clean room, confirm the ID and print the registration card."
+        }
+      },
+      "notes": {
+        "a": "The booking's source is saved as Walk-in.",
+        "b": "To book for another day, use <b>New booking</b> instead."
+      }
+    },
+    "guests": {
+      "title": "How guests work",
+      "description": "One guest list shared by every hotel in your group, with each guest's stays.",
+      "steps": {
+        "a": {
+          "title": "Find a guest",
+          "text": "Search by name, phone or email. Open a guest to see their details and their <b>Stay history</b> at every property."
+        },
+        "b": {
+          "title": "Add or edit",
+          "text": "<b>New guest</b> adds one. A first name, a phone and a nationality are needed; the rest can come later. <b>Edit</b> changes them."
+        },
+        "c": {
+          "title": "Keep their ID",
+          "text": "Add the ID document and its number, a passport and visa for foreign guests, and up to 4 scans or photos."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "VIP",
+          "text": "A guest to look after specially. The mark shows on the front desk and the tape chart."
+        }
+      },
+      "notes": {
+        "a": "Adding a guest with an email or phone already on file warns you first, so the same person isn't added twice.",
+        "b": "ID numbers are hidden unless your role is allowed to see them; showing them is recorded."
+      }
+    },
+    "availability": {
+      "title": "How availability works",
+      "description": "A quick price check for any stay: rooms left and the price on each rate plan, before you book.",
+      "steps": {
+        "a": {
+          "title": "Enter the stay",
+          "text": "Choose the <b>Arrival</b> and <b>Departure</b>, the <b>Adults</b> and <b>Children</b>, and press <b>Search</b>."
+        },
+        "b": {
+          "title": "Compare",
+          "text": "Each room type shows the rooms left and the total on each rate plan. Open <b>Nights</b> to see the price of every night, extra guests and taxes."
+        },
+        "c": {
+          "title": "Book it",
+          "text": "Press <b>Select</b> on a price to carry the stay to a new booking."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Not available",
+          "text": "The plan can't be sold for this stay, with the reason: a minimum stay, a closed arrival day, or a stop-sell."
+        },
+        "b": {
+          "term": "Meals",
+          "text": "Room only (EP), breakfast (CP), breakfast and one meal (MAP) or all meals (AP)."
+        }
+      },
+      "notes": {
+        "a": "Prices come from the rate grid and any pricing rules, the same as guests see on the website."
+      }
+    },
+    "inventory": {
+      "title": "How inventory works",
+      "description": "How many rooms of each type are left to sell, night by night.",
+      "steps": {
+        "a": {
+          "title": "Read the grid",
+          "text": "Each row is a room type, each column a night. The number is the rooms still free to sell; <b>Sold out</b> means none."
+        },
+        "b": {
+          "title": "Move through the nights",
+          "text": "Use <b>Previous 14 nights</b> and <b>Next 14 nights</b> to look ahead."
+        },
+        "c": {
+          "title": "Allow overbooking",
+          "text": "<b>Set overbooking</b> lets a room type take a few more bookings than it has rooms, for chosen nights, to cover late cancellations and no-shows."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Overbooking",
+          "text": "Extra bookings allowed beyond the rooms you have. It is 0 unless you set it."
+        }
+      },
+      "notes": {
+        "a": "The numbers change by themselves as rooms are booked, cancelled or blocked out of order.",
+        "b": "OTAs never see the overbooking allowance: they only see the rooms you really have."
+      }
+    },
+    "rateGrid": {
+      "title": "How the rate grid works",
+      "description": "The price of every room type on every night, for one rate plan at a time, with its restrictions.",
+      "steps": {
+        "a": {
+          "title": "Choose a plan",
+          "text": "Pick the <b>Rate plan</b> at the top. Plans that follow another one show their worked-out prices."
+        },
+        "b": {
+          "title": "Change one price",
+          "text": "Click a price in the grid, type the new one and press Enter."
+        },
+        "c": {
+          "title": "Change many at once",
+          "text": "<b>Edit prices</b> sets or raises and lowers prices for a range of nights, only on the weekdays you tick, for one room type or several."
+        },
+        "d": {
+          "title": "Set restrictions",
+          "text": "<b>Edit restrictions</b> sets a minimum or maximum stay, closes arrivals or departures, or stops selling for chosen nights."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "CTA / CTD",
+          "text": "Closed to arrival / closed to departure: guests can't arrive, or leave, on that night."
+        },
+        "b": {
+          "term": "Stop",
+          "text": "Stop-sell: nothing can be booked for that night."
+        },
+        "c": {
+          "term": "Locked",
+          "text": "A price that pricing rules don't change."
+        }
+      },
+      "notes": {
+        "a": "Every change is sent to the OTAs and the hotel website within about a minute."
+      }
+    },
+    "ratePlans": {
+      "title": "How rate plans work",
+      "description": "The ways you sell rooms: each plan has its own prices, meals and cancellation policy.",
+      "steps": {
+        "a": {
+          "title": "Add a base plan",
+          "text": "<b>Add rate plan</b> and choose <b>Base plan</b>. Its prices are set in the rate grid."
+        },
+        "b": {
+          "title": "Add plans that follow",
+          "text": "Choose <b>Follows another plan</b> and a percentage or amount, like Corporate at 10% below the base. Its prices follow the base plan by themselves."
+        },
+        "c": {
+          "title": "Set the terms",
+          "text": "Choose the <b>Meal plan</b>, whether <b>Prices include tax</b>, the <b>Cancellation policy</b>, and whether to <b>Sell on the hotel website</b>."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Base plan",
+          "text": "A plan whose prices you type in."
+        },
+        "b": {
+          "term": "Non-refundable",
+          "text": "A plan that keeps the whole payment if the guest cancels."
+        }
+      },
+      "notes": {
+        "a": "Plans are switched off with <b>Deactivate</b>, never deleted, so old bookings keep their plan.",
+        "b": "A plan that others follow can't be switched off until they are."
+      }
+    },
+    "pricingRules": {
+      "title": "How pricing rules work",
+      "description": "Let prices move on their own: up when the hotel fills, down for last-minute nights.",
+      "steps": {
+        "a": {
+          "title": "Set the limits",
+          "text": "<b>Edit limits</b> sets how far rules may lower or raise a base plan's prices, in percent."
+        },
+        "b": {
+          "title": "Add a rule",
+          "text": "<b>Add rule</b>: choose what it <b>Looks at</b> (occupancy, or days before the night), for which room type, and by how much to raise or lower prices."
+        },
+        "c": {
+          "title": "Preview and switch on",
+          "text": "A new rule starts off. <b>Preview and switch on</b> shows every price that would change over the next 60 nights before you confirm."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Occupancy",
+          "text": "The share of a room type's rooms already sold that night."
+        },
+        "b": {
+          "term": "Locked price",
+          "text": "A night you locked in the rate grid keeps your price; rules skip it."
+        }
+      },
+      "notes": {
+        "a": "Rules that match the same night add up, within the limits.",
+        "b": "Rules work on the price you set, which is kept; prices are checked again every hour as bookings come in.",
+        "c": "Plans that follow a base plan, the OTAs and the website all follow the adjusted prices."
+      }
+    },
+    "roomBoard": {
+      "title": "How the room board works",
+      "description": "Every room's cleaning status and who is in it tonight, for housekeeping and the front desk.",
+      "steps": {
+        "a": {
+          "title": "Read the board",
+          "text": "Each room shows its cleaning status (dirty, pick-up, clean, inspected) and its occupancy (vacant, occupied, due out, arrival today)."
+        },
+        "b": {
+          "title": "Find rooms",
+          "text": "Filter by <b>Floor</b>, <b>Status</b>, <b>Occupancy</b> or <b>Attendant</b>, such as the dirty rooms with an arrival today."
+        },
+        "c": {
+          "title": "Change a status",
+          "text": "Press <b>Mark clean</b>, <b>Mark inspected</b>, <b>Mark dirty</b> or <b>Mark pick-up</b>. Marking a room clean or inspected also closes its cleaning tasks for the day."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Pick-up",
+          "text": "A quick tidy for a room that is nearly clean."
+        },
+        "b": {
+          "term": "Inspected",
+          "text": "Cleaned and checked by a supervisor: ready for the next guest."
+        },
+        "c": {
+          "term": "Due out",
+          "text": "The guest leaves today."
+        }
+      },
+      "notes": {
+        "a": "A room out of order shows that first, with its cleaning status beside it.",
+        "b": "Attendants see only the rooms given to them."
+      }
+    },
+    "hkTasks": {
+      "title": "How housekeeping tasks work",
+      "description": "Today's cleaning and inspections, and who does each one.",
+      "steps": {
+        "a": {
+          "title": "Get the day's tasks",
+          "text": "The night audit makes them when it closes the day: a departure clean for each room leaving, a stayover for each guest staying, and inspections. <b>Generate today's tasks</b> makes any that are missing."
+        },
+        "b": {
+          "title": "Share out the work",
+          "text": "Tick who is <b>On shift</b> and press <b>Split cleaning</b>. Rooms are shared out in runs of neighbouring rooms; a departure counts as two stayovers."
+        },
+        "c": {
+          "title": "Adjust by hand",
+          "text": "Change <b>Assigned to</b> on any task, or <b>Skip</b> one with a reason, such as Do not disturb."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Departure clean",
+          "text": "A full clean after the guest has left."
+        },
+        "b": {
+          "term": "Stayover",
+          "text": "A lighter clean while the guest is still staying."
+        }
+      },
+      "notes": {
+        "a": "Attendants do their tasks on <b>My tasks</b>, on their phone.",
+        "b": "Inspections stay with the supervisor; they aren't split."
+      }
+    },
+    "myTasks": {
+      "title": "How my tasks work",
+      "description": "The rooms given to you today, made for your phone.",
+      "steps": {
+        "a": {
+          "title": "Start a room",
+          "text": "Press <b>Start</b> when you go into a room."
+        },
+        "b": {
+          "title": "Finish it",
+          "text": "Press <b>Done</b> when it is ready. The room's status changes for the front desk at once."
+        },
+        "c": {
+          "title": "Report a problem",
+          "text": "Something broken? Press <b>Report an issue</b> and say what's wrong. It goes to maintenance as a ticket."
+        }
+      },
+      "notes": {
+        "a": "A task marked <b>Done on the Room board</b> was finished there by someone else: nothing more to do.",
+        "b": "A departure clean stays open while the guest is still in the room."
+      }
+    },
+    "maintenance": {
+      "title": "How maintenance works",
+      "description": "What needs fixing, who is on it, and which rooms are out of order because of it.",
+      "steps": {
+        "a": {
+          "title": "Open a ticket",
+          "text": "Press <b>New ticket</b>. Say what's wrong, where (a room or somewhere else), the <b>Priority</b> and who it is <b>Assigned to</b>."
+        },
+        "b": {
+          "title": "Take the room off sale",
+          "text": "For a room that can't be used, tick <b>Take the room out of order</b> with the dates; it can't be booked until it is back."
+        },
+        "c": {
+          "title": "Work through it",
+          "text": "Move a ticket along with <b>Start work</b>, <b>Mark fixed</b> and <b>Close</b>. <b>Board</b> shows the tickets in columns by status; <b>List</b> as a table."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Out of order",
+          "text": "A room taken off sale until it is fixed."
+        }
+      },
+      "notes": {
+        "a": "Attendants' reports from <b>My tasks</b> arrive here marked <b>From housekeeping</b>.",
+        "b": "<b>Out of order without a ticket</b> lists blocked rooms nobody is fixing yet: <b>Open ticket</b> takes them over.",
+        "c": "Faults reported in a venue (a hall's projector, say) come here too."
+      }
+    },
+    "roomBlocks": {
+      "title": "How room blocks work",
+      "description": "Rooms out of order or out of service, now and ahead.",
+      "steps": {
+        "a": {
+          "title": "Block a room",
+          "text": "Press <b>Block a room</b>. Choose the room, <b>Out of order</b> or <b>Out of service</b>, the <b>First night</b>, the day it is <b>Back on</b>, and the reason."
+        },
+        "b": {
+          "title": "Let maintenance know",
+          "text": "<b>Also open a maintenance ticket</b> is ticked by default, so someone is asked to fix it."
+        },
+        "c": {
+          "title": "End it",
+          "text": "When the room is ready again, press <b>Remove</b>."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Out of order",
+          "text": "Off sale: the room can't be booked for those nights."
+        },
+        "b": {
+          "term": "Out of service",
+          "text": "Still sellable but flagged, for a small problem."
+        }
+      },
+      "notes": {
+        "a": "A room type that is fully booked can't lose another room to out of order: move a booking first.",
+        "b": "Blocks show on the tape chart and the room board."
+      }
+    },
+    "kitchen": {
+      "title": "How the kitchen screen works",
+      "description": "Food orders for the kitchen, oldest first: room service from guests and staff, and today's event meals.",
+      "steps": {
+        "a": {
+          "title": "Turn on sound",
+          "text": "Press <b>Turn on sound</b> once on this device, so a new order chimes."
+        },
+        "b": {
+          "title": "Cook room-service orders",
+          "text": "New orders arrive under <b>New</b> with the room, the dishes and any notes. Press <b>Start</b> when you begin and <b>Ready</b> when it can go up; the waiter is told."
+        },
+        "c": {
+          "title": "Cook event meals",
+          "text": "Switch to <b>Catering</b> for today's event meals by serving time. Move each along with <b>Start</b>, <b>Ready</b> and <b>Served</b>, with the plates served."
+        },
+        "d": {
+          "title": "Can't make it?",
+          "text": "<b>Cancel</b> an order with a reason, such as out of chicken. Nothing is billed for it."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "KOT",
+          "text": "Kitchen order ticket: each order's number, counted from 1 each day."
+        },
+        "b": {
+          "term": "Past its estimate",
+          "text": "Cooking is taking longer than the dish's preparation time."
+        }
+      },
+      "notes": {
+        "a": "The screen updates by itself every few seconds; the side not shown counts what waits there.",
+        "b": "An event meal is billed when the event closes, not when it is served."
+      }
+    },
+    "waiter": {
+      "title": "How the waiter screen works",
+      "description": "Room-service orders ready to take up, longest waiting first. Made for your phone.",
+      "steps": {
+        "a": {
+          "title": "Turn on sound",
+          "text": "Press <b>Turn on sound</b> once, so a ready order chimes."
+        },
+        "b": {
+          "title": "Take it up",
+          "text": "Each order shows the room, the KOT number and the dishes."
+        },
+        "c": {
+          "title": "Mark it delivered",
+          "text": "In the room, press the delivered button. The order is billed to the guest's folio, with service charge and VAT."
+        }
+      },
+      "notes": {
+        "a": "Nothing can be billed while the night audit runs: deliver it in the system once the audit has closed the day.",
+        "b": "If someone else already marked it delivered, you are told; it is never billed twice."
+      }
+    },
+    "requisitions": {
+      "title": "How stock requests work",
+      "description": "The kitchen asks a store for what it needs; the storekeeper sends it.",
+      "steps": {
+        "a": {
+          "title": "Request stock",
+          "text": "Press <b>Request stock</b>, choose the <b>Store</b>, then each item and how much. <b>Send request</b>."
+        },
+        "b": {
+          "title": "Issue it",
+          "text": "The storekeeper opens the request and presses <b>Issue</b>, sending all of it or part. It leaves the store at average cost and counts as the kitchen's food cost."
+        },
+        "c": {
+          "title": "Close what can't come",
+          "text": "What the store can't send is closed with a reason, using <b>Close</b>."
+        },
+        "d": {
+          "title": "Changed your mind?",
+          "text": "Whoever asked can <b>Withdraw</b> a request before anything is issued."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Part issued",
+          "text": "Some of the request came; the rest is still waiting."
+        },
+        "b": {
+          "term": "In store",
+          "text": "How much the store holds now."
+        }
+      },
+      "notes": {
+        "a": "<b>Waiting</b> lists requests not yet done; <b>Issued and closed</b> lists the finished ones."
+      }
+    },
+    "menu": {
+      "title": "How the menu works",
+      "description": "The dishes guests order from their room, and the catering items events use.",
+      "steps": {
+        "a": {
+          "title": "Add categories",
+          "text": "<b>Add category</b>: Breakfast, Drinks, Nepali… For each, choose whether it is served as room service or catering."
+        },
+        "b": {
+          "title": "Add items",
+          "text": "<b>Add item</b> with a name (and a Nepali name), a price, what it is billed as, the preparation time and whether it is vegetarian."
+        },
+        "c": {
+          "title": "Sold out today",
+          "text": "<b>Mark sold out</b> hides a dish from guests until you press <b>Back on</b>."
+        },
+        "d": {
+          "title": "Know what it costs",
+          "text": "<b>Add recipe</b> lists the stock in one portion. The food cost shows as a percentage of the price."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Catering",
+          "text": "Items for event meals only, priced per plate. Guests never see them."
+        },
+        "b": {
+          "term": "Food cost",
+          "text": "What a portion's ingredients cost at today's stock prices, against its price before tax."
+        }
+      },
+      "notes": {
+        "a": "Dishes are switched off, never deleted, so past orders keep them.",
+        "b": "A sale never takes stock out of the store by itself; the recipe is for costing."
+      }
+    },
+    "roomQr": {
+      "title": "How room QR codes work",
+      "description": "A code in each room: guests scan it to order room service from their phone.",
+      "steps": {
+        "a": {
+          "title": "Print the cards",
+          "text": "<b>Print all</b> prints a card for every room; <b>Print</b> prints one. Put one in each room."
+        },
+        "b": {
+          "title": "Guests order",
+          "text": "A guest scans the code, confirms their last name once, and orders. The order goes straight to the kitchen."
+        },
+        "c": {
+          "title": "Replace a code",
+          "text": "If a card goes missing, <b>New code</b> makes a new one. The old card stops working at once."
+        }
+      },
+      "notes": {
+        "a": "A room can only order while a guest is checked in there.",
+        "b": "Orders are billed to the guest's folio when the waiter delivers them."
+      }
+    },
+    "houseAccounts": {
+      "title": "How house accounts work",
+      "description": "A bill that isn't a room booking: a walk-in meal, a laundry job, a visitor's purchase.",
+      "steps": {
+        "a": {
+          "title": "Open one",
+          "text": "Press <b>New house account</b> and enter who it is <b>Billed to</b>: a person or a company."
+        },
+        "b": {
+          "title": "Charge and take payment",
+          "text": "Open the account to post charges and take payments, the same as a guest's folio."
+        },
+        "c": {
+          "title": "Settle it",
+          "text": "When the balance is zero, issue the invoice. It shows as <b>Settled</b>."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Balance",
+          "text": "What is still owed on the account."
+        }
+      },
+      "notes": {
+        "a": "The night audit lists house accounts with a balance, so none are forgotten.",
+        "b": "An account can also be billed to a company's city ledger account."
+      }
+    },
+    "cityLedger": {
+      "title": "How the city ledger works",
+      "description": "Companies and OTAs that are billed and pay later: what each owes and how long it has been owed.",
+      "steps": {
+        "a": {
+          "title": "Add an account",
+          "text": "Press <b>New account</b> with the company's name, tax ID, <b>Credit limit</b>, <b>Payment terms</b> and the email for statements."
+        },
+        "b": {
+          "title": "Bill stays to it",
+          "text": "On a guest's folio, bill a window to the company. At check-out it moves here as an open item, invoiced to the company."
+        },
+        "c": {
+          "title": "Take payments",
+          "text": "Open the account and press <b>Record payment</b>. It pays the oldest items first."
+        },
+        "d": {
+          "title": "Send statements",
+          "text": "<b>Print statement</b> or <b>Email statement</b> shows the company what it owes."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Open item",
+          "text": "A bill the company hasn't fully paid yet."
+        },
+        "b": {
+          "term": "Aging",
+          "text": "Money owed grouped by how old it is: 0–30, 31–90 and over 90 days."
+        },
+        "c": {
+          "term": "Write off",
+          "text": "Give up on an amount that won't be paid, with a reason."
+        }
+      },
+      "notes": {
+        "a": "A bill that would take the company over its credit limit is refused.",
+        "b": "Prepaid OTA bookings bill their OTA's account by themselves."
+      }
+    },
+    "expenses": {
+      "title": "How expenses work",
+      "description": "Money paid on the spot: a taxi, the morning's vegetables, a plumber. It is recorded as it is spent.",
+      "steps": {
+        "a": {
+          "title": "Record it",
+          "text": "Press <b>Record expense</b>. Enter the amount, <b>What for</b>, the category, how it was paid and who was paid. Add a photo of the receipt if you have one."
+        },
+        "b": {
+          "title": "Large ones wait",
+          "text": "An expense above the approval limit shows under <b>Waiting for approval</b>. A manager presses <b>Approve</b>, or <b>Reject</b> with a reason."
+        },
+        "c": {
+          "title": "Fix a mistake",
+          "text": "Expenses aren't edited. Open one and press <b>Reverse expense</b> with a reason, then record it again."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Paid to",
+          "text": "A vendor you buy from, or a person's name typed in."
+        },
+        "b": {
+          "term": "VAT to claim",
+          "text": "VAT on a bill that shows the payee's PAN, which the hotel can claim back."
+        }
+      },
+      "notes": {
+        "a": "Cash expenses come out of the cash drawer's expected amount.",
+        "b": "The approval limit and the categories are set in Settings → Accounting.",
+        "c": "An expense can belong to an event, so the event shows its costs."
+      }
+    },
+    "cash": {
+      "title": "How the cash drawer works",
+      "description": "What the drawer should hold, counted once a business date, and cash taken to the bank.",
+      "steps": {
+        "a": {
+          "title": "Count once at the start",
+          "text": "The <b>First count</b> sets the starting cash."
+        },
+        "b": {
+          "title": "Check what it should hold",
+          "text": "<b>Should be in the drawer</b> adds the cash taken since the last count and takes away refunds, cash expenses and vendor payments. <b>How the expected amount is made</b> lists each part."
+        },
+        "c": {
+          "title": "Count every day",
+          "text": "Press <b>Count the drawer</b> and enter each note, or just the total. If it doesn't match, say why."
+        },
+        "d": {
+          "title": "Bank it",
+          "text": "<b>Bank deposit or withdrawal</b> records cash taken to the bank, or brought back."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Over or short",
+          "text": "The difference between what was counted and what should be there."
+        }
+      },
+      "notes": {
+        "a": "The night audit reminds you if the drawer wasn't counted for the day."
+      }
+    },
+    "vendors": {
+      "title": "How vendors work",
+      "description": "The suppliers the hotel buys from, their bills, and what the hotel still owes them.",
+      "steps": {
+        "a": {
+          "title": "Add a vendor",
+          "text": "Press <b>New vendor</b> with the name, PAN or VAT number, whether it is VAT registered, and its payment terms."
+        },
+        "b": {
+          "title": "Record its bills",
+          "text": "Open the vendor and press <b>Record bill</b>: the bill number, the date, and a line for each thing bought. A line can bring stock into a store."
+        },
+        "c": {
+          "title": "Pay it",
+          "text": "<b>Record payment</b> pays the oldest bills first. TDS can be withheld from the payment."
+        },
+        "d": {
+          "title": "Correct a bill",
+          "text": "Cancel a bill nothing has been paid on, or record a credit note against it; bills are never edited."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "TDS",
+          "text": "Tax deducted at source: part of a payment kept back and paid to the tax office."
+        },
+        "b": {
+          "term": "Credit note",
+          "text": "An amount the vendor takes off a bill, such as for spoiled goods returned."
+        },
+        "c": {
+          "term": "Paid on the spot",
+          "text": "Expenses paid to the vendor from the desk. They are already paid, so they aren't part of what you owe."
+        }
+      },
+      "notes": {
+        "a": "Vendors are switched off, never deleted.",
+        "b": "<b>Print statement</b> lists a vendor's open bills."
+      }
+    },
+    "nightAudit": {
+      "title": "How the night audit works",
+      "description": "Closes the business date: posts tonight's room charges, balances the books and moves to the next day.",
+      "steps": {
+        "a": {
+          "title": "Clear the loose ends",
+          "text": "The checks list what is still open: arrivals not checked in, departures not checked out, house accounts with a balance, expenses waiting for approval, a drawer not counted. Sort each out, or <b>Acknowledge</b> it with a reason."
+        },
+        "b": {
+          "title": "Run it",
+          "text": "Press <b>Start night audit</b>. It marks no-shows, posts each in-house room's night with its taxes, writes the journal, closes the day and makes tomorrow's housekeeping tasks."
+        },
+        "c": {
+          "title": "If a step fails",
+          "text": "The day stays open at that step. Press <b>Retry</b>: finished steps are never done twice."
+        },
+        "d": {
+          "title": "Get the report",
+          "text": "Each closed day has a night audit report: the day's figures, guests in house, revenue, payments, tax and money out."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Business date",
+          "text": "The hotel's working day. It moves on only when the audit closes it."
+        },
+        "b": {
+          "term": "No-show",
+          "text": "A guest who didn't arrive. Their room goes back on sale."
+        }
+      },
+      "notes": {
+        "a": "Nothing can be posted on a closed day. Corrections go on the new business date.",
+        "b": "The audit can run by itself at a set time, if the property is set up that way."
+      }
+    },
+    "trialBalance": {
+      "title": "How the trial balance works",
+      "description": "Every account's balance from the journal. Debits and credits always total the same.",
+      "steps": {
+        "a": {
+          "title": "Pick a date",
+          "text": "Choose the business date in <b>As of business date</b> and press <b>Show</b>."
+        },
+        "b": {
+          "title": "Read it",
+          "text": "Each account shows its debit or credit balance, grouped as asset, liability, equity, revenue and expense."
+        },
+        "c": {
+          "title": "Catch up the journal",
+          "text": "If days are waiting to be journaled, <b>Post to journal</b> posts them."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Journal",
+          "text": "The hotel's book of accounts, built from every charge, payment, bill and expense."
+        }
+      },
+      "notes": {
+        "a": "An account missing from a charge, tax or payment method stops posting: fix it in Settings → Accounting."
+      }
+    },
+    "reports": {
+      "title": "How reports work",
+      "description": "Occupancy, revenue, payments, tax and more, for any date or period, ready to export.",
+      "steps": {
+        "a": {
+          "title": "Choose a report",
+          "text": "Pick the report, such as <b>In house</b>, <b>Occupancy, ADR and RevPAR</b> or <b>Payments by method</b>."
+        },
+        "b": {
+          "title": "Choose the dates",
+          "text": "Set <b>From</b> and <b>To</b>. Reports use business dates."
+        },
+        "c": {
+          "title": "Export it",
+          "text": "<b>Export CSV</b> or <b>Export Excel</b>. The file is made in the background and listed under <b>Exports</b> to <b>Download</b>."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "ADR",
+          "text": "Average daily rate: room revenue divided by rooms sold."
+        },
+        "b": {
+          "term": "RevPAR",
+          "text": "Revenue per available room: room revenue divided by all rooms."
+        }
+      },
+      "notes": {
+        "a": "The night audit makes its own report of each day it closes."
+      }
+    },
+    "rooms": {
+      "title": "How rooms work",
+      "description": "What the hotel sells: room types, and the rooms of each type.",
+      "steps": {
+        "a": {
+          "title": "Add room types",
+          "text": "<b>Add room type</b>: a code and a name (Deluxe Double), how many guests the price includes, and the most guests and adults it can take."
+        },
+        "b": {
+          "title": "Add the rooms",
+          "text": "<b>Add room</b> adds one, with its number, floor and features. <b>Add rooms</b> adds many at once, such as 101 to 120."
+        },
+        "c": {
+          "title": "Price them",
+          "text": "Prices are set per room type on the rate grid, not per room."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Room type",
+          "text": "A kind of room you sell, like Deluxe Double. Guests book a type; the room is given later."
+        },
+        "b": {
+          "term": "Included in rate",
+          "text": "Guests the price covers; more guests pay the extra guest price."
+        }
+      },
+      "notes": {
+        "a": "Rooms and types are switched off with <b>Deactivate</b>, never deleted. A room with future bookings can't be switched off.",
+        "b": "Adding or removing rooms changes what is left to sell by itself."
+      }
+    },
+    "venues": {
+      "title": "How venues work",
+      "description": "The halls, meeting rooms and lawns you book for events, and the equipment they use.",
+      "steps": {
+        "a": {
+          "title": "Add a venue",
+          "text": "<b>Add venue</b> and choose what kind of space it is. The kind suggests the seating layouts to fill in and the equipment it usually has."
+        },
+        "b": {
+          "title": "Set seats and prices",
+          "text": "Enter how many people fit in each layout (a layout left empty isn't offered) and the hire price for a half day, a full day and an evening."
+        },
+        "c": {
+          "title": "Add shared equipment",
+          "text": "Under <b>Shared equipment</b>, add things that move between venues, like projectors or chairs, with how many the hotel owns."
+        },
+        "d": {
+          "title": "Set the event terms",
+          "text": "<b>Event terms</b> sets the front desk discount limit, the free cancellation days and the cancellation fee."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Layout",
+          "text": "How the seats are set: theatre, classroom, U-shape, boardroom, banquet or cocktail."
+        }
+      },
+      "notes": {
+        "a": "A hall that is sometimes divided is set up as two venues.",
+        "b": "<b>Faults</b> reports something broken in a venue; it goes to Maintenance.",
+        "c": "Two confirmed events can't book more shared equipment at the same time than the hotel owns."
+      }
+    },
+    "accountingSettings": {
+      "title": "How accounting settings work",
+      "description": "What each charge is, the taxes it carries, the accounts it goes to, and the expense rules.",
+      "steps": {
+        "a": {
+          "title": "Start from the standard setup",
+          "text": "A new property gets charge codes, taxes and a chart of accounts for its country. If they are missing, <b>Add the standard setup</b>."
+        },
+        "b": {
+          "title": "Charge codes",
+          "text": "Each charge (room, food, laundry…) has a code, a category, a revenue account and the taxes it carries."
+        },
+        "c": {
+          "title": "Taxes",
+          "text": "Each tax has a rate, whether it is in the price, and its order: VAT is worked out after service charge. <b>Change rate</b> starts a new rate from a date, keeping the old one for past bills."
+        },
+        "d": {
+          "title": "Expenses",
+          "text": "Set the expense approval limit and the expense categories, each with the account it goes to."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Chart of accounts",
+          "text": "The list of accounts the hotel's books use."
+        },
+        "b": {
+          "term": "Compound tax",
+          "text": "A tax worked out on the price plus an earlier tax, like VAT on top of service charge."
+        }
+      },
+      "notes": {
+        "a": "Only an accountant or a manager should change these: they decide how every bill and the books are worked out."
+      }
+    },
+    "payments": {
+      "title": "How payment gateways work",
+      "description": "Let guests pay online: a payment link from the folio, or checkout on the hotel website.",
+      "steps": {
+        "a": {
+          "title": "Get your keys",
+          "text": "Open an account with the gateway (Khalti or Fonepay for NPR; Stripe or Razorpay elsewhere) and copy its keys."
+        },
+        "b": {
+          "title": "Save them here",
+          "text": "Choose <b>Test (sandbox)</b> to try it first, or <b>Live</b>, paste the keys and press <b>Save</b>."
+        },
+        "c": {
+          "title": "Point the gateway back",
+          "text": "Copy the <b>Notification URL</b> or <b>Webhook URL</b> into the gateway's settings, so payments post by themselves."
+        }
+      },
+      "notes": {
+        "a": "Keys are stored encrypted and never shown again; type them again to change them.",
+        "b": "Only the gateways for the property's currency are offered. Cash, card and bank transfer always work."
+      }
+    },
+    "ird": {
+      "title": "How IRD (CBMS) works",
+      "description": "Every invoice and credit note goes to IRD's Central Billing Monitoring System as it is issued.",
+      "steps": {
+        "a": {
+          "title": "Save the login",
+          "text": "Enter the CBMS <b>Username</b> and <b>Password</b> IRD gave you and press <b>Save login</b>."
+        },
+        "b": {
+          "title": "Watch what's waiting",
+          "text": "<b>Not in CBMS yet</b> lists documents that didn't reach IRD, with why. One IRD couldn't be reached for is tried again by itself for about a day."
+        },
+        "c": {
+          "title": "Send again",
+          "text": "Fix the cause (a wrong login, a missing PAN), then <b>Send again</b>, or <b>Send all again</b>."
+        }
+      },
+      "notes": {
+        "a": "Saving the login sends everything that was waiting for it.",
+        "b": "Each invoice shows whether it is in CBMS."
+      }
+    },
+    "channels": {
+      "title": "How channels work",
+      "description": "Sell your rooms on Booking.com, Expedia, Agoda and other OTAs, through a channel manager.",
+      "steps": {
+        "a": {
+          "title": "Connect",
+          "text": "Press the connect button and enter the partner's property ID and API key. <b>Check connection</b> tests it."
+        },
+        "b": {
+          "title": "Map rooms and rates",
+          "text": "<b>Map rooms and rates</b>: match each of the partner's rooms and rates to your room types and rate plans, with a markup to cover commission."
+        },
+        "c": {
+          "title": "Start syncing",
+          "text": "<b>Start syncing</b> sends your availability, prices and restrictions for the next year, and brings OTA bookings in."
+        },
+        "d": {
+          "title": "Keep an eye on it",
+          "text": "The connection shows the last good push and anything refused. <b>Sync log</b> shows each push; <b>Send everything again</b> refreshes it all."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Markup",
+          "text": "How much more (or less) a channel rate costs than your price, to cover the OTA's commission."
+        }
+      },
+      "notes": {
+        "a": "<b>Pause syncing</b> closes your rates on the OTAs until you start again.",
+        "b": "A connection failing for over 15 minutes alerts the general managers."
+      }
+    },
+    "website": {
+      "title": "How the website works",
+      "description": "The hotel's own booking site, built from a template, in English and Nepali.",
+      "steps": {
+        "a": {
+          "title": "Choose a template",
+          "text": "Pick <b>Classic</b>, <b>Horizon</b> or <b>Courtyard</b>."
+        },
+        "b": {
+          "title": "Fill each section",
+          "text": "Work through the sections: front page, about, rooms, photos, amenities, policies and contact. <b>Upload photos</b> to the photo library first."
+        },
+        "c": {
+          "title": "Save and preview",
+          "text": "<b>Save draft</b> keeps your work; <b>Preview draft</b> shows it as guests will see it."
+        },
+        "d": {
+          "title": "Publish",
+          "text": "Choose the site's <b>Web address</b>, then <b>Publish</b>. The live site stays as it is until you publish again."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Draft",
+          "text": "Your changes, not yet on the live site."
+        },
+        "b": {
+          "term": "Custom domain",
+          "text": "Your own address, like www.yourhotel.com, instead of the StayFlo one."
+        }
+      },
+      "notes": {
+        "a": "Guests book and pay on the site; only plans marked for the website are sold there.",
+        "b": "<b>Online booking</b> chooses whether guests can also book now and pay at the hotel."
+      }
+    },
+    "propertySettings": {
+      "title": "How property settings work",
+      "description": "The hotel's details, used on bookings, invoices and the night audit.",
+      "steps": {
+        "a": {
+          "title": "Check the details",
+          "text": "Name, address, PAN, time zone, currency and fiscal calendar. The PAN and address print on every invoice."
+        },
+        "b": {
+          "title": "Set the times",
+          "text": "<b>Check-in time</b> and <b>Check-out time</b>, and, if you want it, a time for the <b>Automatic night audit</b>."
+        },
+        "c": {
+          "title": "Save",
+          "text": "Press <b>Save settings</b>."
+        }
+      },
+      "notes": {
+        "a": "The country is fixed when the property is created: it sets the taxes, the tax ID format and the dial code.",
+        "b": "Leave the automatic night audit empty to run it by hand."
+      }
+    },
+    "properties": {
+      "title": "How properties work",
+      "description": "The hotels in your group. Each has its own rooms, prices, staff and books.",
+      "steps": {
+        "a": {
+          "title": "Open a hotel",
+          "text": "Click a property's name to work in it. Each one shows its own business date."
+        },
+        "b": {
+          "title": "Add a hotel",
+          "text": "Fill in <b>Add a property</b>: its name, country, currency and time zone. It starts with the country's taxes and a chart of accounts."
+        },
+        "c": {
+          "title": "Switch one off",
+          "text": "<b>Deactivate</b> a hotel you no longer run. Its history stays; <b>Reactivate</b> brings it back."
+        }
+      },
+      "notes": {
+        "a": "How many properties you can have depends on your plan (see Billing).",
+        "b": "Guests are shared across all your hotels; everything else belongs to one hotel."
+      }
+    },
+    "staff": {
+      "title": "How staff access works",
+      "description": "Who can do what, at each hotel.",
+      "steps": {
+        "a": {
+          "title": "Invite people",
+          "text": "Invite them by email from <b>Members</b>. Once they join, they show here."
+        },
+        "b": {
+          "title": "Give each a role",
+          "text": "Choose a role for each person at each property: front desk, housekeeping attendant, accountant, kitchen staff… <b>No access</b> keeps them out of that hotel."
+        },
+        "c": {
+          "title": "Someone missing?",
+          "text": "If a member doesn't show, press <b>Sync from Clerk</b>."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Role",
+          "text": "A set of things a person may do. The menu only shows them the pages their role allows."
+        },
+        "b": {
+          "term": "Organization admin",
+          "text": "Full access to every hotel and setting."
+        }
+      },
+      "notes": {
+        "a": "A general manager can give any role except general manager; only an organization admin can.",
+        "b": "Every change anyone makes is recorded with their name."
+      }
+    },
+    "imports": {
+      "title": "How imports work",
+      "description": "Bring rooms, guests, future reservations or menu items in from a spreadsheet.",
+      "steps": {
+        "a": {
+          "title": "Upload the file",
+          "text": "Press <b>New import</b>, choose what you are importing and into which property, and upload a CSV or Excel file."
+        },
+        "b": {
+          "title": "Match the columns",
+          "text": "Tell StayFlo which column is which (most are guessed for you). <b>Save as template</b> keeps the matching for next time."
+        },
+        "c": {
+          "title": "Check the rows",
+          "text": "<b>Check rows</b> tests every row and lists problems. <b>Download problems</b> gives them as a file to fix."
+        },
+        "d": {
+          "title": "Import",
+          "text": "Import the rows that are ready. It runs in the background; the page updates by itself."
+        }
+      },
+      "notes": {
+        "a": "Dates written in BS are turned into AD, and phone numbers tidied.",
+        "b": "<b>Roll back import</b> undoes a whole import, as long as nothing has used its rows since."
+      }
+    },
+    "groupReports": {
+      "title": "How group reports work",
+      "description": "All your hotels' figures together, in the group's reporting currency.",
+      "steps": {
+        "a": {
+          "title": "Choose the dates",
+          "text": "Set <b>From</b> and <b>To</b> and press <b>Show</b>."
+        },
+        "b": {
+          "title": "Read the figures",
+          "text": "Revenue, occupancy, ADR and RevPAR for each hotel and the group, and the trial balance, each converted with the rate it shows."
+        },
+        "c": {
+          "title": "Keep rates up to date",
+          "text": "<b>Exchange rates</b> keeps a rate per day, typed in or fetched daily from Nepal Rastra Bank."
+        }
+      },
+      "terms": {
+        "a": {
+          "term": "Translation difference",
+          "text": "The amount that balances the converted trial balance, because accounts are converted at different rates."
+        }
+      },
+      "notes": {
+        "a": "A hotel with no rate for the period is named and left out until you <b>Add a rate</b>."
+      }
+    },
+    "billing": {
+      "title": "How billing works",
+      "description": "Your StayFlo plan, what the group uses of it, and how to pay.",
+      "steps": {
+        "a": {
+          "title": "See your plan",
+          "text": "Your plan, its status and until when it is paid."
+        },
+        "b": {
+          "title": "Check your use",
+          "text": "<b>Active properties</b> and <b>Active rooms</b> against the plan's limits."
+        },
+        "c": {
+          "title": "Pay or change plan",
+          "text": "<b>Pay or change plan</b> shows how to pay: bank transfer or Fonepay in Nepal, or by card elsewhere."
+        }
+      },
+      "notes": {
+        "a": "A suspended group can still read everything but can't change anything."
+      }
+    },
+    "branding": {
+      "title": "How branding works",
+      "description": "Your group's logo, colour and invoice footer, on invoices, registration cards and at the top of StayFlo.",
+      "steps": {
+        "a": {
+          "title": "Add the logo",
+          "text": "<b>Upload logo</b>: a clear image, such as a PNG with a plain background."
+        },
+        "b": {
+          "title": "Pick a colour",
+          "text": "Choose the <b>Brand colour</b> for headings on your documents, or <b>Use black</b>."
+        },
+        "c": {
+          "title": "Write the footer",
+          "text": "The <b>Invoice footer</b> prints at the bottom of every invoice, such as bank details or a thank-you."
+        },
+        "d": {
+          "title": "Check and save",
+          "text": "The <b>Preview</b> shows an invoice as it will print. Press <b>Save branding</b>."
+        }
+      },
+      "notes": {
+        "a": "Branding is shared by every hotel in the group."
+      }
+    },
+    "organization": {
+      "title": "How organization management works",
+      "description": "Your group's members and settings.",
+      "steps": {
+        "a": {
+          "title": "Invite members",
+          "text": "Under Members, invite people by email. Once they join, give them roles in <b>Staff access</b>."
+        },
+        "b": {
+          "title": "Remove someone",
+          "text": "Remove a member who has left, so they can no longer sign in to your group."
+        },
+        "c": {
+          "title": "Group settings",
+          "text": "Under General, change the group's name."
+        }
+      },
+      "notes": {
+        "a": "Joining the group gives no access by itself: each person sees a hotel only once they have a role there."
+      }
+    }
   }
 }

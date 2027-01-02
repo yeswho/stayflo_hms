@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { StaffMemberRow, StaffPropertyColumn } from '@/features/tenancy/components/StaffTable';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { PageMessage } from '@/features/dashboard/PageMessage';
 import { setPropertyRole } from '@/features/tenancy/actions';
@@ -28,7 +29,7 @@ export default async function StaffPage(props: StaffPageProps) {
   const t = await getTranslations({ locale, namespace: 'StaffPage' });
   const ctx = await requireOrgContext();
 
-  const titleBar = <PageHeader title={t('title_bar')} description={t('title_bar_description')} />;
+  const titleBar = <PageHeader help={<PageGuide page="staff" />} title={t('title_bar')} description={t('title_bar_description')} />;
 
   if (!can(ctx, 'staff.manage')) {
     return (
@@ -71,6 +72,7 @@ export default async function StaffPage(props: StaffPageProps) {
       <PageHeader
         title={t('title_bar')}
         description={t('title_bar_description')}
+        help={<PageGuide page="staff" />}
         actions={isOrgAdmin && <ClerkSyncButton sync={syncMembersFromClerk} />}
       />
       {/* Keyed on the member list so a sync (router.refresh) remounts it with the new members */}

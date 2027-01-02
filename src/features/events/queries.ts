@@ -738,7 +738,7 @@ export function getEventCosts(ctx: TenantContext, eventId: string): Promise<Even
       return null;
     }
     const expenses = await tx
-      .select({ id: expense.id, date: expense.businessDate, category: expenseCategory.name, note: expense.note, payee: sql<string | null>`coalesce(${vendor.name}, ${expense.payee})`, totalMinor: expense.totalMinor, vatMinor: expense.vatMinor })
+      .select({ id: expense.id, date: expense.businessDate, category: expenseCategory.name, description: expense.description, note: expense.note, payee: sql<string | null>`coalesce(${vendor.name}, ${expense.payee})`, totalMinor: expense.totalMinor, vatMinor: expense.vatMinor })
       .from(expense)
       .innerJoin(expenseCategory, eq(expenseCategory.id, expense.categoryId))
       .leftJoin(vendor, eq(vendor.id, expense.vendorId))
@@ -755,7 +755,7 @@ export function getEventCosts(ctx: TenantContext, eventId: string): Promise<Even
       .orderBy(asc(purchaseBill.billDate), asc(purchaseBillLine.lineNo));
     const money = (minor: bigint) => toDecimalString(minor, ctx.currency);
     const items: (EventCostRow & { minor: bigint })[] = [
-      ...expenses.map(e => ({ source: 'expense' as const, id: e.id, date: e.date, description: e.note ?? e.category, payee: e.payee, minor: e.totalMinor - e.vatMinor, amount: money(e.totalMinor - e.vatMinor) })),
+      ...expenses.map(e => ({ source: 'expense' as const, id: e.id, date: e.date, description: e.description ?? e.note ?? e.category, payee: e.payee, minor: e.totalMinor - e.vatMinor, amount: money(e.totalMinor - e.vatMinor) })),
       ...billLines.map(l => ({ source: 'bill' as const, id: `${l.billId}:${l.lineNo}`, date: l.date, description: l.description, payee: l.payee, minor: l.amountMinor, amount: money(l.amountMinor) })),
     ].sort((a, b) => a.date.localeCompare(b.date));
     const total = items.reduce((sum, i) => sum + i.minor, 0n);

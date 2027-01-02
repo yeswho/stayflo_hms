@@ -1,5 +1,6 @@
 import { OrganizationProfile } from '@clerk/nextjs';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { getI18nPath } from '@/utils/Helpers';
 
@@ -16,6 +17,7 @@ export default async function OrganizationProfilePage(props: {
   return (
     <>
       <PageHeader
+        help={<PageGuide page="organization" />}
         title={t('title_bar')}
         description={t('title_bar_description')}
       />

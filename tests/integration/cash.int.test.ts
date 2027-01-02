@@ -59,7 +59,7 @@ describe('the cash drawer (Unit 15.3)', () => {
     BigInt((await db().select({ net: sql<string>`coalesce(sum(${journalLine.debitMinor} - ${journalLine.creditMinor}), 0)::text` }).from(journalLine).where(eq(journalLine.accountId, accountId)))[0]!.net);
   const taxi = async () => (await db().select({ id: expenseCategory.id }).from(expenseCategory).where(and(eq(expenseCategory.propertyId, ids.pokhara), eq(expenseCategory.name, 'Transport and taxi'))))[0]!.id;
   const spend = async (total: string, extra: object = {}) =>
-    ok(recordExpense, { categoryId: await taxi(), total, vat: '0', method: 'cash', vendorId: null, payee: 'Taxi', payeeTaxId: '', reference: '', note: '', receiptKey: null, ...extra });
+    ok(recordExpense, { description: 'Taxi fare', categoryId: await taxi(), total, vat: '0', method: 'cash', vendorId: null, payee: 'Taxi', payeeTaxId: '', reference: '', note: '', receiptKey: null, ...extra });
   const count = (total: string, reason: string | null = null) => call(countCash, { mode: 'total', total, reason });
   const position = () => tenantTransaction(db(), scope(), tx => cashPosition(tx, scope()));
   /** The property moves on to the next business date (what the night audit's close step does). */
@@ -243,7 +243,7 @@ describe('the cash drawer (Unit 15.3)', () => {
     const waiting = await spend('7000', { payee: 'Ram Plumbing' });
     const checks = () => tenantTransaction(db(), scope(), tx => loadPrechecks(tx, scope(), TODAY));
 
-    expect((await checks()).expense_waiting).toEqual([{ id: waiting.id, payee: 'Ram Plumbing', category: 'Transport and taxi', totalMinor: '700000', businessDate: TODAY, acknowledged: null }]);
+    expect((await checks()).expense_waiting).toEqual([{ id: waiting.id, description: 'Taxi fare', payee: 'Ram Plumbing', category: 'Transport and taxi', totalMinor: '700000', businessDate: TODAY, acknowledged: null }]);
     expect((await checks()).cash_count).toEqual([{ id: ids.pokhara, businessDate: TODAY, acknowledged: null }]);
 
     await count('0');

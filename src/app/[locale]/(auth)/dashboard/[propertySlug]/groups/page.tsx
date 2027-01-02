@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { linkEventGroup } from '@/features/events/actions';
 import { getGroupPrefill } from '@/features/events/queries';
@@ -50,7 +51,7 @@ export default async function GroupsPage(props: GroupsPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="groups" />} title={t('title_bar')} description={t('title_bar_description')} />
       <GroupBlocks
         property={property}
         blocks={blocks}

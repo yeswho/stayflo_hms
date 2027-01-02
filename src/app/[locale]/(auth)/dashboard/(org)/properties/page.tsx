@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { DualDate } from '@/components/DualDate';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { createProperty, setPropertyActive } from '@/features/tenancy/actions';
@@ -36,7 +37,7 @@ export default async function PropertiesPage(props: PropertiesPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="properties" />} title={t('title_bar')} description={t('title_bar_description')} />
 
       <div className="mb-8 rounded-md border bg-card p-5">
         {rows.length === 0

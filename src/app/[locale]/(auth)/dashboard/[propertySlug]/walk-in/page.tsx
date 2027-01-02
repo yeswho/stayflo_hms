@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { AvailabilityQuery } from '@/features/rates/components/AvailabilityPanel';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { requestIdScanUpload, walkIn } from '@/features/frontdesk/actions';
 import { createGuest, listGuestIdScans, lookupGuests, openGuestIdScan, requestGuestIdScanUpload, revealGuestPii } from '@/features/guests/actions';
@@ -55,7 +56,7 @@ export default async function WalkInPage(props: WalkInPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="walkIn" />} title={t('title_bar')} description={t('title_bar_description')} />
       <BookingWorkspace
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         country={ctx.country}

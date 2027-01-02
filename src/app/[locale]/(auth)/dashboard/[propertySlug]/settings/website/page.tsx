@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { getPropertySettings } from '@/features/tenancy/queries';
 import { addWebsiteDomain, addWebsitePhoto, checkWebsiteDomain, publishWebsite, removeWebsiteDomain, removeWebsitePhoto, requestWebsitePhotoUpload, saveWebsite, setWebsiteAddress, setWebsiteBooking, unpublishWebsite } from '@/features/website/actions';
@@ -39,7 +40,7 @@ export default async function WebsiteSettingsPage(props: WebsitePageProps) {
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('description')} />
+      <PageHeader help={<PageGuide page="website" />} title={t('title')} description={t('description')} />
       <WebsiteEditor
         view={view}
         property={{

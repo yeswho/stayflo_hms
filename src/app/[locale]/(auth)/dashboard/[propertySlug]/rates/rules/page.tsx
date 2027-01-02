@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { deletePricingRule, previewPricingRule, savePricingRule, setPricingLimits, setPricingRuleActive } from '@/features/rates/actions';
 import { PricingRulesManager } from '@/features/rates/components/PricingRulesManager';
@@ -30,7 +31,7 @@ export default async function PricingRulesPage(props: PricingRulesPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title')} description={canEdit ? t('description') : t('read_only_description')} />
+      <PageHeader help={<PageGuide page="pricingRules" />} title={t('title')} description={canEdit ? t('description') : t('read_only_description')} />
       <PricingRulesManager
         data={data}
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}

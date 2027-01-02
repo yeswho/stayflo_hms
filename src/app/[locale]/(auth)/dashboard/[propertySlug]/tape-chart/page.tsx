@@ -3,6 +3,7 @@ import type { TapeView } from '@/features/reservations/components/TapeToolbar';
 import type { TapeWindow } from '@/features/reservations/tape';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { assignRoom, autoAssignRooms, modifyReservation, previewModification, unassignRoom } from '@/features/reservations/actions';
 import { TapeChart } from '@/features/reservations/components/TapeChart';
@@ -59,7 +60,7 @@ export default async function TapeChartPage(props: TapeChartPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="tapeChart" />} title={t('title_bar')} description={t('title_bar_description')} />
       <TapeToolbar propertySlug={ctx.propertySlug} start={start} days={days} view={view} businessDate={ctx.businessDate} source={source} />
       {view === 'chart'
         ? (

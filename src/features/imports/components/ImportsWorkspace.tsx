@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Field } from '@/components/form/Field';
 import { describedBy, selectClass } from '@/components/form/fieldProps';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { IMPORT_TONE } from '@/components/statusTones';
@@ -58,7 +59,7 @@ export function ImportsWorkspace(props: {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} actions={props.batches.length > 0 && newButton} />
+      <PageHeader help={<PageGuide page="imports" />} title={t('title_bar')} description={t('title_bar_description')} actions={props.batches.length > 0 && newButton} />
 
       {!props.targets.storage && (
         <div

@@ -66,7 +66,7 @@ export function ExpenseForm(props: {
   const tp = useTranslations('Payables');
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const taxIdKind = useTaxIdKind();
-  const [values, setValues] = useState({ total: '', categoryId: '', method: 'cash' as (typeof METHODS)[number], vendorId: '', payee: '', payeeTaxId: '', reference: '', note: '', eventId: '' });
+  const [values, setValues] = useState({ total: '', description: '', categoryId: '', method: 'cash' as (typeof METHODS)[number], vendorId: '', payee: '', payeeTaxId: '', reference: '', note: '', eventId: '' });
   const [vat, setVat] = useState({ on: false, value: '', touched: false });
   const [receipt, setReceipt] = useState<{ key: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -88,6 +88,7 @@ export function ExpenseForm(props: {
       explain: (field, reason) => ({
         total: reason === 'decimals' ? tp('error_decimals', { currency: props.currency, digits: minorDigits(props.currency) }) : t('error_total'),
         vat: reason === 'not_registered' ? t('error_vat_vendor') : reason === 'off_rate' ? tp('error_vat_off_rate') : reason === 'over_amount' ? t('error_vat_over') : tp('error_vat'),
+        description: t('error_description'),
         categoryId: t('error_category'),
         vendorId: t('error_vendor'),
         payeeTaxId: reason === 'required_for_vat' ? t('error_pan_for_vat', { kind: taxIdKind }) : tp('error_tax_id', { kind: taxIdKind }),
@@ -130,6 +131,7 @@ export function ExpenseForm(props: {
       onSubmit={(event) => {
         event.preventDefault();
         form.submit({
+          description: values.description,
           categoryId: values.categoryId,
           total: values.total,
           vat: vatValue,
@@ -161,6 +163,18 @@ export function ExpenseForm(props: {
             aria-required="true"
             onChange={event => set({ total: event.target.value })}
             {...describedBy('x-total', err.total, true)}
+          />
+        </Field>
+
+        <Field id="x-description" label={t('description')} hint={t('description_hint')} error={err.description} required>
+          <Input
+            id="x-description"
+            autoComplete="off"
+            maxLength={120}
+            value={values.description}
+            aria-required="true"
+            onChange={event => set({ description: event.target.value })}
+            {...describedBy('x-description', err.description, true)}
           />
         </Field>
 

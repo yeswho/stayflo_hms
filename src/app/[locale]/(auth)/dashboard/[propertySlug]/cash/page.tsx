@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { countCash, transferCash } from '@/features/payables/actions';
 import { Cash } from '@/features/payables/components/Cash';
@@ -33,7 +34,7 @@ export default async function CashPage(props: CashPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('title_description')} />
+      <PageHeader help={<PageGuide page="cash" />} title={t('title')} description={t('title_description')} />
       <Cash
         view={await getCash(ctx)}
         currency={ctx.currency}

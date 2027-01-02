@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { PageMessage } from '@/features/dashboard/PageMessage';
 import { openBillingPortal, startBillingCheckout } from '@/features/platform/billingActions';
@@ -28,7 +29,7 @@ export default async function BillingPage(props: BillingPageProps) {
   // Back from Stripe Checkout (Unit 12.4): only says what to tell the owner; the plan changes by webhook
   const { checkout } = await props.searchParams;
 
-  const titleBar = <PageHeader title={t('title_bar')} description={t('title_bar_description')} />;
+  const titleBar = <PageHeader help={<PageGuide page="billing" />} title={t('title_bar')} description={t('title_bar_description')} />;
 
   if (!can(ctx, 'org.billing.manage')) {
     return (

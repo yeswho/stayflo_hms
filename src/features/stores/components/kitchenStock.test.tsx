@@ -100,7 +100,7 @@ describe('stock requests (Unit 15.5)', () => {
 
     await expect.element(page.getByText('Nothing is waiting.')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Ask the store' }).click();
+    await page.getByRole('button', { name: 'Request stock' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabelText('Item', { exact: true }).click();
     await userEvent.keyboard('ric');

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { acknowledgePrechecks, retryAudit, startAudit } from '@/features/night-audit/actions';
 import { NightAuditPrechecks } from '@/features/night-audit/components/NightAuditPrechecks';
@@ -33,7 +34,7 @@ export default async function NightAuditPage(props: NightAuditPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="nightAudit" />} title={t('title_bar')} description={t('title_bar_description')} />
       <NightAuditPrechecks
         data={await getNightAudit(ctx)}
         currency={ctx.currency}

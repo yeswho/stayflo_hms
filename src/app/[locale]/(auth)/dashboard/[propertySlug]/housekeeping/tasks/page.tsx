@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { assignTasks, autoSplitTasks, generateTasks, skipTask } from '@/features/housekeeping/actions';
 import { TaskManager } from '@/features/housekeeping/components/TaskManager';
@@ -30,7 +31,7 @@ export default async function TasksPage(props: TasksPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="hkTasks" />} title={t('title_bar')} description={t('title_bar_description')} />
       <TaskManager
         tasks={tasks}
         housekeepers={housekeepers}

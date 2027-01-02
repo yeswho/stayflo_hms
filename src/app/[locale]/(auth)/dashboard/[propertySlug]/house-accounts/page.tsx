@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { createHouseAccount } from '@/features/folio/actions';
 import { HouseAccounts } from '@/features/folio/components/HouseAccounts';
@@ -29,7 +30,7 @@ export default async function HouseAccountsPage(props: HouseAccountsPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="houseAccounts" />} title={t('title_bar')} description={t('title_bar_description')} />
       <HouseAccounts
         accounts={await getHouseAccounts(ctx)}
         currency={ctx.currency}

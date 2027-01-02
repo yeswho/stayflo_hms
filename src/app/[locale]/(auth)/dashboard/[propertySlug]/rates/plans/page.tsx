@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { createRatePlan, setRatePlanActive, updateRatePlan } from '@/features/rates/actions';
 import { RatePlansManager } from '@/features/rates/components/RatePlansManager';
@@ -31,7 +32,7 @@ export default async function RatePlansPage(props: RatePlansPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={canEdit ? t('title_bar_description') : t('read_only_description')} />
+      <PageHeader help={<PageGuide page="ratePlans" />} title={t('title_bar')} description={canEdit ? t('title_bar_description') : t('read_only_description')} />
       <RatePlansManager
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         plans={plans}

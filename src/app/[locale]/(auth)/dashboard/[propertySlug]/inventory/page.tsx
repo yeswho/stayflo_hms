@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { setOverbookAllowance } from '@/features/inventory/actions';
 import { InventoryManager } from '@/features/inventory/components/InventoryManager';
@@ -36,7 +37,7 @@ export default async function InventoryPage(props: InventoryPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={canEdit ? t('title_bar_description') : t('read_only_description')} />
+      <PageHeader help={<PageGuide page="inventory" />} title={t('title_bar')} description={canEdit ? t('title_bar_description') : t('read_only_description')} />
       <InventoryManager
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         grid={grid}

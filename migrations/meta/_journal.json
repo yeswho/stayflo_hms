@@ -1016,6 +1016,13 @@
       "when": 1798851050803,
       "tag": "0144_stock-issue-return",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1798854365604,
+      "tag": "0145_expense-description",
+      "breakpoints": true
     }
   ]
 }

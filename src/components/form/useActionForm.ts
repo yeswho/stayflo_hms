@@ -28,6 +28,8 @@ function useFormErrors(messages: FormMessages) {
     messages.explain?.(field, reason, detail) ?? t('field_invalid');
 
   return {
+    /** The form-level message for fields that need fixing. */
+    fieldsMessage: () => t('error_fields'),
     fromZod(error: z.ZodError): FieldErrors {
       const fields: FieldErrors = {};
       for (const issue of error.issues) {
@@ -85,6 +87,11 @@ export function useActionForm<S extends z.ZodType>(
     const parsed = schema.safeParse(values);
     if (!parsed.success) {
       setFieldErrors(errors.fromZod(parsed.error));
+      setMessage(errors.fieldsMessage());
+      // To the first field to fix, in the form being sent (its button or a field of it has the focus), once
+      // the errors are drawn: it may be scrolled out of sight
+      const form = (document.activeElement as HTMLElement | null)?.closest('form');
+      requestAnimationFrame(() => form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
     }
     setFieldErrors({});

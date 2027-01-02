@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { ReportQueryData } from '@/features/reports/model';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { downloadExport, exportReport } from '@/features/reports/actions';
 import { Reports } from '@/features/reports/components/Reports';
@@ -45,7 +46,7 @@ export default async function ReportsPage(props: ReportsPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="reports" />} title={t('title_bar')} description={t('title_bar_description')} />
       <Reports
         data={await getReports(ctx, parsed.success ? parsed.data : fallback)}
         reports={reports}

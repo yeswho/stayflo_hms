@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { createEquipmentItem, createVenue, setEquipmentItemActive, setVenueActive, updateEquipmentItem, updateEventSettings, updateVenue } from '@/features/events/actions';
 import { EquipmentManager } from '@/features/events/components/EquipmentManager';
@@ -37,7 +38,7 @@ export default async function VenuesPage(props: VenuesPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={edit ? t('title_bar_description') : t('read_only_description')} />
+      <PageHeader help={<PageGuide page="venues" />} title={t('title_bar')} description={edit ? t('title_bar_description') : t('read_only_description')} />
       <VenuesManager
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
         venues={await getVenueSetup(ctx)}

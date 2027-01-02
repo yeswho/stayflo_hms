@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { closeRequisition, issueRequisition, requestStock, withdrawRequisition } from '@/features/stores/actions';
 import { Requisitions } from '@/features/stores/components/Requisitions';
@@ -34,7 +35,7 @@ export default async function RequestsPage(props: RequestsPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title')} description={issuer ? t('description_issuer') : t('description_asker')} />
+      <PageHeader help={<PageGuide page="requisitions" />} title={t('title')} description={issuer ? t('description_issuer') : t('description_asker')} />
       <Requisitions
         view={await getRequisitions(ctx)}
         timezone={ctx.timezone}

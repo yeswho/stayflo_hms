@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import * as z from 'zod';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { postJournal } from '@/features/accounting/actions';
 import { TrialBalance } from '@/features/accounting/components/TrialBalance';
@@ -36,7 +37,7 @@ export default async function TrialBalancePage(props: TrialBalancePageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="trialBalance" />} title={t('title_bar')} description={t('title_bar_description')} />
       <TrialBalance
         data={await getTrialBalance(ctx, date)}
         businessDate={ctx.businessDate}

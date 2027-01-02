@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useTaxIdKind } from '@/hooks/useTaxIdKind';
-import { useRouter } from '@/libs/I18nNavigation';
+import { Link, useRouter } from '@/libs/I18nNavigation';
 import { cn } from '@/utils/Helpers';
 import { bpsToPercent, formatMoney, toDecimalString, toMinor } from '@/utils/money';
 import { formatAd, formatCount } from '@/utils/nepali-date';
@@ -77,7 +77,8 @@ export function VendorDetail(props: {
   const taxIdKind = useTaxIdKind();
   const locale = useLocale() === 'ne' ? 'ne' : 'en';
   const router = useRouter();
-  const { vendor, bills, payments, credits, options } = props.detail;
+  const { vendor, bills, payments, credits, spot, options } = props.detail;
+  const te = useTranslations('Expenses');
   const [sheet, setSheet] = useState<Sheetful>(null);
   const [key, setKey] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -493,6 +494,118 @@ export function VendorDetail(props: {
           </div>
         </section>
       )}
+
+      <section aria-labelledby="spot" className="space-y-2">
+        <div className="
+          flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1
+        "
+        >
+          <h2 id="spot" className="text-base font-semibold">{t('spot')}</h2>
+          {spot.count > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {t.rich('spot_total', {
+                total: money(spot.totalMinor),
+                n: spot.count,
+                count: formatCount(spot.count, locale),
+                b: chunks => <span className="num font-medium text-foreground">{chunks}</span>,
+              })}
+            </p>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">{t('spot_hint')}</p>
+        {spot.rows.length === 0
+          ? (
+              <p className="
+                rounded-md border bg-card px-4 py-6 text-sm
+                text-muted-foreground
+              "
+              >
+                {t('spot_none')}
+              </p>
+            )
+          : (
+              <div className="overflow-x-auto rounded-md border bg-card">
+                <table className="w-full text-sm">
+                  <caption className="sr-only">{t('spot')}</caption>
+                  <thead className="text-left text-xs text-muted-foreground">
+                    <tr className="border-b">
+                      <th scope="col" className={th}>{t('col_date')}</th>
+                      <th scope="col" className={th}>{te('description')}</th>
+                      <th
+                        scope="col"
+                        className={cn(th, `
+                          hidden
+                          sm:table-cell
+                        `)}
+                      >
+                        {t('col_method')}
+                      </th>
+                      <th scope="col" className={cn(th, 'text-right')}>{t('col_amount')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {spot.rows.map((e) => {
+                      const category = locale === 'ne' && e.categoryNe ? e.categoryNe : e.category;
+                      const off = e.status === 'reversed' || e.status === 'rejected';
+                      return (
+                        <tr
+                          key={e.id}
+                          className={cn(off && `text-muted-foreground`)}
+                        >
+                          <td className="px-4 py-2 num whitespace-nowrap">
+                            <Link
+                              href={`/dashboard/${props.property.propertySlug}/expenses?date=${e.businessDate}`}
+                              className="
+                                underline-offset-4
+                                hover:underline
+                                focus-visible:underline
+                                focus-visible:outline-none
+                              "
+                            >
+                              {formatAd(e.businessDate, locale)}
+                            </Link>
+                          </td>
+                          <td className="px-4 py-2">
+                            <span className="font-medium">{e.description ?? category}</span>
+                            {(e.status === 'waiting' || off) && (
+                              <StatusBadge
+                                tone={e.status === 'waiting' ? 'warn' : e.status === 'rejected' ? 'danger' : 'neutral'}
+                                className="ml-2 align-middle"
+                              >
+                                {te(`status_${e.status}`)}
+                              </StatusBadge>
+                            )}
+                            {e.description && (
+                              <span className="
+                                block text-xs text-muted-foreground
+                              "
+                              >
+                                {category}
+                              </span>
+                            )}
+                          </td>
+                          <td className="
+                            hidden px-4 py-2 text-muted-foreground
+                            sm:table-cell
+                          "
+                          >
+                            {t(`method_${e.method}`)}
+                          </td>
+                          <td className={cn(`
+                            px-4 py-2 text-right num whitespace-nowrap
+                          `, off && `line-through`)}
+                          >
+                            {money(e.totalMinor)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+        {spot.more && <p className="text-xs text-muted-foreground">{t('spot_more', { count: formatCount(spot.rows.length, locale) })}</p>}
+      </section>
 
       <Sheet open={sheet !== null} onOpenChange={next => !next && setSheet(null)}>
         <SheetContent className={sheet?.mode === 'bill'

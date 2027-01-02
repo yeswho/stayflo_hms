@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { createGuest, lookupGuests, openGuestIdScan, requestGuestIdScanUpload, revealGuestPii, updateGuest } from '@/features/guests/actions';
 import { GuestsWorkspace } from '@/features/guests/components/GuestsWorkspace';
@@ -40,7 +41,7 @@ export default async function GuestsPage(props: GuestsPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="guests" />} title={t('title_bar')} description={t('title_bar_description')} />
       <GuestsWorkspace
         rows={rows}
         query={query}

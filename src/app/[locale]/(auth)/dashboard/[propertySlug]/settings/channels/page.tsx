@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PageGuide } from '@/components/PageGuide';
 import { PageHeader } from '@/components/PageHeader';
 import { connectChannel, disconnectChannel, refreshChannelCatalog, resyncChannel, saveChannelMapping, setChannelStatus, simulateChannelBooking, testChannel } from '@/features/channels/actions';
 import { ChannelSettings } from '@/features/channels/components/ChannelSettings';
@@ -35,7 +36,7 @@ export default async function ChannelsSettingsPage(props: ChannelsPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title_bar')} description={t('title_bar_description')} />
+      <PageHeader help={<PageGuide page="channels" />} title={t('title_bar')} description={t('title_bar_description')} />
       <ChannelSettings
         connections={connections}
         property={{ propertySlug: ctx.propertySlug, propertyId: ctx.propertyId }}
