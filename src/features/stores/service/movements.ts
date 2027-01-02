@@ -1,8 +1,8 @@
-import type { CountStockData, IssueStockData, OpeningStockData, StockDepartment, StockMovementKind, TransferStockData, WasteStockData } from '../model';
+import type { CountStockData, IssueStockData, OpeningStockData, ReturnStockData, StockDepartment, StockMovementKind, TransferStockData, WasteStockData } from '../model';
 import type { AuditEntry } from '@/server/audit';
 import type { DbExecutor } from '@/server/db';
 import type { TenantContext } from '@/server/tenant';
-import { and, desc, eq, gt, inArray } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { postJournalEntry } from '@/features/accounting';
 import { expenseCategory } from '@/models/Schema';
 import { DomainError } from '@/server/errors';
@@ -195,6 +195,57 @@ export async function issueStock(ctx: TenantContext, tx: DbExecutor, input: Issu
   const issued = await issueLines(ctx, tx, input);
   await audit({ action: 'stores.issue', entityType: 'store', entityId: issued.from.id, after: { department: input.department, note: input.note, value: toDecimalString(issued.valueMinor, ctx.currency), lines: issued.logged } });
   return { valueMinor: issued.valueMinor.toString(), lines: issued.out.length };
+}
+
+/**
+ * Stock a department gives back unused (FR-28.4): no more than it took from this store, net of what it has
+ * given back before, and at the cost it left at (the average of those net issues; the last unit back takes
+ * whatever value is left), so returning everything reverses the issues exactly. One journal entry: Dr
+ * Inventory, Cr each item's expense account. The balance lock taken first also serializes two returns.
+ */
+export async function returnStock(ctx: TenantContext, tx: DbExecutor, input: ReturnStockData, audit: Audit) {
+  const into = await activeStore(tx, ctx, input.storeId, 'storeId');
+  const items = await itemsOf(tx, ctx, input.lines);
+  await lockAll(tx, ctx, input.lines.map(line => ({ storeId: into.id, itemId: line.itemId })));
+  const issued = await tx
+    .select({
+      itemId: stockMovement.itemId,
+      quantityMilli: sql<string>`(-sum(${stockMovement.quantityMilli}))::text`,
+      valueMinor: sql<string>`(-sum(${stockMovement.valueMinor}))::text`,
+    })
+    .from(stockMovement)
+    .where(and(
+      eq(stockMovement.orgId, ctx.orgId),
+      eq(stockMovement.propertyId, ctx.propertyId),
+      eq(stockMovement.storeId, into.id),
+      eq(stockMovement.department, input.department),
+      inArray(stockMovement.kind, ['issue', 'issue_return']),
+      inArray(stockMovement.itemId, input.lines.map(line => line.itemId)),
+    ))
+    .groupBy(stockMovement.itemId);
+  const net = new Map(issued.map(row => [row.itemId, { quantityMilli: BigInt(row.quantityMilli), valueMinor: BigInt(row.valueMinor) }]));
+  const back = input.lines.map((line, index) => {
+    const item = items.get(line.itemId)!;
+    const quantityMilli = toMilli(line.quantity);
+    const out = net.get(line.itemId) ?? { quantityMilli: 0n, valueMinor: 0n };
+    if (out.quantityMilli <= 0n) {
+      throw field(`lines.${index}.quantity`, 'not_issued', `${item.name} wasn't issued to ${input.department} from ${into.name}.`, 'CONFLICT');
+    }
+    if (quantityMilli > out.quantityMilli) {
+      const returnable = fromMilli(out.quantityMilli);
+      throw field(`lines.${index}.quantity`, 'over_returnable', `Only ${returnable} ${item.unit} of ${item.name} can come back to ${into.name}.`, 'CONFLICT', returnable);
+    }
+    const valueMinor = quantityMilli === out.quantityMilli ? out.valueMinor : divRoundHalfUp(out.valueMinor * quantityMilli, out.quantityMilli);
+    return { itemId: line.itemId, quantityMilli, valueMinor };
+  });
+  const { inventory } = await storesAccounts(tx, ctx);
+  const journalEntryId = await journal(tx, ctx, `Return from ${input.department} · ${into.name}`, back.map(line => ({ debit: inventory, credit: items.get(line.itemId)!.accountId, amountMinor: line.valueMinor })));
+  for (const line of back) {
+    await writeMove(tx, ctx, { storeId: into.id, itemId: line.itemId, kind: 'issue_return', quantityMilli: line.quantityMilli, valueMinor: line.valueMinor, department: input.department, reason: input.note, journalEntryId });
+  }
+  const valueMinor = back.reduce((sum, line) => sum + line.valueMinor, 0n);
+  await audit({ action: 'stores.issue_return', entityType: 'store', entityId: into.id, after: { department: input.department, note: input.note, value: toDecimalString(valueMinor, ctx.currency), lines: logged(items, ctx.currency, back) } });
+  return { valueMinor: valueMinor.toString(), lines: back.length };
 }
 
 /** Writes stock off with a reason (spoiled, broken, expired), journaled like an issue. */

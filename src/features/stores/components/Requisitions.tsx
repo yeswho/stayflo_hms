@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Field } from '@/components/form/Field';
 import { describedBy, textareaClass } from '@/components/form/fieldProps';
+import { SearchSelect } from '@/components/form/SearchSelect';
 import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -324,16 +325,19 @@ function RequestForm(props: { view: RequisitionsView; property: Property; save: 
                     >
                       {t('item')}
                     </Label>
-                    <select
+                    <SearchSelect
                       id={`r-${index}-item`}
-                      className={selectClass}
                       value={line.itemId}
+                      placeholder={t('item_pick')}
                       aria-invalid={err[`lines.${index}.itemId`] ? true : undefined}
-                      onChange={e => update(line.key, { itemId: e.target.value })}
-                    >
-                      <option value="">{t('item_pick')}</option>
-                      {view.items.filter(i => i.id === line.itemId || !used.has(i.id)).map(i => <option key={i.id} value={i.id}>{nameOf(i)}</option>)}
-                    </select>
+                      onChange={itemId => update(line.key, { itemId })}
+                      options={view.items.filter(i => i.id === line.itemId || !used.has(i.id)).map(i => ({
+                        value: i.id,
+                        label: nameOf(i),
+                        keywords: [i.name, i.nameNe],
+                        hint: t(`unit_${i.unit}` as 'unit_kg'),
+                      }))}
+                    />
                   </div>
                   <div className="space-y-1">
                     <Label

@@ -8,12 +8,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { seedAccounting } from '@/features/accounting';
 import * as schema from '@/models/Schema';
 import { systemTransaction, tenantTransaction } from '@/server/tx';
-import { issueStock, receiveOpeningStock, saveStockItem, saveStore, transferStock } from './actions';
+import { issueStock, receiveOpeningStock, returnStock, saveStockItem, saveStore, transferStock } from './actions';
 
 // Unit 15.4 on real Postgres (ADR-043): 10 kg of rice, then 8 issues of 3 kg and 4 transfers of 3 kg race
 // each other. Each locks the balance before it reads it, so they queue: exactly three go through, the rest
 // are refused as more than the store holds, the store never goes below zero, and its value reaches zero only
-// with its quantity. PGlite can't run this (one connection).
+// with its quantity. Returns take the same lock, so racing ones give back no more than was issued. PGlite can't run this (one connection).
 const h = vi.hoisted(() => ({
   db: undefined as unknown as NodePgDatabase<typeof schema>,
   session: {} as Record<string, unknown>,
@@ -86,5 +86,20 @@ describe.skipIf(!TEST_PG_URL)('concurrent stock issues (real Postgres)', () => {
     const negative = await systemTransaction(h.db, tx => tx.execute(sql`select count(*)::int as n from stock_movement where property_id = ${ids.property} and (balance_quantity_milli < 0 or balance_value_minor < 0)`));
 
     expect((negative as unknown as { rows: Array<{ n: number }> }).rows[0]!.n).toBe(0);
+  });
+
+  it('lets racing returns give back no more than the department took', async () => {
+    // The first test emptied the store: 10 kg more, 4 kg of it to events, then six returns of 1.5 kg race
+    expect((await call(receiveOpeningStock, { storeId: ids.main, note: null, lines: [{ itemId: ids.rice, quantity: '10', unitCost: '40' }] })).ok).toBe(true);
+    expect((await call(issueStock, { storeId: ids.main, department: 'events', note: null, lines: [{ itemId: ids.rice, quantity: '4' }] })).ok).toBe(true);
+
+    const back = await Promise.all(Array.from({ length: 6 }, () => call(returnStock, { storeId: ids.main, department: 'events', note: null, lines: [{ itemId: ids.rice, quantity: '1.5' }] })));
+
+    expect(back.filter(r => r.ok)).toHaveLength(2);
+    expect(back.filter(r => !r.ok).every(r => r.error.fieldErrors?.['lines.0.quantity']?.[0] === 'over_returnable')).toBe(true);
+
+    const [net] = await systemTransaction(h.db, tx => tx.select({ q: sql<string>`(-sum(${schema.stockMovement.quantityMilli}))::text` }).from(schema.stockMovement).where(and(eq(schema.stockMovement.propertyId, ids.property), eq(schema.stockMovement.department, 'events'))));
+
+    expect(net!.q).toBe('1000');
   });
 });

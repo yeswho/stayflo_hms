@@ -1009,6 +1009,13 @@
       "when": 1798804350851,
       "tag": "0143_event-equipment-rls",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1798851050803,
+      "tag": "0144_stock-issue-return",
+      "breakpoints": true
     }
   ]
 }

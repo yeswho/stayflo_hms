@@ -1,7 +1,7 @@
 'use server';
 
 import { action } from '@/server/action';
-import { CloseRequisitionInput, CountStockInput, IssueRequisitionInput, IssueStockInput, OpeningStockInput, RequestStockInput, SaveRecipeInput, SaveStockItemInput, SaveStoreInput, TransferStockInput, WasteStockInput } from './model';
+import { CloseRequisitionInput, CountStockInput, IssueRequisitionInput, IssueStockInput, OpeningStockInput, RequestStockInput, ReturnStockInput, SaveRecipeInput, SaveStockItemInput, SaveStoreInput, TransferStockInput, WasteStockInput } from './model';
 import * as catalog from './service/catalog';
 import * as movements from './service/movements';
 import * as recipes from './service/recipes';
@@ -29,6 +29,11 @@ export const receiveOpeningStock = action(
 export const issueStock = action(
   { name: 'stores.issue', scope: 'property', permission: 'stores.issue', idempotent: true, input: IssueStockInput },
   ({ ctx, tx, input, audit }) => movements.issueStock(ctx, tx, input, audit),
+);
+
+export const returnStock = action(
+  { name: 'stores.issue_return', scope: 'property', permission: 'stores.issue', idempotent: true, input: ReturnStockInput },
+  ({ ctx, tx, input, audit }) => movements.returnStock(ctx, tx, input, audit),
 );
 
 export const transferStock = action(

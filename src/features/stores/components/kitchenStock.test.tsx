@@ -2,7 +2,7 @@ import type { RecipesView, RequisitionRow, RequisitionsView } from '../queries';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import en from '@/locales/en.json';
 import ne from '@/locales/ne.json';
 import { Recipes } from './Recipes';
@@ -102,7 +102,9 @@ describe('stock requests (Unit 15.5)', () => {
 
     await page.getByRole('button', { name: 'Ask the store' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabelText('Item', { exact: true }).selectOptions(ID(10));
+    await dialog.getByLabelText('Item', { exact: true }).click();
+    await userEvent.keyboard('ric');
+    await page.getByRole('option', { name: /^Rice/ }).click();
 
     await expect.element(dialog.getByText('The store holds 5 kg.')).toBeVisible();
 
@@ -151,7 +153,9 @@ describe('recipes and food cost (Unit 15.5)', () => {
     await render(wrap(<Recipes view={recipes({ open: { menuItemId: ID(21), portions: 1, lines: [] } })} currency="NPR" base="/r" property={property} save={save} />));
     const dialog = page.getByRole('dialog');
     await dialog.getByLabelText('Portions it makes', { exact: false }).fill('5');
-    await dialog.getByLabelText('Item', { exact: true }).selectOptions(ID(10));
+    await dialog.getByLabelText('Item', { exact: true }).click();
+    await userEvent.keyboard('ric');
+    await page.getByRole('option', { name: /^Rice/ }).click();
     await dialog.getByLabelText('Quantity (kg)').fill('1');
 
     // 1 kg at NPR 110 makes 5 plates: NPR 22 a plate, 1.8% of NPR 1,200

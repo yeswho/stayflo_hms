@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Field } from '@/components/form/Field';
 import { describedBy, selectClass } from '@/components/form/fieldProps';
+import { SearchSelect } from '@/components/form/SearchSelect';
 import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -233,13 +234,12 @@ export function BillForm(props: {
                     )}
                   </div>
                   <Field id={id('account')} label={t('line_account')} error={at('accountId')}>
-                    <select
+                    <SearchSelect
                       id={id('account')}
-                      className={selectClass}
                       value={line.stockItemId ? `s:${line.stockItemId}` : line.categoryId ? `c:${line.categoryId}` : `a:${line.accountId}`}
-                      onChange={(event) => {
+                      onChange={(value) => {
                         // A category sets its account; a stock item goes to Inventory in a store; an account clears both
-                        const [kind, picked = ''] = event.target.value.split(':');
+                        const [kind, picked = ''] = value.split(':');
                         const category = props.options.categories.find(c => c.id === picked);
                         const item = props.options.stockItems.find(i => i.id === picked);
                         if (kind === 's' && item && props.options.inventoryAccountId) {
@@ -255,22 +255,13 @@ export function BillForm(props: {
                         }
                         update(line.key, kind === 'c' && category ? { categoryId: category.id, accountId: category.accountId, stockItemId: '', storeId: '' } : { categoryId: '', accountId: picked, stockItemId: '', storeId: '' });
                       }}
+                      options={[
+                        ...props.options.stockItems.map(i => ({ value: `s:${i.id}`, label: locale === 'ne' && i.nameNe ? i.nameNe : i.name, keywords: [i.name, i.nameNe], group: t('line_stock') })),
+                        ...props.options.categories.map(c => ({ value: `c:${c.id}`, label: locale === 'ne' && c.nameNe ? c.nameNe : c.name, keywords: [c.name, c.nameNe], group: t('line_categories') })),
+                        ...props.options.accounts.map(a => ({ value: `a:${a.id}`, label: `${a.code} · ${a.name}`, group: t('line_accounts') })),
+                      ]}
                       {...describedBy(id('account'), at('accountId'))}
-                    >
-                      {props.options.stockItems.length > 0 && (
-                        <optgroup label={t('line_stock')}>
-                          {props.options.stockItems.map(i => <option key={i.id} value={`s:${i.id}`}>{locale === 'ne' && i.nameNe ? i.nameNe : i.name}</option>)}
-                        </optgroup>
-                      )}
-                      {props.options.categories.length > 0 && (
-                        <optgroup label={t('line_categories')}>
-                          {props.options.categories.map(c => <option key={c.id} value={`c:${c.id}`}>{locale === 'ne' && c.nameNe ? c.nameNe : c.name}</option>)}
-                        </optgroup>
-                      )}
-                      <optgroup label={t('line_accounts')}>
-                        {props.options.accounts.map(a => <option key={a.id} value={`a:${a.id}`}>{`${a.code} · ${a.name}`}</option>)}
-                      </optgroup>
-                    </select>
+                    />
                   </Field>
                   {line.stockItemId && (
                     <Field id={id('store')} label={t('line_store')} hint={t('line_store_hint')} error={at('storeId') ?? at('stockItemId')}>

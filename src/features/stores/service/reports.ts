@@ -45,7 +45,7 @@ export async function consumptionBetween(tx: DbExecutor, scope: Scope, from: str
     select m.department::text as department, i.name as item, i.unit::text as unit, (-sum(m.quantity_milli))::text as quantity, (-sum(m.value_minor))::text as value
     from stock_movement m
     join stock_item i on i.id = m.item_id
-    where m.org_id = ${scope.orgId} and m.property_id = ${scope.propertyId} and m.kind = 'issue' and m.business_date between ${from} and ${to}
+    where m.org_id = ${scope.orgId} and m.property_id = ${scope.propertyId} and m.kind in ('issue', 'issue_return') and m.business_date between ${from} and ${to}
     group by m.department, i.name, i.unit
     order by m.department, i.name
   `);

@@ -3,12 +3,13 @@
 import type { StockDepartment, StockUnit } from '../model';
 import type { StockItemRow, StoresView } from '../queries';
 import type { ActionCall, ActionResult } from '@/server/action';
-import { ClipboardList, Package, Plus, X } from 'lucide-react';
+import { CircleAlert, ClipboardList, Package, Plus, Search, TriangleAlert, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Field } from '@/components/form/Field';
 import { describedBy, textareaClass } from '@/components/form/fieldProps';
+import { SearchSelect } from '@/components/form/SearchSelect';
 import { useActionForm } from '@/components/form/useActionForm';
 import { StatStrip } from '@/components/StatStrip';
 import { Button } from '@/components/ui/button';
@@ -20,11 +21,13 @@ import { cn } from '@/utils/Helpers';
 import { formatMoney, minorDigits } from '@/utils/money';
 import { formatAd, formatCount, toDevanagariDigits } from '@/utils/nepali-date';
 import { averageCost, fromMilli, toMilli } from '@/utils/quantity';
-import { IssueStockInput, OpeningStockInput, SaveStockItemInput, SaveStoreInput, STOCK_DEPARTMENTS, STOCK_UNITS, TransferStockInput, WasteStockInput } from '../model';
+import { search, searchIndex } from '@/utils/search';
+import { IssueStockInput, OpeningStockInput, ReturnStockInput, SaveStockItemInput, SaveStoreInput, STOCK_DEPARTMENTS, STOCK_UNITS, TransferStockInput, WasteStockInput } from '../model';
 import { QuantityInput } from './QuantityInput';
+import { StoresHelp } from './StoresHelp';
 
 type PropertyAction = (call: ActionCall<'property'>) => Promise<ActionResult<unknown>>;
-type Move = 'issue' | 'transfer' | 'waste' | 'opening';
+type Move = 'issue' | 'return' | 'transfer' | 'waste' | 'opening';
 type Sheetful = Move | 'item' | 'stores' | 'count' | null;
 
 const th = 'px-4 py-2 font-medium';
@@ -59,6 +62,8 @@ export function Stores(props: {
   issue: PropertyAction | null;
   transfer: PropertyAction | null;
   waste: PropertyAction | null;
+  /** Stock a department gives back unused. */
+  return: PropertyAction | null;
   canCount: boolean;
   /** Whether the kitchen's stock requests page is open to the viewer (Unit 15.5). */
   canRequests: boolean;
@@ -68,6 +73,10 @@ export function Stores(props: {
   const router = useRouter();
   const { view } = props;
   const [filter, setFilter] = useState<string>('all');
+  const [lowOnly, setLowOnly] = useState(false);
+  const [query, setQuery] = useState('');
+  const typed = useDeferredValue(query).trim();
+  const searchRef = useRef<HTMLInputElement>(null);
   const [sheet, setSheet] = useState<Sheetful>(null);
   const [editing, setEditing] = useState<StockItemRow | null>(null);
   const [submissionKey, setSubmissionKey] = useState(() => crypto.randomUUID());
@@ -90,11 +99,39 @@ export function Stores(props: {
   };
   // What the table shows: every item with stock, or everything for a store; switched-off items only while held
   const held = (item: StockItemRow) => (filter === 'all' ? item.held : item.held.filter(h => h.storeId === filter));
-  const shown = view.items.filter(item => item.isActive || held(item).length > 0);
+  // One store shows only what it holds or has held (an item that ran out stays, at 0, to be reordered);
+  // all stores also show active items not stocked anywhere yet, so a new item can be found
+  const inView = view.items.filter(item => held(item).length > 0 || (filter === 'all' && item.isActive));
   const quantityIn = (item: StockItemRow) => held(item).reduce((sum, h) => sum + toMilli(h.quantity), 0n);
   const valueIn = (item: StockItemRow) => held(item).reduce((sum, h) => sum + BigInt(h.valueMinor), 0n);
-  const totalValue = shown.reduce((sum, item) => sum + valueIn(item), 0n);
-  const low = view.items.filter(item => item.low);
+  const low = inView.filter(item => item.low);
+  // Ran out: stocked here before (all stores: somewhere) and nothing left now
+  const isOut = (item: StockItemRow) => item.isActive && held(item).length > 0 && quantityIn(item) === 0n;
+  const out = inView.filter(isOut);
+  const stocked = inView.filter(item => quantityIn(item) > 0n);
+  // Low but not out: the summary counts each item once
+  const lowOnlyCount = low.filter(item => !isOut(item)).length;
+  // What to buy: low or out, each once
+  const needs = inView.filter(item => item.low || isOut(item));
+  // The buy list: only what is at or below its reorder level (off again once nothing is low)
+  const listed = lowOnly && needs.length > 0 ? needs : inView;
+  // Search the items already on the page: no request per keystroke, deferred so typing never waits
+  const found = typed === '' ? null : new Set(search(searchIndex(listed, item => [item.name, item.nameNe, item.category, item.categoryNe]), typed).map(item => item.id));
+  const shown = found ? listed.filter(item => found.has(item.id)) : listed;
+  const filterStore = filter === 'all' ? null : view.stores.find(s => s.id === filter) ?? null;
+  const totalValue = inView.reduce((sum, item) => sum + valueIn(item), 0n);
+  useEffect(() => {
+    // `/` jumps to the search, as in most tools, unless a field or a sheet has the keyboard
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const inspected = view.movements ? view.items.find(item => item.id === view.movements!.itemId) ?? null : null;
   const manage = props.saveStore !== null;
 
@@ -105,7 +142,12 @@ export function Stores(props: {
           icon={Package}
           title={t('empty_stores_title')}
           description={manage ? t('empty_stores_manage') : t('empty_stores_read')}
-          action={manage ? <Button type="button" onClick={() => open('stores')}>{t('stores_manage')}</Button> : undefined}
+          action={(
+            <div className="flex flex-col items-center gap-3">
+              {manage && <Button type="button" onClick={() => open('stores')}>{t('stores_manage')}</Button>}
+              <StoresHelp trigger="link" />
+            </div>
+          )}
         />
         <Sheet open={sheet === 'stores'} onOpenChange={next => !next && setSheet(null)}>
           <SheetContent className="
@@ -126,6 +168,7 @@ export function Stores(props: {
         {props.issue && <Button type="button" onClick={() => open('issue')}>{t('issue')}</Button>}
         {props.transfer && activeStores.length > 1 && <Button type="button" variant="outline" onClick={() => open('transfer')}>{t('transfer')}</Button>}
         {props.waste && <Button type="button" variant="outline" onClick={() => open('waste')}>{t('waste')}</Button>}
+        {props.return && view.returnable.length > 0 && <Button type="button" variant="outline" onClick={() => open('return')}>{t('return')}</Button>}
         {props.canCount && <Button type="button" variant="outline" onClick={() => open('count')}>{t('count')}</Button>}
         {manage && (
           <div className="
@@ -184,7 +227,7 @@ export function Stores(props: {
         label={t('stats_label')}
         stats={[
           { label: t('stat_value'), value: money(totalValue), hint: filter === 'all' ? t('stat_value_hint_all') : t('stat_value_hint_store') },
-          { label: t('stat_items'), value: digits(String(shown.filter(item => quantityIn(item) > 0n).length)), hint: t('stat_items_hint') },
+          { label: t('stat_items'), value: digits(String(inView.filter(item => quantityIn(item) > 0n).length)), hint: t('stat_items_hint') },
           { label: t('stat_low'), value: (
             <span className={cn(low.length > 0 && `text-signal-warn`)}>
               {digits(String(low.length))}
@@ -195,36 +238,161 @@ export function Stores(props: {
       />
 
       <section aria-labelledby="stock-heading" className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 id="stock-heading" className="text-sm font-medium">{t('stock_heading')}</h2>
-          {view.stores.length > 1 && (
-            <div
-              role="radiogroup"
-              aria-label={t('filter_label')}
-              className="flex flex-wrap gap-1 rounded-md border p-1 text-sm"
+        <h2 id="stock-heading" className="text-sm font-medium">{t('stock_heading')}</h2>
+        {inView.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            <span className="num text-foreground">{digits(String(stocked.length))}</span>
+            {` ${t('summary_in')} · `}
+            <span className={cn('num', lowOnlyCount > 0
+              ? 'text-signal-warn'
+              : `text-foreground`)}
             >
-              {[{ id: 'all', label: t('filter_all') }, ...view.stores.map(s => ({ id: s.id, label: nameOf(s) }))].map(option => (
-                <label
-                  key={option.id}
+              {digits(String(lowOnlyCount))}
+            </span>
+            {` ${t('summary_low')} · `}
+            <span className={cn('num', out.length > 0
+              ? 'text-signal-danger'
+              : `text-foreground`)}
+            >
+              {digits(String(out.length))}
+            </span>
+            {` ${t('summary_out')}`}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {view.items.length > 0 && (
+            <div className="
+              flex w-full min-w-0 items-center gap-3
+              sm:w-auto sm:flex-1
+            "
+            >
+              <div className="
+                relative w-full
+                sm:max-w-xs
+              "
+              >
+                <Search
+                  aria-hidden="true"
                   className="
-                    cursor-pointer rounded-sm px-3 py-1
-                    has-checked:bg-primary has-checked:text-primary-foreground
-                    has-focus-visible:ring-2 has-focus-visible:ring-ring
+                    pointer-events-none absolute top-1/2 left-2.5 size-4
+                    -translate-y-1/2 text-muted-foreground
                   "
+                />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  aria-label={t('search_label')}
+                  aria-keyshortcuts="/"
+                  aria-controls="stock-table"
+                  placeholder={t('search_placeholder')}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && query !== '') {
+                      e.preventDefault();
+                      setQuery('');
+                    }
+                  }}
+                  className="
+                    peer h-9 w-full rounded-md border border-input bg-card pr-9
+                    pl-8 text-sm outline-none
+                    placeholder:text-muted-foreground
+                    focus-visible:border-ring focus-visible:ring-[3px]
+                    focus-visible:ring-ring/50
+                    [&::-webkit-search-cancel-button]:hidden
+                  "
+                />
+                {query === ''
+                  ? (
+                      <kbd
+                        aria-hidden="true"
+                        className="
+                          pointer-events-none absolute top-1/2 right-2 hidden
+                          -translate-y-1/2 rounded-sm border px-1.5 num text-xs
+                          text-muted-foreground
+                          peer-focus:hidden
+                          sm:block
+                        "
+                      >
+                        /
+                      </kbd>
+                    )
+                  : (
+                      <button
+                        type="button"
+                        aria-label={t('search_clear')}
+                        onClick={() => {
+                          setQuery('');
+                          searchRef.current?.focus();
+                        }}
+                        className="
+                          absolute top-1/2 right-1.5 flex size-6
+                          -translate-y-1/2 items-center justify-center
+                          rounded-sm text-muted-foreground
+                          hover:bg-accent hover:text-foreground
+                          focus-visible:ring-2 focus-visible:ring-ring
+                          focus-visible:outline-none
+                        "
+                      >
+                        <X aria-hidden="true" className="size-4" />
+                      </button>
+                    )}
+              </div>
+              {found && (
+                <p
+                  role="status"
+                  className="shrink-0 num text-xs text-muted-foreground"
                 >
-                  <input
-                    type="radio"
-                    name="store-filter"
-                    value={option.id}
-                    checked={filter === option.id}
-                    onChange={() => setFilter(option.id)}
-                    className="sr-only"
-                  />
-                  {option.label}
-                </label>
-              ))}
+                  {t('search_count', { shown: digits(String(shown.length)), total: digits(String(listed.length)) })}
+                </p>
+              )}
             </div>
           )}
+          <div className="flex flex-wrap items-center gap-3">
+            {needs.length > 0 && (
+              <label className="
+                flex cursor-pointer items-center gap-2 rounded-md border
+                border-signal-warn/40 bg-signal-warn/10 px-3 py-1.5 text-sm
+                text-signal-warn
+                has-focus-visible:ring-2 has-focus-visible:ring-ring
+              "
+              >
+                <input type="checkbox" className="size-4 accent-signal-warn" checked={lowOnly} onChange={e => setLowOnly(e.target.checked)} />
+                <TriangleAlert aria-hidden="true" className="size-4" />
+                {t('low_only', { count: digits(String(needs.length)) })}
+              </label>
+            )}
+            {view.stores.length > 1 && (
+              <div
+                role="radiogroup"
+                aria-label={t('filter_label')}
+                className="flex flex-wrap gap-1 rounded-md border p-1 text-sm"
+              >
+                {[{ id: 'all', label: t('filter_all') }, ...view.stores.map(s => ({ id: s.id, label: nameOf(s) }))].map(option => (
+                  <label
+                    key={option.id}
+                    className="
+                      cursor-pointer rounded-sm px-3 py-1
+                      has-checked:bg-primary has-checked:text-primary-foreground
+                      has-focus-visible:ring-2 has-focus-visible:ring-ring
+                    "
+                  >
+                    <input
+                      type="radio"
+                      name="store-filter"
+                      value={option.id}
+                      checked={filter === option.id}
+                      onChange={() => setFilter(option.id)}
+                      className="sr-only"
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
         {view.items.length === 0
           ? (
@@ -235,91 +403,186 @@ export function Stores(props: {
                 action={manage ? <Button type="button" onClick={() => open('item')}>{t('item_new')}</Button> : undefined}
               />
             )
-          : (
-              <div className="overflow-x-auto rounded-md border bg-card">
-                <table className="w-full text-sm">
-                  <thead className="border-b text-left text-muted-foreground">
-                    <tr>
-                      <th scope="col" className={th}>{t('col_item')}</th>
-                      <th scope="col" className={cn(th, 'text-right')}>{t('col_on_hand')}</th>
-                      <th scope="col" className={cn(th, hideMd, 'text-right')}>{t('col_average')}</th>
-                      <th scope="col" className={cn(th, 'text-right')}>{t('col_value')}</th>
-                      <th scope="col" className={cn(th, hideSm, 'text-right')}>{t('col_reorder')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {shown.map((item) => {
-                      const quantity = quantityIn(item);
-                      const value = valueIn(item);
-                      const average = averageCost({ quantityMilli: quantity, valueMinor: value });
-                      return (
-                        <tr
-                          key={item.id}
-                          className={cn('hover:bg-muted/40', !item.isActive && `
-                            text-muted-foreground
-                          `)}
-                        >
-                          <td className="px-4 py-2">
-                            <Link
-                              href={`${props.base}?item=${item.id}`}
-                              scroll={false}
-                              className="
-                                font-medium underline-offset-4
-                                hover:underline
-                                focus-visible:underline
-                                focus-visible:outline-none
-                              "
-                            >
-                              {nameOf(item)}
-                            </Link>
-                            <span className="
-                              block text-xs text-muted-foreground
+          : filterStore && inView.length === 0
+            ? (
+                <EmptyState
+                  icon={Package}
+                  title={t('empty_store_title', { store: nameOf(filterStore) })}
+                  description={t('empty_store_text', { opening: t('opening'), transfer: t('transfer') })}
+                  action={props.opening ? <Button type="button" variant="outline" onClick={() => open('opening')}>{t('opening')}</Button> : undefined}
+                />
+              )
+            : (
+                <div className="overflow-x-auto rounded-md border bg-card">
+                  <table id="stock-table" className="w-full text-sm">
+                    <thead className="border-b text-left text-muted-foreground">
+                      <tr>
+                        <th scope="col" className={th}>{t('col_item')}</th>
+                        <th scope="col" className={cn(th, 'text-right')}>{t('col_on_hand')}</th>
+                        <th scope="col" className={cn(th, hideMd, 'text-right')}>{t('col_average')}</th>
+                        <th scope="col" className={cn(th, 'text-right')}>{t('col_value')}</th>
+                        <th scope="col" className={cn(th, hideSm, 'text-right')}>{t('col_reorder')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {found && shown.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan={5}
+                            className="
+                              px-4 py-8 text-center text-muted-foreground
                             "
-                            >
-                              {nameOf({ name: item.category, nameNe: item.categoryNe })}
-                              {!item.isActive && ` · ${t('switched_off')}`}
-                            </span>
-                          </td>
-                          <td className="
-                            px-4 py-2 text-right num whitespace-nowrap
-                          "
                           >
-                            {digits(fromMilli(quantity))}
+                            {t('search_none', { query: typed })}
                             {' '}
-                            <span className="text-muted-foreground">{unit(item.unit)}</span>
-                            {item.low && (
-                              <span className="block text-xs text-signal-warn">
-                                {t('low')}
-                              </span>
-                            )}
-                          </td>
-                          <td className={cn(`
-                            px-4 py-2 text-right num whitespace-nowrap
-                            text-muted-foreground
-                          `, hideMd)}
-                          >
-                            {average === null ? '—' : money(average)}
-                          </td>
-                          <td className="
-                            px-4 py-2 text-right num whitespace-nowrap
-                          "
-                          >
-                            {money(value)}
-                          </td>
-                          <td className={cn(`
-                            px-4 py-2 text-right num whitespace-nowrap
-                            text-muted-foreground
-                          `, hideSm)}
-                          >
-                            {item.reorderLevel === '0' ? '—' : digits(item.reorderLevel)}
+                            <button
+                              type="button"
+                              className="
+                                text-foreground underline underline-offset-4
+                              "
+                              onClick={() => setQuery('')}
+                            >
+                              {t('search_clear')}
+                            </button>
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                      )}
+                      {shown.map((item) => {
+                        const quantity = quantityIn(item);
+                        const value = valueIn(item);
+                        const average = averageCost({ quantityMilli: quantity, valueMinor: value });
+                        const empty = isOut(item);
+                        return (
+                          <tr
+                            key={item.id}
+                            className={cn(empty
+                              ? `
+                                bg-signal-danger/10
+                                hover:bg-signal-danger/15
+                              `
+                              : item.low
+                                ? `
+                                  bg-signal-warn/10
+                                  hover:bg-signal-warn/15
+                                `
+                                : `hover:bg-muted/40`, !item.isActive && `
+                                  text-muted-foreground
+                                `)}
+                          >
+                            <td className="px-4 py-2">
+                              <Link
+                                href={`${props.base}?item=${item.id}`}
+                                scroll={false}
+                                className="
+                                  font-medium underline-offset-4
+                                  hover:underline
+                                  focus-visible:underline
+                                  focus-visible:outline-none
+                                "
+                              >
+                                {nameOf(item)}
+                              </Link>
+                              {empty && (
+                                <span className="
+                                  ml-2 inline-flex items-center gap-1
+                                  rounded-full border border-signal-danger/40
+                                  bg-signal-danger/10 px-2 py-px align-middle
+                                  text-xs font-medium whitespace-nowrap
+                                  text-signal-danger
+                                "
+                                >
+                                  <CircleAlert
+                                    aria-hidden="true"
+                                    className="size-3"
+                                  />
+                                  {t('out')}
+                                </span>
+                              )}
+                              {item.low && !empty && (
+                                <span className="
+                                  ml-2 inline-flex items-center gap-1
+                                  rounded-full border border-signal-warn/40
+                                  bg-signal-warn/10 px-2 py-px align-middle
+                                  text-xs font-medium whitespace-nowrap
+                                  text-signal-warn
+                                "
+                                >
+                                  <TriangleAlert
+                                    aria-hidden="true"
+                                    className="size-3"
+                                  />
+                                  {t('low')}
+                                </span>
+                              )}
+                              <span className="
+                                block text-xs text-muted-foreground
+                              "
+                              >
+                                {nameOf({ name: item.category, nameNe: item.categoryNe })}
+                                {!item.isActive && ` · ${t('switched_off')}`}
+                              </span>
+                            </td>
+                            <td className="
+                              px-4 py-2 text-right num whitespace-nowrap
+                            "
+                            >
+                              {item.held.length === 0
+                                ? (
+                                    <span className="
+                                      font-sans text-xs text-muted-foreground
+                                    "
+                                    >
+                                      {t('not_stocked')}
+                                    </span>
+                                  )
+                                : (
+                                    <>
+                                      <span className={cn(empty
+                                        ? `font-semibold text-signal-danger`
+                                        : item.low && `
+                                          font-semibold text-signal-warn
+                                        `)}
+                                      >
+                                        {digits(fromMilli(quantity))}
+                                      </span>
+                                      {' '}
+                                      <span className="text-muted-foreground">{unit(item.unit)}</span>
+                                    </>
+                                  )}
+                            </td>
+                            <td className={cn(`
+                              px-4 py-2 text-right num whitespace-nowrap
+                              text-muted-foreground
+                            `, hideMd)}
+                            >
+                              {average === null ? '—' : money(average)}
+                            </td>
+                            <td className="
+                              px-4 py-2 text-right num whitespace-nowrap
+                            "
+                            >
+                              {item.held.length === 0
+                                ? (
+                                    <span className="text-muted-foreground">
+                                      —
+                                    </span>
+                                  )
+                                : money(value)}
+                            </td>
+                            <td className={cn(`
+                              px-4 py-2 text-right num whitespace-nowrap
+                              text-muted-foreground
+                            `, hideSm)}
+                            >
+                              {item.reorderLevel === '0' ? '—' : digits(item.reorderLevel)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
       </section>
 
       <section aria-labelledby="counts-heading" className="space-y-3">
@@ -375,7 +638,7 @@ export function Stores(props: {
       </section>
 
       <Sheet open={sheet !== null} onOpenChange={next => !next && setSheet(null)}>
-        <SheetContent className={cn('w-full overflow-y-auto', sheet === 'issue' || sheet === 'transfer' || sheet === 'waste' || sheet === 'opening'
+        <SheetContent className={cn('w-full overflow-y-auto', sheet === 'issue' || sheet === 'return' || sheet === 'transfer' || sheet === 'waste' || sheet === 'opening'
           ? `sm:max-w-lg`
           : `sm:max-w-md`)}
         >
@@ -415,7 +678,7 @@ export function Stores(props: {
               </ul>
             </div>
           )}
-          {(sheet === 'issue' || sheet === 'transfer' || sheet === 'waste' || sheet === 'opening') && (
+          {(sheet === 'issue' || sheet === 'return' || sheet === 'transfer' || sheet === 'waste' || sheet === 'opening') && (
             <MoveForm
               kind={sheet}
               view={view}
@@ -453,7 +716,12 @@ export function Stores(props: {
                         className="flex justify-between px-3 py-2"
                       >
                         <span>{nameOf(view.stores.find(s => s.id === h.storeId) ?? { name: '', nameNe: null })}</span>
-                        <span className="num">{`${digits(h.quantity)} ${unit(inspected.unit)}`}</span>
+                        <span className={cn('num', h.quantity === '0' && `
+                          font-semibold text-signal-danger
+                        `)}
+                        >
+                          {`${digits(h.quantity)} ${unit(inspected.unit)}`}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -474,7 +742,11 @@ export function Stores(props: {
                             "
                           >
                             <span>
-                              {m.kind === 'issue' && m.department ? t('movement_issue_to', { department: t(`department_${m.department}`) }) : t(`movement_${m.kind}`)}
+                              {m.kind === 'issue' && m.department
+                                ? t('movement_issue_to', { department: t(`department_${m.department}`) })
+                                : m.kind === 'issue_return' && m.department
+                                  ? t('movement_issue_return_from', { department: t(`department_${m.department}`) })
+                                  : t(`movement_${m.kind}`)}
                               <span className="
                                 block text-xs text-muted-foreground
                               "
@@ -718,17 +990,30 @@ function MoveForm(props: {
   const { view, kind } = props;
   const stores = view.stores.filter(s => s.isActive);
   const nameOf = (row: { name: string; nameNe: string | null }) => (locale === 'ne' && row.nameNe ? row.nameNe : row.name);
-  const first = stores.find(s => s.id === props.initialStoreId) ?? stores[0];
+  // A return starts in a store some department can give something back to
+  const first = stores.find(s => s.id === props.initialStoreId && (kind !== 'return' || view.returnable.some(r => r.storeId === s.id)))
+    ?? (kind === 'return' ? stores.find(s => view.returnable.some(r => r.storeId === s.id)) : undefined)
+    ?? stores[0];
   const [storeId, setStoreId] = useState(first?.id ?? '');
   const [toStoreId, setToStoreId] = useState(stores.find(s => s.id !== first?.id)?.id ?? '');
-  const [department, setDepartment] = useState<StockDepartment>('kitchen');
+  const [department, setDepartment] = useState<StockDepartment>(() =>
+    kind === 'return' ? (view.returnable.find(r => r.storeId === first?.id)?.department ?? 'kitchen') : 'kitchen');
   const [text, setText] = useState('');
   const blank = (): LineDraft => ({ key: crypto.randomUUID(), itemId: '', quantity: '', unitCost: '' });
   const [lines, setLines] = useState<LineDraft[]>(() => [blank()]);
   const heldIn = (itemId: string) => view.items.find(i => i.id === itemId)?.held.find(h => h.storeId === storeId)?.quantity ?? '0';
-  // Out of a store: only what it holds; opening stock: any active item
-  const choices = kind === 'opening' ? view.items.filter(i => i.isActive) : view.items.filter(i => i.held.some(h => h.storeId === storeId));
-  const schema = { issue: IssueStockInput, transfer: TransferStockInput, waste: WasteStockInput, opening: OpeningStockInput }[kind];
+  const returnableOf = (itemId: string) => view.returnable.find(r => r.storeId === storeId && r.department === department && r.itemId === itemId)?.quantity ?? '0';
+  // Out of a store: only what it holds; back into one: what the department took from it; opening stock: any active item
+  const choices = kind === 'opening'
+    ? view.items.filter(i => i.isActive)
+    : kind === 'return'
+      ? view.items.filter(i => view.returnable.some(r => r.storeId === storeId && r.department === department && r.itemId === i.id))
+      : view.items.filter(i => i.held.some(h => h.storeId === storeId && h.quantity !== '0'));
+  const digitsOf = (quantity: string) => (locale === 'ne' ? toDevanagariDigits(quantity) : quantity);
+  const lineHint = (item: { id: string; unit: StockUnit }) => kind === 'return'
+    ? t('can_return', { department: t(`department_${department}`), quantity: digitsOf(returnableOf(item.id)), unit: t(`unit_${item.unit}`) })
+    : t('holds', { quantity: digitsOf(heldIn(item.id)), unit: t(`unit_${item.unit}`) });
+  const schema = { issue: IssueStockInput, return: ReturnStockInput, transfer: TransferStockInput, waste: WasteStockInput, opening: OpeningStockInput }[kind];
   const form = useActionForm(
     schema as typeof IssueStockInput,
     input => props.save({ ...props.property, input, idempotencyKey: props.submissionKey }),
@@ -737,7 +1022,11 @@ function MoveForm(props: {
       detailKeys: ['accounts'],
       explain: (field, reason, detail) => {
         if (field.endsWith('.quantity')) {
-          return reason === 'over_balance' ? t('error_over_balance', { held: detail[field]?.[1] ?? '0' }) : t('error_quantity');
+          return reason === 'over_balance'
+            ? t('error_over_balance', { held: detail[field]?.[1] ?? '0' })
+            : reason === 'over_returnable'
+              ? t('error_over_returnable', { quantity: detail[field]?.[1] ?? '0' })
+              : reason === 'not_issued' ? t('error_not_issued') : t('error_quantity');
         }
         if (field.endsWith('.unitCost')) {
           return reason === 'decimals' ? t('error_decimals', { currency: props.currency, digits: minorDigits(props.currency) }) : t('error_cost');
@@ -764,7 +1053,7 @@ function MoveForm(props: {
     const payload = kind === 'opening'
       ? picked.map(l => ({ itemId: l.itemId, quantity: l.quantity, unitCost: l.unitCost }))
       : picked.map(l => ({ itemId: l.itemId, quantity: l.quantity }));
-    const input = kind === 'issue'
+    const input = kind === 'issue' || kind === 'return'
       ? { storeId, department, note: text, lines: payload }
       : kind === 'transfer'
         ? { fromStoreId: storeId, toStoreId, note: text, lines: payload }
@@ -783,11 +1072,11 @@ function MoveForm(props: {
       message={form.message}
       onSubmit={submit}
     >
-      <div className={cn('grid gap-3', kind === 'transfer' || kind === 'issue'
+      <div className={cn('grid gap-3', kind === 'transfer' || kind === 'issue' || kind === 'return'
         ? `grid-cols-2`
         : '')}
       >
-        <Field id="m-store" label={kind === 'transfer' ? t('from_store') : kind === 'opening' ? t('into_store') : t('store')} error={err.storeId ?? err.fromStoreId}>
+        <Field id="m-store" label={kind === 'transfer' ? t('from_store') : kind === 'opening' || kind === 'return' ? t('into_store') : t('store')} error={err.storeId ?? err.fromStoreId}>
           <select
             id="m-store"
             className={selectClass}
@@ -810,9 +1099,19 @@ function MoveForm(props: {
             </select>
           </Field>
         )}
-        {kind === 'issue' && (
-          <Field id="m-dept" label={t('department')}>
-            <select id="m-dept" className={selectClass} value={department} onChange={e => setDepartment(e.target.value as StockDepartment)}>
+        {(kind === 'issue' || kind === 'return') && (
+          <Field id="m-dept" label={kind === 'return' ? t('return_from') : t('department')}>
+            <select
+              id="m-dept"
+              className={selectClass}
+              value={department}
+              onChange={(e) => {
+                setDepartment(e.target.value as StockDepartment);
+                if (kind === 'return') {
+                  setLines([blank()]);
+                }
+              }}
+            >
               {STOCK_DEPARTMENTS.map(d => <option key={d} value={d}>{t(`department_${d}`)}</option>)}
             </select>
           </Field>
@@ -829,7 +1128,7 @@ function MoveForm(props: {
                 text-muted-foreground
               "
               >
-                {kind === 'opening' ? t('no_items') : t('store_empty')}
+                {kind === 'opening' ? t('no_items') : kind === 'return' ? t('return_none', { department: t(`department_${department}`) }) : t('store_empty')}
               </p>
             )
           : (
@@ -851,16 +1150,19 @@ function MoveForm(props: {
                           >
                             {t('item')}
                           </Label>
-                          <select
+                          <SearchSelect
                             id={`m-${index}-item`}
-                            className={selectClass}
                             value={line.itemId}
+                            placeholder={t('item_pick')}
                             aria-invalid={at('itemId') ? true : undefined}
-                            onChange={e => update(line.key, { itemId: e.target.value })}
-                          >
-                            <option value="">{t('item_pick')}</option>
-                            {choices.filter(i => i.id === line.itemId || !used.has(i.id)).map(i => <option key={i.id} value={i.id}>{nameOf(i)}</option>)}
-                          </select>
+                            onChange={itemId => update(line.key, { itemId })}
+                            options={choices.filter(i => i.id === line.itemId || !used.has(i.id)).map(i => ({
+                              value: i.id,
+                              label: nameOf(i),
+                              keywords: [i.name, i.nameNe, i.category],
+                              hint: kind === 'opening' ? t(`unit_${i.unit}`) : lineHint(i),
+                            }))}
+                          />
                         </div>
                         <div className="space-y-1">
                           <Label
@@ -922,7 +1224,7 @@ function MoveForm(props: {
                             id={`m-${index}-held`}
                             className="text-xs text-muted-foreground"
                           >
-                            {t('holds', { quantity: locale === 'ne' ? toDevanagariDigits(heldIn(item.id)) : heldIn(item.id), unit: t(`unit_${item.unit}`) })}
+                            {lineHint(item)}
                           </p>
                         )}
                     </li>

@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Field } from '@/components/form/Field';
 import { describedBy } from '@/components/form/fieldProps';
+import { SearchSelect } from '@/components/form/SearchSelect';
 import { useActionForm } from '@/components/form/useActionForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,12 +28,6 @@ const th = 'px-4 py-2 font-medium';
 const hideSm = `
   hidden
   sm:table-cell
-`;
-const selectClass = `
-  h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs
-  outline-none
-  focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50
-  aria-invalid:border-destructive
 `;
 const QUANTITY = /^\d{1,7}(?:\.\d{1,3})?$/;
 
@@ -295,17 +290,20 @@ function RecipeForm(props: {
                             >
                               {t('item')}
                             </Label>
-                            <select
+                            <SearchSelect
                               id={`rc-${index}-item`}
-                              className={selectClass}
                               value={line.itemId}
+                              placeholder={t('item_pick')}
                               disabled={readOnly}
                               aria-invalid={err[`lines.${index}.itemId`] ? true : undefined}
-                              onChange={e => update(line.key, { itemId: e.target.value })}
-                            >
-                              <option value="">{t('item_pick')}</option>
-                              {props.items.filter(i => i.id === line.itemId || (i.isActive && !used.has(i.id))).map(i => <option key={i.id} value={i.id}>{nameOf(i)}</option>)}
-                            </select>
+                              onChange={itemId => update(line.key, { itemId })}
+                              options={props.items.filter(i => i.id === line.itemId || (i.isActive && !used.has(i.id))).map(i => ({
+                                value: i.id,
+                                label: nameOf(i),
+                                keywords: [i.name, i.nameNe],
+                                hint: t(`unit_${i.unit}`),
+                              }))}
+                            />
                           </div>
                           <div className="space-y-1">
                             <Label

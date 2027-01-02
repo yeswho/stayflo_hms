@@ -179,7 +179,7 @@ export async function foodCostBetween(tx: DbExecutor, scope: Scope, from: string
     issued as (
       select m.item_id, -sum(m.quantity_milli) as milli, -sum(m.value_minor) as value
       from stock_movement m
-      where m.org_id = ${scope.orgId} and m.property_id = ${scope.propertyId} and m.kind = 'issue' and m.department = 'kitchen' and m.business_date between ${from} and ${to}
+      where m.org_id = ${scope.orgId} and m.property_id = ${scope.propertyId} and m.kind in ('issue', 'issue_return') and m.department = 'kitchen' and m.business_date between ${from} and ${to}
       group by m.item_id
     )
     select i.id, i.name, i.unit::text as unit,
@@ -208,6 +208,6 @@ export async function kitchenIssuedOn(tx: DbExecutor, scope: Scope, date: string
   const [row] = await tx
     .select({ value: sql<string>`coalesce(-sum(${stockMovement.valueMinor}), 0)::text` })
     .from(stockMovement)
-    .where(and(eq(stockMovement.orgId, scope.orgId), eq(stockMovement.propertyId, scope.propertyId), eq(stockMovement.kind, 'issue'), eq(stockMovement.department, 'kitchen'), eq(stockMovement.businessDate, date)));
+    .where(and(eq(stockMovement.orgId, scope.orgId), eq(stockMovement.propertyId, scope.propertyId), inArray(stockMovement.kind, ['issue', 'issue_return']), eq(stockMovement.department, 'kitchen'), eq(stockMovement.businessDate, date)));
   return BigInt(row?.value ?? '0');
 }

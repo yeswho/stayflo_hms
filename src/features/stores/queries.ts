@@ -24,7 +24,7 @@ export type StockItemRow = {
   categoryNe: string | null;
   reorderLevel: string;
   isActive: boolean;
-  /** What each store holds of it (stores holding nothing are left out). */
+  /** What each store holds of it, 0 where it ran out; stores it has never been in are left out. */
   held: Array<{ storeId: string; quantity: string; valueMinor: string }>;
   quantity: string;
   valueMinor: string;
@@ -54,6 +54,8 @@ export type StoresView = {
   counts: CountRow[];
   /** The item whose movements the side sheet shows (`?item=`), newest first. */
   movements: { itemId: string; rows: MovementRow[] } | null;
+  /** What each department took from each store and hasn't given back: what Return to store offers. */
+  returnable: Array<{ storeId: string; department: StockDepartment; itemId: string; quantity: string }>;
 };
 
 const staffName = sql<string>`coalesce((select coalesce(${orgMember.displayName}, ${orgMember.email}) from ${orgMember} where ${orgMember.orgId} = ${stockMovement.orgId} and ${orgMember.userId} = ${stockMovement.createdBy} limit 1), '')`;
@@ -82,7 +84,12 @@ export async function getStores(ctx: TenantContext, options: { itemId?: string |
     const balances = await tx
       .select({ storeId: stockBalance.storeId, itemId: stockBalance.itemId, quantityMilli: stockBalance.quantityMilli, valueMinor: stockBalance.valueMinor })
       .from(stockBalance)
-      .where(and(eq(stockBalance.orgId, ctx.orgId), eq(stockBalance.propertyId, ctx.propertyId), sql`${stockBalance.quantityMilli} > 0`));
+      .where(and(
+        eq(stockBalance.orgId, ctx.orgId),
+        eq(stockBalance.propertyId, ctx.propertyId),
+        // What a store holds, and what it held and ran out of (a count of an empty shelf moves nothing)
+        sql`(${stockBalance.quantityMilli} > 0 or exists (select 1 from stock_movement m where m.property_id = ${stockBalance.propertyId} and m.item_id = ${stockBalance.itemId} and m.store_id = ${stockBalance.storeId}))`,
+      ));
     const items = itemRows.map((row) => {
       const mine = balances.filter(balance => balance.itemId === row.id);
       const quantityMilli = mine.reduce((sum, balance) => sum + balance.quantityMilli, 0n);
@@ -159,14 +166,31 @@ export async function getStores(ctx: TenantContext, options: { itemId?: string |
         })),
       };
     }
-    return { stores, items, categories, counts, movements };
+    const out = await tx
+      .select({
+        storeId: stockMovement.storeId,
+        department: stockMovement.department,
+        itemId: stockMovement.itemId,
+        quantityMilli: sql<string>`(-sum(${stockMovement.quantityMilli}))::text`,
+      })
+      .from(stockMovement)
+      .where(and(eq(stockMovement.orgId, ctx.orgId), eq(stockMovement.propertyId, ctx.propertyId), inArray(stockMovement.kind, ['issue', 'issue_return'])))
+      .groupBy(stockMovement.storeId, stockMovement.department, stockMovement.itemId)
+      .having(sql`sum(${stockMovement.quantityMilli}) < 0`);
+    const returnable = out.map(row => ({ storeId: row.storeId, department: row.department!, itemId: row.itemId, quantity: fromMilli(BigInt(row.quantityMilli)) }));
+    return { stores, items, categories, counts, movements, returnable };
   });
 }
 
 export type CountSheetView = {
   store: { id: string; name: string };
-  /** Every active item, and any switched-off one the store still holds, with what StayFlo expects. */
+  /**
+   * What the store holds or has held (ran out: expected 0), with what StayFlo expects; a switched-off item
+   * only while it still holds some.
+   */
   items: Array<{ id: string; name: string; nameNe: string | null; unit: StockUnit; expected: string }>;
+  /** Active items never in this store, to add when the count finds one there. */
+  others: Array<{ id: string; name: string; nameNe: string | null; unit: StockUnit }>;
 };
 
 /** The count screen of one active store, or null when there is none. */
@@ -180,7 +204,16 @@ export async function getCountSheet(ctx: TenantContext, storeId: string): Promis
       return null;
     }
     const rows = await tx
-      .select({ id: stockItem.id, name: stockItem.name, nameNe: stockItem.nameNe, unit: stockItem.unit, isActive: stockItem.isActive, expected: sql<string>`coalesce(${stockBalance.quantityMilli}, 0)::text` })
+      .select({
+        id: stockItem.id,
+        name: stockItem.name,
+        nameNe: stockItem.nameNe,
+        unit: stockItem.unit,
+        isActive: stockItem.isActive,
+        expected: sql<string>`coalesce(${stockBalance.quantityMilli}, 0)::text`,
+        // Has stock ever moved here (an empty balance a count made, or a refusal left, doesn't count)
+        moved: sql<boolean>`exists (select 1 from stock_movement m where m.property_id = ${stockItem.propertyId} and m.item_id = ${stockItem.id} and m.store_id = ${at.id})`,
+      })
       .from(stockItem)
       .leftJoin(stockBalance, and(eq(stockBalance.itemId, stockItem.id), eq(stockBalance.storeId, at.id)))
       .where(and(eq(stockItem.orgId, ctx.orgId), eq(stockItem.propertyId, ctx.propertyId)))
@@ -188,8 +221,11 @@ export async function getCountSheet(ctx: TenantContext, storeId: string): Promis
     return {
       store: at,
       items: rows
-        .filter(row => row.isActive || BigInt(row.expected) > 0n)
+        .filter(row => BigInt(row.expected) > 0n || (row.isActive && row.moved))
         .map(row => ({ id: row.id, name: row.name, nameNe: row.nameNe, unit: row.unit, expected: fromMilli(BigInt(row.expected)) })),
+      others: rows
+        .filter(row => row.isActive && BigInt(row.expected) === 0n && !row.moved)
+        .map(row => ({ id: row.id, name: row.name, nameNe: row.nameNe, unit: row.unit })),
     };
   });
 }

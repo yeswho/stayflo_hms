@@ -291,7 +291,9 @@ describe('a bill line by category (Unit 15.2)', () => {
 
     await page.getByLabelText('Bill number').fill('SM-9');
     await page.getByLabelText('Description').fill('Soap');
-    await page.getByLabelText('Account').selectOptions(`c:${ID(2)}`);
+    await page.getByLabelText('Account').click();
+    await userEvent.keyboard('guest');
+    await page.getByRole('option', { name: /^Guest and cleaning/ }).click();
     await page.getByLabelText('Price').fill('1000');
     await page.getByRole('button', { name: 'Record bill' }).click();
 

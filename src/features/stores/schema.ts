@@ -239,12 +239,12 @@ export const stockMovement = pgTable(
     index('stock_movement_date_idx').on(t.propertyId, t.businessDate),
     index('stock_movement_bill_idx').on(t.billId),
     check('stock_movement_direction', sql`case
-      when ${t.kind} in ('receipt', 'opening', 'transfer_in') then ${t.quantityMilli} > 0 and ${t.valueMinor} >= 0
+      when ${t.kind}::text in ('receipt', 'opening', 'transfer_in', 'issue_return') then ${t.quantityMilli} > 0 and ${t.valueMinor} >= 0
       when ${t.kind} in ('issue', 'transfer_out', 'waste', 'return') then ${t.quantityMilli} < 0 and ${t.valueMinor} <= 0
       else ${t.quantityMilli} <> 0 and sign(${t.valueMinor}) in (0, sign(${t.quantityMilli}))
     end`),
     check('stock_movement_balance', sql`${t.balanceQuantityMilli} >= 0 and ${t.balanceValueMinor} >= 0 and (${t.balanceQuantityMilli} > 0 or ${t.balanceValueMinor} = 0)`),
-    check('stock_movement_department', sql`(${t.kind} = 'issue') = (${t.department} is not null)`),
+    check('stock_movement_department', sql`(${t.kind}::text in ('issue', 'issue_return')) = (${t.department} is not null)`),
     check('stock_movement_reason', sql`(${t.reason} is null or length(trim(${t.reason})) between 1 and 300) and (${t.kind} not in ('waste', 'adjustment') or ${t.reason} is not null)`),
     check('stock_movement_transfer', sql`(${t.kind} in ('transfer_out', 'transfer_in')) = (${t.transferId} is not null)`),
     check('stock_movement_count', sql`(${t.kind} = 'adjustment') = (${t.countId} is not null)`),

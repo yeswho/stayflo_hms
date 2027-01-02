@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/PageHeader';
-import { issueStock, receiveOpeningStock, saveStockItem, saveStore, transferStock, wasteStock } from '@/features/stores/actions';
+import { issueStock, receiveOpeningStock, returnStock, saveStockItem, saveStore, transferStock, wasteStock } from '@/features/stores/actions';
 import { Stores } from '@/features/stores/components/Stores';
+import { StoresHelp } from '@/features/stores/components/StoresHelp';
 import { getStores } from '@/features/stores/queries';
 import { can } from '@/server/rbac';
 import { requireTenantPage } from '@/server/tenant';
@@ -22,7 +23,7 @@ export async function generateMetadata(props: StoresPageProps): Promise<Metadata
 
 /**
  * Operations → Stores (Unit 15.4, FR-28.4): stores.read to see stock; stores.manage for stores, items and
- * opening stock; stores.issue for issues, transfers and waste; stores.count for the count screen.
+ * opening stock; stores.issue for issues, returns, transfers and waste; stores.count for the count screen.
  */
 export default async function StoresPage(props: StoresPageProps) {
   const { locale, propertySlug } = await props.params;
@@ -38,7 +39,7 @@ export default async function StoresPage(props: StoresPageProps) {
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('title_description')} />
+      <PageHeader title={t('title')} description={t('title_description')} help={<StoresHelp />} />
       <Stores
         view={await getStores(ctx, { itemId: item ?? null })}
         currency={ctx.currency}
@@ -50,6 +51,7 @@ export default async function StoresPage(props: StoresPageProps) {
         issue={issuer ? issueStock : null}
         transfer={issuer ? transferStock : null}
         waste={issuer ? wasteStock : null}
+        return={issuer ? returnStock : null}
         canCount={can(ctx, 'stores.count')}
         canRequests={issuer || can(ctx, 'stores.request')}
       />

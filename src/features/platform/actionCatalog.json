@@ -6588,7 +6588,7 @@
     "idempotent": true,
     "exportName": "countStock",
     "file": "src/features/stores/actions.ts",
-    "line": 44,
+    "line": 49,
     "input": [
       {
         "name": "storeId",
@@ -6618,6 +6618,40 @@
     "exportName": "issueStock",
     "file": "src/features/stores/actions.ts",
     "line": 29,
+    "input": [
+      {
+        "name": "storeId",
+        "type": "string",
+        "optional": false
+      },
+      {
+        "name": "department",
+        "type": "'other' | 'rooms' | 'events' | 'kitchen' | 'housekeeping' | 'engineering'",
+        "optional": false
+      },
+      {
+        "name": "note",
+        "type": "string | null",
+        "optional": false
+      },
+      {
+        "name": "lines",
+        "type": "{ itemId: string; quantity: string; }[]",
+        "optional": false
+      }
+    ]
+  },
+  {
+    "id": "stores.issue_return",
+    "name": "stores.issue_return",
+    "kind": "staff",
+    "feature": "stores",
+    "scope": "property",
+    "permission": "stores.issue",
+    "idempotent": true,
+    "exportName": "returnStock",
+    "file": "src/features/stores/actions.ts",
+    "line": 34,
     "input": [
       {
         "name": "storeId",
@@ -6729,7 +6763,7 @@
     "idempotent": false,
     "exportName": "saveRecipe",
     "file": "src/features/stores/actions.ts",
-    "line": 76,
+    "line": 81,
     "input": [
       {
         "name": "menuItemId",
@@ -6758,7 +6792,7 @@
     "idempotent": false,
     "exportName": "closeRequisition",
     "file": "src/features/stores/actions.ts",
-    "line": 70,
+    "line": 75,
     "input": [
       {
         "name": "requisitionId",
@@ -6782,7 +6816,7 @@
     "idempotent": true,
     "exportName": "requestStock",
     "file": "src/features/stores/actions.ts",
-    "line": 52,
+    "line": 57,
     "input": [
       {
         "name": "storeId",
@@ -6811,7 +6845,7 @@
     "idempotent": true,
     "exportName": "issueRequisition",
     "file": "src/features/stores/actions.ts",
-    "line": 64,
+    "line": 69,
     "input": [
       {
         "name": "requisitionId",
@@ -6835,7 +6869,7 @@
     "idempotent": false,
     "exportName": "withdrawRequisition",
     "file": "src/features/stores/actions.ts",
-    "line": 58,
+    "line": 63,
     "input": [
       {
         "name": "requisitionId",
@@ -6893,7 +6927,7 @@
     "idempotent": true,
     "exportName": "transferStock",
     "file": "src/features/stores/actions.ts",
-    "line": 34,
+    "line": 39,
     "input": [
       {
         "name": "fromStoreId",
@@ -6927,7 +6961,7 @@
     "idempotent": true,
     "exportName": "wasteStock",
     "file": "src/features/stores/actions.ts",
-    "line": 39,
+    "line": 44,
     "input": [
       {
         "name": "storeId",

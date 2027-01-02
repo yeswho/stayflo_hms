@@ -12,7 +12,8 @@ export type StockUnit = (typeof STOCK_UNITS)[number];
  * off with a reason; adjustment: a count's difference; return: out again when the bill that brought it in
  * is cancelled.
  */
-export const STOCK_MOVEMENT_KINDS = ['receipt', 'opening', 'issue', 'transfer_out', 'transfer_in', 'waste', 'adjustment', 'return'] as const;
+/** `return` is stock going back to a vendor on a cancelled bill; `issue_return` is a department giving issued stock back. */
+export const STOCK_MOVEMENT_KINDS = ['receipt', 'opening', 'issue', 'transfer_out', 'transfer_in', 'waste', 'adjustment', 'return', 'issue_return'] as const;
 
 export const STOCK_DEPARTMENTS = ['kitchen', 'housekeeping', 'rooms', 'engineering', 'events', 'other'] as const;
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number];
@@ -61,6 +62,15 @@ export const IssueStockInput = z.object({
   lines: itemLines,
 });
 export type IssueStockData = z.output<typeof IssueStockInput>;
+
+/** Issued stock a department gives back unused, at the cost it left at (no more than it took from the store). */
+export const ReturnStockInput = z.object({
+  storeId: z.uuid(),
+  department: z.enum(STOCK_DEPARTMENTS),
+  note: optionalText(300),
+  lines: itemLines,
+});
+export type ReturnStockData = z.output<typeof ReturnStockInput>;
 
 /** Stock moved from one store to another at its average cost; no journal. */
 export const TransferStockInput = z.object({

@@ -2,7 +2,7 @@ import type { BillFormOptions, BillView, VendorDetail as Detail, VendorRow } fro
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import messages from '@/locales/en.json';
 import { BillForm } from './BillForm';
@@ -212,7 +212,9 @@ describe('a bill line received into a store (Unit 15.4)', () => {
     ));
 
     await page.getByLabelText('Bill number').fill('AT-1');
-    await page.getByLabelText('Account').selectOptions(`s:${ID(10)}`);
+    await page.getByLabelText('Account').click();
+    await userEvent.keyboard('rice');
+    await page.getByRole('option', { name: /^Rice/ }).click();
 
     await expect.element(page.getByLabelText('Description')).toHaveValue('Rice');
 
